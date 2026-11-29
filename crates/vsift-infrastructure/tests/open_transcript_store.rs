@@ -584,3 +584,92 @@ async fn a_stopped_revision_round_trips_as_a_record() -> TestResult {
     );
     Ok(())
 }
+
+/// Known limit L-259 (#642 stays open; found on #639): this test holds today's
+/// answers, and the fix of #642 inverts it. One layer up, with the store's own
+/// encoders: a run killed while its first part was being installed, between
+/// the file's creation and its write, leaves that part's file empty under its
+/// final name, and no generation names it. Its resume reuses the chunk's
+/// checkpoint and publishes the same part, the same bytes under the same name
+/// (the revision id is derived, and the part holds no clock); later it seals
+/// with the same record. In this ephemeral session both installs meet a
+/// leftover and answer `INTEGRITY_FAILURE`; a whole leftover (a kill after the
+/// flush) is accepted. The reads are not affected.
+#[tokio::test]
+async fn a_resumed_runs_part_and_seal_over_a_leftover_of_their_own_today() -> TestResult {
+    for whole in [false, true] {
+        let session = session().await?;
+        let store = &session.store;
+        let id = &session.id;
+        let first = &session.open[1];
+        let artifacts = session
+            .workspace
+            .join("sessions")
+            .join(id.as_str())
+            .join("artifacts");
+        let leave = |bytes: &[u8]| -> Built<PathBuf> {
+            let name = format!("artifact-{}.json", sha256_hex(bytes));
+            let path = artifacts.join(name);
+            fs::write(&path, if whole { bytes } else { &[] })?;
+            Ok(path)
+        };
+        let expected = |generation: u64| {
+            if whole {
+                Ok(StorageGeneration::from_value(generation))
+            } else {
+                Err(SessionStorageError::IntegrityFailure)
+            }
+        };
+
+        let part_file = leave(&part(first, 1, 0)?)?;
+        let published = store.publish_part(
+            id,
+            &OperationId::parse("op_3333333333333333")?,
+            StorageGeneration::from_value(1),
+            first,
+            &job()?,
+            NonZeroU32::MIN,
+            0,
+            OPENED_AT,
+            vsift_application::CommitAdmission::Ordinary,
+        );
+        assert_eq!(published, expected(2), "whole: {whole}");
+        assert_eq!(
+            fs::read(&part_file)?.is_empty(),
+            !whole,
+            "the leftover part stays as it was"
+        );
+
+        let generation = if whole { 2 } else { 1 };
+        leave(&encode_transcript_record(&session.sealed)?)?;
+        let sealed = store.publish_revision(
+            id,
+            &OperationId::parse("op_5555555555555555")?,
+            StorageGeneration::from_value(generation),
+            &session.sealed,
+            OPENED_AT,
+        );
+        assert_eq!(sealed, expected(generation + 1), "whole: {whole}");
+        let read = store.read_transcript(id, OPENED_AT)?;
+        if whole {
+            assert_eq!(read.map(|(newest, _)| newest), Some(session.sealed.clone()));
+        } else {
+            assert!(
+                read.is_none(),
+                "nothing was committed and nothing is damaged"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The lowercase hex SHA-256 that names a content-addressed artifact.
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write;
+    let mut text = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
+}

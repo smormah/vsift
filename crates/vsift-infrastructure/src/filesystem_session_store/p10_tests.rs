@@ -1382,3 +1382,139 @@ fn storage_failures_reading_committed_state_are_not_damage() {
         );
     }
 }
+
+/// What a kill can leave under an artifact's final name before any generation
+/// names it (L-259, #642): [`super::publication::ArtifactInstaller::install`] creates
+/// the file, then writes and flushes it.
+#[derive(Clone, Copy, Debug)]
+enum Leftover {
+    /// Killed between the creation and the write.
+    Empty,
+    /// Killed during the write.
+    Half,
+    /// Killed after the flush, as [`FaultPoint::ArtifactInstall`] stops it.
+    Whole,
+}
+
+impl Leftover {
+    const ALL: [Self; 3] = [Self::Empty, Self::Half, Self::Whole];
+
+    fn bytes(self, bytes: &[u8]) -> Vec<u8> {
+        match self {
+            Self::Empty => Vec::new(),
+            Self::Half => bytes.get(..bytes.len() / 2).unwrap_or_default().to_vec(),
+            Self::Whole => bytes.to_vec(),
+        }
+    }
+}
+
+/// Leaves `leftover` of `bytes` under the name an install of `bytes` uses.
+fn leave(fixture: &Fixture, bytes: &[u8], extension: &str, leftover: Leftover) -> Built<PathBuf> {
+    let path = session_path(fixture)
+        .join(ARTIFACTS_DIRECTORY)
+        .join(artifact_name(bytes, extension));
+    fs::write(&path, leftover.bytes(bytes))?;
+    Ok(path)
+}
+
+/// An open session at generation 2 as [`open_session`] leaves it, every
+/// commit under `trace`: on a platform where a directory cannot be
+/// synchronised (Windows), the traced hooks of a unit test skip that one step,
+/// so a durable session can be driven there as well.
+fn open_traced(
+    fixture: &Fixture,
+    durability: StoredDurability,
+    trace: &RefCell<Vec<FsOp>>,
+) -> Built<FilesystemSessionStore> {
+    let store = FilesystemSessionStore::open_existing(&fixture.path)?;
+    initialize_as(&store, durability, &CommitHooks::traced(trace))?;
+    activate(fixture, &store, &CommitHooks::traced(trace))?;
+    commit_evidence(
+        &store,
+        FIRST_EVIDENCE,
+        1,
+        &[image("first")],
+        "first",
+        &CommitHooks::traced(trace),
+    )?;
+    Ok(store)
+}
+
+/// Known limit L-259 (#642 stays open; found on #639): this test holds today's
+/// answers, and the fix of #642 inverts it. An install meets a file no generation
+/// names under the name it is about to use. A durable commit stages the bytes
+/// and renames them over it, whatever it holds. An ephemeral commit accepts
+/// it only when its bytes hash to the name; an empty or partly written one is
+/// `INTEGRITY_FAILURE`, and the session stays at its generation. Shown for a
+/// single record (`publish_artifact_hooked`, the path of a transcript part
+/// and record) and for an evidence call's frame (`commit_evidence`).
+#[test]
+fn an_install_over_a_leftover_under_its_own_name_today() -> TestResult {
+    let record = br#"{"leftover":"a record whose install was killed"}"#;
+    let frame = image("a frame whose install was killed");
+    for durability in [StoredDurability::Ephemeral, StoredDurability::Durable] {
+        for leftover in Leftover::ALL {
+            let refused = matches!(durability, StoredDurability::Ephemeral)
+                && !matches!(leftover, Leftover::Whole);
+            let case = format!("{durability:?}, {leftover:?}");
+            let trace = RefCell::new(Vec::new());
+
+            let fixture = Fixture::new()?;
+            let store = open_traced(&fixture, durability, &trace)?;
+            let path = leave(&fixture, record, "json", leftover)?;
+            let answered = store.publish_artifact_hooked(
+                &session_id()?,
+                &operation("op_5555555555555555")?,
+                StorageGeneration::from_value(2),
+                vsift_domain::SessionArtifactKind::VisualIndexRecord,
+                record,
+                now()?,
+                super::evidence::ArtifactCommit::Add,
+                vsift_application::CommitAdmission::Ordinary,
+                &CommitHooks::traced(&trace),
+            );
+            if refused {
+                assert_eq!(
+                    answered,
+                    Err(SessionStorageError::IntegrityFailure),
+                    "{case}"
+                );
+                assert_eq!(fs::read(&path)?, leftover.bytes(record), "{case}");
+            } else {
+                assert_eq!(answered, Ok(StorageGeneration::from_value(3)), "{case}");
+                assert_eq!(fs::read(&path)?, record, "{case}");
+            }
+
+            let fixture = Fixture::new()?;
+            let store = open_traced(&fixture, durability, &trace)?;
+            let path = leave(&fixture, &frame, "png", leftover)?;
+            let answered = commit_evidence(
+                &store,
+                "op_6666666666666666",
+                2,
+                std::slice::from_ref(&frame),
+                "after a kill",
+                &CommitHooks::traced(&trace),
+            )
+            .map_err(|error| error.downcast::<SessionStorageError>().map(|error| *error));
+            if refused {
+                assert!(
+                    matches!(answered, Err(Ok(SessionStorageError::IntegrityFailure))),
+                    "{case}: {answered:?}"
+                );
+            } else {
+                assert!(
+                    matches!(answered, Ok(generation) if generation.value() == 3),
+                    "{case}: {answered:?}"
+                );
+                assert_eq!(fs::read(&path)?, frame, "{case}");
+            }
+            assert_eq!(
+                store.session_status(&session_id()?)?.generation().value(),
+                if refused { 2 } else { 3 },
+                "{case}"
+            );
+        }
+    }
+    Ok(())
+}
