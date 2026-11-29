@@ -1058,32 +1058,23 @@ fn kill_stage(base: &Path, control: &Control) -> StageResult {
         "the resumed revision's segments differ from the control run's",
     )?;
 
-    // Damage the committed transcript record: reads fail closed. Since
-    // 0.3.0 the record may lie beside the parts the seal retired (ADR 0033),
-    // which are JSON artifacts too, so every one of them is damaged.
-    let artifacts = base
-        .join("sessions")
-        .join("sessions")
-        .join(&session)
-        .join("artifacts");
-    let records: Vec<PathBuf> = fs::read_dir(&artifacts)?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(OsStr::to_str)
-                .is_some_and(|name| name.starts_with("artifact-"))
-                && path
-                    .extension()
-                    .is_some_and(|extension| extension == "json")
-        })
-        .collect();
-    ensure(!records.is_empty(), "no committed transcript record")?;
+    // Damage the committed transcript records: reads fail closed. The
+    // records are the JSON artifacts the committed generation lists, not
+    // every file in `artifacts/`: since 0.3.0 the record may lie beside the
+    // parts the seal retired (ADR 0033), and a kill while a revision is being
+    // published can leave a file no generation names under its final
+    // `artifact-*` name (an empty one in #639). Such leftovers are counted
+    // for the report, never damaged.
+    let session_directory = base.join("sessions").join("sessions").join(&session);
+    let generation = session_generation(base, &session)?;
+    let records = committed_records(&session_directory, generation)?;
+    ensure(
+        !records.is_empty(),
+        "the committed generation lists no transcript record",
+    )?;
+    let leftovers = unlisted_record_sizes(&session_directory, &records)?;
     for record in &records {
-        let mut bytes = fs::read(record)?;
-        let middle = bytes.len() / 2;
-        bytes[middle] ^= 0x20;
-        fs::write(record, bytes)?;
+        damage_middle_byte(&session_directory.join("artifacts").join(record), 0x20)?;
     }
     let (code, damaged) = run_json(
         vsift(base)?
@@ -1109,8 +1100,81 @@ fn kill_stage(base: &Path, control: &Control) -> StageResult {
         "chunks_reused": resumed["data"]["job"]["chunks_reused"],
         "resume_ms": resume_time.as_millis(),
         "segments": segments.len(),
+        "damaged_records": records.len(),
+        "unlisted_records_left": leftovers.len(),
+        "empty_unlisted_records_left": leftovers.iter().filter(|bytes| **bytes == 0).count(),
         "damaged_artifact": "INTEGRITY_FAILURE",
     }))
+}
+
+/// The names of the JSON records (`artifact-*.json`) that the session's
+/// committed generation lists, from that generation's manifest on disk
+/// (`generations/<generation>.json`, storage layout 1). No published
+/// command lists a session's artifacts; the generation itself comes from
+/// `session status`.
+fn committed_records(session: &Path, generation: u64) -> Result<Vec<String>, StageStop> {
+    let manifest: Value = serde_json::from_slice(&fs::read(
+        session
+            .join("generations")
+            .join(format!("{generation}.json")),
+    )?)?;
+    ensure(
+        manifest["generation"] == generation,
+        "the generation's manifest names another generation",
+    )?;
+    let mut records = Vec::new();
+    for artifact in manifest["lifecycle"]["artifacts"]
+        .as_array()
+        .ok_or_else(|| failed("the committed generation lists no artifacts"))?
+    {
+        let name = str_of(&artifact["name"])?;
+        ensure(
+            !name.contains(['/', '\\']),
+            "a listed artifact has an unexpected name",
+        )?;
+        if is_json_record(&name) {
+            records.push(name);
+        }
+    }
+    Ok(records)
+}
+
+/// Whether `name` is a JSON record's: `artifact-<digest>.json`.
+fn is_json_record(name: &str) -> bool {
+    let path = Path::new(name);
+    name.starts_with("artifact-")
+        && path
+            .extension()
+            .is_some_and(|extension| extension == "json")
+}
+
+/// The sizes of the `artifact-*.json` files in the session's `artifacts/`
+/// that `listed` does not name: files no read uses, such as one a kill left
+/// between its creation and its write (#639).
+fn unlisted_record_sizes(session: &Path, listed: &[String]) -> Result<Vec<u64>, StageStop> {
+    let mut sizes = Vec::new();
+    for entry in fs::read_dir(session.join("artifacts"))?.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if is_json_record(&name) && !listed.contains(&name) {
+            sizes.push(entry.metadata()?.len());
+        }
+    }
+    Ok(sizes)
+}
+
+/// Flips `mask` into the middle byte of the file at `path`. An empty file
+/// is a stage failure, not a panic: a listed record is never empty.
+fn damage_middle_byte(path: &Path, mask: u8) -> Result<(), StageStop> {
+    let mut bytes = fs::read(path)?;
+    let middle = bytes.len() / 2;
+    let byte = bytes
+        .get_mut(middle)
+        .ok_or_else(|| failed("a listed record is empty"))?;
+    *byte ^= mask;
+    fs::write(path, bytes)?;
+    Ok(())
 }
 
 /// Stage 3: an interruption after the first checkpoint cancels the run
@@ -1424,6 +1488,62 @@ fn with_control(
     let base = root.path(name);
     prepare(&base, tools)?;
     run(&base, control)
+}
+
+/// A stage's stop as a test error, for the checks of the stage helpers.
+fn stopped(stop: StageStop) -> Box<dyn Error> {
+    match stop {
+        StageStop::Failed(text) | StageStop::Blocked(text) => text.into(),
+    }
+}
+
+/// The kill stage's damage step on a session laid out as storage layout 1
+/// (#639): it damages only the records the committed generation lists,
+/// counts an empty file no generation names as a leftover without touching
+/// it, and an empty listed record is a stage failure, not a panic. Runs
+/// without the opt-in tools or the published binary.
+#[test]
+fn the_kill_stage_damages_only_the_committed_records() -> TestResult {
+    const LISTED: &str = "artifact-0a.json";
+    const LEFTOVER: &str = "artifact-0b.json";
+    let root = OwnedRoot::new()?;
+    let session = root.path("session");
+    fs::create_dir_all(session.join("generations"))?;
+    fs::create_dir_all(session.join("artifacts"))?;
+    let manifest = json!({
+        "generation": 2,
+        "lifecycle": {"artifacts": [
+            {"kind": "audio_pcm", "name": "artifact-0c.pcm"},
+            {"kind": "transcript_record", "name": LISTED},
+        ]},
+    });
+    fs::write(
+        session.join("generations").join("2.json"),
+        serde_json::to_vec(&manifest)?,
+    )?;
+    let record = br#"{"segments":[]}"#;
+    fs::write(session.join("artifacts").join(LISTED), record)?;
+    fs::write(session.join("artifacts").join(LEFTOVER), b"")?;
+
+    let records = committed_records(&session, 2).map_err(stopped)?;
+    assert_eq!(records, [LISTED]);
+    assert_eq!(
+        unlisted_record_sizes(&session, &records).map_err(stopped)?,
+        [0]
+    );
+    damage_middle_byte(&session.join("artifacts").join(LISTED), 0x20).map_err(stopped)?;
+    let damaged = fs::read(session.join("artifacts").join(LISTED))?;
+    let middle = record.len() / 2;
+    assert_eq!(damaged.len(), record.len());
+    assert_eq!(
+        damaged.get(middle).copied(),
+        record.get(middle).map(|byte| byte ^ 0x20)
+    );
+    assert_eq!(fs::read(session.join("artifacts").join(LEFTOVER))?, b"");
+
+    assert!(committed_records(&session, 3).is_err());
+    assert!(damage_middle_byte(&session.join("artifacts").join(LEFTOVER), 0x20).is_err());
+    Ok(())
 }
 
 #[test]
