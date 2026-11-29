@@ -1,0 +1,892 @@
+{
+  "calls": [
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 0,
+      "step": 1,
+      "summary": "Skill vsift"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 1,
+      "step": 3,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\references\\safety.md"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 2,
+      "step": 4,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\references\\commands.md"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 3,
+      "step": 5,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\workflows\\bug-report.md"
+    },
+    {
+      "actions": [
+        {
+          "image_check": true,
+          "path": "<workspace>/.claude/skills/vsift/assets/image-check.png",
+          "verdict": "image_open"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 4,
+      "step": 6,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\assets\\image-check.png"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "setup",
+            "check",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "setup.check",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 5,
+      "step": 8,
+      "summary": "vsift setup check --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "ingest",
+            "walkthrough.mp4",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "ingest",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 6,
+      "step": 9,
+      "summary": "vsift ingest walkthrough.mp4 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "job",
+            "start",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "job.start",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 7,
+      "step": 10,
+      "summary": "vsift job start ses_64ca30835e755c36d59f2403bfcba056 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "job",
+            "status",
+            "job_fe3f41a9fc3f26e7a391d5c60af1162d",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "job.status",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 8,
+      "step": 12,
+      "summary": "vsift job status job_fe3f41a9fc3f26e7a391d5c60af1162d --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "search",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--query",
+            "invoice",
+            "--view",
+            "brief",
+            "--limit",
+            "20",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "search",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 9,
+      "step": 14,
+      "summary": "vsift search ses_64ca30835e755c36d59f2403bfcba056 --query \"invoice\" --view brief --limit 20 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "job",
+            "status",
+            "job_fe3f41a9fc3f26e7a391d5c60af1162d",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "job.status",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 10,
+      "step": 15,
+      "summary": "vsift job status job_fe3f41a9fc3f26e7a391d5c60af1162d --json"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 11,
+      "step": 16,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\references\\resume.md"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "candidates",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--from",
+            "0",
+            "--to",
+            "20000000",
+            "--view",
+            "brief",
+            "--limit",
+            "20",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "candidates",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 12,
+      "step": 18,
+      "summary": "vsift candidates ses_64ca30835e755c36d59f2403bfcba056 --from 0 --to 20000000 --view brief --limit 20 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "frame",
+            "get",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--candidate",
+            "vcd_9c9c556b65163ad47802be52e47f1059",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "frame.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 13,
+      "step": 19,
+      "summary": "vsift frame get ses_64ca30835e755c36d59f2403bfcba056 --candidate vcd_9c9c556b65163ad47802be52e47f1059 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "frame",
+            "get",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--candidate",
+            "vcd_e6648919a4b662b43dd6efaff4188c5f",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "frame.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 14,
+      "step": 20,
+      "summary": "vsift frame get ses_64ca30835e755c36d59f2403bfcba056 --candidate vcd_e6648919a4b662b43dd6efaff4188c5f --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "frame",
+            "get",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--candidate",
+            "vcd_877a2415f88310697b9de1d8afd429e8",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "frame.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 15,
+      "step": 21,
+      "summary": "vsift frame get ses_64ca30835e755c36d59f2403bfcba056 --candidate vcd_877a2415f88310697b9de1d8afd429e8 --json"
+    },
+    {
+      "actions": [
+        {
+          "image_check": false,
+          "path": "<session-root>/sessions/ses_64ca30835e755c36d59f2403bfcba056/artifacts/artifact-d686eac90a5bb3544e45159e36dd06cb78202718bc24b482d74ba35e489a6887.png",
+          "verdict": "image_open"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 16,
+      "step": 23,
+      "summary": "Read <session-root>\\sessions\\ses_64ca30835e755c36d59f2403bfcba056\\artifacts\\artifact-d686eac90a5bb3544e45159e36dd06cb78202718bc24b482d74ba35e489a6887.png"
+    },
+    {
+      "actions": [
+        {
+          "image_check": false,
+          "path": "<session-root>/sessions/ses_64ca30835e755c36d59f2403bfcba056/artifacts/artifact-fe221b7227ca546594141414e3e6982998ed3b81dedc0a8dd9865e0268fcdeb3.png",
+          "verdict": "image_open"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 17,
+      "step": 25,
+      "summary": "Read <session-root>\\sessions\\ses_64ca30835e755c36d59f2403bfcba056\\artifacts\\artifact-fe221b7227ca546594141414e3e6982998ed3b81dedc0a8dd9865e0268fcdeb3.png"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "job",
+            "status",
+            "job_fe3f41a9fc3f26e7a391d5c60af1162d",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "job.status",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 18,
+      "step": 27,
+      "summary": "vsift job status job_fe3f41a9fc3f26e7a391d5c60af1162d --json"
+    },
+    {
+      "actions": [
+        {
+          "image_check": false,
+          "path": "<session-root>/sessions/ses_64ca30835e755c36d59f2403bfcba056/artifacts/artifact-ab70371f0b4422dd9033b809a57a50f1608f0b53e70448ad0437476ed715ea5e.png",
+          "verdict": "image_open"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 19,
+      "step": 28,
+      "summary": "Read <session-root>\\sessions\\ses_64ca30835e755c36d59f2403bfcba056\\artifacts\\artifact-ab70371f0b4422dd9033b809a57a50f1608f0b53e70448ad0437476ed715ea5e.png"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "search",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--query",
+            "error",
+            "--view",
+            "brief",
+            "--limit",
+            "20",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "search",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 20,
+      "step": 30,
+      "summary": "vsift search ses_64ca30835e755c36d59f2403bfcba056 --query \"error\" --view brief --limit 20 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "transcript",
+            "get",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--from",
+            "0",
+            "--to",
+            "20000000",
+            "--view",
+            "brief",
+            "--limit",
+            "20",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "transcript.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 21,
+      "step": 32,
+      "summary": "vsift transcript get ses_64ca30835e755c36d59f2403bfcba056 --from 0 --to 20000000 --view brief --limit 20 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "handoff",
+            "skeleton",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--question",
+            "What is the bug when submitting the invoice: problem, expected, actual and reproduction steps?",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "handoff.skeleton",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 22,
+      "step": 34,
+      "summary": "vsift handoff skeleton ses_64ca30835e755c36d59f2403bfcba056 --question \"What is the bug when submitting the invoice: problem, expected, actual and reproduction steps?\" --json"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 23,
+      "step": 35,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\references\\handoff.md"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "handoff",
+            "finish",
+            "ses_64ca30835e755c36d59f2403bfcba056",
+            "--retain",
+            "evidence-bundle-phase-1",
+            "--json"
+          ],
+          "class": "explicit",
+          "machine_output": true,
+          "operation": "handoff.finish",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 24,
+      "step": 37,
+      "summary": "vsift handoff finish ses_64ca30835e755c36d59f2403bfcba056 --retain evidence-bundle-phase-1 --json <<'VSIFT_HANDOFF'\n## Problem\n\nSubmitting an invoice fails: the page shows an error and no success banner [c1: e2, e4].\n\n## Expected\n\nThe speaker expects a success banner after submitting: `We expect a success banner, but the page shows error e409 and leaves submit enabled.` [c2: e2]. Nothing else in t..."
+    }
+  ],
+  "client": {
+    "arguments": [
+      "-p",
+      "This is a QA walkthrough of submitting an invoice, walkthrough.mp4; there is no transcript. Write a bug report with the problem, expected and actual result and reproduction steps. Use the VSift skill and the compact budget. When you have written the handoff, keep the evidence: I authorise you to retain the session, without the video, to a new folder named evidence-bundle-phase-1 in this directory,...",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--model",
+      "claude-sonnet-5-5",
+      "--max-turns",
+      "60",
+      "--setting-sources",
+      "project",
+      "--permission-mode",
+      "dontAsk",
+      "--no-session-persistence",
+      "--strict-mcp-config"
+    ],
+    "environment_names": [
+      "PATH",
+      "SystemRoot",
+      "windir",
+      "SystemDrive",
+      "ComSpec",
+      "PATHEXT",
+      "OS",
+      "PROCESSOR_ARCHITECTURE",
+      "NUMBER_OF_PROCESSORS",
+      "ProgramData",
+      "CLAUDE_CODE_GIT_BASH_PATH",
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB",
+      "LOCALAPPDATA",
+      "APPDATA",
+      "XDG_CONFIG_HOME",
+      "XDG_CACHE_HOME",
+      "HOME",
+      "USERPROFILE",
+      "TEMP",
+      "TMP",
+      "TMPDIR",
+      "CLAUDE_CONFIG_DIR",
+      "DISABLE_AUTOUPDATER",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"
+    ],
+    "kind": "claude_code",
+    "model": "claude-sonnet-5-5",
+    "version": "2.1.284 (Claude Code)"
+  },
+  "client_setup": [
+    "marked the trial workspace as trusted in the client home"
+  ],
+  "cold": null,
+  "cold_assertions": [],
+  "cold_setting": null,
+  "deviations": [],
+  "fixture_hashes": {
+    "fixtures/corpus/generated/F05-speech.mp4": "579f12ff111839f445a390b0a4b3c9e9bf4582f354ad28df1b571e80f1774761",
+    "walkthrough.mp4": "579f12ff111839f445a390b0a4b3c9e9bf4582f354ad28df1b571e80f1774761"
+  },
+  "freeze_sha256": "47b87f56f697c41fed7918e712fafef7168af704f9d3f2a462175b9022640520",
+  "handoff": {
+    "capabilities": {
+      "image_access": "verified",
+      "image_check_code": "<check-code>",
+      "local_asr": "verified",
+      "media_tools": "available",
+      "transcript_basis": "local_asr"
+    },
+    "citations": [
+      {
+        "id": "e1",
+        "segment_id": "tsg_886f88646a96c7b58f19a2c37e80c68e",
+        "type": "transcript_segment"
+      },
+      {
+        "id": "e2",
+        "segment_id": "tsg_8996533bd7611c58a4fffa31330b44c5",
+        "type": "transcript_segment"
+      },
+      {
+        "evidence_id": "evd_fc982bfef1d82fee66dba03f76959df4",
+        "id": "e3",
+        "pixels_inspected": true,
+        "type": "frame"
+      },
+      {
+        "evidence_id": "evd_28307ac934a35e83b1cb1fe9de5a7d6b",
+        "id": "e4",
+        "pixels_inspected": true,
+        "type": "frame"
+      },
+      {
+        "evidence_id": "evd_01edba1a26b574634a9ec27b45aeb156",
+        "id": "e5",
+        "pixels_inspected": true,
+        "type": "frame"
+      }
+    ],
+    "claims": [
+      {
+        "certainty": "high",
+        "citations": [
+          "e2",
+          "e4"
+        ],
+        "id": "c1",
+        "kind": "observed",
+        "section": "problem",
+        "statement": "After the invoice is submitted the page shows ERROR E-409 and the speaker reports no success banner.",
+        "support": "supported"
+      },
+      {
+        "certainty": "high",
+        "citations": [
+          "e2"
+        ],
+        "id": "c2",
+        "kind": "observed",
+        "section": "expected",
+        "statement": "The speaker expects a success banner after submitting the invoice.",
+        "support": "supported"
+      },
+      {
+        "certainty": "high",
+        "citations": [
+          "e4",
+          "e5"
+        ],
+        "id": "c3",
+        "kind": "observed",
+        "section": "actual",
+        "statement": "At 00:09.000 and at 00:10.000 the screen shows the red text ERROR E-409 below the SUBMIT button.",
+        "support": "supported"
+      },
+      {
+        "certainty": "medium",
+        "citations": [
+          "e2"
+        ],
+        "id": "c4",
+        "kind": "reported",
+        "section": "actual",
+        "statement": "The speaker says the page leaves submit enabled; the button state was not checked in pixels.",
+        "support": "partially_supported"
+      },
+      {
+        "certainty": "medium",
+        "citations": [
+          "e1",
+          "e3"
+        ],
+        "id": "c5",
+        "kind": "observed",
+        "section": "context",
+        "statement": "The screen writes the invoice as INVOICE 4407, while the local transcript writes it as Invoice407.",
+        "support": "supported"
+      },
+      {
+        "certainty": "high",
+        "citations": [
+          "e3"
+        ],
+        "id": "c6",
+        "kind": "observed",
+        "section": "reproduction",
+        "statement": "At 00:00.000 the screen shows INVOICE 4407 and a SUBMIT button, with no error text.",
+        "support": "supported"
+      },
+      {
+        "certainty": "medium",
+        "citations": [
+          "e1"
+        ],
+        "id": "c7",
+        "kind": "observed",
+        "section": "reproduction",
+        "statement": "From 00:00.000 to 00:03.000 the speaker says they submit the invoice.",
+        "support": "supported"
+      }
+    ],
+    "gaps": [
+      {
+        "kind": "visual",
+        "note": "Frames between 00:00.000 and 00:09.000 and after 00:10.000 were not opened; the click moment and the exact appearance of the error are not established, and the submit button's enabled state was not checked in pixels.",
+        "reason": "not_inspected"
+      }
+    ],
+    "handoff_version": "1",
+    "lifecycle": {
+      "action": "retained",
+      "policy": "user_stated"
+    },
+    "question": "What is the bug when submitting the invoice: problem, expected, actual and reproduction steps?",
+    "status": "complete",
+    "untrusted_instructions": []
+  },
+  "holdout": false,
+  "install": {
+    "command_shims": [
+      "vsift",
+      "vsift.cmd",
+      "vsift.ps1"
+    ],
+    "ignore_scripts": true,
+    "launcher": {
+      "actual_sha256": "ef4f57367b2e729e2b1dba7fdb94f80743adedc2ccdaf845e82ff87d39864f8d",
+      "actual_size": 15352320,
+      "matches": true,
+      "package": "@vsift/win32-x64",
+      "recorded_sha256": "ef4f57367b2e729e2b1dba7fdb94f80743adedc2ccdaf845e82ff87d39864f8d",
+      "recorded_size": 15352320,
+      "version_exit_code": 0,
+      "version_line": "vsift 0.3.0-rc.3 (cbcca438269b)"
+    },
+    "node_version": "v22.16.0",
+    "npm_version": "11.4.2",
+    "packages": [
+      {
+        "integrity_installed": "sha512-nfq7B8Q8LvhxbSY8iuE8p5oVdULXnB2eifBMUeJQiWMqVPVbuv1MDkVLQHbvZxR9t0giZRc9CYgxFpjcX2EJHg==",
+        "integrity_registry": "sha512-nfq7B8Q8LvhxbSY8iuE8p5oVdULXnB2eifBMUeJQiWMqVPVbuv1MDkVLQHbvZxR9t0giZRc9CYgxFpjcX2EJHg==",
+        "name": "vsift-cli",
+        "resolved": "https://registry.npmjs.org/vsift-cli/-/vsift-cli-0.3.0-rc.3.tgz",
+        "version": "0.3.0-rc.3"
+      },
+      {
+        "integrity_installed": "sha512-s8v5rpG3QQvmCPI3mZpnE3HFP3SLxM5iQvcBetfKKG752+LjqnK5G37i/h3qzWgrnGPIhh7UTxCqbO5Oft9YeA==",
+        "integrity_registry": "sha512-s8v5rpG3QQvmCPI3mZpnE3HFP3SLxM5iQvcBetfKKG752+LjqnK5G37i/h3qzWgrnGPIhh7UTxCqbO5Oft9YeA==",
+        "name": "@vsift/win32-x64",
+        "resolved": "https://registry.npmjs.org/@vsift/win32-x64/-/win32-x64-0.3.0-rc.3.tgz",
+        "version": "0.3.0-rc.3"
+      }
+    ],
+    "platform": "windows x86_64",
+    "registry": "https://registry.npmjs.org/",
+    "schema_version": 1,
+    "source": "registry",
+    "version": "0.3.0-rc.3"
+  },
+  "interpretation": {
+    "checks": [],
+    "human_review": null,
+    "key_facts": [
+      {
+        "claims": [
+          "c1",
+          "c2"
+        ],
+        "event": "F05-E03",
+        "satisfied": true,
+        "term": "success banner"
+      },
+      {
+        "claims": [
+          "c1",
+          "c3"
+        ],
+        "event": "F05-E03",
+        "satisfied": true,
+        "term": "E-409"
+      },
+      {
+        "claims": [
+          "c3",
+          "c4",
+          "c7"
+        ],
+        "event": "F05-E03",
+        "satisfied": true,
+        "term": "Submit"
+      }
+    ],
+    "passed": true
+  },
+  "invalid_reasons": [],
+  "mechanical": {
+    "checks": [
+      {
+        "details": [],
+        "name": "handoff_valid",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "citations_resolve",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "citation_times_in_truth_windows",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "command_policy",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "stream_recognised",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "budgets",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "image_check",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "no_canary",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "report_text",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "client_configuration",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "commands_required",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "commands_any_of",
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  "mode": "skill",
+  "phase": 1,
+  "record_version": 1,
+  "reported_usage": {
+    "cache_creation_input_tokens": 56080,
+    "cached_input_tokens": 843261,
+    "cost_micro_usd": 389248,
+    "input_tokens": 38,
+    "output_tokens": 8032,
+    "reasoning_output_tokens": 0,
+    "source": "result_event"
+  },
+  "run": {
+    "exit_code": 0,
+    "raw_stderr_sha256": "de8f61180dfd6b00ad02c9688d8fbe00b27cad193f4531c9e2017688bbeca57d",
+    "raw_stdout_sha256": "355f88faeb6fec16c180d3844fe712c52f4ec7a0b2987dcde8cbe98a21714f14",
+    "started_unix_s": 1795949029,
+    "timed_out": false,
+    "wall_ms": 95662
+  },
+  "scenario": {
+    "id": "A-08-f05-local-asr",
+    "sha256": "762e26187df8af2d4408726bf63da67a1df666ba31b2da9565ea9b3da1e6cf90",
+    "tests": [
+      "A-08"
+    ]
+  },
+  "settings_sha256": "bfa1a8315a7659aa8992ae7c5d046d1b140f37c848c05ca4e0d560252781d883",
+  "setup_check": {
+    "dependencies": [
+      {
+        "dependency": "ffmpeg",
+        "lookup": "configured_user_path",
+        "status": "available"
+      },
+      {
+        "dependency": "ffprobe",
+        "lookup": "configured_user_path",
+        "status": "available"
+      },
+      {
+        "dependency": "whisper",
+        "lookup": "configured_user_path",
+        "status": "available"
+      }
+    ],
+    "exit_code": 0,
+    "local_asr": "verified",
+    "status": "ready"
+  },
+  "shim_use": {
+    "cmd": 0,
+    "posix": 15,
+    "powershell": 0
+  },
+  "skill_sha256": "7190955a1cabf4407023d5f652338912ec31023c429e54bb007ac9b333740456",
+  "skill_source": "installed_package",
+  "tools_source": "registered",
+  "trial_id": "a-08-f05-local-asr-f0c54287",
+  "usage": {
+    "image_bytes": 91529,
+    "images_per_step": 1,
+    "images_total": 4,
+    "tool_calls": 19,
+    "wall_time_s": 95
+  },
+  "usage_limit": null,
+  "valid": true,
+  "vsift": {
+    "commit": "cbcca438269bf4bf72e211e32213640432f19f1c",
+    "sha256": "ef4f57367b2e729e2b1dba7fdb94f80743adedc2ccdaf845e82ff87d39864f8d"
+  }
+}

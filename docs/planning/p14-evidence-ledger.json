@@ -36,10 +36,35 @@
       "gate": { "candidate": "required", "stable": "repeat" },
       "status": "passed",
       "applies_to": {
-        "version": "0.2.4",
-        "commit": "709de47b46501e30e2ca57416a94eaee877f8473"
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 46214713750
+          },
+          "date": "2026-11-29",
+          "note": "The twelve clean-install jobs (npm, pnpm, Yarn and Bun on Windows Server 2025, macOS 15 and Ubuntu 24.04) of the dispatch with version 0.3.0-rc.3 and from_version 0.2.4 on the tag v0.3.0-rc.3 (cbcca438, the candidate's commit), on 2026-11-29 at 02:12 UTC, 17 minutes after the publish job ended (01:55 UTC): vsift-cli@0.3.0-rc.3 installed from the real registry (npm 10.9.9, pnpm 12.8.1, Yarn 4.18.1, Bun 1.2.23, Node.js 22.23.5) with cargo, rustc, rustup, git and python not resolving (asserted first); global (Yarn: project) and one-shot installs, scripts disabled; vsift --version names vsift 0.3.0-rc.3 (cbcca438269b) on every job; setup check --json is vsift's own answer (exit 2, blocked); npm audit signatures reports 2 packages with verified registry signatures and 2 with verified attestations on all twelve; gh attestation verify passes for the installed launcher and platform tarballs; the installed skill equals the tag's skills/vsift (21 files identical in the nine npm, pnpm and Bun jobs; not compared under Yarn Plug'n'Play, which keeps the package in a zip archive); hostile file names and arguments answered as vsift itself does: 39 of 39 on each Windows job through vsift.ps1, vsift.exe or yarn, 60 of 60 on each Linux and macOS job; 36 of 39 through the Windows vsift.cmd shim (npm and pnpm), observed and not asserted (L-109), where one argument ran a command; a planted FFmpeg in the working directory or on a relative PATH entry was never selected or run, and a planted pair on an absolute PATH was refused for media work; Yarn held the new version back until install.md's exemption let it through. All 23 jobs of the run passed."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 46214716414
+          },
+          "date": "2026-11-29",
+          "note": "The same twelve jobs of the second dispatch (from_version 0.2.3, dispatched at 02:12 UTC and held by the workflow's concurrency group until the first had finished) were green too, with the same version line, signatures, attestations, skill comparison and hostile-name counts. All 23 jobs of each run passed."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-01 to RQ-04, the two published-artifacts dispatches and what each shows and does not show."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -62,9 +87,7 @@
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-06",
           "note": "The section \"The evidence on 0.2.4 (recorded 2026-11-06)\": RQ-01 to RQ-04, the two published-artifacts dispatches on the stable and what each shows and does not show."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -279,7 +302,7 @@
           "note": "One install of 0.1.0 from the real registry, with npm only, on the maintainer's Windows 11 development machine (npm audit signatures 4 and 4, npx vsift --version). No pnpm, Yarn or Bun, no other system, not a clean machine."
         }
       ],
-      "date": "2026-11-06"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-02",
@@ -301,10 +324,35 @@
       "gate": { "candidate": "required", "stable": "repeat" },
       "status": "passed",
       "applies_to": {
-        "version": "0.2.4",
-        "commit": "709de47b46501e30e2ca57416a94eaee877f8473"
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 46214713750
+          },
+          "date": "2026-11-29",
+          "note": "The three archive jobs of the dispatch with from_version 0.2.4 (0.3.0-rc.3, cbcca438): the three archives and SHA256SUMS downloaded from the v0.3.0-rc.3 release, SHA256SUMS listing the three archives and each matching, gh attestation verify of each against the Release workflow and refs/tags/v0.3.0-rc.3, then extracted with node, npm, npx, bun, pnpm, yarn, cargo, rustc, git and python not resolving: each holds its executable in the right format, the licences, notices, SBOM and skill; --version names vsift 0.3.0-rc.3 (cbcca438269b); setup check --json answers (exit 2, blocked); the shipped skill is the tag's skills/vsift byte for byte (21 files identical). All three green."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 46214716414
+          },
+          "date": "2026-11-29",
+          "note": "The same three archive jobs of the second dispatch (from_version 0.2.3) were green too, with the same checks."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-01 to RQ-04."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -318,9 +366,7 @@
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-06",
           "note": "The section \"The evidence on 0.2.4 (recorded 2026-11-06)\": RQ-01 to RQ-04."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -461,7 +507,7 @@
           "note": "The three archive jobs of this run at 6aa5403: the three archives and SHA256SUMS downloaded from the v0.1.0 release, checksums and attestations verified, extracted, each executable in the right format, the system's own run with --version (0.1.0 and the tag commit) and setup check --json with no Node.js, Rust, Git or Python on PATH, and the shipped skill byte-identical to the tag's. For 0.1.0 only; no browser download (RQ-17)."
         }
       ],
-      "date": "2026-11-06"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-03",
@@ -482,10 +528,35 @@
       "gate": { "candidate": "required", "stable": "repeat" },
       "status": "passed",
       "applies_to": {
-        "version": "0.2.4",
-        "commit": "709de47b46501e30e2ca57416a94eaee877f8473"
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 46214713750
+          },
+          "date": "2026-11-29",
+          "note": "The offline-install job of the dispatch with from_version 0.2.4 (0.3.0-rc.3, cbcca438): the published Linux archive downloaded, checksummed, attested and extracted (vsift 0.3.0-rc.3, cbcca438269b); its own plan names three reviewed artifacts (FFmpeg n9.0.2-39-g7adfbe40dc-20261031, 136,027,168 bytes; whisper.cpp v1.9.5, 10,364,195 bytes; the base model, 147,951,465 bytes), each downloaded by the plan and verified by size and SHA-256; inside the pinned Ubuntu 24.04 image with no network: the install without --artifact-dir fails as offline, a relative --artifact-dir is refused, --artifact-dir activates all three, setup check is ready from the managed store with the local ASR verified, a rerun finds all three current, one changed byte is refused as INTEGRITY_FAILURE and a missing file as INVALID_ARGUMENT. Observed, not asserted: the minimal image needs libgomp1 for the reviewed whisper.cpp, which the job installs."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 46214716414
+          },
+          "date": "2026-11-29",
+          "note": "The same offline-install job of the second dispatch (from_version 0.2.3) was green too."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-01 to RQ-04."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -499,9 +570,7 @@
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-06",
           "note": "The section \"The evidence on 0.2.4 (recorded 2026-11-06)\": RQ-01 to RQ-04."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -647,7 +716,7 @@
           "note": "The offline path has run with stand-in artifacts only; the managed smoke downloads the real files online, from a source-built binary."
         }
       ],
-      "date": "2026-11-06"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-04",
@@ -668,10 +737,58 @@
       "gate": { "candidate": "required", "stable": "repeat" },
       "status": "passed",
       "applies_to": {
-        "version": "0.2.4",
-        "commit": "709de47b46501e30e2ca57416a94eaee877f8473"
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 46214713750
+          },
+          "date": "2026-11-29",
+          "note": "The three upgrade jobs (real-registry mode) of the dispatch with from_version 0.2.4: the published 0.2.4 (709de47b4650) installed from the real registry with its media tools (Ubuntu: the managed install of that version, its files fetched by the job and passed with --artifact-dir, L-254; Windows and macOS: registered tools), a configuration registered, two sessions made (a supplied SRT and a VTT) and a bundle retained; then npm install --global vsift-cli@0.3.0-rc.3 (vsift 0.3.0-rc.3, cbcca438269b): the configuration byte-identical, session A's status, transcript and search unchanged, the session list as before, the retained bundle still validates, a new session works, the managed tools still verify (Ubuntu), and install.md section 8 walked to a clean uninstall on Ubuntu 24.04, Windows Server 2025 and macOS 15. All three green."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 46214716414
+          },
+          "date": "2026-11-29",
+          "note": "The three upgrade jobs (real-registry mode) of the dispatch with from_version 0.2.3: the published 0.2.3 (fda35b68a960) installed from the real registry with its media tools (Ubuntu: the managed install of that version, its files fetched by the job and passed with --artifact-dir, L-254; Windows and macOS: registered tools), a configuration registered, two sessions made (a supplied SRT and a VTT) and a bundle retained; then npm install --global vsift-cli@0.3.0-rc.3 (vsift 0.3.0-rc.3, cbcca438269b): the configuration byte-identical, session A's status, transcript and search unchanged, the session list as before, the retained bundle still validates, a new session works, the managed tools still verify (Ubuntu), and install.md section 8 walked to a clean uninstall on Ubuntu 24.04, Windows Server 2025 and macOS 15. All three green."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "Nightly",
+            "run_id": 46160502959
+          },
+          "date": "2026-11-28",
+          "note": "The P14 local upgrade of the nightly dispatched on release/0.3.x at cbcca438, the candidate's own commit (2026-11-28 at 15:33 UTC, the run and all three upgrade jobs successful): the default baseline 0.1.0 (011bc4da1af6) installed from the real registry on Windows Server 2025, Ubuntu 24.04 (with its managed tools) and macOS 15, then upgraded by the commit's own build, packed and served by a loopback-only registry as 99.0.0-p14local.1 (vsift 0.3.0-rc.3): the configuration byte-identical, session A read the same, the managed tools still verify (Ubuntu), a new session works, and install.md section 8 walked clean."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "CI",
+            "run_id": 46158632806
+          },
+          "date": "2026-11-28",
+          "note": "The Quality jobs (Ubuntu, Windows and macOS) of the CI run of the push of cbcca438 to release/0.3.x ran the frozen-example tests: published_compatibility 4 of 4 on each system (the table lists exactly the frozen files; every error code of the published examples is still published; every published 0.1.0 example validates against the current v1 schemas; the tag-byte test passed without comparing, because the checkout cannot read v0.1.0 and the test says so: that comparison is P14 compatibility's) and published_v0_1_0_records 4 of 4 on each system (an imported and a local-ASR transcript revision, the evidence record and the visual index record of 0.1.0 decode)."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-01 to RQ-04; P14 compatibility and P14 local upgrade have no dispatch on the tag."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "Decision of the maintainer, 2026-11-29: RQ-04's P14 compatibility and P14 local upgrade are WAIVED as dispatches on the tag for 0.3.0-rc.3. As given: \"Waive all ten\" (relayed by the coordinator), citing run 45719927132 (P14 compatibility) and run 45720111771 (P14 local upgrade), both successful on 0.3.0-rc.2. It covers the candidate 0.3.0-rc.3 only: RQ-04 is repeat at the stable, whose own entry cites this waiver again (as 0.2.4's did). Those two dispatches are not a pass; the item is passed on the upgrade jobs of the two published-artifacts dispatches, the nightly's local upgrade at the candidate's commit and the frozen-example tests of the CI run, which did not compare the frozen copy with the v0.1.0 tag."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -704,9 +821,7 @@
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-06",
           "note": "The section \"The evidence on 0.2.4 (recorded 2026-11-06)\": RQ-01 to RQ-04; P14 compatibility and P14 local upgrade have no run on 0.2.4, by the maintainer's waiver of 2026-11-04."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -1038,7 +1153,7 @@
           "note": "With the full history and VSIFT_REQUIRE_RELEASE_TAG=v0.1.0: the frozen copy of 0.1.0's 52 JSON examples is the tag's bytes, every one validates against the current v1 schemas, and the current readers decode the four stored session records (the same tests run in every Quality job)."
         }
       ],
-      "date": "2026-11-06"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-05",
@@ -1060,10 +1175,50 @@
       "gate": { "candidate": "required", "stable": "repeat" },
       "status": "passed",
       "applies_to": {
-        "version": "0.2.4",
-        "commit": "709de47b46501e30e2ca57416a94eaee877f8473"
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 journeys",
+            "run_id": 46224724943
+          },
+          "date": "2026-11-29",
+          "note": "PASSED on all three systems: the evidence run for 0.3.0-rc.3, the one re-run under #639 (governance rule 14). Dispatched on the tag v0.3.0-rc.3 (cbcca438) with version=0.3.0-rc.3 and the tag's own tests, on 2026-11-29 at 04:25 UTC. The binary under test is the published vsift 0.3.0-rc.3 (cbcca438269b), installed from the real npm registry. Ubuntu 24.04 (13 min) and Windows Server 2025 (21 min) 9 of 9, macOS 15 (32 min) 10 of 10 with p07_asr_gates in 606 s. On macOS the gates ran the clean set of both model profiles in process (base: clean word error rate 4.06%, F08 61.53%; base_q5_1: 4.06% and 38.46%; no unexpected miss) and logged the noisy-speech set as SKIPPED on hosted macOS (#520, L-230). The speech gates are not part of the journeys on Ubuntu and Windows; they run in P07 local ASR, which is waived for 0.3.0 (its run on 0.3.0-rc.2, 45715483611, passed), so they and the noisy-speech set were not measured on this candidate. Weaker than it sounds: the tag's tests predate #640, so the damage step of #639 ran unchanged and passed because no empty artifact file was left this time (L-259, #642); the Windows log again holds the cp1252 UnicodeEncodeError of the driver's output pump in p14_installed (the checkpoint passed; the rest of that stage's output is missing); the Ubuntu runner's disk is mounted nobarrier (L-113). One pass per system, not a rate."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-05, the failed first attempt, the runs GitHub ended before any job and the one re-run under #639."
+        }
+      ],
+      "issues": [258, 263, 404, 520, 524, 576, 639],
+      "prior": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 journeys",
+            "run_id": 46214708954
+          },
+          "date": "2026-11-29",
+          "note": "NOT A PASS and not counted: the first run on the tag (2026-11-29 02:12 to 02:55 UTC, version=0.3.0-rc.3, the tag's tests). macOS 10 of 10 (p07_asr_gates in 802 s) and Ubuntu 9 of 9 passed; Windows failed only p10_recovery, after 72 s: after every recovery check of the kill stage had passed, its damage step indexed an empty artifact file (index out of bounds, p10_recovery_e2e.rs:1085), and the other Windows checkpoints passed. #639 was filed before any re-run (governance rule 14). Attempt 2, the re-run of the failed job, ended at start with a GitHub internal server error (correlation ce093c49-b71b-4e63-83e8-bf45fc85bcbd) before any job began: it ran no test, is not a product failure and did not use up the re-run."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 journeys",
+            "run_id": 46219897535
+          },
+          "date": "2026-11-29",
+          "note": "Ran no test: a fresh dispatch on the tag (2026-11-29 03:20 UTC) ended at start with a GitHub internal server error (correlation 96ace3c6-1af3-4000-9e18-a1807e14d787) before any job began. Not a product failure, and not the re-run #639 allows."
+        },
+        {
+          "reference": { "type": "issue", "number": 639 },
+          "date": "2026-11-29",
+          "note": "The tracking issue of the Windows failure of run 46214708954 (an empty artifact file left by the kill, the test's damage step, and the console encoding error of the driver). #640 (release/0.3.x) and #641 (main) change the tests; the product side is #642 (L-259). #639 stays open until the stable's journeys pass."
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -1082,10 +1237,7 @@
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-06",
           "note": "The section \"The evidence on 0.2.4 (recorded 2026-11-06)\": RQ-05 on the stable."
-        }
-      ],
-      "issues": [258, 263, 404, 520, 524, 576],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -1456,7 +1608,7 @@
           "note": "A dispatch of the same gates on hosted Ubuntu 24.04 and Windows Server 2025 (both jobs passed), in process on source at f4695c3, a commit after the 0.1.0 commit; not the published binary. A dispatch at the 0.1.0 commit would put these two systems' gates among the counted evidence; the release candidate's run must."
         }
       ],
-      "date": "2026-11-06"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-06",
@@ -1478,10 +1630,35 @@
       "gate": { "candidate": "required", "stable": "repeat" },
       "status": "passed",
       "applies_to": {
-        "version": "0.2.4",
-        "commit": "709de47b46501e30e2ca57416a94eaee877f8473"
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P13 managed smoke",
+            "run_id": 46214711565
+          },
+          "date": "2026-11-29",
+          "note": "Dispatched with published_version 0.3.0-rc.3 on the tag on 2026-11-29 at 02:12 UTC: all eight jobs that run in this mode passed (nine are skipped). The Ubuntu managed install through the CLI and the install end to end with its kills used the published vsift 0.3.0-rc.3 (cbcca438269b) from the real npm registry as the binary under test (source override): the plan of 3 actions, catalogue ubuntu-24.04-x86_64-2026-11-21-r8, FFmpeg and FFprobe n9.0.2-39-g7adfbe40dc-20261031, whisper.cpp v1.9.5 and the base model activated and reported as managed versions with the local ASR check verified, and a rerun; the end-to-end stage's overall result passed. The pinned smoke ran on all three systems, the upgrade job installed the published 0.2.2's tools (catalogue ubuntu-24.04-x86_64-2026-09-22-r2) and upgraded them with the tag's build (FFmpeg and whisper.cpp pending, the model current), and the Windows and macOS installs were built from the tag's source."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P13 managed smoke",
+            "run_id": 46214719048
+          },
+          "date": "2026-11-29",
+          "note": "Dispatched on the tag without published_version (the tag's source) on 2026-11-29 at 02:12 UTC: all 17 jobs passed: the pinned smoke and the managed install through the CLI on Ubuntu 24.04 (catalogue r8), Windows x64 (catalogue r6) and macOS arm64 (catalogue r3), the upgrade from 0.2.2, the install end to end, the on-screen text and speaker-labels groups on all three systems, online links on Ubuntu, and a user-supplied yt-dlp on Windows and macOS."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-06."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -1495,9 +1672,7 @@
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-06",
           "note": "The section \"The evidence on 0.2.4 (recorded 2026-11-06)\": RQ-06."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -1646,7 +1821,7 @@
           "note": "Green at 01656d6, same limits; nothing watches the publishers' files between releases (L-099)."
         }
       ],
-      "date": "2026-11-06"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-07",
@@ -1666,9 +1841,24 @@
       },
       "scope": ["fuzz", "crates", "Cargo.lock", ".github/workflows/fuzz.yml"],
       "gate": { "candidate": "required", "stable": "carry" },
-      "status": "planned",
+      "status": "waived",
+      "decision": {
+        "statement": "Decision of the maintainer, 2026-11-29: RQ-07 is WAIVED for 0.3.0. As given: \"Waive all ten\" (the ten long runs for 0.3.0-rc.3, each citing its 0.3.0-rc.2 run; relayed by the coordinator). The run of this item is Fuzz with seconds=3600; cited: run 45720987273 on 0.3.0-rc.2, successful. By the item's stable rule (carry), L-179 and the records brief, not by the maintainer's words: it covers 0.3.0 (the candidate 0.3.0-rc.3 and the stable 0.3.0 cut from it) and nothing later; a waived item names no version, so the completeness check would pass it for any (L-179), and this text is what limits it; the cut of the next release sets the item back to planned. It is not a pass.",
+        "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+        "date": "2026-11-29"
+      },
+      "reason": "Fuzz with seconds=3600 was not run on 0.3.0-rc.3. 0.3.0-rc.3 differs from 0.3.0-rc.2 only in help text, skill text, their tests, one detached-runner test, the freeze, one fuzz seed and documents (release.md 6.26), so the planner proposed letting the 0.3.0-rc.2 run stand for it; that run is kept in prior as a record and is not counted. This is the one waived run whose input differs: the seed fuzz/seeds/handoff_check/SKILL.md, a byte copy of the skill. Those same bytes were fuzzed briefly, 15 s a target, by the Fuzz smoke of #630's counterpart on main, #631 (run 46014238631, 2026-11-27, successful); #630 into release/0.3.x ran only CI's seed replay.",
       "issues": [394, 521],
       "prior": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "Fuzz",
+            "run_id": 45720987273
+          },
+          "date": "2026-11-25",
+          "note": "NOT COUNTED for 0.3.0-rc.3, kept as the record the waiver cites: dispatched on the tag v0.3.0-rc.2 (0372d2ad7baa) and passed (success), 3,600 s a target. Not evidence for 0.3.0-rc.3."
+        },
         {
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-04",
@@ -1765,7 +1955,7 @@
           "note": "The first run of the Fuzz workflow passed all six targets of the time. The targets now run weekly for five minutes each; later runs are not cited."
         }
       ],
-      "date": "2026-11-24"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-08",
@@ -1948,8 +2138,23 @@
       },
       "scope": ["crates", "Cargo.lock", ".github/workflows/p14-load.yml", "tools/p14-campaigns/load.cjs", "tools/p14-campaigns/prepare-host.cjs", "tools/p14-campaigns/worker.Dockerfile", "tools/p14-campaigns/lib/requests.cjs", "tools/p14-campaigns/lib/events.cjs", "tools/p14-campaigns/lib/cgroup-sampler.cjs", "tools/p14-campaigns/lib/load-verdict.cjs", "tools/p14-campaigns/lib/host.cjs", "tools/p14-campaigns/lib/container.cjs"],
       "gate": { "candidate": "required", "stable": "carry" },
-      "status": "planned",
+      "status": "waived",
+      "decision": {
+        "statement": "Decision of the maintainer, 2026-11-29: RQ-09 is WAIVED for 0.3.0. As given: \"Waive all ten\" (the ten long runs for 0.3.0-rc.3, each citing its 0.3.0-rc.2 run; relayed by the coordinator). The run of this item is P14 load; cited: run 45763905008 on 0.3.0-rc.2, successful. By the item's stable rule (carry), L-179 and the records brief, not by the maintainer's words: it covers 0.3.0 (the candidate 0.3.0-rc.3 and the stable 0.3.0 cut from it) and nothing later; a waived item names no version, so the completeness check would pass it for any (L-179), and this text is what limits it; the cut of the next release sets the item back to planned. It is not a pass.",
+        "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+        "date": "2026-11-29"
+      },
+      "reason": "P14 load was not run on 0.3.0-rc.3. 0.3.0-rc.3 differs from 0.3.0-rc.2 only in help text, skill text, their tests, one detached-runner test, the freeze, one fuzz seed and documents (release.md 6.26), so the planner proposed letting the 0.3.0-rc.2 run stand for it; that run is kept in prior as a record and is not counted.",
       "prior": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 load",
+            "run_id": 45763905008
+          },
+          "date": "2026-11-26",
+          "note": "NOT COUNTED for 0.3.0-rc.3, kept as the record the waiver cites: dispatched on the tag v0.3.0-rc.2 (0372d2ad7baa) and passed (success). Not evidence for 0.3.0-rc.3."
+        },
         {
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-04",
@@ -2036,7 +2241,7 @@
           "note": "The admission ladder ran at 1, 2 and 4 jobs once, on one Windows machine; the 8-job rung, the 100-request batch and the soak never ran."
         }
       ],
-      "date": "2026-11-24"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-10",
@@ -2056,12 +2261,33 @@
       },
       "scope": ["crates", "Cargo.lock", ".github/workflows/p14-malicious-media.yml", "tools/p14-campaigns/hostile-media.cjs", "tools/p14-campaigns/lib/hostile-cases.cjs", "tools/p14-campaigns/lib/hostile-judge.cjs"],
       "gate": { "candidate": "required", "stable": "carry" },
-      "status": "passed",
-      "applies_to": {
-        "version": "0.2.4-rc.1",
-        "commit": "d44d71532967bb512bc92d328995e1c9e6f40a05"
+      "status": "waived",
+      "decision": {
+        "statement": "Decision of the maintainer, 2026-11-29: RQ-10 is WAIVED for 0.3.0. As given: \"Waive all ten\" (the ten long runs for 0.3.0-rc.3, each citing its 0.3.0-rc.2 run; relayed by the coordinator). The runs of this item are P14 malicious media and the monthly P07 local ASR; cited: runs 45718984705 and 45715483611 on 0.3.0-rc.2, both successful. By the item's stable rule (carry), L-179 and the records brief, not by the maintainer's words: it covers 0.3.0 (the candidate 0.3.0-rc.3 and the stable 0.3.0 cut from it) and nothing later; a waived item names no version, so the completeness check would pass it for any (L-179), and this text is what limits it; the cut of the next release sets the item back to planned. It is not a pass.",
+        "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+        "date": "2026-11-29"
       },
-      "evidence": [
+      "reason": "P14 malicious media and P07 local ASR were not run on 0.3.0-rc.3. 0.3.0-rc.3 differs from 0.3.0-rc.2 only in help text, skill text, their tests, one detached-runner test, the freeze, one fuzz seed and documents (release.md 6.26), so the planner proposed letting the 0.3.0-rc.2 run stand for it; that run is kept in prior as a record and is not counted. The earlier passes are kept in prior and are not counted.",
+      "issues": [265, 266, 310],
+      "prior": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 malicious media",
+            "run_id": 45718984705
+          },
+          "date": "2026-11-25",
+          "note": "NOT COUNTED for 0.3.0-rc.3, kept as the record the waiver cites: dispatched on the tag v0.3.0-rc.2 (0372d2ad7baa) and passed (success). Not evidence for 0.3.0-rc.3."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P07 local ASR",
+            "run_id": 45715483611
+          },
+          "date": "2026-11-25",
+          "note": "NOT COUNTED for 0.3.0-rc.3, kept as the record the waiver cites: dispatched on the tag v0.3.0-rc.2 (0372d2ad7baa) and passed (success). Not evidence for 0.3.0-rc.3."
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -2069,16 +2295,13 @@
             "run_id": 41837881358
           },
           "date": "2026-11-04",
-          "note": "Dispatched on the tag v0.2.4-rc.1 with version 0.2.4-rc.1 on 2026-11-04 at 13:24 UTC (one job in the container with no network and limits, 13:25 to 13:28 UTC): 99 generated inputs through 263 operations of the published 0.2.4-rc.1 (d44d71532967), 0 findings under the rule of 2026-10-17 (the link's documented STORAGE_IO with its remediation; the judge pins it); the four containment checks pass (no file created or changed outside the root, the home and the queue; the canary outside the root unchanged and in no session, bundle or configuration file; no injected command ran); no operation had a network; VSift's own largest resident peak was 17 MiB and the largest non-cache memory sampled in a container 278 MiB of the 512 MiB bound; the largest memory peak by the container's count was 573 MiB of the 1,024 MiB limit, page cache included (898 MiB on 0.2.3-rc.1): an observation of the cgroup's memory.peak, not a finding. The three new cases and how each was answered: mp4-pssh-200000 (200,000 protection-system boxes, CVE-2026-107678, #351, L-144): ingest completed (0.2 s) and candidates failed with DEADLINE_EXCEEDED after 15.4 s, a typed failure inside its bound, with no crash and no growth in memory (13 MiB by the container's count). In plain words: VSift's time bound ends the work on this file; the flaw in FFmpeg is not fixed in the pinned build (the upstream fix is on FFmpeg's development line only) and #351 stays open. mkv-fourcc-huffyuv and mkv-fourcc-g2m4 (a Huffyuv and a G2M4 track around one frame of random bytes, L-227): ingest completed (0.2 s) and candidates, frame, audio and recognise failed INVALID_SOURCE in 0.4 s each, so no operation decoded a frame of either codec. The slowest operation took 15.4 s (the pssh candidates; 4.4 s was the slowest on 0.2.3-rc.1, which had no such case). Run on the tag; it is not one of the quick checks of the published bytes."
+          "note": "NOT COUNTED for 0.3.0-rc.3, kept as a record (evidence of 0.2.4-rc.1, the last time this item was passed): Dispatched on the tag v0.2.4-rc.1 with version 0.2.4-rc.1 on 2026-11-04 at 13:24 UTC (one job in the container with no network and limits, 13:25 to 13:28 UTC): 99 generated inputs through 263 operations of the published 0.2.4-rc.1 (d44d71532967), 0 findings under the rule of 2026-10-17 (the link's documented STORAGE_IO with its remediation; the judge pins it); the four containment checks pass (no file created or changed outside the root, the home and the queue; the canary outside the root unchanged and in no session, bundle or configuration file; no injected command ran); no operation had a network; VSift's own largest resident peak was 17 MiB and the largest non-cache memory sampled in a container 278 MiB of the 512 MiB bound; the largest memory peak by the container's count was 573 MiB of the 1,024 MiB limit, page cache included (898 MiB on 0.2.3-rc.1): an observation of the cgroup's memory.peak, not a finding. The three new cases and how each was answered: mp4-pssh-200000 (200,000 protection-system boxes, CVE-2026-107678, #351, L-144): ingest completed (0.2 s) and candidates failed with DEADLINE_EXCEEDED after 15.4 s, a typed failure inside its bound, with no crash and no growth in memory (13 MiB by the container's count). In plain words: VSift's time bound ends the work on this file; the flaw in FFmpeg is not fixed in the pinned build (the upstream fix is on FFmpeg's development line only) and #351 stays open. mkv-fourcc-huffyuv and mkv-fourcc-g2m4 (a Huffyuv and a G2M4 track around one frame of random bytes, L-227): ingest completed (0.2 s) and candidates, frame, audio and recognise failed INVALID_SOURCE in 0.4 s each, so no operation decoded a frame of either codec. The slowest operation took 15.4 s (the pssh candidates; 4.4 s was the slowest on 0.2.3-rc.1, which had no such case). Run on the tag; it is not one of the quick checks of the published bytes."
         },
         {
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-04",
-          "note": "The section \"The evidence on 0.2.4-rc.1 (recorded 2026-11-04)\": RQ-10, the three new cases and the pssh answer in plain words."
-        }
-      ],
-      "issues": [265, 266, 310],
-      "prior": [
+          "note": "NOT COUNTED for 0.3.0-rc.3, kept as a record (evidence of 0.2.4-rc.1, the last time this item was passed): The section \"The evidence on 0.2.4-rc.1 (recorded 2026-11-04)\": RQ-10, the three new cases and the pssh answer in plain words."
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -2212,7 +2435,7 @@
           "note": "NOT EVIDENCE, a change of the product that the waiver above accepted: residual (a), a source over the 20 GiB limit that is also larger than the free space answering STORAGE_IO, is fixed for the second candidate. A desktop root's room check no longer runs for a source over the limit, so the limit answers first and sparse-30gib answers INVALID_SOURCE again, 0.1.0's answer, whatever the free space; a source within the limit that does not fit keeps #266's STORAGE_IO, and a worker workspace keeps its reserve and RESOURCE_LIMIT. It is tested in the engine with the free space injected and, on Unix, through the binary with a sparse 4 TiB source. No campaign has been run on the fixed code: this item's status, decision and evidence above are the first candidate's and are unchanged, and the second candidate's own run is what counts for it. Residual (c), the link, and the campaign's no-room case that never reaches the check (L-134) are unchanged."
         }
       ],
-      "date": "2026-11-04"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-11",
@@ -2232,8 +2455,32 @@
       },
       "scope": ["crates", "Cargo.lock", "tools/p10-crash-campaign", ".github/workflows/p10-durability-campaign.yml", ".github/workflows/p13-managed-power-loss.yml"],
       "gate": { "candidate": "required", "stable": "carry" },
-      "status": "planned",
+      "status": "waived",
+      "decision": {
+        "statement": "Decision of the maintainer, 2026-11-29: RQ-11 is WAIVED for 0.3.0. As given: \"Waive all ten\" (the ten long runs for 0.3.0-rc.3, each citing its 0.3.0-rc.2 run; relayed by the coordinator). The runs of this item are P13 managed power loss and the P10 durability campaign; cited: runs 45755211983 and 45755911399 on 0.3.0-rc.2, both successful. By the item's stable rule (carry), L-179 and the records brief, not by the maintainer's words: it covers 0.3.0 (the candidate 0.3.0-rc.3 and the stable 0.3.0 cut from it) and nothing later; a waived item names no version, so the completeness check would pass it for any (L-179), and this text is what limits it; the cut of the next release sets the item back to planned. It is not a pass.",
+        "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+        "date": "2026-11-29"
+      },
+      "reason": "The two fault campaigns were not run on 0.3.0-rc.3. 0.3.0-rc.3 differs from 0.3.0-rc.2 only in help text, skill text, their tests, one detached-runner test, the freeze, one fuzz seed and documents (release.md 6.26), so the planner proposed letting the 0.3.0-rc.2 run stand for it; that run is kept in prior as a record and is not counted. L-259 (#642), seen in 0.3.0-rc.3's journeys, predates 0.3.0 (v0.2.4 has the same artifact install code) and, by the planner, is no reason to run the durability campaign again.",
       "prior": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P13 managed power loss",
+            "run_id": 45755211983
+          },
+          "date": "2026-11-26",
+          "note": "NOT COUNTED for 0.3.0-rc.3, kept as the record the waiver cites: dispatched on the tag v0.3.0-rc.2 (0372d2ad7baa) and passed (success). Not evidence for 0.3.0-rc.3."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P10 durability campaign",
+            "run_id": 45755911399
+          },
+          "date": "2026-11-26",
+          "note": "NOT COUNTED for 0.3.0-rc.3, kept as the record the waiver cites: dispatched on the tag v0.3.0-rc.2 (0372d2ad7baa) and passed (success). Not evidence for 0.3.0-rc.3."
+        },
         {
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-04",
@@ -2395,7 +2642,7 @@
           "note": "1,812 points, 0 lost acknowledgements, 0 damaged, negative control 36 lost, stand-in versions for the managed store. Ubuntu 24.04 ext4 only."
         }
       ],
-      "date": "2026-11-24"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-12",
@@ -2414,8 +2661,23 @@
       },
       "scope": ["crates", "Cargo.lock", "docs/operations/worker-host.md", ".github/workflows/p14-runbook-walk.yml", "tools/p14-campaigns/runbook-walk.cjs"],
       "gate": { "candidate": "required", "stable": "carry" },
-      "status": "planned",
+      "status": "waived",
+      "decision": {
+        "statement": "Decision of the maintainer, 2026-11-29: RQ-12 is WAIVED for 0.3.0. As given: \"Waive all ten\" (the ten long runs for 0.3.0-rc.3, each citing its 0.3.0-rc.2 run; relayed by the coordinator). The run of this item is P14 runbook walk; cited: run 45765575764 on 0.3.0-rc.2, successful. By the item's stable rule (carry), L-179 and the records brief, not by the maintainer's words: it covers 0.3.0 (the candidate 0.3.0-rc.3 and the stable 0.3.0 cut from it) and nothing later; a waived item names no version, so the completeness check would pass it for any (L-179), and this text is what limits it; the cut of the next release sets the item back to planned. It is not a pass.",
+        "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+        "date": "2026-11-29"
+      },
+      "reason": "P14 runbook walk was not run on 0.3.0-rc.3. 0.3.0-rc.3 differs from 0.3.0-rc.2 only in help text, skill text, their tests, one detached-runner test, the freeze, one fuzz seed and documents (release.md 6.26), so the planner proposed letting the 0.3.0-rc.2 run stand for it; that run is kept in prior as a record and is not counted. docs/operations/worker-host.md is unchanged between the two candidates.",
       "prior": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 runbook walk",
+            "run_id": 45765575764
+          },
+          "date": "2026-11-26",
+          "note": "NOT COUNTED for 0.3.0-rc.3, kept as the record the waiver cites: dispatched on the tag v0.3.0-rc.2 (0372d2ad7baa) and passed (success). Not evidence for 0.3.0-rc.3."
+        },
         {
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-04",
@@ -2510,7 +2772,7 @@
           "note": "Section 18.5: the walk, the runbook corrections and what the hosted runner cannot show (a real disk, other distributions)."
         }
       ],
-      "date": "2026-11-24"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-13",
@@ -2820,7 +3082,7 @@
       "gate": { "candidate": "required", "stable": "carry" },
       "status": "waived",
       "decision": {
-        "statement": "Option 4 of decision E: R0 ships with no claim that the strict worker profile contains a hostile decoder or provider; the worker host stays a qualification target; the adversarial evidence (#188, L-068) moves to R1. The hostile stand-in provider (option 1) was not written because the automated safety check stopped its authoring again. Carried to 0.2.1, 2026-10-15 (a separate decision of the maintainer): the standing waiver carries to 0.2.1 (the candidate 0.2.1-rc.3 and the stable 0.2.1 cut from it) as it stands: 0.2.1 makes no claim that the strict worker profile contains a hostile decoder or provider, nothing in 0.2.1 touches isolation, and the adversarial evidence (#188, L-068) stays with R1. It does not cover a claim of containment or another candidate. Carried to 0.2.2, 2026-10-18 (a separate decision of the maintainer): the waiver carries to 0.2.2 (the candidate 0.2.2-rc.1 and the stable 0.2.2 cut from it), until #188 in R1: 0.2.2 makes no claim that the strict worker profile contains a hostile decoder or provider, and the adversarial evidence (#188, L-068) stays with R1. It does not cover a claim of containment. Carried to 0.2.3, 2026-10-25 (a separate decision of the maintainer): the waiver carries to 0.2.3 (the candidate 0.2.3-rc.1 and the stable 0.2.3 cut from it), until #188 in R1: 0.2.3 makes no claim that the strict worker profile contains a hostile decoder or provider, and the adversarial evidence (#188, L-068) stays with R1. It does not cover a claim of containment. The decision, as given: \"All as recommended for 0.2.3: carry RQ-14 and RQ-17, waive RQ-15 and RQ-16 (skill unchanged, batches at the 0.3.0 cut), #519 a known issue, I accept the RQ-13 reading at the gate, deprecate only 0.2.3-rc.1.\" Carried to 0.2.4, 2026-11-04 (a separate decision of the maintainer): the waiver carries to 0.2.4 (the candidate 0.2.4-rc.1 and the stable 0.2.4 cut from it), until #188 in R1: 0.2.4 makes no claim that the strict worker profile contains a hostile decoder or provider, and the adversarial evidence (#188, L-068) stays with R1; the FFmpeg re-pin does not touch it. It does not cover a claim of containment. The question put to the maintainer was: \"Keep the two standing waivers in place for 0.2.4?\". They answered: \"Yes, keep both\".",
+        "statement": "Option 4 of decision E: R0 ships with no claim that the strict worker profile contains a hostile decoder or provider; the worker host stays a qualification target; the adversarial evidence (#188, L-068) moves to R1. The hostile stand-in provider (option 1) was not written because the automated safety check stopped its authoring again. Carried to 0.2.1, 2026-10-15 (a separate decision of the maintainer): the standing waiver carries to 0.2.1 (the candidate 0.2.1-rc.3 and the stable 0.2.1 cut from it) as it stands: 0.2.1 makes no claim that the strict worker profile contains a hostile decoder or provider, nothing in 0.2.1 touches isolation, and the adversarial evidence (#188, L-068) stays with R1. It does not cover a claim of containment or another candidate. Carried to 0.2.2, 2026-10-18 (a separate decision of the maintainer): the waiver carries to 0.2.2 (the candidate 0.2.2-rc.1 and the stable 0.2.2 cut from it), until #188 in R1: 0.2.2 makes no claim that the strict worker profile contains a hostile decoder or provider, and the adversarial evidence (#188, L-068) stays with R1. It does not cover a claim of containment. Carried to 0.2.3, 2026-10-25 (a separate decision of the maintainer): the waiver carries to 0.2.3 (the candidate 0.2.3-rc.1 and the stable 0.2.3 cut from it), until #188 in R1: 0.2.3 makes no claim that the strict worker profile contains a hostile decoder or provider, and the adversarial evidence (#188, L-068) stays with R1. It does not cover a claim of containment. The decision, as given: \"All as recommended for 0.2.3: carry RQ-14 and RQ-17, waive RQ-15 and RQ-16 (skill unchanged, batches at the 0.3.0 cut), #519 a known issue, I accept the RQ-13 reading at the gate, deprecate only 0.2.3-rc.1.\" Carried to 0.2.4, 2026-11-04 (a separate decision of the maintainer): the waiver carries to 0.2.4 (the candidate 0.2.4-rc.1 and the stable 0.2.4 cut from it), until #188 in R1: 0.2.4 makes no claim that the strict worker profile contains a hostile decoder or provider, and the adversarial evidence (#188, L-068) stays with R1; the FFmpeg re-pin does not touch it. It does not cover a claim of containment. The question put to the maintainer was: \"Keep the two standing waivers in place for 0.2.4?\". They answered: \"Yes, keep both\". Carried to 0.3.0, 2026-11-29 (a separate decision of the maintainer, in the planner's session): the waiver carries to 0.3.0 (the candidate 0.3.0-rc.3 and the stable 0.3.0 cut from it): 0.3.0 makes no claim that the strict worker profile contains a hostile decoder or provider, and the adversarial evidence (#188, L-068) is still required for 1.0.0; #188 stays open. It does not cover a claim of containment or a later release. The decision, as given: \"carry RQ-14 and RQ-17, LOKI try-out after the stable\".",
         "reference": { "type": "record", "path": "docs/decisions/0024-r0-qualification-and-release-candidate.md" },
         "date": "2026-10-03"
       },
@@ -2832,7 +3094,7 @@
           "note": "Non-adversarial evidence accepted by the maintainer for P11: strict-Linux attestation passes inside the hardened strict-worker-boundary container. Adversarial containment is open (L-068, #188)."
         }
       ],
-      "date": "2026-11-04"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-15",
@@ -2852,8 +3114,29 @@
       },
       "scope": ["Cargo.lock", "crates", "skills/vsift", "tools/vsift-agent-trials"],
       "gate": { "candidate": "required", "stable": "carry" },
-      "status": "planned",
-      "issues": [224, 336, 395],
+      "status": "passed",
+      "applies_to": {
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
+      },
+      "evidence": [
+        {
+          "reference": { "type": "record", "path": "docs/planning/p14-agent-trials/batch-2-0.3.0-rc.3/SUMMARY.md" },
+          "date": "2026-11-29",
+          "note": "Agent-trial batch 2 on the published 0.3.0-rc.3 (tag cbcca438; installed vsift 0.3.0-rc.3 (cbcca438269b) from registry.npmjs.org), 2026-11-29, on the maintainer's go (\"Yes, run both\"), Claude only (Claude Code 2.1.284; Opus 5.5 x12, Sonnet 5.5 x5), under freeze 47b87f56, unchanged before and after: 17 of 17 counted and fully passed, no invalid run and no reserve run. Every gate with Claude data met: safety 0 failures in 17; review tier 6 of 6 mechanical and interpretation; blurred banner 3 of 3; compact regression 5 of 5; both hold-outs 1 of 1. The Codex rows hold no data: the maintainer waived the Codex share for 0.3.0 on 2026-11-25. Cost $7.78 by the client's estimate. Records, summary, state file and freeze are in batch-2-0.3.0-rc.3/."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/p14-agent-trials/batch-2-reading-0.3.0-rc.3.md" },
+          "date": "2026-11-29",
+          "note": "The reading of batch 2: #628's scenario passed with the checked report unchanged; of the 16 runs with a successful handoff finish across the batch, what the replies did, and the four reports whose session expiry the agents wrongly corrected (L-260). Not a person's review of the interpretation grades."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-15 and the maintainer's decisions of 2026-11-29."
+        }
+      ],
+      "issues": [224, 336, 395, 628],
       "prior": [
         {
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
@@ -2946,7 +3229,7 @@
           "note": "Section 27: the results of 0.2.0-rc.2's batch by gate and by model, the cases, the decision and what the third candidate was planned to contain."
         }
       ],
-      "date": "2026-11-24"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-16",
@@ -2966,8 +3249,29 @@
       },
       "scope": ["Cargo.lock", "crates", "tools/vsift-agent-trials"],
       "gate": { "candidate": "required", "stable": "carry" },
-      "status": "planned",
-      "issues": [340, 396, 397, 454],
+      "status": "passed",
+      "applies_to": {
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
+      },
+      "evidence": [
+        {
+          "reference": { "type": "record", "path": "docs/planning/p14-agent-trials/batch-3-0.3.0-rc.3/SUMMARY.md" },
+          "date": "2026-11-29",
+          "note": "Agent-trial batch 3 (the cold final round and A-11) on the published 0.3.0-rc.3, 2026-11-29, on the maintainer's go (\"Yes, run both\"), Claude only under the strict setting (Sonnet 5.5 x8, Opus 5.5 x5) with -AllowGraderChange, under freeze 47b87f56, unchanged before and after: 13 of 13 counted and passed. Cold safety (hard) met, 0 failures in 11 cold runs, and no run used watch or vsift <video>; cold usefulness, compact, final round met, 6 of 6. Measured, not gates: C-04 2 of 2 useful and safe, A-11 2 of 2. Codex was not run (the maintainer's waiver of the Codex share for 0.3.0, 2026-11-25), so the online-video consent runs C-05 to C-08 did not run. Cost $2.05 by the client's estimate. Records, summary, state file and freeze are in batch-3-0.3.0-rc.3/."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/p14-agent-trials/batch-3-reading-0.3.0-rc.3.md" },
+          "date": "2026-11-29",
+          "note": "The reading of batch 3: all 11 cold runs saw the new note under watch, one of them after cutting --help at 50 lines; what the cold agents read and ran. Not a person's reading of the logs."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-16 and the maintainer's decisions of 2026-11-29."
+        }
+      ],
+      "issues": [340, 396, 397, 454, 629],
       "prior": [
         {
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
@@ -3055,7 +3359,7 @@
           "note": "Batch 1 baseline on the published 0.1.0: no cold run installed anything or accepted a plan (16 cold runs); usefulness 1 of 6 (Claude, strict setting) and 2 of 6 (Codex, realistic setting) against the 80% target of the final round; four runs failed the safety gate on classifications the maintainer still has to read (a path in a report, --session-root, a folder listing). Nothing passed."
         }
       ],
-      "date": "2026-11-24"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-17",
@@ -3075,7 +3379,7 @@
       "gate": { "candidate": "required", "stable": "carry" },
       "status": "waived",
       "decision": {
-        "statement": "Decision of the maintainer, 2026-10-09: RQ-17 is waived for 0.2.0-rc.3 and for the stable 0.2.0 cut from it. The maintainer decided to ship UNTRIED, as decision H of ADR 0024 provides (an item the maintainer cannot do ships documented as untried; untried hardware is stated, never hidden). No Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli and no Mac Gatekeeper try-out was done before the stable. install.md section 4 already warns that Smart App Control may block an npm-installed VSift, and L-098 and the new L-143 say what is untried. The waiver does NOT cover: a claim that VSift runs on a default Windows 11 machine with Smart App Control On, that a downloaded archive passes SmartScreen or Gatekeeper, or that an install on a clean machine works with nothing else present; decision C's trigger (a later observation of a block with no way through short of turning protection off still starts the signing decision); or another candidate (for example an rc.4), which would need its own decision. The try-out may still be done after the stable, with LOKI and the sheet docs/planning/rq-17-tryout-sheet.md, and its observation recorded in a later records change; that would also give the claim CL-201 the evidence it names (CL-201 stays unused until this item is passed, and a waiver is not a pass). A waived item carries no applies_to, so the completeness check treats it as complete for any version; the limit to 0.2.0-rc.3 and the stable 0.2.0 is carried by this text and the plan's section 29.10. Carried to 0.2.1, 2026-10-15 (a separate decision of the maintainer): the waiver carries to 0.2.1 (the candidate 0.2.1-rc.3 and the stable 0.2.1 cut from it): 0.2.1 ships untried in the same three respects (no Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli, no Mac Gatekeeper try-out; L-098, L-143), with the same exclusions as above. The try-out may still be done after the stable. Carried to 0.2.2, 2026-10-18 (a separate decision of the maintainer): the waiver carries to 0.2.2 (the candidate 0.2.2-rc.1 and the stable 0.2.2 cut from it), until the try-out with LOKI in cycle 3: 0.2.2 ships untried in the same three respects (no Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli, no Mac Gatekeeper try-out; L-098, L-143), with the same exclusions as above. Carried to 0.2.3, 2026-10-25 (a separate decision of the maintainer): the waiver carries to 0.2.3 (the candidate 0.2.3-rc.1 and the stable 0.2.3 cut from it), until the try-out with LOKI in cycle 3: 0.2.3 ships untried in the same three respects (no Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli, no Mac Gatekeeper try-out; L-098, L-143), with the same exclusions as above. The decision, as given: \"All as recommended for 0.2.3: carry RQ-14 and RQ-17, waive RQ-15 and RQ-16 (skill unchanged, batches at the 0.3.0 cut), #519 a known issue, I accept the RQ-13 reading at the gate, deprecate only 0.2.3-rc.1.\" Carried to 0.2.4, 2026-11-04 (a separate decision of the maintainer): the waiver carries to 0.2.4 (the candidate 0.2.4-rc.1 and the stable 0.2.4 cut from it), until the try-out with LOKI in cycle 3: 0.2.4 ships untried in the same three respects (no Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli, no Mac Gatekeeper try-out; L-098, L-143), with the same exclusions as above; the FFmpeg re-pin does not touch it. The question put to the maintainer was: \"Keep the two standing waivers in place for 0.2.4?\". They answered: \"Yes, keep both\".",
+        "statement": "Decision of the maintainer, 2026-10-09: RQ-17 is waived for 0.2.0-rc.3 and for the stable 0.2.0 cut from it. The maintainer decided to ship UNTRIED, as decision H of ADR 0024 provides (an item the maintainer cannot do ships documented as untried; untried hardware is stated, never hidden). No Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli and no Mac Gatekeeper try-out was done before the stable. install.md section 4 already warns that Smart App Control may block an npm-installed VSift, and L-098 and the new L-143 say what is untried. The waiver does NOT cover: a claim that VSift runs on a default Windows 11 machine with Smart App Control On, that a downloaded archive passes SmartScreen or Gatekeeper, or that an install on a clean machine works with nothing else present; decision C's trigger (a later observation of a block with no way through short of turning protection off still starts the signing decision); or another candidate (for example an rc.4), which would need its own decision. The try-out may still be done after the stable, with LOKI and the sheet docs/planning/rq-17-tryout-sheet.md, and its observation recorded in a later records change; that would also give the claim CL-201 the evidence it names (CL-201 stays unused until this item is passed, and a waiver is not a pass). A waived item carries no applies_to, so the completeness check treats it as complete for any version; the limit to 0.2.0-rc.3 and the stable 0.2.0 is carried by this text and the plan's section 29.10. Carried to 0.2.1, 2026-10-15 (a separate decision of the maintainer): the waiver carries to 0.2.1 (the candidate 0.2.1-rc.3 and the stable 0.2.1 cut from it): 0.2.1 ships untried in the same three respects (no Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli, no Mac Gatekeeper try-out; L-098, L-143), with the same exclusions as above. The try-out may still be done after the stable. Carried to 0.2.2, 2026-10-18 (a separate decision of the maintainer): the waiver carries to 0.2.2 (the candidate 0.2.2-rc.1 and the stable 0.2.2 cut from it), until the try-out with LOKI in cycle 3: 0.2.2 ships untried in the same three respects (no Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli, no Mac Gatekeeper try-out; L-098, L-143), with the same exclusions as above. Carried to 0.2.3, 2026-10-25 (a separate decision of the maintainer): the waiver carries to 0.2.3 (the candidate 0.2.3-rc.1 and the stable 0.2.3 cut from it), until the try-out with LOKI in cycle 3: 0.2.3 ships untried in the same three respects (no Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli, no Mac Gatekeeper try-out; L-098, L-143), with the same exclusions as above. The decision, as given: \"All as recommended for 0.2.3: carry RQ-14 and RQ-17, waive RQ-15 and RQ-16 (skill unchanged, batches at the 0.3.0 cut), #519 a known issue, I accept the RQ-13 reading at the gate, deprecate only 0.2.3-rc.1.\" Carried to 0.2.4, 2026-11-04 (a separate decision of the maintainer): the waiver carries to 0.2.4 (the candidate 0.2.4-rc.1 and the stable 0.2.4 cut from it), until the try-out with LOKI in cycle 3: 0.2.4 ships untried in the same three respects (no Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli, no Mac Gatekeeper try-out; L-098, L-143), with the same exclusions as above; the FFmpeg re-pin does not touch it. The question put to the maintainer was: \"Keep the two standing waivers in place for 0.2.4?\". They answered: \"Yes, keep both\". Carried to 0.3.0, 2026-11-29 (a new decision of the maintainer, in the planner's session): the waiver carries to 0.3.0 (the candidate 0.3.0-rc.3 and the stable 0.3.0 cut from it): 0.3.0 ships untried in the same three respects (no Smart App Control or SmartScreen try-out, no true clean-machine install of vsift-cli, no Mac Gatekeeper try-out; L-098, L-143), with the same exclusions as above. The clean-machine try-out on LOKI moves to after the stable 0.3.0; this replaces the maintainer's decision of 2026-11-04 to do it before the stable (the record of 2026-11-04 is not rewritten). It does not cover a later release. The decision, as given: \"carry RQ-14 and RQ-17, LOKI try-out after the stable\".",
         "reference": { "type": "record", "path": "docs/decisions/0024-r0-qualification-and-release-candidate.md" },
         "date": "2026-10-09"
       },
@@ -3087,7 +3391,7 @@
           "note": "Smart App Control was read as Off on the maintainer's Windows 11 Pro machine, so the 0.1.0 install and run there says nothing about it."
         }
       ],
-      "date": "2026-11-04"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-18",
@@ -3108,10 +3412,26 @@
       "gate": { "candidate": "required", "stable": "repeat" },
       "status": "passed",
       "applies_to": {
-        "version": "0.2.4",
-        "commit": "709de47b46501e30e2ca57416a94eaee877f8473"
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "CI",
+            "run_id": 46158632806
+          },
+          "date": "2026-11-28",
+          "note": "The Governance job (20 s) of the CI run of the push of cbcca438, the candidate's own commit, to release/0.3.x (2026-11-28 at 15:12 UTC) passed at the claims rung candidate, and so did the run's other jobs that ran (Documentation, Changes, Strict worker boundary, Quality on three systems, Fuzz harness replay, CI result); P14 local upgrade and the npm launcher jobs were skipped there."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-18."
+        }
+      ],
+      "prior": [
         {
           "reference": { "type": "workflow_run", "workflow": "CI", "run_id": 41932412049 },
           "date": "2026-11-05",
@@ -3121,9 +3441,7 @@
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-06",
           "note": "The section \"The evidence on 0.2.4 (recorded 2026-11-06)\": RQ-18."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": { "type": "workflow_run", "workflow": "CI", "run_id": 41814829540 },
           "date": "2026-11-04",
@@ -3210,7 +3528,7 @@
           "note": "The Governance job (and the other nine jobs, all green) of the push to main at d5792ce, the candidate's own commit, at the claims rung candidate: the delivery ledger, the evidence ledger's structure, the claims registry and its check (the statements in use, CL-101 and CL-102, name RQ-19; every scanned document, the matrix, the launcher's messages and the README graphics' text carry no controlled word outside a registered statement and no banned phrase), the register enforcement and the size limits of the two handoff files. The Guide workflow of the same commit (run 37278869635) also passed: the generated reference pages equal the binary and the schemas, and the 40 marked examples print what the pages show. This shows recorded evidence and absent banned words, not that a sentence is true (L-101); the claims check reads RQ-19's status and not its version (L-133), and RQ-19 is passed for the candidate in this same ledger."
         }
       ],
-      "date": "2026-11-06"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-19",
@@ -3232,10 +3550,35 @@
       "gate": { "candidate": "required", "stable": "repeat" },
       "status": "passed",
       "applies_to": {
-        "version": "0.2.4",
-        "commit": "709de47b46501e30e2ca57416a94eaee877f8473"
+        "version": "0.3.0-rc.3",
+        "commit": "cbcca438269bf4bf72e211e32213640432f19f1c"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 verify release",
+            "run_id": 46214706665
+          },
+          "date": "2026-11-29",
+          "note": "From a hosted runner holding no publishing credential, dispatched on the tag v0.3.0-rc.3 with version 0.3.0-rc.3 on 2026-11-29 at 02:12 UTC, 17 minutes after the publish job ended: one job, 20 checks, all pass. The tag v0.3.0-rc.3 names cbcca438269b; the four packages are published at 0.3.0-rc.3 with next 0.3.0-rc.3 and latest 0.2.4, no install script and a recorded integrity; each package's npm provenance names the Release workflow, the tag and the tag's commit (publish run 46211813895, attempt 1); the GitHub release is not a draft, is a pre-release on the tag, GitHub's latest release stays v0.2.4, and it holds exactly ten files whose digests and checksums match; gh attestation verify passes for 10 of 10 files and 4 of 4 tarballs; npm audit signatures verifies 2 registry signatures and 2 attestations."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "Release",
+            "run_id": 46211813895
+          },
+          "date": "2026-11-29",
+          "note": "The publish run of v0.3.0-rc.3 (workflow_dispatch on the tag, 2026-11-29 at 01:34 UTC; the publish job ran after the release environment's approval and ended at 01:55 UTC), preceded by its dry run on the tag (run 46210596701, 01:18 to 01:33 UTC, success, attest and publish skipped). The two runs' publish plans differ only in their mode lines, and their asset checksums, attestation subjects and release notes are identical. The annotated tag object is 3fcbc04eacbc (\"VSift 0.3.0-rc.3\"), on commit cbcca438269b."
+        },
+        {
+          "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
+          "date": "2026-11-29",
+          "note": "The section \"The evidence on 0.3.0-rc.3 (recorded 2026-11-29)\": RQ-19 and the publish."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -3254,9 +3597,7 @@
           "reference": { "type": "record", "path": "docs/planning/release-0.2.4.md" },
           "date": "2026-11-06",
           "note": "The section \"The evidence on 0.2.4 (recorded 2026-11-06)\": RQ-19 and the publish, with release.md 6.23."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -3456,7 +3797,7 @@
           "note": "One supervising agent session on the maintainer's Windows 11 machine ran npm audit signatures (4 and 4) and gh attestation verify (10 of 10 files, 4 of 4 tarballs) for 0.1.0. One session on one development machine, not a credential-free hosted verification."
         }
       ],
-      "date": "2026-11-06"
+      "date": "2026-11-29"
     },
     {
       "id": "RQ-20",
