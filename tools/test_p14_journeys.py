@@ -9,6 +9,7 @@ compiled, and how a result is classified and reported.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 from pathlib import Path
@@ -369,6 +370,26 @@ class RunLoggedTests(unittest.TestCase):
             self.assertEqual(code, 3)
             self.assertTrue(drained)
             self.assertIn("line one", log.read_text(encoding="utf-8"))
+
+    def test_a_character_the_console_cannot_encode_does_not_stop_the_copy(self) -> None:
+        # The Windows runner's console is cp1252 (#639), which has no U+540D or U+524D. The
+        # command writes UTF-8 bytes itself, so its own console encoding does not matter.
+        console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+        script = ("import sys; "
+                  "sys.stdout.buffer.write('hostile \\u540d\\u524d.mp4\\nafter it\\n'.encode())")
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "hostile.log"
+            with mock.patch.object(journeys.sys, "stdout", console):
+                code, _, drained = journeys.run_logged(
+                    [sys.executable, "-c", script], log,
+                    cwd=Path(temporary), env=dict(os.environ), timeout=60)
+            console.flush()
+            shown = console.buffer.getvalue().decode("cp1252")
+            self.assertEqual(code, 0)
+            self.assertTrue(drained)
+            self.assertIn("hostile ??.mp4", shown)
+            self.assertIn("after it", shown)
+            self.assertIn("hostile 名前.mp4\nafter it", log.read_text(encoding="utf-8"))
 
     def test_a_command_past_its_deadline_is_stopped(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
