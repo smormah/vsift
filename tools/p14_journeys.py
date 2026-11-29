@@ -326,6 +326,19 @@ def kill_tree(process: subprocess.Popen[bytes]) -> bool:
     return True
 
 
+def echo(text: str) -> None:
+    """Copy a command's output to the job log; a character the console cannot show never stops it.
+
+    The Windows runner's console is cp1252, which cannot encode every character a command
+    prints (a hostile file name, #639). Such a character is written as '?' there; the stage
+    log keeps it, being UTF-8. Raising instead would end the pump, and the rest of the
+    output would reach neither the job log nor the stage log.
+    """
+    encoding = sys.stdout.encoding or "utf-8"
+    sys.stdout.write(text.encode(encoding, errors="replace").decode(encoding, errors="replace"))
+    sys.stdout.flush()
+
+
 def run_logged(argv: list[str], log: Path, *, cwd: Path, env: dict[str, str],
                timeout: float) -> tuple[int | None, float, bool]:
     """Run a command, copy its output to the job log and to `log`.
@@ -352,8 +365,7 @@ def run_logged(argv: list[str], log: Path, *, cwd: Path, env: dict[str, str],
                 text = raw.decode("utf-8", errors="replace")
                 handle.write(text)
                 handle.flush()
-                sys.stdout.write(text)
-                sys.stdout.flush()
+                echo(text)
 
     thread = threading.Thread(target=pump, daemon=True)
     thread.start()
