@@ -24,8 +24,8 @@ import zipfile
 
 FFMPEG_URL = (
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
-    "autobuild-2026-10-31-12-59/"
-    "ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-9.0.zip"
+    "autobuild-2026-11-30-12-45/"
+    "ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1.zip"
 )
 WHISPER_URL = (
     "https://github.com/ggml-org/whisper.cpp/releases/download/"
@@ -39,8 +39,8 @@ MODEL_URL = (
 ARCHIVES = {
     "ffmpeg": (
         FFMPEG_URL,
-        168_715_328,
-        "9d37c564e0d01c18cde184a079fa6ef04d7d2783ada41da81d04165cc8f1a650",
+        178_485_182,
+        "b6542fbb6d391bab3c52f77210e2403b3804b90241c3099f8497d8f4ca772536",
     ),
     "whisper": (
         WHISPER_URL,
@@ -84,6 +84,12 @@ class HttpsRedirectsOnly(urllib.request.HTTPRedirectHandler):
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
             raise CandidateRejected("non-HTTPS or credential-bearing redirect")
         return super().redirect_request(request, fp, code, msg, headers, newurl)
+
+
+def safe_observed_line(value: str, limit: int) -> str:
+    """Keep candidate diagnostics printable and bounded in hosted job logs."""
+    return "".join(character if 32 <= ord(character) <= 126 else "?"
+                   for character in value[:limit])
 
 
 def verified_download(url: str, destination: Path, expected_size: int, expected_hash: str) -> None:
@@ -222,8 +228,17 @@ def main() -> None:
         ffmpeg = ffmpeg_dir / "bin/ffmpeg.exe"
         ffprobe = ffmpeg_dir / "bin/ffprobe.exe"
         whisper = whisper_dir / "whisper-cli.exe"
-        print("ffmpeg:", run_bounded([str(ffmpeg), "-version"], work, 15,
-                                     work / "ffmpeg-version.log").splitlines()[0])
+        version_output = run_bounded([str(ffmpeg), "-version"], work, 15,
+                                     work / "ffmpeg-version.log")
+        print("ffmpeg:", safe_observed_line(version_output.splitlines()[0], 250))
+        # The build's own configure line: the evidence of what the publisher
+        # linked, which its build scripts can only suggest (the Ubuntu smoke
+        # prints it too).
+        configuration = next((line for line in version_output.splitlines()
+                              if line.startswith("configuration:")), None)
+        if configuration is None or len(configuration) > 3000:
+            raise CandidateRejected("pinned FFmpeg build configuration was not captured")
+        print("ffmpeg build configuration:", safe_observed_line(configuration, 3000))
         print("ffprobe:", run_bounded([str(ffprobe), "-version"], work, 15,
                                       work / "ffprobe-version.log").splitlines()[0])
         print("ffprobe:", run_bounded([str(ffprobe), "-v", "error", "-show_format", str(fixture)],

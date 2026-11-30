@@ -24,6 +24,7 @@ from p06_windows_candidate_smoke import (
     MODEL_SIZE,
     MODEL_URL,
     run_bounded,
+    safe_observed_line,
     validate_archive_path,
     verified_download,
 )
@@ -31,16 +32,16 @@ from p06_windows_candidate_smoke import (
 
 FFMPEG_URL = (
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
-    "autobuild-2026-10-31-12-59/"
-    "ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0.tar.xz"
+    "autobuild-2026-11-30-12-45/"
+    "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz"
 )
 WHISPER_URL = (
     "https://github.com/ggml-org/whisper.cpp/releases/download/"
     "b5454/whisper-bin-ubuntu-x64.tar.gz"
 )
 ARCHIVES = {
-    "ffmpeg": (FFMPEG_URL, 136_027_168,
-               "6046d6731b26f58887e953561551d254a6eec9fbca4100dfeab56e19af8328d5"),
+    "ffmpeg": (FFMPEG_URL, 58_722_972,
+               "bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6"),
     "whisper": (WHISPER_URL, 10_364_195,
                 "a72becf15d7917f990f6313867a52638b82b7f9ef237fb0c980dac56a135781c"),
 }
@@ -78,12 +79,6 @@ ALIASES = {
     "libwhisper.so.1": "libwhisper.so.1.9.5",
     "libwhisper.so": "libwhisper.so.1",
 }
-
-
-def safe_observed_line(value: str, limit: int) -> str:
-    """Keep candidate diagnostics printable and bounded in hosted job logs."""
-    return "".join(character if 32 <= ord(character) <= 126 else "?"
-                   for character in value[:limit])
 
 
 def extract_candidate(archive_path: Path, destination: Path,
