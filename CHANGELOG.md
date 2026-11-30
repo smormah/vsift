@@ -8,12 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
-- **The managed FFmpeg moves to the 9.1 line on every system, with the fixes of four High FFmpeg records the build of 2026-10-31 lacks ([#645](https://github.com/smormah/vsift/issues/645) and [#351](https://github.com/smormah/vsift/issues/351) stay open; [L-261](docs/planning/known-limits.md#l-261) resolved; for `0.3.0-rc.4`).**
+- **The managed FFmpeg moves to the 9.1 line on every system, with the fixes of four High FFmpeg records the build of 2026-10-31 lacks ([#645](https://github.com/smormah/vsift/issues/645) and [#351](https://github.com/smormah/vsift/issues/351) stay open; [L-261](docs/planning/known-limits.md#l-261) is fixed and watched until the stable; for `0.3.0-rc.4`).**
   - **The four records:** CVE-2026-125262 is a heap overflow in LCEVC decoding, on the H.264 and HEVC frame path. CVE-2026-125241 is a heap write in the FLIC decoder. CVE-2026-125210 and -125211 are heap corruption in `libaribcaption`. The last three are reached through the probe.
   - **The new pins:**
     - **Ubuntu:** BtbN's month-end build of 2026-11-30 (`autobuild-2026-11-30-12-45`), FFmpeg `n9.1-7-gb19b76de55`, 58,722,972 bytes.
     - **Windows:** its LGPL zip of the same commit, 178,485,182 bytes.
-    - **macOS:** VSift's own build of that commit, `ffmpeg-macos-v9.1.0.7-r1`.
+    - **macOS:** VSift's own build of that commit, `ffmpeg-macos-v9.1.0.7-r1`, 20,911,953 bytes. Its recipe and build script on this branch are `main`'s from [#648](https://github.com/smormah/vsift/pull/648), which built it.
   - **What else the new build fixes:** all 157 records the 9.0 line fixed since the old pin. That includes CVE-2026-107678 (an MP4 with very many `pssh` boxes, [L-144](docs/planning/known-limits.md#l-144)) and the five records of [L-227](docs/planning/known-limits.md#l-227).
   - **The fix check:** read with the ancestry tool over 267 records on 2026-11-30. Every fix the old pin or `n9.0.3` has is in the new build, and CVE-2026-125262's patch is upstream's own.
   - **For existing installs:** `setup check` on a managed install made by `0.2.4` to `0.3.0-rc.3` says its FFmpeg is superseded for security fixes. On Windows and macOS, such installs came from the pre-releases.
@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     - the XZ decoder memory goes from 128 MiB to 262,184 KiB;
     - the tar stream cap goes from 450,000,000 to 461,322,240 bytes.
   - **The Windows zip's expansion limit rises too,** from 411,498,134 to its measured 430,570,497 bytes (the maintainer's decision of 2026-11-30, "Yes, raise it").
-  - **Records:** ADR 0023's and ADR 0032's notes of 2026-11-30, `install.md`, and the register (L-261 resolved; L-122, L-144 and L-227 read against the new build).
+  - **Records:** ADR 0023's and ADR 0032's notes of 2026-11-30, `install.md`, and the register (L-261 fixed and set to `monitoring`, since the published `0.2.4` still ships the old build; L-122, L-144 and L-227 read against the new build).
 
 ### Tests (nothing that ships changes)
 

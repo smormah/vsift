@@ -11,7 +11,7 @@ SHA-256 like any publisher's file. An engine release is not a VSift release: VSi
 | --- | --- | --- | --- | --- |
 | `whisper-cli-macos` | whisper.cpp publishes no macOS command-line build | ggml-org/whisper.cpp v1.9.5 (`d1be6fde11ac`) | MIT | `macos-15` |
 | `whisper-cli-windows` | upstream's Windows build needs the Microsoft C runtime and OpenMP (hosted inventory, run 39604340709) | the same commit | MIT | `windows-2025` |
-| `ffmpeg-macos` | no publisher offers an LGPL static macOS build of the pinned version (the maintainer's decision D1) | FFmpeg `7adfbe40dcde` (`n9.0.2-39-g7adfbe40dc`, the build Ubuntu and Windows pin since `0.2.4`) | LGPL 2.1 or later | `macos-15` |
+| `ffmpeg-macos` | no publisher offers an LGPL static macOS build of the pinned version (the maintainer's decision D1) | FFmpeg `b19b76de5528` (`n9.1-7-gb19b76de55`, BtbN's 2026-11-30 month-end build, which Ubuntu and Windows pin from `0.3.0-rc.4`; `ffmpeg-macos-v9.0.2.39-r1`, from `n9.0.2-39`, stays published) | LGPL 2.1 or later | `macos-15` |
 | `ocr-runner` | VSift's own runner (ADR 0030), with ONNX Runtime 1.31.0's library and the two PP-OCRv5 models beside it, which ModelScope alone publishes | this repository's `crates/vsift-ocr-runner` at the tagged commit; Microsoft's `Microsoft.ML.OnnxRuntime` 1.31.0 NuGet package at nuget.org (the GitHub release archives went away on 2026-11-18, [L-254](../planning/known-limits.md#l-254)) and RapidOCR's ModelScope list v3.10.0, each by pinned size and SHA-256 (`tools/p16_ocr_runner.py stage`) | MIT or Apache-2.0 (runner), MIT (runtime), Apache-2.0 (models) | `ubuntu-22.04`, `windows-2025`, `macos-15` |
 
 An engine with several targets (the OCR runner) builds one leg per target; the plan merges the legs into one
@@ -22,7 +22,9 @@ release.
 `tools/engines/build-engine.sh <engine>`, on a GitHub-hosted runner only:
 
 1. reads `tools/engines/recipes/<engine>.env` (the engine's version `<upstream>-r<n>`, the upstream repository,
-   commit and tag, and the licence);
+   commit and tag, and the licence). For FFmpeg, `<upstream>` is the four numbers of its git description
+   `n<major>.<minor>[.<patch>]-<count>`, written `<major>.<minor>.<patch>.<count>`, where an absent patch is 0: `n9.0.2-39-g7adfbe40dc`
+   is `9.0.2.39` and `n9.1-7-gb19b76de55` is `9.1.0.7`, so their first builds are `9.0.2.39-r1` and `9.1.0.7-r1`;
 2. fetches exactly that upstream commit and refuses any other; when the recipe names a tag, the tag must name the
    same commit upstream;
 3. builds twice with `tools/engines/build-<engine>.sh` and compares the two builds file by file, byte for byte;
@@ -35,7 +37,8 @@ release.
    source `<engine>-<version>-source.tar.gz` (the upstream commit's tree, untouched), with `SHA256SUMS`.
 
 Each build script checks what it made: the executables link nothing but the system's libraries; FFmpeg reports the
-reviewed version banner (`n9.0.2-39-g7adfbe40dc-vsift-r<n>`) and was configured without `--enable-gpl`,
+reviewed version banner (`n9.1-7-gb19b76de55-vsift-r<n>`, the recipe's description; the script writes it as FFmpeg's
+`FF_VERSION` file, which 9.1 reads in place of `VERSION`) and was configured without `--enable-gpl`,
 `--enable-version3` or `--enable-nonfree`.
 
 ## Cutting an engine release

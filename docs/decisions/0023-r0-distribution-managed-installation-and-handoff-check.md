@@ -1495,7 +1495,11 @@ Status: **Accepted**; this note changes no accepted decision. It records a refre
 - **Three archive bounds moved, each by a recorded decision.** The maintainer answered "Yes, raise them" on 2026-11-29
   for the two Linux bounds, and "Yes, raise it" on 2026-11-30 for the Windows zip's expansion limit.
   [ADR 0007](0007-managed-runtime-provisioning.md)'s note of 2026-11-30 records all three.
-- **The 2026-10-31 build is listed as superseded for security fixes** on Ubuntu and Windows. A machine that installed
-  with `0.2.4` or a pre-release up to `0.3.0-rc.3` is told so by `setup check`. macOS lists it when its catalogue
-  moves to the engine `ffmpeg-macos-v9.1.0.7-r1`.
-- The catalogue revisions are `ubuntu-24.04-x86_64-2026-11-30-r9` and `windows-x86_64-2026-11-30-r7`.
+- **The 2026-10-31 build is listed as superseded for security fixes** on Ubuntu and Windows, and VSift's macOS build
+  of the same commit (`n9.0.2-39-g7adfbe40dc-vsift-r1`) on macOS. A machine that installed with `0.2.4` or a
+  pre-release up to `0.3.0-rc.3` is told so by `setup check`.
+- **macOS pins VSift's engine `ffmpeg-macos-v9.1.0.7-r1`,** built from the same commit (published 2026-11-30 by
+  run 46451118610 after the maintainer's approval). Its pins are the release's `.inventory.json` and `SHA256SUMS`,
+  read with `gh`; the archive is 20,911,953 bytes and its limits are its own inventory's, as for every engine.
+- The catalogue revisions are `ubuntu-24.04-x86_64-2026-11-30-r9`, `windows-x86_64-2026-11-30-r7` and
+  `macos-arm64-2026-11-30-r4`.

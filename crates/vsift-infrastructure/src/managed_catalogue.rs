@@ -42,8 +42,9 @@ const WINDOWS_CATALOGUE_REVISION: &str = "windows-x86_64-2026-11-30-r7";
 /// The macOS arm64 catalogue (ADR 0032). `r1` (2026-11-20) is the first
 /// revision: `FFmpeg` and whisper.cpp from `VSift`'s own engine releases, and
 /// the same model; `r2` (2026-11-20) adds the optional `ocr` group (W5b); `r3`
-/// (2026-11-21) adds the optional `speakers` group (W5c).
-const MACOS_CATALOGUE_REVISION: &str = "macos-arm64-2026-11-21-r3";
+/// (2026-11-21) adds the optional `speakers` group (W5c); `r4` (2026-11-30)
+/// re-pins `FFmpeg` to `VSift`'s build of the same 9.1 commit as the other pins.
+const MACOS_CATALOGUE_REVISION: &str = "macos-arm64-2026-11-30-r4";
 /// The publisher record of every engine `VSift` builds and publishes itself
 /// (`engines.yml`, ADR 0032 decision D): each archive is built twice and
 /// compared, attested, and pinned here from its release's `.inventory.json`.
@@ -80,12 +81,12 @@ const SPEAKER_EMBEDDING_SHA256: &str =
 /// runs on the install smoke's tone: the configuration it loaded, which it
 /// prints only after it has parsed both model paths.
 const EXPECTED_DIARIZER_FIRST_LINE: &str = "OfflineSpeakerDiarizationConfig(";
-const MACOS_FFMPEG_URL: &str = "https://github.com/smormah/vsift/releases/download/ffmpeg-macos-v9.0.2.39-r1/ffmpeg-macos-9.0.2.39-r1-macos-arm64.tar.gz";
+const MACOS_FFMPEG_URL: &str = "https://github.com/smormah/vsift/releases/download/ffmpeg-macos-v9.1.0.7-r1/ffmpeg-macos-9.1.0.7-r1-macos-arm64.tar.gz";
 /// The first-line prefixes of `VSift`'s macOS `FFmpeg` build: the same
 /// upstream commit as the other pins, with `VSift`'s revision as its extra
 /// version (`docs/operations/engines.md`).
-const EXPECTED_MACOS_FFMPEG_VERSION: &str = "ffmpeg version n9.0.2-39-g7adfbe40dc-vsift-r1";
-const EXPECTED_MACOS_FFPROBE_VERSION: &str = "ffprobe version n9.0.2-39-g7adfbe40dc-vsift-r1";
+const EXPECTED_MACOS_FFMPEG_VERSION: &str = "ffmpeg version n9.1-7-gb19b76de55-vsift-r1";
+const EXPECTED_MACOS_FFPROBE_VERSION: &str = "ffprobe version n9.1-7-gb19b76de55-vsift-r1";
 /// The reviewed `FFmpeg` publisher: the maintainer of the `FFmpeg-Builds`
 /// repository, whose month-end builds both `FFmpeg` pins come from.
 ///
@@ -328,8 +329,9 @@ pub fn accepted_windows_catalogue() -> Result<AcceptedManagedCatalogue, ManagedC
 /// publisher offers an LGPL static macOS build), and the same model.
 ///
 /// Its compatibility policy is the shared one with the banner of `VSift`'s
-/// `FFmpeg` build ([`macos_compatibility_policy`]). Like Windows it lists no
-/// superseded versions; its optional groups are `ocr` and `speakers`.
+/// `FFmpeg` build ([`macos_compatibility_policy`]). It lists one superseded
+/// version, the `FFmpeg` of `0.3.0-rc.1` to `rc.3`
+/// ([`macos_superseded_versions`]); its optional groups are `ocr` and `speakers`.
 ///
 /// # Errors
 ///
@@ -350,7 +352,7 @@ pub fn accepted_macos_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCat
             speaker_embedding_artifact()?,
         ],
         macos_compatibility_policy()?,
-        Vec::new(),
+        macos_superseded_versions(),
     )
 }
 
@@ -472,6 +474,18 @@ fn windows_superseded_versions() -> Vec<SupersededManagedVersion> {
     vec![SupersededManagedVersion {
         component: ManagedComponent::MediaTools,
         version: String::from("n9.0.2-39-g7adfbe40dc-20261031-win64"),
+        reason: SupersessionReason::SecurityFixes,
+    }]
+}
+
+/// The earlier reviewed versions the macOS pins replace: `VSift`'s build of the
+/// `FFmpeg` commit that the pre-releases `0.3.0-rc.1` to `rc.3` installed, which
+/// lacks the 9.1 commit's security fixes (L-261). whisper.cpp and the model
+/// have not been re-pinned on macOS.
+fn macos_superseded_versions() -> Vec<SupersededManagedVersion> {
+    vec![SupersededManagedVersion {
+        component: ManagedComponent::MediaTools,
+        version: String::from("n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64"),
         reason: SupersessionReason::SecurityFixes,
     }]
 }
@@ -1545,22 +1559,22 @@ const MACOS_WHISPER: EngineRelease = EngineRelease {
 };
 
 /// `FFmpeg` and `FFprobe` for macOS arm64, `VSift`'s LGPL static build of the
-/// same upstream commit as the other pins (`7adfbe40dc`, decision D1), with
+/// same upstream commit as the other pins (`b19b76de55`, decision D1), with
 /// `VideoToolbox`, `AudioToolbox` and zlib only. Its corresponding source is
 /// published in the same release. Inventory SHA-256
-/// `977c93ac3736e59c1cfa8de2ed0ffcb02459dfd229c8959f997f373af81663ce`,
-/// publish run 44380924394.
+/// `cb9da3f81bc5352456ed9dca339f433dfe019b0bce34273243fa530ff5e89d2d`,
+/// publish run 46451118610.
 const MACOS_FFMPEG: EngineRelease = EngineRelease {
     component: ManagedComponent::MediaTools,
-    version: "n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64",
-    tag: "ffmpeg-macos-v9.0.2.39-r1",
-    stem: "ffmpeg-macos-9.0.2.39-r1-macos-arm64",
+    version: "n9.1-7-gb19b76de55-vsift-r1-macos-arm64",
+    tag: "ffmpeg-macos-v9.1.0.7-r1",
+    stem: "ffmpeg-macos-9.1.0.7-r1-macos-arm64",
     url: MACOS_FFMPEG_URL,
-    archive_bytes: 20_546_705,
-    archive_sha256: "6d44a5a18ab3e253975874627763dc6ac110f57eda87a72d75c0f3e7f4b7fe01",
+    archive_bytes: 20_911_953,
+    archive_sha256: "a6ddd2ab3040a7d58400221ba2704c935c81e1cb7d33bd60b2618516e967db49",
     entries: 6,
-    expanded_bytes: 43_342_607,
-    tar_stream_bytes: 43_356_160,
+    expanded_bytes: 44_115_445,
+    tar_stream_bytes: 44_124_160,
     files: &[
         (
             "COPYING.LGPLv2.1",
@@ -1570,25 +1584,25 @@ const MACOS_FFMPEG: EngineRelease = EngineRelease {
         ),
         (
             "LICENSE.md",
-            4_346,
-            "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af",
+            4_352,
+            "e6dc72d5665a1ebd6dcc841de59278dad4ca77ecc47b03f1064a55c3e9ea8bb8",
             false,
         ),
         (
             "bin/ffmpeg",
-            21_743_608,
-            "f1caaadcf9d4f53d988b59a7feefac8cf6ad32dfa0f1d09f958d4573d98759ea",
+            22_138_248,
+            "eafdffd0577c8c783d5c26819f3d0fa98677e2844047d149ccd5ad53dbf94f7c",
             true,
         ),
         (
             "bin/ffprobe",
-            21_568_136,
-            "24893fd88308056ec17174055e4bb69e6327fd49fb3ec5d154b4be7313b01b5e",
+            21_946_328,
+            "c52a1c7a01d08462684dd4194daff4b19a3497d94bef36381415c74d4cfa3d16",
             true,
         ),
     ],
     licence: "LGPL-2.1-or-later (configured without GPL or nonfree parts)",
-    notice_url: "https://github.com/FFmpeg/FFmpeg/blob/7adfbe40dcde598f93a6963d2f7b22cd75202ccc/COPYING.LGPLv2.1",
+    notice_url: "https://github.com/FFmpeg/FFmpeg/blob/b19b76de5528db185d0887a931957afbb16d3194/COPYING.LGPLv2.1",
     trust_limit: "VSift's own static build, built twice and compared byte for byte and attested, with its corresponding source in the same release. It has no dav1d, so AV1 has no software decoder (L-216). Checked on hosted macOS arm64 runners only; legal clearance is not claimed.",
 };
 
@@ -2653,7 +2667,7 @@ mod tests {
         let macos = accepted_catalogue(ManagedTarget::MacOsArm64)?.ok_or("no macOS catalogue")?;
         assert_eq!(macos, accepted_macos_catalogue()?);
         assert_eq!(macos.target, ManagedTarget::MacOsArm64);
-        assert_eq!(macos.revision, "macos-arm64-2026-11-21-r3");
+        assert_eq!(macos.revision, "macos-arm64-2026-11-30-r4");
         for catalogue in [&windows, &macos] {
             let components: Vec<ManagedComponent> = catalogue
                 .artifacts
@@ -2697,6 +2711,19 @@ mod tests {
         );
         assert_eq!(superseded.reason, SupersessionReason::SecurityFixes);
         assert_eq!(windows.superseded.len(), 1);
+        // macOS names its FFmpeg build of `0.3.0-rc.1` to `rc.3` as superseded.
+        let superseded = macos
+            .update_for(
+                ManagedComponent::MediaTools,
+                "n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64",
+            )
+            .ok_or("the macOS FFmpeg of rc.1 to rc.3 is not reported as superseded")?;
+        assert_eq!(
+            superseded.reviewed_version,
+            "n9.1-7-gb19b76de55-vsift-r1-macos-arm64"
+        );
+        assert_eq!(superseded.reason, SupersessionReason::SecurityFixes);
+        assert_eq!(macos.superseded.len(), 1);
         let ffmpeg = &windows.artifacts[0];
         assert_eq!(ffmpeg.format, vsift_domain::ManagedArtifactFormat::Zip);
         assert_eq!(ffmpeg.integrity.bytes(), 178_485_182);
@@ -2807,11 +2834,11 @@ mod tests {
         let macos = accepted_macos_catalogue()?.compatibility;
         assert_eq!(
             macos.expected_ffmpeg_version,
-            "ffmpeg version n9.0.2-39-g7adfbe40dc-vsift-r1"
+            "ffmpeg version n9.1-7-gb19b76de55-vsift-r1"
         );
         assert_eq!(
             macos.expected_ffprobe_version,
-            "ffprobe version n9.0.2-39-g7adfbe40dc-vsift-r1"
+            "ffprobe version n9.1-7-gb19b76de55-vsift-r1"
         );
         let mut aligned = macos.clone();
         aligned
