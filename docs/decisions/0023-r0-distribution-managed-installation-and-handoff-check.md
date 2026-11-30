@@ -1474,3 +1474,28 @@ before the first and no decision between them. The second `bundle validate` repe
 already done. *Why a sibling command, not a flag on `handoff check`:* the check is documented as writing nothing; a
 write flag would change its class, contract and literal forms. The contract is in
 [cli-v1.md](../contracts/cli-v1.md#030-handoff-finish).
+
+## Note, 2026-11-30 (`0.3.0-rc.4`: the FFmpeg re-pin to the 9.1 line, #645)
+
+Status: **Accepted**; this note changes no accepted decision. It records a refresh under the rule of the note of
+2026-10-04.
+
+- **Why.** The `0.3.0` scan reading of 2026-11-29 found four High FFmpeg records unfixed in the `n9.0.2-39` build
+  every system pinned (L-261). The maintainer decided on 2026-11-29 to fix them in `0.3.0` itself, through a fourth
+  candidate whose only change is this re-pin.
+- **The new pin is a month-end build of the 9.1 line.** BtbN stopped building 9.0 after the 2026-10-31 build, so the
+  pin is its month-end build `autobuild-2026-11-30-12-45`, FFmpeg `n9.1-7-gb19b76de55`, kept for two years.
+  `stop_new_plans_at` moves to 2028-11-01. No daily build was pinned.
+- **The review was repeated for the new bytes:**
+  - **Provenance, digest and size:** GitHub's release metadata.
+  - **Inventory:** hosted, runs 46446052874 and 46446060666.
+  - **Configuration and linkage:** the build's own configure line, printed by both P06 smokes.
+  - **The fix check:** the ancestry tool over 267 records on the new commit.
+  - **Whether VSift parses 9.1's output:** a source read, then the hosted runs on the pinned bytes.
+- **Three archive bounds moved, each by a recorded decision.** The maintainer answered "Yes, raise them" on 2026-11-29
+  for the two Linux bounds, and "Yes, raise it" on 2026-11-30 for the Windows zip's expansion limit.
+  [ADR 0007](0007-managed-runtime-provisioning.md)'s note of 2026-11-30 records all three.
+- **The 2026-10-31 build is listed as superseded for security fixes** on Ubuntu and Windows. A machine that installed
+  with `0.2.4` or a pre-release up to `0.3.0-rc.3` is told so by `setup check`. macOS lists it when its catalogue
+  moves to the engine `ffmpeg-macos-v9.1.0.7-r1`.
+- The catalogue revisions are `ubuntu-24.04-x86_64-2026-11-30-r9` and `windows-x86_64-2026-11-30-r7`.

@@ -52,8 +52,8 @@ MODEL_SIZE = 147_951_465
 MODEL_HASH = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
 FFMPEG_FILES = {
     "LICENSE.txt": (7_651, "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"),
-    "bin/ffmpeg.exe": (132_190_720, "d03c858a130cae1382902925d9f46eb15d7de42e025d34cc29b7ddca6cfb4c62"),
-    "bin/ffprobe.exe": (131_990_016, "61d1eef897bfa42306ac4ab36afc6adce23cccce577bda88b84c06d44e1b9183"),
+    "bin/ffmpeg.exe": (138_398_208, "4924d3c588793824472614caa2f081bdf59c76bcec7fd9f2943b5a70858f6722"),
+    "bin/ffprobe.exe": (138_182_656, "e37e57a0d53700409361302f3559ea75e410786eaaf5962020e90a04dda739d8"),
 }
 WHISPER_FILES = {
     "whisper-cli.exe": (479_744, "331dba46d6427105d2b802cdbc7eae916ea1c5abf9b0d3b5cfe460d8db8e4366"),

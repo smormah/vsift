@@ -27,15 +27,18 @@ use crate::{
 /// 2026-10-31 (`n9.0.2-39`, the `0.2.4` hot fix); `r6` (2026-11-09) points the
 /// `FFmpeg` pin at the repository's new owner (see [`FFMPEG_BUILDS_PUBLISHER`]);
 /// `r7` (2026-11-20) adds the optional `ocr` group (W5b); `r8` (2026-11-21)
-/// adds the optional `speakers` group (W5c).
-const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-11-21-r8";
+/// adds the optional `speakers` group (W5c); `r9` (2026-11-30) re-pins
+/// `FFmpeg` to the 9.1 month-end build of 2026-11-30 (`n9.1-7`, `0.3.0-rc.4`,
+/// L-261).
+const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-11-30-r9";
 /// The Windows x86-64 catalogue (ADR 0032). `r2` (2026-11-04) re-pins
 /// `FFmpeg` to the same month-end build as Ubuntu; `r3` (2026-11-09) points it
 /// at the repository's new owner, like Ubuntu's `r6`; `r4` (2026-11-20) adds
 /// whisper.cpp, `VSift`'s own build (decision D2), so the catalogue is complete;
 /// `r5` (2026-11-20) adds the optional `ocr` group (W5b); `r6` (2026-11-21) adds
-/// the optional `speakers` group (W5c).
-const WINDOWS_CATALOGUE_REVISION: &str = "windows-x86_64-2026-11-21-r6";
+/// the optional `speakers` group (W5c); `r7` (2026-11-30) re-pins `FFmpeg` to
+/// the same 9.1 month-end build as Ubuntu's `r9`.
+const WINDOWS_CATALOGUE_REVISION: &str = "windows-x86_64-2026-11-30-r7";
 /// The macOS arm64 catalogue (ADR 0032). `r1` (2026-11-20) is the first
 /// revision: `FFmpeg` and whisper.cpp from `VSift`'s own engine releases, and
 /// the same model; `r2` (2026-11-20) adds the optional `ocr` group (W5b); `r3`
@@ -95,10 +98,13 @@ const EXPECTED_MACOS_FFPROBE_VERSION: &str = "ffprobe version n9.0.2-39-g7adfbe4
 /// (ADR 0032, note of 2026-11-09). The display name keeps the old account name
 /// so a reader of a plan can still recognise the publisher.
 const FFMPEG_BUILDS_PUBLISHER: &str = "FFmpeg-Builds (BtbN)";
-const WINDOWS_FFMPEG_URL: &str = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-9.0.zip";
-const STOP_NEW_PLANS_AT: u64 = 1_853_971_200;
-const STOP_NEW_PLANS_DATE: &str = "2028-10-01T00:00:00Z";
-const FFMPEG_URL: &str = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0.tar.xz";
+const WINDOWS_FFMPEG_URL: &str = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1.zip";
+/// New plans stop a month before `BtbN`'s two-year retention of the pinned
+/// month-end build (`autobuild-2026-11-30-12-45`, kept to about 2028-11-30)
+/// ends, as the 2026-10-31 build's 2028-10-01 did.
+const STOP_NEW_PLANS_AT: u64 = 1_856_649_600;
+const STOP_NEW_PLANS_DATE: &str = "2028-11-01T00:00:00Z";
+const FFMPEG_URL: &str = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz";
 const WHISPER_URL: &str =
     "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-ubuntu-x64.tar.gz";
 const MODEL_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/80da2d8bfee42b0e836fc3a9890373e5defc00a6/ggml-base.bin";
@@ -116,8 +122,8 @@ const MODEL_Q5_1_SHA256: &str = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23
 const COMPATIBILITY_FIXTURE_BYTES: u64 = 76_500;
 const COMPATIBILITY_FIXTURE_SHA256: &str =
     "65cec002d7dd8747e8ceb76f25270d35f38bfe354292e3c07bfa6169e2445070";
-const EXPECTED_FFMPEG_VERSION: &str = "ffmpeg version n9.0.2-39-g7adfbe40dc-20261031";
-const EXPECTED_FFPROBE_VERSION: &str = "ffprobe version n9.0.2-39-g7adfbe40dc-20261031";
+const EXPECTED_FFMPEG_VERSION: &str = "ffmpeg version n9.1-7-gb19b76de55-20261130";
+const EXPECTED_FFPROBE_VERSION: &str = "ffprobe version n9.1-7-gb19b76de55-20261130";
 /// yt-dlp's stable `2026.08.19` one-file Linux executable (maintainer,
 /// 2026-10-21). Its SHA-256 is GitHub's asset digest and is listed in the
 /// release's `SHA2-256SUMS`, whose signature the hosted review
@@ -289,9 +295,10 @@ pub fn accepted_host_catalogue() -> Result<Option<AcceptedManagedCatalogue>, Man
 /// LGPL zip; whisper.cpp v1.9.5 as `VSift`'s own build, because upstream's
 /// Windows build needs the Visual C++ runtime (decision D2); and the same model.
 ///
-/// The catalogue lists no superseded versions: no earlier release installed
-/// anything on Windows. Its optional groups are `ocr` (the runner's own
-/// release) and `speakers` (sherpa-onnx's tool and two models).
+/// It lists one superseded version, the `FFmpeg` of `0.3.0-rc.1` to `rc.3`
+/// ([`windows_superseded_versions`]); no stable release installed anything on
+/// Windows. Its optional groups are `ocr` (the runner's own release) and
+/// `speakers` (sherpa-onnx's tool and two models).
 ///
 /// # Errors
 ///
@@ -312,6 +319,7 @@ pub fn accepted_windows_catalogue() -> Result<AcceptedManagedCatalogue, ManagedC
             speaker_embedding_artifact()?,
         ],
         compatibility_policy()?,
+        windows_superseded_versions(),
     )
 }
 
@@ -342,6 +350,7 @@ pub fn accepted_macos_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCat
             speaker_embedding_artifact()?,
         ],
         macos_compatibility_policy()?,
+        Vec::new(),
     )
 }
 
@@ -353,6 +362,7 @@ fn target_catalogue(
     artifacts: Vec<AcceptedManagedArtifact>,
     optional_artifacts: Vec<AcceptedManagedArtifact>,
     compatibility: ReviewedCompatibilityPolicy,
+    superseded: Vec<SupersededManagedVersion>,
 ) -> Result<AcceptedManagedCatalogue, ManagedCatalogueError> {
     for artifact in artifacts.iter().chain(&optional_artifacts) {
         validate_layout(artifact)?;
@@ -365,7 +375,7 @@ fn target_catalogue(
         artifacts,
         optional_artifacts,
         compatibility,
-        superseded: Vec::new(),
+        superseded,
     })
 }
 
@@ -422,9 +432,10 @@ pub fn accepted_ubuntu_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCa
 /// fixes for security defects of the old one, and keeps the earlier entries:
 /// a machine can skip releases. whisper.cpp v1.9.2 lacks v1.9.3 to v1.9.5's
 /// memory-safety fixes and the fix of CVE-2026-110810 (L-137); the `FFmpeg`
-/// of `0.2.3` and earlier lacks the 2026-10-31 build's (L-132). The model has
-/// not been re-pinned, so it has no entry. The Windows catalogue lists none:
-/// no released version installs `FFmpeg` on Windows yet.
+/// of `0.2.3` and earlier lacks the 2026-10-31 build's (L-132), and the
+/// 2026-10-31 build of `0.2.4` to `0.3.0-rc.3` lacks the 2026-11-30 build's
+/// (L-261). The model has not been re-pinned, so it has no entry. Windows
+/// lists its own ([`windows_superseded_versions`]).
 fn superseded_versions() -> Vec<SupersededManagedVersion> {
     vec![
         SupersededManagedVersion {
@@ -441,7 +452,28 @@ fn superseded_versions() -> Vec<SupersededManagedVersion> {
             version: String::from("n9.0.1-11-ge47273f4d9-20260831"),
             reason: SupersessionReason::SecurityFixes,
         },
+        // The FFmpeg of `0.2.4` to `0.3.0-rc.3`. The 2026-11-30 build of the
+        // 9.1 line has the fixes of four High records the 2026-10-31 build
+        // lacks, in code VSift reaches (LCEVC on the H.264 and HEVC frame path,
+        // FLIC and `libaribcaption` through the probe; L-261), and of 155 more.
+        SupersededManagedVersion {
+            component: ManagedComponent::MediaTools,
+            version: String::from("n9.0.2-39-g7adfbe40dc-20261031"),
+            reason: SupersessionReason::SecurityFixes,
+        },
     ]
+}
+
+/// The earlier reviewed versions the Windows pins replace: the `FFmpeg` that
+/// the pre-releases `0.3.0-rc.1` to `rc.3` installed, which lacks the
+/// 2026-11-30 build's security fixes (L-261). whisper.cpp and the model have
+/// not been re-pinned on Windows.
+fn windows_superseded_versions() -> Vec<SupersededManagedVersion> {
+    vec![SupersededManagedVersion {
+        component: ManagedComponent::MediaTools,
+        version: String::from("n9.0.2-39-g7adfbe40dc-20261031-win64"),
+        reason: SupersessionReason::SecurityFixes,
+    }]
 }
 
 /// Returns the reviewed compatibility policy that any selected provider set must meet.
@@ -1066,48 +1098,48 @@ fn archive_path(path: &str) -> bool {
 
 fn ffmpeg_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
     let integrity = integrity(
-        136_027_168,
-        "6046d6731b26f58887e953561551d254a6eec9fbca4100dfeab56e19af8328d5",
+        58_722_972,
+        "bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6",
     )?;
     validate_source(FFMPEG_URL, PublisherOrigin::GitHubRelease, integrity)?;
     Ok(AcceptedManagedArtifact {
         component: ManagedComponent::MediaTools,
-        version: String::from("n9.0.2-39-g7adfbe40dc-20261031"),
+        version: String::from("n9.1-7-gb19b76de55-20261130"),
         publisher: String::from(FFMPEG_BUILDS_PUBLISHER),
         source_url: String::from(FFMPEG_URL),
         integrity,
         format: ManagedArtifactFormat::TarXz,
         archive_limits: Some(ReviewedArchiveLimits {
-            max_stream_bytes: 450_000_000,
+            max_stream_bytes: 461_322_240,
             entries: 73,
-            expanded_bytes: 444_067_173,
+            expanded_bytes: 461_265_166,
         }),
         selected_files: vec![
             selection(
-                "ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0/LICENSE.txt",
+                "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1/LICENSE.txt",
                 "LICENSE.txt",
                 7_651,
                 "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
             )?,
             selection(
-                "ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0/bin/ffmpeg",
+                "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1/bin/ffmpeg",
                 "ffmpeg",
-                140_488_520,
-                "d372f20463a8ffb9eef1675242cdbf9aae19b647503b073fc9b5b1f42b91c94a",
+                145_953_296,
+                "1d77103db4f2876f9016f76e2ed1a36e75655eefda8e8bcdf003898116b2e341",
             )?,
             selection(
-                "ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0/bin/ffprobe",
+                "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1/bin/ffprobe",
                 "ffprobe",
-                140_259_080,
-                "9a7f735d3df4f56dd8406cd7a03a227686bec55b1edc496c25bd8b1867e44498",
+                145_711_568,
+                "9381ded3881598b5bc2a3fd0ac573081c1a42ba9e7ae2ba93cb22eee1d3a2965",
             )?,
         ],
         archive_links: Vec::new(),
         runtime_copies: Vec::new(),
         licence: String::from("LGPL version 3 archive notice (publisher-labelled static build)"),
-        notice_url: String::from("https://github.com/FFmpeg/FFmpeg/blob/n9.0.2/COPYING.LGPLv3"),
+        notice_url: String::from("https://github.com/FFmpeg/FFmpeg/blob/n9.1/COPYING.LGPLv3"),
         source_code_url: String::from(
-            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/5031c6f1082414e53688d39e521849905071070d",
+            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/c749f2e6531ef8ff4b83c5babe7af739d5243aa6",
         ),
         trust_limit: String::from(
             "Third-party static build: the archive LGPLv3 notice and hosted F01 media operations were checked; a complete compiled-component source/licence inventory and legal clearance are not claimed.",
@@ -1121,14 +1153,14 @@ fn ffmpeg_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
             )?,
             file(
                 "ffmpeg",
-                140_488_520,
-                "d372f20463a8ffb9eef1675242cdbf9aae19b647503b073fc9b5b1f42b91c94a",
+                145_953_296,
+                "1d77103db4f2876f9016f76e2ed1a36e75655eefda8e8bcdf003898116b2e341",
                 true,
             )?,
             file(
                 "ffprobe",
-                140_259_080,
-                "9a7f735d3df4f56dd8406cd7a03a227686bec55b1edc496c25bd8b1867e44498",
+                145_711_568,
+                "9381ded3881598b5bc2a3fd0ac573081c1a42ba9e7ae2ba93cb22eee1d3a2965",
                 true,
             )?,
         ],
@@ -1329,22 +1361,23 @@ fn whisper_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> 
 
 /// `FFmpeg` and `FFprobe` for Windows x86-64: the LGPL zip of the release the
 /// Ubuntu pin comes from, the same source commit and banner. The archive's
-/// digest is GitHub's and the publisher's `checksums.sha256`; its 48 entries,
-/// expanded size and the three selected files were read on a hosted runner
-/// (`P06 Windows candidate smoke`, run 39604340709), which also shows the two
-/// programs importing only the universal C runtime and system DLLs, and the
-/// zip using only what the managed zip reader accepts.
+/// digest is GitHub's release metadata; its 48 entries, expanded size and the
+/// three selected files were read on a hosted runner (`P06 Windows candidate
+/// smoke`, run 46446060666, for the 2026-11-30 build), which also shows the
+/// two programs importing only the universal C runtime and system DLLs, and
+/// the zip using only what the managed zip reader accepts (stored and deflate
+/// entries, no comments, no zip64).
 fn windows_ffmpeg_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
     let integrity = integrity(
-        168_715_328,
-        "9d37c564e0d01c18cde184a079fa6ef04d7d2783ada41da81d04165cc8f1a650",
+        178_485_182,
+        "b6542fbb6d391bab3c52f77210e2403b3804b90241c3099f8497d8f4ca772536",
     )?;
     validate_source(
         WINDOWS_FFMPEG_URL,
         PublisherOrigin::GitHubRelease,
         integrity,
     )?;
-    let root = "ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-9.0";
+    let root = "ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1";
     let pins = [
         (
             "LICENSE.txt",
@@ -1356,29 +1389,32 @@ fn windows_ffmpeg_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogue
         (
             "bin/ffmpeg.exe",
             "ffmpeg.exe",
-            132_190_720,
-            "d03c858a130cae1382902925d9f46eb15d7de42e025d34cc29b7ddca6cfb4c62",
+            138_398_208,
+            "4924d3c588793824472614caa2f081bdf59c76bcec7fd9f2943b5a70858f6722",
             true,
         ),
         (
             "bin/ffprobe.exe",
             "ffprobe.exe",
-            131_990_016,
-            "61d1eef897bfa42306ac4ab36afc6adce23cccce577bda88b84c06d44e1b9183",
+            138_182_656,
+            "e37e57a0d53700409361302f3559ea75e410786eaaf5962020e90a04dda739d8",
             true,
         ),
     ];
     Ok(AcceptedManagedArtifact {
         component: ManagedComponent::MediaTools,
-        version: String::from("n9.0.2-39-g7adfbe40dc-20261031-win64"),
+        version: String::from("n9.1-7-gb19b76de55-20261130-win64"),
         publisher: String::from(FFMPEG_BUILDS_PUBLISHER),
         source_url: String::from(WINDOWS_FFMPEG_URL),
         integrity,
         format: ManagedArtifactFormat::Zip,
+        // The measured expansion of the 2026-11-30 zip (run 46446060666), the
+        // limit the maintainer raised from 411,498,134 on 2026-11-30 ("Yes,
+        // raise it"; ADR 0007's note of that date).
         archive_limits: Some(ReviewedArchiveLimits {
-            max_stream_bytes: 411_498_134,
+            max_stream_bytes: 430_570_497,
             entries: 48,
-            expanded_bytes: 411_498_134,
+            expanded_bytes: 430_570_497,
         }),
         selected_files: pins
             .iter()
@@ -1389,9 +1425,9 @@ fn windows_ffmpeg_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogue
         archive_links: Vec::new(),
         runtime_copies: Vec::new(),
         licence: String::from("LGPL version 3 archive notice (publisher-labelled static build)"),
-        notice_url: String::from("https://github.com/FFmpeg/FFmpeg/blob/n9.0.2/COPYING.LGPLv3"),
+        notice_url: String::from("https://github.com/FFmpeg/FFmpeg/blob/n9.1/COPYING.LGPLv3"),
         source_code_url: String::from(
-            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/5031c6f1082414e53688d39e521849905071070d",
+            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/c749f2e6531ef8ff4b83c5babe7af739d5243aa6",
         ),
         trust_limit: String::from(
             "Third-party static build of the same source as the Ubuntu pin: the archive's LGPLv3 notice, its inventory and imports were read on a hosted Windows runner; a complete compiled-component source and licence inventory and legal clearance are not claimed.",
@@ -2293,9 +2329,9 @@ mod tests {
         Ok(())
     }
 
-    /// The v1.9.2 managed install of `0.2.2` and earlier and the `FFmpeg` of
-    /// `0.2.3` and earlier are named, with their security reason, and nothing
-    /// the catalogue pins now is superseded.
+    /// The v1.9.2 managed install of `0.2.2` and earlier, the `FFmpeg` of
+    /// `0.2.3` and earlier and that of `0.2.4` to `0.3.0-rc.3` are named, with
+    /// their security reason, and nothing the catalogue pins now is superseded.
     #[test]
     fn the_earlier_pins_are_superseded_for_their_security_fixes()
     -> Result<(), Box<dyn std::error::Error>> {
@@ -2314,7 +2350,15 @@ mod tests {
                 "n9.0.1-11-ge47273f4d9-20260831",
             )
             .ok_or("the FFmpeg of 0.2.3 is not reported as superseded")?;
-        assert_eq!(media.reviewed_version, "n9.0.2-39-g7adfbe40dc-20261031");
+        assert_eq!(media.reviewed_version, "n9.1-7-gb19b76de55-20261130");
+        assert_eq!(media.reason, SupersessionReason::SecurityFixes);
+        let media = catalogue
+            .update_for(
+                ManagedComponent::MediaTools,
+                "n9.0.2-39-g7adfbe40dc-20261031",
+            )
+            .ok_or("the FFmpeg of 0.2.4 to 0.3.0-rc.3 is not reported as superseded")?;
+        assert_eq!(media.reviewed_version, "n9.1-7-gb19b76de55-20261130");
         assert_eq!(media.reason, SupersessionReason::SecurityFixes);
         let mut seen = HashSet::new();
         for entry in &catalogue.superseded {
@@ -2336,9 +2380,13 @@ mod tests {
         Ok(())
     }
 
-    /// The `0.2.4` re-pin raised two reviewed bounds for the `FFmpeg` archive of
-    /// 2026-10-31 (`n9.0.2-39`), each only as far as that archive needs: the XZ
-    /// compressed ceiling and the tar stream cap.
+    /// The archive bounds of the reviewed `FFmpeg` archive. The `0.2.4` re-pin
+    /// raised the XZ compressed ceiling and the tar stream cap for the build of
+    /// 2026-10-31 (`n9.0.2-39`); the `0.3.0-rc.4` re-pin to the 9.1 build of
+    /// 2026-11-30 (`n9.1-7`) keeps the ceiling, raises the tar stream cap to
+    /// exactly that archive's measured stream, and the XZ decoder memory to its
+    /// dictionary's need (`xz_tar_inventory`), as the maintainer decided on
+    /// 2026-11-29 ("Yes, raise them").
     #[test]
     fn the_reviewed_ffmpeg_archive_fits_its_raised_bounds() -> Result<(), Box<dyn std::error::Error>>
     {
@@ -2348,20 +2396,67 @@ mod tests {
             .iter()
             .find(|artifact| artifact.component == ManagedComponent::MediaTools)
             .ok_or("the catalogue has an FFmpeg artifact")?;
-        assert_eq!(ffmpeg.integrity.bytes(), 136_027_168);
+        assert_eq!(ffmpeg.integrity.bytes(), 58_722_972);
         assert!(ffmpeg.integrity.bytes() <= crate::MAX_XZ_ARCHIVE_BYTES);
         let limits = ffmpeg
             .archive_limits
             .ok_or("the FFmpeg archive has reviewed limits")?;
         assert_eq!(limits.entries, 73);
-        assert_eq!(limits.expanded_bytes, 444_067_173);
-        assert_eq!(limits.max_stream_bytes, 450_000_000);
-        // The archive's tar stream: 73 headers of 512 bytes, each file padded to
-        // 512 bytes, and the two end blocks (from the hosted inventory of run
-        // 41693413562). The cap holds it with under 6 MB to spare.
-        let tar_stream_bytes = 444_122_624_u64;
-        assert!(tar_stream_bytes <= limits.max_stream_bytes);
-        assert!(limits.max_stream_bytes - tar_stream_bytes < 6_000_000);
+        assert_eq!(limits.expanded_bytes, 461_265_166);
+        // The archive's whole tar stream, the XZ stream's uncompressed size that
+        // `xz --list -vv` reads in `P06 Ubuntu candidate smoke` (run
+        // 46446052874): 73 headers of 512 bytes, each file padded to 512 bytes,
+        // the two end blocks and the writer's record padding. The cap is that
+        // size exactly, so one more byte of stream is refused.
+        let tar_stream_bytes = 461_322_240_u64;
+        assert_eq!(limits.max_stream_bytes, tar_stream_bytes);
+        Ok(())
+    }
+
+    /// The Windows `FFmpeg` zip's expansion limit is exactly the measured
+    /// expansion of the 2026-11-30 zip (`P06 Windows candidate smoke`, run
+    /// 46446060666: 48 entries, 430,570,497 bytes), raised from 411,498,134 by
+    /// the maintainer on 2026-11-30: an inventory of that size is admitted and
+    /// one byte more is refused.
+    #[test]
+    fn the_reviewed_windows_ffmpeg_zip_fits_its_raised_bound()
+    -> Result<(), Box<dyn std::error::Error>> {
+        const MEASURED_EXPANDED_BYTES: u64 = 430_570_497;
+        let windows = accepted_windows_catalogue()?;
+        let ffmpeg = windows
+            .artifacts
+            .iter()
+            .find(|artifact| artifact.component == ManagedComponent::MediaTools)
+            .ok_or("the Windows catalogue has an FFmpeg artifact")?;
+        let limits = ffmpeg
+            .archive_limits
+            .ok_or("the Windows FFmpeg zip has reviewed limits")?;
+        assert_eq!(limits.entries, 48);
+        assert_eq!(limits.expanded_bytes, MEASURED_EXPANDED_BYTES);
+        assert_eq!(limits.max_stream_bytes, MEASURED_EXPANDED_BYTES);
+        let bounds = crate::ArchiveInventoryBounds::new(limits.entries, limits.expanded_bytes)?;
+        let inventory = |last_file_bytes: u64| {
+            vec![
+                crate::ArchiveEntry {
+                    path: String::from("ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1/"),
+                    kind: crate::ArchiveEntryKind::Directory,
+                    bytes: 0,
+                },
+                crate::ArchiveEntry {
+                    path: String::from("ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1/bin/ffmpeg.exe"),
+                    kind: crate::ArchiveEntryKind::Regular,
+                    bytes: last_file_bytes,
+                },
+            ]
+        };
+        assert_eq!(
+            crate::validate_archive_inventory(&inventory(MEASURED_EXPANDED_BYTES), &[], bounds),
+            Ok(())
+        );
+        assert_eq!(
+            crate::validate_archive_inventory(&inventory(MEASURED_EXPANDED_BYTES + 1), &[], bounds),
+            Err(crate::ArchiveInventoryError::TooManyBytes)
+        );
         Ok(())
     }
 
@@ -2383,7 +2478,7 @@ mod tests {
             catalogue.artifacts[2].component,
             ManagedComponent::WhisperModel
         );
-        assert_eq!(catalogue.stop_new_plans_date, "2028-10-01T00:00:00Z");
+        assert_eq!(catalogue.stop_new_plans_date, "2028-11-01T00:00:00Z");
         assert_eq!(catalogue.compatibility.fixture.bytes(), 76_500);
         assert_eq!(
             catalogue.compatibility.fixture.sha256_hex(),
@@ -2554,7 +2649,7 @@ mod tests {
             accepted_catalogue(ManagedTarget::WindowsX86_64)?.ok_or("no Windows catalogue")?;
         assert_eq!(windows, accepted_windows_catalogue()?);
         assert_eq!(windows.target, ManagedTarget::WindowsX86_64);
-        assert_eq!(windows.revision, "windows-x86_64-2026-11-21-r6");
+        assert_eq!(windows.revision, "windows-x86_64-2026-11-30-r7");
         let macos = accepted_catalogue(ManagedTarget::MacOsArm64)?.ok_or("no macOS catalogue")?;
         assert_eq!(macos, accepted_macos_catalogue()?);
         assert_eq!(macos.target, ManagedTarget::MacOsArm64);
@@ -2581,10 +2676,6 @@ mod tests {
                     ManagedComponent::SpeakerEmbeddingModel
                 ]
             );
-            assert_eq!(
-                catalogue.superseded,
-                [] as [vsift_application::SupersededManagedVersion; 0]
-            );
             assert_eq!(catalogue.artifacts[2].integrity, pinned_whisper_model()?);
             assert!(
                 catalogue
@@ -2593,9 +2684,22 @@ mod tests {
                     .all(|artifact| validate_layout(artifact).is_ok())
             );
         }
+        // Windows names the FFmpeg of `0.3.0-rc.1` to `rc.3` as superseded.
+        let superseded = windows
+            .update_for(
+                ManagedComponent::MediaTools,
+                "n9.0.2-39-g7adfbe40dc-20261031-win64",
+            )
+            .ok_or("the Windows FFmpeg of rc.1 to rc.3 is not reported as superseded")?;
+        assert_eq!(
+            superseded.reviewed_version,
+            "n9.1-7-gb19b76de55-20261130-win64"
+        );
+        assert_eq!(superseded.reason, SupersessionReason::SecurityFixes);
+        assert_eq!(windows.superseded.len(), 1);
         let ffmpeg = &windows.artifacts[0];
         assert_eq!(ffmpeg.format, vsift_domain::ManagedArtifactFormat::Zip);
-        assert_eq!(ffmpeg.integrity.bytes(), 168_715_328);
+        assert_eq!(ffmpeg.integrity.bytes(), 178_485_182);
         let names = |artifact: &vsift_application::AcceptedManagedArtifact| -> Vec<String> {
             artifact
                 .files

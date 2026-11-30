@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- **The managed FFmpeg moves to the 9.1 line on every system, with the fixes of four High FFmpeg records the build of 2026-10-31 lacks ([#645](https://github.com/smormah/vsift/issues/645) and [#351](https://github.com/smormah/vsift/issues/351) stay open; [L-261](docs/planning/known-limits.md#l-261) resolved; for `0.3.0-rc.4`).**
+  - **The four records:** CVE-2026-125262 is a heap overflow in LCEVC decoding, on the H.264 and HEVC frame path. CVE-2026-125241 is a heap write in the FLIC decoder. CVE-2026-125210 and -125211 are heap corruption in `libaribcaption`. The last three are reached through the probe.
+  - **The new pins:**
+    - **Ubuntu:** BtbN's month-end build of 2026-11-30 (`autobuild-2026-11-30-12-45`), FFmpeg `n9.1-7-gb19b76de55`, 58,722,972 bytes.
+    - **Windows:** its LGPL zip of the same commit, 178,485,182 bytes.
+    - **macOS:** VSift's own build of that commit, `ffmpeg-macos-v9.1.0.7-r1`.
+  - **What else the new build fixes:** all 157 records the 9.0 line fixed since the old pin. That includes CVE-2026-107678 (an MP4 with very many `pssh` boxes, [L-144](docs/planning/known-limits.md#l-144)) and the five records of [L-227](docs/planning/known-limits.md#l-227).
+  - **The fix check:** read with the ancestry tool over 267 records on 2026-11-30. Every fix the old pin or `n9.0.3` has is in the new build, and CVE-2026-125262's patch is upstream's own.
+  - **For existing installs:** `setup check` on a managed install made by `0.2.4` to `0.3.0-rc.3` says its FFmpeg is superseded for security fixes. On Windows and macOS, such installs came from the pre-releases.
+  - **New plans stop on 2028-11-01,** a month before BtbN's two-year retention of the build ends.
+  - **Two archive limits rise, to the new Linux archive's measured needs (the maintainer's decision of 2026-11-29, "Yes, raise them"; ADR 0007's note of 2026-11-30).** BtbN now packs it as one XZ block with a 256 MiB dictionary, which is why it is 59 MB instead of 136 MB:
+    - the XZ decoder memory goes from 128 MiB to 262,184 KiB;
+    - the tar stream cap goes from 450,000,000 to 461,322,240 bytes.
+  - **The Windows zip's expansion limit rises too,** from 411,498,134 to its measured 430,570,497 bytes (the maintainer's decision of 2026-11-30, "Yes, raise it").
+  - **Records:** ADR 0023's and ADR 0032's notes of 2026-11-30, `install.md`, and the register (L-261 resolved; L-122, L-144 and L-227 read against the new build).
+
 ### Tests (nothing that ships changes)
 
 - **The P10 checkpoint damages only the records the session's committed generation lists, and the journeys driver's copy of a command's output survives a character the console cannot show** ([#639](https://github.com/smormah/vsift/issues/639) stays open; it closes once the investigation of a resume over a leftover artifact file is read and the stable's journeys pass). `P14 journeys` on the published `0.3.0-rc.3` (run 46214708954) failed on Windows after every recovery check of the kill stage had passed: to show that a damaged record fails closed, the stage flipped the middle byte of every `artifact-*.json` in the session's folder, one of them was empty, and the test panicked. The likely cause, read from the code and not reproduced: the kill lands while the first chunk's revision is being published, between the creation of an artifact file under its final name and its write, which leaves an empty file that no generation names and no read uses. The stage now takes the records from the committed generation's manifest on disk (the generation from `session status`), damages only those, still requires at least one and `INTEGRITY_FAILURE` from `transcript get`, reports in its evidence how many unlisted files it found and how many were empty, and fails, rather than panics, on an empty listed record. A new test of these steps runs without the opt-in tools. Separately, `tools/p14_journeys.py` copied each line of a command's output to the console as text, and the Windows runner's cp1252 console could not encode a hostile file name, which ended the copying thread; the rest of that stage's output then reached neither the job log nor the stage log (also on `0.3.0-rc.2`). Such a character is now written as `?` on the console, the stage log keeps it in UTF-8, and a new driver test holds this. Tests and test tooling only: no product file, workflow or version change. The same change is on `main`.
