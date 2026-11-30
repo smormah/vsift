@@ -113,7 +113,7 @@ cmp "dist/${stem}.tar.gz" "${work}/second.tar.gz" || { echo "the two packages di
 case "${LICENCE}" in
   LGPL*)
     # The corresponding source of an LGPL engine is published beside it: the
-    # upstream commit's tree exactly (no VERSION file, no build output).
+    # upstream commit's tree exactly (no FF_VERSION file, no build output).
     git -C "${source_dir}" archive --format=tar --prefix="${stem}-source/" "${commit}" | gzip -n -9 > "dist/${stem}-source.tar.gz"
     ;;
 esac
