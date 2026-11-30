@@ -150,8 +150,10 @@ record's fix against four snapshots: the old pin (`7adfbe40dcde`), `release/9.0`
 | **[L-227](known-limits.md#l-227)'s five records** (CVE-2026-120243 to -120247) | **Fixed:** all six fix commits are ancestors. The two `libaribb24` records name no commit and are unchanged |
 | **[L-122](known-limits.md#l-122)** (CVE-2026-38350) | Unchanged: `86ddc8b438` is an ancestor. `libswscale/output.c` has four later fixes (`beb7168452`, `c44b37b037`, `76226ce696`, `15d9f370d3`: two signed overflows, a store past an odd width, and the mono paths' last byte). The tie stays by elimination |
 
-**What the Linux and Windows builds link, read from BtbN's scripts at `c749f2e6`.** The authority is each build's own
-configure line, which both P06 smokes print, in the pull request that pins the build.
+**What the Linux and Windows builds link**, read from BtbN's scripts at `c749f2e6` and confirmed by each build's own
+configure line. `P06 Ubuntu candidate smoke` run 46456681933 and `P06 Windows candidate smoke` run 46456689497 print it. Against
+the earlier build's (run 41699004066), it adds `--enable-libcurl` and turns `--enable-libzvbi` into `--disable-libzvbi`, and
+changes nothing else besides the version date.
 - **Still linked:** `liblcevc_dec` (`e295d843`), `libaribcaption` (`d59c9d64`), `libaribb24` (`5e9be272`, unchanged)
   and `libdav1d` (`6c7bee68`).
 - **Dropped:** `libzvbi`, which BtbN builds only for nonfree variants since 2026-11-07.
