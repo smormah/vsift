@@ -101,7 +101,7 @@ like any other, through the reviewed GitHub release route.
 - **whisper.cpp's command-line build for macOS arm64**, from tag v1.9.5 (`d1be6fde11ac`): static, Metal embedded,
   OpenMP off, no SDL. Upstream's licence is MIT; the archive carries it.
 - **An LGPL static FFmpeg for macOS arm64 (D1, the maintainer's decision of 2026-10-21)**, from FFmpeg commit
-  `e47273f4d9227152dcbf543cebaf9e2430ddbcc4` (**moved on 2026-11-06 to `7adfbe40dcde598f93a6963d2f7b22cd75202ccc`; see the note of that date**), the commit the Linux and Windows pins were built from, configured
+  `e47273f4d9227152dcbf543cebaf9e2430ddbcc4` (**moved on 2026-11-06 to `7adfbe40dcde598f93a6963d2f7b22cd75202ccc` and on 2026-11-30 to `b19b76de5528db185d0887a931957afbb16d3194`; see the notes of those dates**), the commit the Linux and Windows pins were built from, configured
   without `--enable-gpl`, `--enable-version3` or `--enable-nonfree`. VSift then distributes an LGPL binary, so the
   release carries the licence text and the exact corresponding source (the source archive of that commit and the
   build recipe) beside the binary, for as long as the binary is published. **This supersedes ADR 0014's
@@ -495,3 +495,29 @@ runners of all three systems (`P16 speakers evaluation` run 39621390749,
   evidence, not here.
 - **Left for later:** the licence files (L-226), a person running the group on a Windows PC and a Mac (L-215), and
   the archives' provenance gap (L-217).
+
+## Implementation note, 2026-11-30 (W10: the macOS FFmpeg moves to `n9.1-7` for `0.3.0-rc.4`)
+
+The scan reading of 2026-11-29 found four High FFmpeg records unfixed in the `n9.0.2-39` build every system ships
+(CVE-2026-125262, -125241, -125210 and -125211; register entry L-261 on `release/0.3.x`; [#645](https://github.com/smormah/vsift/issues/645) stays open). The maintainer
+decided on 2026-11-29 to fix them in `0.3.0` itself, through a fourth candidate, `0.3.0-rc.4`, that re-pins FFmpeg on
+every system. BtbN no longer builds the 9.0 line, so the re-pin moves to its 9.1 month-end build
+`autobuild-2026-11-30-12-45`, FFmpeg `n9.1-7-gb19b76de55`. The macOS engine follows before its tag: `ffmpeg-macos` is built
+from `b19b76de5528db185d0887a931957afbb16d3194` (on `release/9.1`, seven commits after `n9.1`; read with `gh api` on
+2026-11-30), its engine version is `9.1.0.7-r1` (tag `ffmpeg-macos-v9.1.0.7-r1`), and its reviewed banner is
+`n9.1-7-gb19b76de55-vsift-r1`. The version follows the rule the planner set on 2026-11-29, which `docs/operations/engines.md` now states:
+the description `n<major>.<minor>[.<patch>]-<count>`, where an absent patch is 0.
+
+- **The build script writes `FF_VERSION`.** FFmpeg renamed its version file in commit `72e5fc4b801f` (2026-09-04, on `master`
+  before 9.1 branched): `ffbuild/version.sh` reads `FF_VERSION`, no longer `VERSION`. `tools/engines/build-ffmpeg-macos.sh` wrote
+  `VERSION`, which 9.1 ignores, and the banner would then be the bare release number (`9.1-vsift-r1`, from the tree's `RELEASE`
+  file), so the script's own banner check would refuse the build. It now writes `FF_VERSION`. The upstream tree has no such file,
+  and the published corresponding source is still the upstream commit's tree, untouched.
+- **The configuration is unchanged.** Every flag the script passes is still in 9.1's `configure`, and `zlib`, `videotoolbox` and
+  `audiotoolbox` are still in its lists (read from the source at the new commit). 9.1 adds `libcurl` to the libraries `configure`
+  detects by itself, and `--disable-autodetect` already leaves it out. So the macOS build links no LCEVC, ARIB, curl or dav1d library,
+  as before. The Engines dry run on the pull request builds it twice on `macos-15`, compares the bytes and checks the banner and the
+  linkage.
+- **The published `ffmpeg-macos-v9.0.2.39-r1` stays published.** The catalogues of `0.3.0-rc.3` and earlier pin it. The macOS
+  catalogue moves to the new engine with the Ubuntu and Windows re-pin, in `0.3.0-rc.4` on `release/0.3.x`, and comes to `main` in its
+  forward-port. Nothing else in decision D1 changes: the licence and the corresponding-source duty stand.
