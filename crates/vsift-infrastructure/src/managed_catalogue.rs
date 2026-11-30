@@ -297,7 +297,7 @@ pub fn accepted_host_catalogue() -> Result<Option<AcceptedManagedCatalogue>, Man
 /// Windows build needs the Visual C++ runtime (decision D2); and the same model.
 ///
 /// It lists one superseded version, the `FFmpeg` of `0.3.0-rc.1` to `rc.3`
-/// ([`windows_superseded_versions`]); no stable release installed anything on
+/// (listed by `windows_superseded_versions`); no stable release installed anything on
 /// Windows. Its optional groups are `ocr` (the runner's own release) and
 /// `speakers` (sherpa-onnx's tool and two models).
 ///
@@ -331,7 +331,7 @@ pub fn accepted_windows_catalogue() -> Result<AcceptedManagedCatalogue, ManagedC
 /// Its compatibility policy is the shared one with the banner of `VSift`'s
 /// `FFmpeg` build ([`macos_compatibility_policy`]). It lists one superseded
 /// version, the `FFmpeg` of `0.3.0-rc.1` to `rc.3`
-/// ([`macos_superseded_versions`]); its optional groups are `ocr` and `speakers`.
+/// (listed by `macos_superseded_versions`); its optional groups are `ocr` and `speakers`.
 ///
 /// # Errors
 ///
