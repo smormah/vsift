@@ -521,3 +521,9 @@ the description `n<major>.<minor>[.<patch>]-<count>`, where an absent patch is 0
 - **The published `ffmpeg-macos-v9.0.2.39-r1` stays published.** The catalogues of `0.3.0-rc.3` and earlier pin it. The macOS
   catalogue moves to the new engine with the Ubuntu and Windows re-pin, in `0.3.0-rc.4` on `release/0.3.x`, and comes to `main` in its
   forward-port. Nothing else in decision D1 changes: the licence and the corresponding-source duty stand.
+- **Published and pinned (2026-11-30).** `ffmpeg-macos-v9.1.0.7-r1` was published at 18:09 UTC by run 46451118610, from `main` at
+  `6c807196` (#648), after the maintainer's approval; it is not marked latest. The macOS catalogue of `0.3.0-rc.4` (`macos-arm64-2026-11-30-r4`)
+  pins it from the release's `.inventory.json` and `SHA256SUMS`, read with `gh`: 20,911,953 bytes, SHA-256
+  `a6ddd2ab3040a7d58400221ba2704c935c81e1cb7d33bd60b2618516e967db49`, six entries, and the archive limits of its own inventory, as
+  for every engine. It lists `n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64` as superseded for security fixes. `main` takes the same pin in its
+  forward-port (#649's counterpart).

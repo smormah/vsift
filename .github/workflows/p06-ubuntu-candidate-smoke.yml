@@ -78,6 +78,14 @@ jobs:
           verified_download(url, Path(os.environ["VSIFT_P06_FFMPEG_ARCHIVE"]), size, digest)
           PY
 
+      # The xz streams, blocks and dictionary size of the pinned archive, read by
+      # xz itself before VSift's reader sees it: the measured need the XZ decoder
+      # memory bound is set from (ADR 0007). It decodes nothing.
+      - name: Read the pinned FFmpeg archive's xz blocks and dictionary
+        env:
+          VSIFT_P06_FFMPEG_ARCHIVE: ${{ runner.temp }}/vsift-p06-ffmpeg-month-end.tar.xz
+        run: xz --list -vv -- "$VSIFT_P06_FFMPEG_ARCHIVE"
+
       - name: Exercise the production owned FFmpeg runtime layout with pinned bytes
         env:
           VSIFT_P06_FFMPEG_ARCHIVE: ${{ runner.temp }}/vsift-p06-ffmpeg-month-end.tar.xz
