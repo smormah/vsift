@@ -1129,6 +1129,14 @@ with the freeze it ran under as `freeze.json` (the tag's file, `4f009d5f...`), a
 so the campaign script finds no state file of another version. Batches 2 and 3 on the published `0.3.0-rc.3` (`-Version 0.3.0-rc.3`, batch 3 with `-AllowGraderChange`, on
 the capped API keys), each on the maintainer's go, are the candidate's test ([`release.md`](../operations/release.md) 6.26).
 
+### The freeze of `0.3.0-rc.4` at the cut: `0.3.0-rc.3`'s, and no batch (2026-12-01)
+
+**The twelfth candidate, `0.3.0-rc.4` (cut 2026-12-01 by a bump into `release/0.3.x`), keeps `0.3.0-rc.3`'s freeze byte for byte; no new freeze is written:** whole-freeze digest
+`47b87f56f697c41fed7918e712fafef7168af704f9d3f2a462175b9022640520`, the same `batch-2/freeze.json`, `batch-3/freeze.json` and `CUT_FREEZE_SHA256`. Its changes (the FFmpeg re-pin of #649,
+#640's test-only fix and #644's records) touch no frozen input, so both `freeze check` runs answer `nothing frozen has changed`. **No batch runs on `0.3.0-rc.4`:** the maintainer
+waived RQ-15 and RQ-16 for it on 2026-12-01 ("Yes, still waive"), citing batches 2 and 3 on the published `0.3.0-rc.3` at `cbcca438` (2026-11-29). A waiver is not a pass
+([`release.md`](../operations/release.md) 6.27; [`release-0.3.0.md`](../planning/release-0.3.0.md), "The fourth candidate").
+
 ## Usage capture (P14)
 
 P12 recorded no tokens. Each record now carries `reported_usage`: input, output, cached and cache-write tokens,
