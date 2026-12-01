@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0-rc.4] - 2026-12-01
+
+**This is a release candidate, under qualification.** It is the fourth candidate for `0.3.0` and it **supersedes the third, `0.3.0-rc.3`** (published on 2026-11-29, tag `v0.3.0-rc.3`), whose dated scan reading of 2026-11-29 named four High FFmpeg records in the pinned build ([L-261](docs/planning/known-limits.md#l-261), [#645](https://github.com/smormah/vsift/issues/645)). The maintainer decided on 2026-11-29 "rc.4, launch 0.3.0": the stable `0.3.0` is cut from this candidate and is published only with the fix. **It is `0.3.0-rc.3` plus exactly these changes and the bump:** the FFmpeg re-pin (#649 into `release/0.3.x`, whose counterpart on `main` is #650; the macOS engine recipe is `main`'s #648), the P10 checkpoint test and the journeys driver fix made on the branch after the tag of `0.3.0-rc.3` (#640, tests only, [#639](https://github.com/smormah/vsift/issues/639)), the records of `0.3.0-rc.3` (#644, work record only) and the version text. #645 and #639 stay open. It is cut by a pull request into `release/0.3.x` and is **not tagged or published here**. When the maintainer publishes it, it goes to npm under the tag `next` and never under `latest` (`latest` stays `0.2.4` on all four packages, so `npm install vsift-cli` with no tag still installs `0.2.4`), and nothing is announced. **`0.3.0-rc.1`, `0.3.0-rc.2` and `0.3.0-rc.3` stay published and are not deprecated before the stable release.** No evidence is recorded for this candidate yet, and the runs made on `0.3.0-rc.3` do not count for it. The plan is [`docs/planning/release-0.3.0.md`](docs/planning/release-0.3.0.md) ("The fourth candidate") and the runbook [`docs/operations/release.md`](docs/operations/release.md) 6.27.
+
+### What changed since 0.3.0-rc.3, in plain English
+
+**The FFmpeg that VSift installs for you moves to the 9.1 line on every system, with the fixes of the four High FFmpeg records that `0.3.0-rc.3`'s build lacks.** A managed install made by an earlier version is told by `setup check` that its FFmpeg is superseded for security fixes. Nothing else a person sees changed.
+
+### What this cut itself does
+
+- **The version** is `0.3.0-rc.4` in the five files that hold it (`Cargo.toml`, `Cargo.lock`, `fuzz/Cargo.toml`, `fuzz/Cargo.lock`, `npm/vsift-cli/package.json`), and only there; each is the branch's file with the version text `0.3.0-rc.3` replaced (`Cargo.lock`: the nine lines of the workspace crates; `fuzz/Cargo.lock`: five). No dependency version moved.
+- **The guide's first page** names `0.3.0-rc.4` as the candidate built from the release's code. `SECURITY.md`, the installation guide and the launcher's README say that `0.3.0-rc.3` is on `next` and that `0.3.0-rc.4` is cut, which stays true after its publish; a plain install still gets `0.2.4`.
+- **The agent-trial freeze is `0.3.0-rc.3`'s, unchanged** (whole-freeze digest `47b87f56...`); both `freeze check` runs say `nothing frozen has changed`. **No agent batch runs on this candidate:** the maintainer waived RQ-15 and RQ-16 for it on 2026-12-01.
+- **The evidence ledger** records, as a dated note on each item it covers, **the maintainer's decision of 2026-12-01 to waive RQ-04, RQ-07, RQ-08, RQ-09, RQ-11, RQ-12, RQ-15 and RQ-16 for `0.3.0-rc.4`** ("Yes, waive them", then, on the exact reason, "Yes, still waive"), each citing the run it rests on. A waiver is not a pass. No status changes and no run on `0.3.0-rc.3` is recorded as evidence for this candidate. `release-evidence --complete-for 0.3.0-rc.4` names 11 of the 20 items.
+- **The runbook** is [`release.md`](docs/operations/release.md) 6.27 (6.26's steps with this candidate's numbers, and the runs on its tag); the plan gains "The fourth candidate"; the register's date line, L-046, L-108, L-133 and L-261 say where the four candidates stand.
+- **`main` stays at `0.3.0-rc.1`:** the bump is on the release branch only, until the records change after the stable release (6.18 step 5).
+
 ### Security
 
 - **The managed FFmpeg moves to the 9.1 line on every system, with the fixes of four High FFmpeg records the build of 2026-10-31 lacks ([#645](https://github.com/smormah/vsift/issues/645) and [#351](https://github.com/smormah/vsift/issues/351) stay open; [L-261](docs/planning/known-limits.md#l-261) is fixed and watched until the stable; for `0.3.0-rc.4`).**
