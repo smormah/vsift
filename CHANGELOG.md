@@ -8,6 +8,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- **The managed FFmpeg moves to the 9.1 line on every system, with the fixes of four High FFmpeg records the build of 2026-10-31 lacks ([#645](https://github.com/smormah/vsift/issues/645) and [#351](https://github.com/smormah/vsift/issues/351) stay open; [L-261](docs/planning/known-limits.md#l-261) is fixed and watched until the stable; for `0.3.0-rc.4`).**
+  - **The four records:** CVE-2026-125262 is a heap overflow in LCEVC decoding, on the H.264 and HEVC frame path. CVE-2026-125241 is a heap write in the FLIC decoder. CVE-2026-125210 and -125211 are heap corruption in `libaribcaption`. The last three are reached through the probe.
+  - **The new pins:**
+    - **Ubuntu:** BtbN's month-end build of 2026-11-30 (`autobuild-2026-11-30-12-45`), FFmpeg `n9.1-7-gb19b76de55`, 58,722,972 bytes.
+    - **Windows:** its LGPL zip of the same commit, 178,485,182 bytes.
+    - **macOS:** VSift's own build of that commit, `ffmpeg-macos-v9.1.0.7-r1`, 20,911,953 bytes. Its recipe and build script are [#648](https://github.com/smormah/vsift/pull/648)'s, the entry below, which built it.
+  - **What else the new build fixes:** all 157 records the 9.0 line fixed since the old pin. That includes CVE-2026-107678 (an MP4 with very many `pssh` boxes, [L-144](docs/planning/known-limits.md#l-144)) and the five records of [L-227](docs/planning/known-limits.md#l-227).
+  - **The fix check:** read with the ancestry tool over 267 records on 2026-11-30. Every fix the old pin or `n9.0.3` has is in the new build, and CVE-2026-125262's patch is upstream's own.
+  - **For existing installs:** `setup check` on a managed install made by `0.2.4` to `0.3.0-rc.3` says its FFmpeg is superseded for security fixes. On Windows and macOS, such installs came from the pre-releases.
+  - **New plans stop on 2028-11-01,** a month before BtbN's two-year retention of the build ends.
+  - **Two archive limits rise, to the new Linux archive's measured needs (the maintainer's decision of 2026-11-29, "Yes, raise them"; ADR 0007's note of 2026-11-30).** BtbN now packs it as one XZ block with a 256 MiB dictionary, which is why it is 59 MB instead of 136 MB:
+    - the XZ decoder memory goes from 128 MiB to 262,184 KiB;
+    - the tar stream cap goes from 450,000,000 to 461,322,240 bytes.
+  - **The Windows zip's expansion limit rises too,** from 411,498,134 to its measured 430,570,497 bytes (the maintainer's decision of 2026-11-30, "Yes, raise it").
+  - **Records:** ADR 0023's and ADR 0032's notes of 2026-11-30, `install.md`, the review sections and the scan reading of 2026-11-29 with its addendum, and the register (L-261, which `main` gains from `release/0.3.x` with this change, fixed and set to `monitoring`, since the published `0.2.4` still ships the old build; L-122, L-144 and L-227 read against the new build).
+
 - **The macOS FFmpeg that VSift builds moves to the FFmpeg 9.1 line, which has the fixes of four High records (CVE-2026-125262, -125241, -125210 and -125211; [#645](https://github.com/smormah/vsift/issues/645) stays open; for `0.3.0-rc.4`).** The `ffmpeg-macos` engine recipe now names FFmpeg `n9.1-7-gb19b76de55` (commit `b19b76de5528`, the upstream commit of BtbN's 2026-11-30 month-end build, which Ubuntu and Windows pin from `0.3.0-rc.4`) in place of `n9.0.2-39`. The engine's version is `9.1.0.7-r1` and its reviewed banner is `n9.1-7-gb19b76de55-vsift-r1`. The build script now writes FFmpeg's version file as `FF_VERSION`, the name 9.1 reads; otherwise the banner would be the bare release number and the build would be refused. Nothing is published by this change and nothing users see changes yet: the macOS catalogue moves to the new engine with the `0.3.0-rc.4` re-pin. Records: ADR 0032's note of 2026-11-30 and `docs/operations/engines.md`, which now states the engine-version rule for an FFmpeg description.
 
 ### Fixed

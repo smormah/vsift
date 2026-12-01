@@ -352,3 +352,39 @@ stale-stage sweep, with kill and power-loss qualification
 and bring-your-own guidance (ADR 0023 decision E). Statements above that `setup install`
 is reserved or answers `COMMAND_NOT_IMPLEMENTED` were true at their dates and are
 superseded; the user guide is [`install.md`](../operations/install.md).
+
+## 2026-11-30 note: the XZ decoder memory limit rises to the reviewed archive's need (`0.3.0-rc.4`)
+
+The 2026-09-14 note set a 128 MiB decoder block-memory limit for XZ. `0.3.0-rc.4` re-pins the managed FFmpeg to
+BtbN's 9.1 month-end build of 2026-11-30 (FFmpeg `n9.1-7-gb19b76de55`; register L-261; #645 stays open). Since
+2026-11-25, BtbN packs its Linux archives as one XZ block with a 256 MiB dictionary, so `ffprobe` compresses against
+`ffmpeg` and the archive is 58,722,972 bytes rather than about 136 MB. `xz --list -vv` read that block on a hosted
+runner (`P06 Ubuntu candidate smoke`, run 46446052874): one stream, one block, `--lzma2=dict=256MiB`, and 461,322,240
+bytes uncompressed. With a 128 MiB limit, the managed install refuses the archive before it reads the tar. The Linux
+measurements are from run 46446052874 and the Windows one from run 46446060666.
+
+**Decision.** The planner asked: "Shall W10 raise the Linux archive limits to the new build's exact measured needs?"
+The maintainer answered on 2026-11-29: "Yes, raise them." Two Linux limits move, each to exactly what that archive needs,
+and a Windows limit moves by a second decision:
+
+- **The decoder memory limit** (`XZ_MEMORY_LIMIT_KIB`) goes from 131,072 KiB to 262,184 KiB. That is `lzma-rust2`'s
+  need for the block, 40 KiB plus the 256 MiB dictionary. The decoder checks the need from the block header before it
+  allocates anything. A test admits a block that declares 256 MiB, refuses the same block under one KiB less, and
+  refuses a block that declares 384 MiB
+  (`the_decoder_memory_limit_admits_the_reviewed_dictionary_and_nothing_above_it`).
+- **The FFmpeg entry's tar stream cap** goes from 450,000,000 to 461,322,240 bytes, the measured stream
+  (`the_reviewed_ffmpeg_archive_fits_its_raised_bounds`).
+- **The Windows FFmpeg zip's expansion limit** (its catalogue entry's `expanded_bytes` and `max_stream_bytes`) goes
+  from 411,498,134 to 430,570,497 bytes, the zip's measured expansion (`P06 Windows candidate smoke`, run
+  46446060666; 48 entries, unchanged). The planner asked: "Shall W10 raise the Windows FFmpeg unpack limit to the new
+  build's measured 430,570,497 bytes?" The maintainer answered on 2026-11-30: "Yes, raise it." The zip carries the
+  same 9.1 build, with libcurl's stack linked, so its programs grew by about 6 MB each. A test admits an inventory
+  of that size and refuses one byte more (`the_reviewed_windows_ffmpeg_zip_fits_its_raised_bound`).
+- **Unchanged:** the 130 MiB compressed-input ceiling (`MAX_XZ_ARCHIVE_BYTES`), and every other bound.
+
+**Why this is safe enough.** The installer checks the whole archive's size and SHA-256 against the catalogue before
+any byte is decoded (`stage_payload` in `managed_catalogue.rs`). So no archive but the reviewed one reaches the
+decoder, and the memory limit is defence in depth over those bytes, not the only guard against a decompression bomb.
+The cost is real but bounded: decoding the reviewed archive can use up to about 256 MiB more memory during a
+`setup install` on Ubuntu than the 2026-10-31 build needed. The decoder grows its dictionary as it writes rather than
+reserving it up front, but this archive's 440 MiB stream fills the whole 256 MiB.
