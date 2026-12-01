@@ -17,8 +17,8 @@
         "fault": "changed_content",
         "fix": "rollback",
         "kind": "selected_version_unverified",
-        "summary": "The selected ffmpeg_ffprobe version n9.0.2-39-g7adfbe40dc-20261031 is missing or does not verify against its manifest, so commands do not use it. Roll back to the verified version selected before it.",
-        "version": "n9.0.2-39-g7adfbe40dc-20261031"
+        "summary": "The selected ffmpeg_ffprobe version n9.1-7-gb19b76de55-20261130 is missing or does not verify against its manifest, so commands do not use it. Roll back to the verified version selected before it.",
+        "version": "n9.1-7-gb19b76de55-20261130"
       },
       {
         "command": {

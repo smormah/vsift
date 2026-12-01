@@ -11,9 +11,12 @@
 # are linked statically into the two programs; nothing else is built (no
 # ffplay, no documentation). The version banner is the description the Linux
 # and Windows pins carry with VSift's recipe revision after it, written into the
-# build's own copy of the source as FFmpeg's VERSION file (the published source
-# archive is the upstream commit, untouched). Paths of the build are mapped
-# away, so the bytes do not name the runner's folders.
+# build's own copy of the source as FFmpeg's version file (the published source
+# archive is the upstream commit, untouched). Since FFmpeg 9.1 that file is
+# FF_VERSION: upstream commit 72e5fc4b801f renamed it from VERSION, which
+# ffbuild/version.sh no longer reads, so a VERSION file would leave the banner
+# as the bare release number and the banner check below would fail. Paths of
+# the build are mapped away, so the bytes do not name the runner's folders.
 set -euo pipefail
 # Archive members without their time stamps, so the static libraries, and
 # what the linker makes from them, are the same bytes on a second build.
@@ -31,7 +34,7 @@ rm -rf "${build_dir}"
 mkdir -p "${build_dir}"
 cp -R "${source_dir}" "${work}"
 rm -rf "${work}/.git"
-printf '%s\n' "${UPSTREAM_DESCRIBE}" > "${work}/VERSION"
+printf '%s\n' "${UPSTREAM_DESCRIBE}" > "${work}/FF_VERSION"
 
 prefix_map="-ffile-prefix-map=${work}=ffmpeg -ffile-prefix-map=${build_dir}=build"
 (

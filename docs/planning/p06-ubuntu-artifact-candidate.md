@@ -571,3 +571,89 @@ memory-safety fixes in decoders and demuxers VSift runs for supported streams.
 **Not shown:** a crafted file against the new build (the hostile-media campaign on the candidate, with the `pssh` and decoder cases);
 the candidate's dated scan reading. The Windows candidate smoke and the agent-trial container keep the 2026-08-31 build on this
 branch (Windows has no managed install in `0.2.x`; the forward-port to `main` moves the Windows pin too).
+
+## 2026-11-30 re-pin: FFmpeg n9.1-7 (the 9.1 month-end build of 2026-11-30)
+
+This is the re-pin of `0.3.0-rc.4`. It fixes the four High records of [L-261](known-limits.md#l-261), and #645 stays open.
+This section reviews the new bytes in the form of the reviews above. The catalogue on `release/0.3.x` pins them as revision
+`ubuntu-24.04-x86_64-2026-11-30-r9`; whisper.cpp and the models are unchanged.
+
+**Which line.** BtbN no longer builds 9.0: the build of 2026-10-31 was its last. Its month-end release `autobuild-2026-11-30-12-45`
+(published 2026-11-30T12:46:47Z, kept to about 2028-11-30) carries the 9.1 line. The maintainer chose it on 2026-11-29 ("rc.4,
+launch 0.3.0").
+
+**The fix check** is the scan reading's addendum of 2026-11-30 ([`p14-scan-reading-2026-11-29.md`](p14-scan-reading-2026-11-29.md)):
+- all four High records are fixed by identical cherry-picks;
+- no fix of the old pin or of `n9.0.3` is lost;
+- CVE-2026-107678 ([L-144](known-limits.md#l-144)) and L-227's five are fixed.
+
+| Item | Earlier pin (`0.2.4` to `0.3.0-rc.3`) | Re-pin |
+| --- | --- | --- |
+| Release | `autobuild-2026-10-31-12-59`, month-end | `autobuild-2026-11-30-12-45`, month-end |
+| Asset | `ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0.tar.xz` | `ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz` |
+| Bytes | 136,027,168 | **58,722,972** |
+| SHA-256 | `6046d6731b26f58887e953561551d254a6eec9fbca4100dfeab56e19af8328d5` | **`bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6`** (GitHub's published digest; the hosted download matched it) |
+| Build scripts (BtbN) | `5031c6f1082414e53688d39e521849905071070d` | `c749f2e6531ef8ff4b83c5babe7af739d5243aa6` (the release tag's commit) |
+| FFmpeg source | `7adfbe40dcde` (n9.0.2 plus 39) | `b19b76de5528db185d0887a931957afbb16d3194` (n9.1 plus 7, on `release/9.1`) |
+| XZ packing | several independent blocks (`xz -T0`) | **one block with a 256 MiB dictionary** (`xz --list -vv`); a 461,322,240-byte tar stream |
+| Entries / expanded bytes | 73 / 444,067,173 | 73 / 461,265,166 |
+| `bin/ffmpeg` | 140,488,520 bytes, `d372f204…c94a` | 145,953,296 bytes, `1d77103db4f2876f9016f76e2ed1a36e75655eefda8e8bcdf003898116b2e341` |
+| `bin/ffprobe` | 140,259,080 bytes, `9a7f735d…4498` | 145,711,568 bytes, `9381ded3881598b5bc2a3fd0ac573081c1a42ba9e7ae2ba93cb22eee1d3a2965` |
+| `LICENSE.txt` | 7,651 bytes, `da7eabb7…4464768` | the same bytes |
+
+**Why the archive is less than half the size.** BtbN changed its packing, not what it builds. Commits `d05871a37b` (2026-11-25) and
+`c749f2e653` (2026-11-28) pack Linux archives with `tar --sort=name -I "xz -T1 --lzma2=preset=9,dict=256MiB"`. One block with a
+large dictionary lets `ffprobe` compress as matches against `ffmpeg`, which is mostly the same code. The programs themselves grew by
+about 5.5 MB each.
+
+**Three reviewed bounds moved, each to the measured need and each by the maintainer's decision**
+([ADR 0007](../decisions/0007-managed-runtime-provisioning.md)'s note of 2026-11-30):
+- **The XZ decoder memory** goes from 128 MiB to 262,184 KiB, 40 KiB plus the 256 MiB dictionary ("Yes, raise them", 2026-11-29).
+- **The tar stream cap** goes from 450,000,000 to 461,322,240 bytes (the same decision).
+- **The Windows zip's expansion limit** moves too ([`p06-windows-artifact-candidate.md`](p06-windows-artifact-candidate.md);
+  "Yes, raise it", 2026-11-30).
+
+`MAX_XZ_ARCHIVE_BYTES` stays at 130 MiB. The whole archive's SHA-256 is checked before any byte is decoded.
+
+**The build recipe.** The `configuration` line the pinned smoke recorded (run 46456681933) differs from the earlier build's (run
+41699004066) by exactly two components, besides the `--extra-version` date:
+- **`--enable-libcurl` is added.** BtbN builds curl with nghttp2, nghttp3, ngtcp2, libpsl and OpenSSL 3.6.5 for FFmpeg newer
+  than 9.0. Their licences (MIT-style, MIT or Apache-2.0) are compatible with the LGPL build.
+- **`--enable-libzvbi` becomes `--disable-libzvbi`.** BtbN builds it only for nonfree variants since 2026-11-07.
+
+`--enable-liblcevc-dec`, `--enable-libaribcaption`, `--enable-libaribb24` and `--enable-libdav1d` stay.
+
+VSift cannot reach curl. Every FFmpeg and FFprobe input VSift opens is forced to `-protocol_whitelist file` (the scan reading's
+addendum lists the lines), so no curl-backed protocol is opened.
+
+**Will VSift parse 9.1's output?** The source read found no change to what VSift parses. 9.1's `stream=` entries of
+`-show_entries` no longer include `programs` or `stream_groups`, and VSift reads neither. The hosted runs below put the pinned bytes
+through VSift.
+
+**Retention and the stop date.** The build is month-end and kept to about 2028-11-30, so the catalogue stops issuing new plans on
+2028-11-01.
+
+**Existing installs.** The build of 2026-10-31 is listed as superseded for security fixes, beside the build of 2026-08-31. So
+`setup check` on a machine set up by `0.2.4` to `0.3.0-rc.3` says its FFmpeg is older than the reviewed one.
+
+**Hosted evidence on the re-pin's branch (2026-11-30):**
+
+- **The inventory:** `P06 Ubuntu candidate smoke` [46446052874](https://github.com/smormah/vsift/actions/runs/46446052874), with the
+  archive pin moved and the per-file pins not. It gave the inventory and the `xz --list -vv` listing, then failed, as expected,
+  at the Rust layout check's pinned size.
+- **The smoke on the new pins:** `P06 Ubuntu candidate smoke` [46456681933](https://github.com/smormah/vsift/actions/runs/46456681933)
+  passed.
+  - The Rust layout check of the real archive passed through the production staging, under the raised XZ memory and tar stream
+    bounds.
+  - FFmpeg and FFprobe report `n9.1-7-gb19b76de55-20261130`.
+  - The F01 media operations and model-backed inference passed. Inference took 1.00 s, and the largest child peak RSS was
+    292,988 KiB (291,240 with the earlier build).
+- **Speech:** `P07 local ASR` [46456697223](https://github.com/smormah/vsift/actions/runs/46456697223) passed on Ubuntu 24.04 and
+  Windows Server 2025, with the new FFmpeg from these pins on both.
+  - **Accuracy on Ubuntu is identical to the earlier build's:** `base` clean WER 3.25% and F08 61.53%, with no unexpected miss.
+    The real-time factor was 0.266.
+  - The real recording-time tags and the dense-burst listing passed through 9.1.
+- **Still to run:** `P13 managed smoke` follows once macOS is pinned; it is recorded in the pull request.
+
+**Not shown here:** a crafted file against the new build. `P14 malicious media` and `P14 journeys` install a published
+`vsift-cli`, so by the planner's ruling of 2026-11-30 they run once on the tag `v0.3.0-rc.4`.

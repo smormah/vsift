@@ -251,3 +251,39 @@ for `0.3.0`, and the hosted Windows jobs stage the same bytes.
   [41760417079](https://github.com/smormah/vsift/actions/runs/41760417079) on the forward-port branch at `6449fe7d`
   (Windows Server 2025, build 26100), whose smoke step stopped at the selected files by design, since they still held
   the earlier pins. The pinned smoke on the final head and `P13 managed smoke` are recorded in the pull request.
+
+## 2026-11-30 re-pin: FFmpeg n9.1-7 (the 9.1 month-end build of 2026-11-30)
+
+This is the Windows side of `0.3.0-rc.4`'s re-pin, reviewed in
+[`p06-ubuntu-artifact-candidate.md`](p06-ubuntu-artifact-candidate.md#2026-11-30-re-pin-ffmpeg-n91-7-the-91-month-end-build-of-2026-11-30),
+which covers the line, the fix check and the recipe ([L-261](known-limits.md#l-261); #645 stays open). It is the
+`win64-lgpl-9.1` zip of the same release and the same source (`b19b76de5528`, build scripts `c749f2e6`). The catalogue
+moves to revision `windows-x86_64-2026-11-30-r7`.
+
+| Item | Earlier pin (revision `r6`) | Re-pin (revision `r7`) |
+| --- | --- | --- |
+| Asset | `ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-9.0.zip` of `autobuild-2026-10-31-12-59` | `ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1.zip` of `autobuild-2026-11-30-12-45` |
+| Bytes | 168,715,328 | **178,485,182** |
+| SHA-256 | `9d37c564e0d01c18cde184a079fa6ef04d7d2783ada41da81d04165cc8f1a650` | **`b6542fbb6d391bab3c52f77210e2403b3804b90241c3099f8497d8f4ca772536`** (GitHub's published digest; the hosted job's hash of the download equals it) |
+| Entries / expanded bytes | 48 / 411,498,134 | 48 / **430,570,497** |
+| `bin/ffmpeg.exe` | 132,190,720 bytes, `d03c858a…4c62` | 138,398,208 bytes, `4924d3c588793824472614caa2f081bdf59c76bcec7fd9f2943b5a70858f6722` |
+| `bin/ffprobe.exe` | 131,990,016 bytes, `61d1eef8…9183` | 138,182,656 bytes, `e37e57a0d53700409361302f3559ea75e410786eaaf5962020e90a04dda739d8` |
+| `LICENSE.txt` | 7,651 bytes, `da7eabb7…4464768` | the same bytes |
+
+- **The bound.** The catalogue's reviewed expansion limit for this zip (its `expanded_bytes` and `max_stream_bytes`) moves from
+  411,498,134 to the measured 430,570,497 bytes. The maintainer decided it on 2026-11-30 ("Yes, raise it"); ADR 0007's note of
+  2026-11-30 records it. A test admits that size and refuses one byte more. The zip reader's own ceilings (1 GiB compressed and 1 GiB
+  expanded) do not move.
+- **Zip features.** These are the same as the earlier pin's: stored and deflate methods, flag bits 0 and 2, no Zip64 extras, no
+  comments and no backslash names.
+- **Imports** (ADR 0032, decision D2). Neither executable imports the Visual C++ runtime or OpenMP. Against the earlier pin, both add
+  only `normaliz.dll`, Windows' own IDN library, which libcurl uses. None is removed.
+- **The recipe.** The pinned smoke's `configuration` line differs from the earlier build's only by `--enable-libcurl` and
+  `--disable-libzvbi`, as on Ubuntu. TLS on Windows is Schannel (`--enable-schannel`).
+- **Hosted evidence:**
+  - The inventory is from `P06 Windows candidate smoke` [46446060666](https://github.com/smormah/vsift/actions/runs/46446060666),
+    whose smoke step stopped at the selected files by design.
+  - The smoke on the pins, [46456689497](https://github.com/smormah/vsift/actions/runs/46456689497), passed. FFmpeg and FFprobe
+    report `n9.1-7-gb19b76de55-20261130`, and the F01 audio extraction and model-loaded inference passed.
+  - The `windows-2025` leg of `P07 local ASR` [46456697223](https://github.com/smormah/vsift/actions/runs/46456697223) passed on the
+    same bytes.

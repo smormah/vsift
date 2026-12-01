@@ -124,3 +124,80 @@ commit and compare reads on `FFmpeg/FFmpeg`, BtbN's scripts and releases, whispe
 window since this reading. For the FFmpeg rows, run the ancestry tool against the pinned snapshot and the head of `release/9.0`, and read VSift's own arguments and allow-lists before calling a
 record reachable; a build script's `ffbuild_enabled` is the best evidence of linkage short of the build's configure line. Look up a pinned action's advisories by its own version, compare both
 lockfiles (the fuzz one too) with RustSec, compare the Node.js pins with the newest security release of their line, and compare the worker image pin with the digest `ubuntu:24.04` names.
+
+## Addendum, 2026-11-30: the re-pin's fix check and the new build's reach (W10, for `0.3.0-rc.4`)
+
+This addendum is read for the re-pin that fixes finding 1. It is not a new reading of the window. `0.3.0-rc.4`'s own
+reading, on its tag, repeats the whole method against this one.
+
+**The build.** BtbN's month-end release `autobuild-2026-11-30-12-45` (published 2026-11-30 12:46:47Z) was made by its
+scripts at `c749f2e6531e`, from FFmpeg `b19b76de5528` (`n9.1-7-gb19b76de55`, on `release/9.1`, 2026-11-27). Its assets
+are `…-linux64-lgpl-9.1.tar.xz` (58,722,972 bytes) and `…-win64-lgpl-9.1.zip` (178,485,182 bytes). macOS gets VSift's own
+build of the same commit (`ffmpeg-macos-v9.1.0.7-r1`).
+
+**How the fixes were checked.** The NVD keyword `ffmpeg` was read with three anonymous requests (curl's default client,
+no key, seven seconds apart), using this reading's window extended to 2026-11-30. That gave 267 records: this reading's
+265, plus CVE-2025-71475 and -71476, published 2026-11-29 and fixed in every snapshot. The ancestry tool compared each
+record's fix against four snapshots: the old pin (`7adfbe40dcde`), `release/9.0`'s head (`968749fb2612`), `n9.0.3`
+(`76c070aa057b`) and the new commit.
+
+| Row | Result on the new build (`b19b76de55`) |
+| --- | --- |
+| **Finding 1, the four High records** | All four are fixed by **identical** cherry-picks: CVE-2026-125262 of `fd6dfa613a` (on `n9.0.3` its patch **differs** from `master`'s), CVE-2026-125241 of `27f612b306`, -125210 of `7c06aea6f0` and -125211 of `4ec127c826` |
+| **All 267 records** | 215 name a fix commit on the mirror. 211 of those are fixed in the new build, against 209 in `n9.0.3` and 52 in the old pin. 2 are fixed only in the new build: CVE-2026-107675 (`libssh` sftp) and -125198 (MediaCodec). 4 are fixed nowhere, as before, and none is in VSift's configuration: CVE-2026-125208 and -125270 (V4L2), -125243 (JPEG-LS), -135733 (`zmq`). 51 name no commit, and CVE-2026-96611's commit is not on the mirror |
+| **No fix lost** | The tool lists eight fix commits as present in the old pin and `n9.0.3` but absent from the new build (records CVE-2026-70628 to -70632, -107660, -107695, -107697). Each is `release/9.0`'s cherry-pick of a `master` commit. Each `master` original is an ancestor of the new commit with an **identical** patch (files and hunks, line numbers dropped), and none is reverted (a GitHub commit search for "reverts commit <hash>" finds only the commit itself). The other absent hashes are `release/8.x` and `7.1` copies of fixes that every snapshot has |
+| **CVE-2026-107678 ([L-144](known-limits.md#l-144), #351)** | **Fixed.** Its three fix commits (`969c7eb09198`, `d1434518fbd0`, `71403a21b02a`) are ancestors of the new commit and `diverged` from the old pin |
+| **[L-227](known-limits.md#l-227)'s five records** (CVE-2026-120243 to -120247) | **Fixed:** all six fix commits are ancestors. The two `libaribb24` records name no commit and are unchanged |
+| **[L-122](known-limits.md#l-122)** (CVE-2026-38350) | Unchanged: `86ddc8b438` is an ancestor. `libswscale/output.c` has four later fixes (`beb7168452`, `c44b37b037`, `76226ce696`, `15d9f370d3`: two signed overflows, a store past an odd width, and the mono paths' last byte). The tie stays by elimination |
+
+**What the Linux and Windows builds link**, read from BtbN's scripts at `c749f2e6` and confirmed by each build's own
+configure line. `P06 Ubuntu candidate smoke` run 46456681933 and `P06 Windows candidate smoke` run 46456689497 print it. Against
+the earlier build's (run 41699004066), it adds `--enable-libcurl` and turns `--enable-libzvbi` into `--disable-libzvbi`, and
+changes nothing else besides the version date.
+- **Still linked:** `liblcevc_dec` (`e295d843`), `libaribcaption` (`d59c9d64`), `libaribb24` (`5e9be272`, unchanged)
+  and `libdav1d` (`6c7bee68`).
+- **Dropped:** `libzvbi`, which BtbN builds only for nonfree variants since 2026-11-07.
+- **Newly linked: `libcurl`**, with `nghttp2`, `nghttp3`, `ngtcp2`, `libpsl` and OpenSSL. BtbN enables it for FFmpeg
+  newer than 9.0. It is the backend of 9.1's new `libcurl` protocol.
+  - **Versions:** curl `d999cc6c6b` (2026-11-17, 427 commits after `curl-8_23_0`), nghttp2 `c785bf23f9` (after
+    v1.71.0), nghttp3 `e06a63ac6a` (after v1.19.0), ngtcp2 `9595a0dda7` (after v1.26.0), libpsl `88331dae18` (after
+    0.23.3) and OpenSSL `openssl-3.6.5` (2026-09-29, the newest of the 3.6 line).
+  - **Records read:** the NVD keywords `libcurl` (published from 2026-10-01: eight curl records of 2026-10-20 about
+    proxies, Schannel, `libssh2`, FTP, IMAP, POP3, SMTP, TFTP, MIME and URLs; three name other products) and `openssl`
+    (published from 2026-09-29: 47, the OpenSSL ones about TLS, QUIC, DTLS, CMS, X.509 and EVP encoding).
+  - **Not reachable:** every one of them needs a network protocol, a certificate or a crypto call by the application.
+    VSift passes `-protocol_whitelist file` before every input. The probe is at `ffmpeg_media.rs:226`, the frame command
+    at `:324`, the visual samples at `:539`, the PCM decode at `:606` and the evidence listing at
+    `ffmpeg_media/evidence.rs:510`, and `tests/ffmpeg_input_arguments.rs` pins all five. The online-links join's two
+    inputs are at `page_acquisition.rs:566`. So FFmpeg opens no curl-backed protocol for VSift, and no residual is
+    proposed.
+  - **One gap:** the online-links join at `page_acquisition.rs:566` passes `-protocol_whitelist file`, but no test pins
+    it. A test for it is a follow-up after the stable, by the planner's ruling of 2026-11-29.
+
+**The second LCEVC carrier.** FFmpeg 9.1's command-line tool merges a separate LCEVC track into the mapped base stream by
+itself (`fftools/ffmpeg_demux.c`, "dual track LCEVC handling").
+- **How it reaches VSift:** when an MP4 has an LCEVC track that refers to a base video track with `sbas`, and VSift maps
+  that base stream (`-map 0:<index>`), the tool feeds both tracks through the `lcevc_merge` bitstream filter to the H.264
+  or HEVC decoder. No option controls it. So in 9.1, LCEVC reaches VSift's frame decoding by two carriers: embedded data,
+  as in 9.0, and a second track.
+- **The fix covers it:** CVE-2026-125262's fix is in the decoder both carriers reach. This is attack surface, not a known
+  flaw.
+- **The side-data option:** `-export_side_data enhancements` would cover both carriers. With it, the video decoder
+  never creates its LCEVC context (`libavcodec/decode.c`: `ff_lcevc_alloc` runs only without
+  `AV_CODEC_EXPORT_DATA_ENHANCEMENTS`), and the merged track reaches that same decoder. VSift does not pass it: no
+  `export_side_data` or `enhancements` argument appears in `ffmpeg_media.rs` or `ffmpeg_media/`. So LCEVC is applied on
+  both paths, with the fix in.
+- **Frame size:** an enhanced frame can come out larger than the probed size. VSift's frame paths compare sizes and
+  fail with a typed error, as with embedded LCEVC in 9.0.
+
+**Will 9.1's output parse?** From the source read, yes:
+- The `ffprobe` JSON writer, `vf_showinfo.c` and `af_ashowinfo.c` produce what `ffmpeg_media.rs` and `evidence.rs` read.
+- 9.1's new "explicitly selected" rule for `-show_entries` drops `programs` and `stream_groups` from `stream=`. VSift
+  reads neither: they appear nowhere in `ffmpeg_media.rs` or `ffmpeg_media/`.
+
+The pinned binaries are then run through VSift on hosted runners, listed in the pull request.
+
+**The requests made:** the NVD five times (three for `ffmpeg`, one each for `libcurl` and `openssl`), anonymous, with
+curl's default client and no key, spaced seven seconds apart. GitHub through `gh api` for the ancestry, commits,
+compares, releases and BtbN's scripts (names, sizes and digests only). Nothing was downloaded to a development machine,
+and nothing personal went out.

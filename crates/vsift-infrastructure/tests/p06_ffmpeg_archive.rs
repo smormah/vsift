@@ -20,9 +20,9 @@ use vsift_infrastructure::{
 
 use support::PrivateStaging;
 
-const EXPECTED_BYTES: u64 = 136_027_168;
-const EXPECTED_SHA256: &str = "6046d6731b26f58887e953561551d254a6eec9fbca4100dfeab56e19af8328d5";
-const ROOT: &str = "ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0";
+const EXPECTED_BYTES: u64 = 58_722_972;
+const EXPECTED_SHA256: &str = "bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6";
+const ROOT: &str = "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1";
 
 fn selected(
     path: &'static str,
@@ -61,27 +61,27 @@ fn pinned_upstream_archive_passes_contained_staging() -> Result<(), Box<dyn Erro
 
     let files = [
         selected(
-            "ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0/LICENSE.txt",
+            "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1/LICENSE.txt",
             7_651,
             "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
         )?,
         selected(
-            "ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0/bin/ffmpeg",
-            140_488_520,
-            "d372f20463a8ffb9eef1675242cdbf9aae19b647503b073fc9b5b1f42b91c94a",
+            "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1/bin/ffmpeg",
+            145_953_296,
+            "1d77103db4f2876f9016f76e2ed1a36e75655eefda8e8bcdf003898116b2e341",
         )?,
         selected(
-            "ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0/bin/ffprobe",
-            140_259_080,
-            "9a7f735d3df4f56dd8406cd7a03a227686bec55b1edc496c25bd8b1867e44498",
+            "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1/bin/ffprobe",
+            145_711_568,
+            "9381ded3881598b5bc2a3fd0ac573081c1a42ba9e7ae2ba93cb22eee1d3a2965",
         )?,
     ];
     let staging = PrivateStaging::new("vsift-p06-ffmpeg-stage")?;
     let entries = stage_xz_tar_selected_files(
         File::open(&path)?,
         EXPECTED_BYTES,
-        450_000_000,
-        ArchiveInventoryBounds::new(73, 444_067_173)?,
+        461_322_240,
+        ArchiveInventoryBounds::new(73, 461_265_166)?,
         &[],
         &files,
         staging.directory()?,
@@ -90,7 +90,7 @@ fn pinned_upstream_archive_passes_contained_staging() -> Result<(), Box<dyn Erro
     assert!(entries.iter().all(|entry| entry.path.starts_with(ROOT)));
     assert_eq!(
         entries.iter().map(|entry| entry.bytes).sum::<u64>(),
-        444_067_173
+        461_265_166
     );
     let mut names = std::fs::read_dir(staging.path())?
         .map(|entry| entry.map(|item| item.file_name()))

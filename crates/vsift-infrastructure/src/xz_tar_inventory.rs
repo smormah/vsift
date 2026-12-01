@@ -20,9 +20,21 @@ use crate::{
 /// 130 MiB since `0.2.4`: the reviewed `FFmpeg` archive of 2026-10-31
 /// (`n9.0.2-39`) is 136,027,168 bytes, above the earlier 128 MiB. The limit is
 /// raised only as far as that archive needs (a whole MiB above it); each
-/// artifact is still read only up to its own pinned size.
+/// artifact is still read only up to its own pinned size. `0.3.0-rc.4`'s
+/// archive of 2026-11-30 (58,722,972 bytes) leaves it unchanged.
 pub const MAX_XZ_ARCHIVE_BYTES: u64 = 136_314_880;
-const XZ_MEMORY_LIMIT_KIB: u32 = 131_072;
+/// The decoder memory a block may need, in KiB: `40 + dictionary / 1024` for
+/// `lzma-rust2`'s stream decoder, checked from the block header before the
+/// dictionary is allocated (ADR 0007).
+///
+/// 262,184 KiB since `0.3.0-rc.4`: `BtbN` packs the reviewed `FFmpeg` archive of
+/// 2026-11-30 (`n9.1-7`) as one block with a 256 MiB dictionary (`xz --list
+/// -vv` in `P06 Ubuntu candidate smoke`, run 46446052874), so `ffprobe`
+/// compresses against `ffmpeg`. The limit is exactly that block's need, as the
+/// maintainer decided on 2026-11-29 ("Yes, raise them"); it was 128 MiB. The
+/// archive's whole SHA-256 is checked before any byte is decoded, so the limit
+/// guards the pinned bytes in depth, not as the only check.
+const XZ_MEMORY_LIMIT_KIB: u32 = 262_184;
 const INPUT_BUFFER_BYTES: usize = 16 * 1024;
 
 /// A typed reason an XZ-compressed tar cannot proceed to extraction.
@@ -119,8 +131,9 @@ impl<Source: Read> Read for MemoryLimitedXzReader<Source> {
 
 /// Decodes one XZ stream with bounded dictionary memory and validates its tar.
 ///
-/// The compressed input is limited to at most 128 MiB. The XZ decoder also
-/// rejects blocks requiring more than 128 MiB of dictionary memory. The tar
+/// The compressed input is limited to at most 130 MiB. The XZ decoder also
+/// rejects blocks requiring more than 256 MiB of dictionary memory (262,184
+/// KiB of decoder memory in all). The tar
 /// reader independently caps all expanded headers, content and padding. This
 /// performs no extraction or filesystem write and does not authorize an
 /// unverified artifact for installation.
@@ -390,13 +403,11 @@ mod tests {
     #[test]
     fn the_compressed_ceiling_admits_the_reviewed_ffmpeg_archive_and_nothing_above_itself()
     -> Result<(), Box<dyn std::error::Error>> {
-        const REVIEWED_FFMPEG_ARCHIVE_BYTES: u64 = 136_027_168;
-        // The archive fits, with less than one MiB to spare: the raise is no larger than it needs.
+        // The ceiling was raised for the 2026-10-31 archive (136,027,168 bytes)
+        // and stays: the 2026-11-30 archive (58,722,972 bytes) fits well under it.
+        const REVIEWED_FFMPEG_ARCHIVE_BYTES: u64 = 58_722_972;
         assert_eq!(super::MAX_XZ_ARCHIVE_BYTES, 136_314_880);
-        assert_eq!(
-            super::MAX_XZ_ARCHIVE_BYTES.checked_sub(REVIEWED_FFMPEG_ARCHIVE_BYTES),
-            Some(287_712)
-        );
+        const { assert!(REVIEWED_FFMPEG_ARCHIVE_BYTES <= super::MAX_XZ_ARCHIVE_BYTES) };
         let xz = fixture()?;
         assert!(
             inspect_xz_tar_inventory(
@@ -435,6 +446,113 @@ mod tests {
             inspect_xz_tar_inventory(Cursor::new(appended), 10_000, 10_000, bounds()?, &[]),
             Err(XzTarInventoryError::TrailingCompressedContent)
         );
+        Ok(())
+    }
+
+    /// The fixture with its block header's LZMA2 dictionary property set to
+    /// `dictionary_property` and the header's CRC32 recomputed. A larger
+    /// declared dictionary decodes the same stream; the decoder grows its
+    /// buffer only as far as it writes, so this allocates nothing large.
+    fn fixture_declaring_dictionary(
+        dictionary_property: u8,
+    ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        const STREAM_HEADER_BYTES: usize = 12;
+        const LZMA2_FILTER_ID: u8 = 0x21;
+        let mut xz = fixture()?;
+        let header_size = (usize::from(*xz.get(STREAM_HEADER_BYTES).ok_or("no block")?) + 1) * 4;
+        let flags = *xz.get(STREAM_HEADER_BYTES + 1).ok_or("no block flags")?;
+        assert_eq!(flags & 0x03, 0, "the fixture's block has one filter");
+        let mut position = STREAM_HEADER_BYTES + 2;
+        // The optional compressed and uncompressed sizes, as XZ's variable-length integers.
+        for present in [flags & 0x40 != 0, flags & 0x80 != 0] {
+            if present {
+                while xz.get(position).ok_or("truncated size")? & 0x80 != 0 {
+                    position += 1;
+                }
+                position += 1;
+            }
+        }
+        assert_eq!(xz.get(position), Some(&LZMA2_FILTER_ID));
+        assert_eq!(
+            xz.get(position + 1),
+            Some(&1),
+            "LZMA2 has one property byte"
+        );
+        *xz.get_mut(position + 2).ok_or("no LZMA2 property")? = dictionary_property;
+        let crc_position = STREAM_HEADER_BYTES + header_size - 4;
+        let checksum = crc32(
+            xz.get(STREAM_HEADER_BYTES..crc_position)
+                .ok_or("short header")?,
+        );
+        xz.get_mut(crc_position..crc_position + 4)
+            .ok_or("no header CRC")?
+            .copy_from_slice(&checksum.to_le_bytes());
+        Ok(xz)
+    }
+
+    /// The CRC32 of XZ's block headers (IEEE, reflected), bit by bit: test code only.
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = u32::MAX;
+        for byte in bytes {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    /// The decoder memory limit is exactly the need of the reviewed `FFmpeg`
+    /// archive's one block, a 256 MiB dictionary (run 46446052874): a block
+    /// that declares it is admitted, the same block under one KiB less is
+    /// refused, and a block that declares the next larger dictionary (384 MiB)
+    /// is refused by the production reader.
+    #[test]
+    fn the_decoder_memory_limit_admits_the_reviewed_dictionary_and_nothing_above_it()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // LZMA2 property 32 is 2 << 27 bytes = 256 MiB; 33 is 3 << 27 = 384 MiB.
+        const DICTIONARY_256_MIB: u8 = 32;
+        const DICTIONARY_384_MIB: u8 = 33;
+        assert_eq!(super::XZ_MEMORY_LIMIT_KIB, 40 + 256 * 1024);
+        let reviewed = fixture_declaring_dictionary(DICTIONARY_256_MIB)?;
+        let length = u64::try_from(reviewed.len())?;
+
+        let mut admitted = Vec::new();
+        MemoryLimitedXzReader::new(
+            Cursor::new(&reviewed).take(length + 1),
+            super::XZ_MEMORY_LIMIT_KIB,
+        )
+        .read_to_end(&mut admitted)?;
+        let mut expected = Vec::new();
+        MemoryLimitedXzReader::new(
+            Cursor::new(fixture()?).take(10_000),
+            super::XZ_MEMORY_LIMIT_KIB,
+        )
+        .read_to_end(&mut expected)?;
+        assert_eq!(admitted, expected);
+        assert!(
+            inspect_xz_tar_inventory(Cursor::new(&reviewed), length, 10_000, bounds()?, &[])
+                .is_ok()
+        );
+
+        let mut refused = Vec::new();
+        assert!(
+            MemoryLimitedXzReader::new(
+                Cursor::new(&reviewed).take(length + 1),
+                super::XZ_MEMORY_LIMIT_KIB - 1,
+            )
+            .read_to_end(&mut refused)
+            .is_err()
+        );
+        let larger = fixture_declaring_dictionary(DICTIONARY_384_MIB)?;
+        assert!(matches!(
+            inspect_xz_tar_inventory(Cursor::new(&larger), length, 10_000, bounds()?, &[]),
+            Err(XzTarInventoryError::Tar(_))
+        ));
         Ok(())
     }
 

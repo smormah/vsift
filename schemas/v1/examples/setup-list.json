@@ -6,7 +6,7 @@
       {
         "component": "ffmpeg_ffprobe",
         "previous_version": "n8.1-2-g0123456789-20260601",
-        "selected_version": "n9.0.2-39-g7adfbe40dc-20261031",
+        "selected_version": "n9.1-7-gb19b76de55-20261130",
         "selection": "verified",
         "versions": [
           {
@@ -21,7 +21,7 @@
             "previous": false,
             "selected": true,
             "state": "verified",
-            "version": "n9.0.2-39-g7adfbe40dc-20261031"
+            "version": "n9.1-7-gb19b76de55-20261130"
           }
         ]
       },
