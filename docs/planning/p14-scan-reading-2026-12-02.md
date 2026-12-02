@@ -15,7 +15,7 @@ four records' fixes are ancestors of the pinned commit** (the addendum), and two
 (below). The new build links `libcurl` with `nghttp2`, `nghttp3`, `ngtcp2`, `libpsl` and OpenSSL. No advisory against those versions is High or critical and reachable, and **VSift cannot
 reach the `libcurl` protocol:** every FFmpeg input VSift opens is restricted to `-protocol_whitelist file`, and yt-dlp is run with its own downloader. Three observations, none a finding: OpenSSL
 3.6 is now out of OpenSSL's support (observation 4); the worker image pin is further behind `ubuntu:24.04` (observation 3); and the addendum understated how the online-links join's arguments
-are tested (observation 5). **RQ-13 is recorded `passed` for `0.3.0-rc.4`; the maintainer's acceptance of this reading is pending.**
+are tested (observation 5). **RQ-13 is recorded `passed` for `0.3.0-rc.4`; the maintainer accepted this reading on 2026-12-02** ("Accept the reading", relayed by the coordinator; recorded by the stable commit of `0.3.0`).
 
 ## What changed in the tree since the last reading
 
@@ -116,8 +116,8 @@ which VSift's TLS use does not do (OpenSSL's own TLS, QUIC and CMS do not either
 
 ## Triage record
 
-Nothing was opened as an issue and no register entry was added by the reading. Nothing was found that stops the release (`release.md` 6.27). The maintainer's acceptance is pending: the
-coordinator puts the reading to the maintainer, and if it is not accepted, RQ-13 goes back.
+Nothing was opened as an issue and no register entry was added by the reading. Nothing was found that stops the release (`release.md` 6.27). **Accepted by the maintainer on 2026-12-02:** the
+coordinator put the reading to the maintainer with its findings, "Do you accept the 2 Dec scan reading for rc.4?", and the answer was "Accept the reading" (recorded by the stable commit of `0.3.0`).
 
 | Finding | Issue | Severity | Disposition |
 | --- | --- | --- | --- |
