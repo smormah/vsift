@@ -3008,7 +3008,7 @@
         {
           "reference": { "type": "record", "path": "docs/planning/release-0.3.0.md" },
           "date": "2026-12-02",
-          "note": "The maintainer's acceptance of the reading of 2026-12-02 is PENDING: the coordinator puts it to the maintainer. RQ-13 is recorded passed for 0.3.0-rc.4 on the reading's result (no new finding, L-261's four records fixed); if the maintainer does not accept the reading, the item goes back. The section \"The evidence on 0.3.0-rc.4 (recorded 2026-12-02)\": RQ-13."
+          "note": "Acceptance by the maintainer, 2026-12-02 (relayed by the coordinator): the question put to them, with the reading's findings, was \"Do you accept the 2 Dec scan reading for rc.4?\" and they answered \"Accept the reading\". It is the acceptance of the dated reading of 2026-12-02 (docs/planning/p14-scan-reading-2026-12-02.md) and of the hosted P14 scan reading 46802408857 on the tag, for 0.3.0-rc.4 and the stable 0.3.0 cut from it. It accepts the reading as it stands: its observations stay as the reading records them. It changes no status (RQ-13 was already passed for 0.3.0-rc.4 on the reading's result), no pass rule and no other item. Recorded by the stable commit of 0.3.0. The section \"The evidence on 0.3.0-rc.4 (recorded 2026-12-02)\": RQ-13."
         }
       ],
       "issues": [272, 322, 351, 399, 400, 645],
