@@ -1,6 +1,6 @@
 # The README's prepared 0.3.0 sections
 
-Status: prepared on 2026-10-30, **not public text yet**. The README shows what the published release has, so
+Status: prepared on 2026-10-30, **not public text yet**, except "The three commands", pasted on 2026-12-02 after `0.3.0` was published; the other sections, the demo's new recording and the walk-through wait for their own change (the conditions below). The README shows what the published release has, so
 each section below waits for its condition. Nothing here claims a feature: it is the text to paste once the
 feature is merged, qualified and published. The change that pastes a section checks it against the claims
 registry (`public-claims`) and rewrites it from what really shipped.
@@ -10,11 +10,11 @@ up", the deep-reading sections and "Help and reference".
 
 | Section | Replaces in the README | Condition | State on 2026-10-30 |
 | --- | --- | --- | --- |
-| [The three commands](#the-three-commands) | The commands and the two sentences under `## Install` | `vsift setup` and `vsift <video>` are both in a published release | Both on `main`, neither qualified nor published |
+| [The three commands](#the-three-commands) | The commands and the two sentences under `## Install` | `vsift setup` and `vsift <video>` are both in a published release | **Pasted on 2026-12-02** by the records change after the publish of `0.3.0`, with the systems sentence widened to Windows x64, macOS on Apple silicon and Ubuntu 24.04 x64 and a sentence on what `vsift <video>` writes |
 | [With your AI assistant](#with-your-ai-assistant) | The first paragraph of "Use it with your AI assistant" | `vsift skill install` and the plugin are in a published release | On `main`, not published; no agent has tried them (L-242) |
 | [Optional extras](#optional-extras) | Adds a section and a fourth route link beside "Without Node.js" | `--include` is in a published release | Not on `main` for every extra |
 | [Speakers](#speakers) | Adds a row to "What you get" | The speakers story (#500) is merged and qualified | Not merged |
-| [Speech on Windows](#speech-on-windows) | The sentence on what VSift installs for you | The Windows speech install is merged and qualified | Not merged |
+| [Speech on Windows](#speech-on-windows) | The sentence on what VSift installs for you | The Windows speech install is merged and qualified | **Widened on 2026-12-02** to the three systems whose managed install `0.3.0` ships and hosted machines ran; the word "qualified" is not used and BAN-06 is not retired |
 
 If `vsift setup` misses the release, the README keeps `vsift setup check`. If `vsift <video>` misses it, the README
 keeps `vsift ingest`. The two switch independently.

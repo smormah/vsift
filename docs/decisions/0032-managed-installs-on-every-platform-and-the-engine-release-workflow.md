@@ -525,5 +525,5 @@ the description `n<major>.<minor>[.<patch>]-<count>`, where an absent patch is 0
   `6c807196` (#648), after the maintainer's approval; it is not marked latest. The macOS catalogue of `0.3.0-rc.4` (`macos-arm64-2026-11-30-r4`)
   pins it from the release's `.inventory.json` and `SHA256SUMS`, read with `gh`: 20,911,953 bytes, SHA-256
   `a6ddd2ab3040a7d58400221ba2704c935c81e1cb7d33bd60b2618516e967db49`, six entries, and the archive limits of its own inventory, as
-  for every engine. It lists `n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64` as superseded for security fixes. `main` takes the same pin in its
-  forward-port (#649's counterpart).
+  for every engine. It lists `n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64` as superseded for security fixes.
+  `main` takes the same pin in its forward-port (#649's counterpart).

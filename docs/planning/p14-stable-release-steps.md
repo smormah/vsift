@@ -241,7 +241,7 @@ Write the stable commit's 40 digits down once you have it (item 3) and use it ev
    ```
 
    The second prints `d5792ce31db1106934233c86d0518c3ad1961e07`, `7c722d1fc46af7fddeffbaf807028eaec413ace1` and
-   `83dca856e7a00fc9a71c87baae99f0b1d401dd31`. (In PowerShell write `"$t^^{commit}"`.)
+   `83dca856e7a00fc9a71c87baae99f0b1d401dd31`. (In PowerShell, too, write `"$t^{commit}"` with one caret: PowerShell passes `^` to git unchanged, so a doubled caret makes git print the tag's parent commit; only `cmd.exe` needs it doubled (corrected on 2026-12-02).)
 10. **The `release` environment and the tag ruleset** are as `release.md` 6.2 steps 3 and 4 say (read-only):
 
     ```console

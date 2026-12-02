@@ -106,7 +106,7 @@ Items 1, 2, 7, 10, 11 and 12 are the model page's, unchanged (trusted publishers
    for t in v0.2.0-rc.1 v0.2.0-rc.2 v0.2.0-rc.3 v0.2.0 v0.2.1-rc.1 v0.2.1-rc.2 v0.2.1-rc.3; do git show --no-patch --format="%H" "$t^{commit}"; done
    ```
 
-   The second prints, in this order, `d5792ce31db1106934233c86d0518c3ad1961e07`, `7c722d1fc46af7fddeffbaf807028eaec413ace1`, `83dca856e7a00fc9a71c87baae99f0b1d401dd31`, `eeb2a22a46a85ab10a456f2ab5d6a62e292836c5`, `cb8cb3a6286047db56831459dabd6ee5500a37bd`, `23ad4927e56f11d8047ca54d59b892516812d8f8` and `fa380021f2aa8db40fdccdb7c410839e8fc10f4c`. (In PowerShell write `"$t^^{commit}"`.)
+   The second prints, in this order, `d5792ce31db1106934233c86d0518c3ad1961e07`, `7c722d1fc46af7fddeffbaf807028eaec413ace1`, `83dca856e7a00fc9a71c87baae99f0b1d401dd31`, `eeb2a22a46a85ab10a456f2ab5d6a62e292836c5`, `cb8cb3a6286047db56831459dabd6ee5500a37bd`, `23ad4927e56f11d8047ca54d59b892516812d8f8` and `fa380021f2aa8db40fdccdb7c410839e8fc10f4c`. (In PowerShell, too, write `"$t^{commit}"` with one caret: PowerShell passes `^` to git unchanged, so a doubled caret makes git print the tag's parent commit; only `cmd.exe` needs it doubled (corrected on 2026-12-02).)
 
 If any item is not as stated, do not tag; tell the supervisor what you saw.
 

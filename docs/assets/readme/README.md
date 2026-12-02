@@ -14,7 +14,7 @@ and dark themes, and a `<title>` and `<desc>` for screen readers.
 | `pipeline.svg` | From video to cited handoff, with the "on your machine" boundary | `docs/architecture.md` |
 | `before-after.svg` | Doing it by hand against doing it with VSift | — |
 | `architecture.svg` | The five crates, the contract crate and the external processes | `AGENTS.md`, `Cargo.toml` |
-| `roadmap.svg` | R0 done, the 0.2.x line (0.2.3 done, 0.2.4 now), 0.3.0, 1.0.0 and R1 planned | `delivery-ledger.json`, ADR 0024, ADR 0027, `backlog-iterations.md` (the release calendar), the R1 plan |
+| `roadmap.svg` | R0 and the 0.2.x line done (0.2.3, 0.2.4), 0.3.0 now (redrawn 2026-12-02, after its publish), 1.0.0 and R1 planned | `delivery-ledger.json`, ADR 0024, ADR 0027, `backlog-iterations.md` (the release calendar), the R1 plan |
 | `frame-*.png` | The three frames `frame get` returned, at full size | The real session |
 | `crop-10s-failed.png` | The 480x110 crop of the `1017 FAILED` row that `crop` returned | The real session |
 
@@ -62,6 +62,6 @@ mono: `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`. Animations sto
   come from the synthetic corpus only.
 - Keep each file well under 150 KB, and keep words that date quickly out of the graphics, except
   the roadmap.
-- **Redraw `roadmap.svg` when "now" moves:** when a release of the 0.2.x line is published (move
+- **Redraw `roadmap.svg` when "now" moves:** when a release is published (move
   the NOW marker and the done line), and when R1 starts. Its text dates by design; the other
   graphics should not.
