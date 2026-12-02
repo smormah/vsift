@@ -191,18 +191,7 @@ fn real_managed_install_selects_every_tool_and_a_rerun_is_current() -> TestResul
     assert_eq!(install.status.code(), Some(0), "{}", result["error"]);
     assert_eq!(result["status"], "complete");
     assert_eq!(statuses(result), vec![String::from("activated"); actions]);
-    assert!(
-        progress
-            .iter()
-            .any(|event| event["stage"] == "fetching_artifact"),
-        "no download progress was reported"
-    );
-    assert!(
-        progress
-            .iter()
-            .any(|event| event["stage"] == "installing_components" && event["completed"] == actions),
-        "the component progress did not finish"
-    );
+    assert_progress_stream(terminal, progress, actions)?;
 
     assert_checked(&base, complete)?;
 
@@ -229,6 +218,61 @@ fn real_managed_install_selects_every_tool_and_a_rerun_is_current() -> TestResul
     if complete {
         assert_transcription_works(&base)?;
     }
+    Ok(())
+}
+
+/// The `--events jsonl` stream of the install holds only what the progress
+/// contract promises (`docs/contracts/cli-v1.md`, the `progress` event).
+///
+/// No `fetching_artifact` event is required. Progress is advisory: at most
+/// one event a second, and a newer update inside the second replaces the
+/// held one. When the downloads end inside one interval, every fetch update
+/// can be replaced by a later stage's before it is written; installs of
+/// 10.4 s and 10.9 s carried none, and the same binary's 17.4 s install did
+/// (#655). That the installer reports its fetch, to the end of each
+/// artifact, is held without timing by `vsift-infrastructure`'s
+/// `a_fresh_install_activates_every_component_and_a_rerun_fetches_nothing`.
+///
+/// The component count finishing is required, and it is reliable. In a
+/// successful install it is the last progress observation:
+/// `install_observed_managed_plan` reports the count as each unit
+/// activates, after every fetch has ended, and nothing after the last. The
+/// gate writes the last observation before the terminal event whether it
+/// passed at once or was held (`ProgressGate::finish`). Progress is dropped
+/// only past 4,096 events, which the deadline at one a second does not
+/// reach, or when stdout is slow, and this test reads stdout as it is
+/// written.
+fn assert_progress_stream(terminal: &Value, progress: &[Value], actions: usize) -> TestResult {
+    validate("terminal-event.schema.json", terminal)?;
+    assert_eq!(terminal["sequence"], progress.len(), "{terminal}");
+    for (sequence, event) in progress.iter().enumerate() {
+        validate("progress-event.schema.json", event)?;
+        assert_eq!(event["command"], "setup.install", "{event}");
+        assert_eq!(event["sequence"], sequence, "{event}");
+        assert!(
+            matches!(
+                event["stage"].as_str(),
+                Some("fetching_artifact" | "installing_components")
+            ),
+            "{event}"
+        );
+    }
+    let last = progress.last().ok_or("no progress was reported")?;
+    assert_eq!(last["stage"], "installing_components", "{last}");
+    assert_eq!(last["completed"], actions, "{last}");
+    assert_eq!(last["total"], actions, "{last}");
+    Ok(())
+}
+
+/// Validates `instance` against the named schema of `schemas/v1`.
+fn validate(name: &str, instance: &Value) -> TestResult {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../schemas/v1")
+        .join(name);
+    let schema: Value = serde_json::from_str(&fs::read_to_string(path)?)?;
+    jsonschema::validator_for(&schema)?
+        .validate(instance)
+        .map_err(|error| std::io::Error::other(format!("{name}: {error}")))?;
     Ok(())
 }
 
