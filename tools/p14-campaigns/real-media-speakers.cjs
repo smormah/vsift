@@ -113,7 +113,9 @@ function probeDurationUs(ffprobe, file) {
 function setUp(role, binary, runFolder, log) {
   const user = path.join(runFolder, role, 'user');
   fs.mkdirSync(user, { recursive: true });
-  const version = childProcess.spawnSync(binary, ['--version'], { encoding: 'utf8' }).stdout.trim();
+  const line = childProcess.spawnSync(binary, ['--version'], { encoding: 'utf8' }).stdout.trim();
+  // The commit's build carries main's version until the release bumps it, so it is named as the build.
+  const version = role === 'under_test' ? `${line} (this commit's build)` : line;
   const run = runner(binary, user, log);
   log(`setup (${role}, ${version})`);
   const door = run('setup door', [...speakers.SETUP_DOOR_ARGUMENTS]);
@@ -128,8 +130,7 @@ function shortCommand(entry, run) {
 
 /** Opens one recording with one binary, transcribes it whole, then labels each range of the plan. */
 function labelRecording({ binary, entry, runs, file, durationUs, runFolder, resultsFolder }) {
-  const root = path.join(runFolder, binary.role, entry.label, 'root');
-  fs.mkdirSync(root, { recursive: true });
+  const root = speakers.prepareSessionRoot(path.join(runFolder, binary.role, entry.label), (folder) => fs.mkdirSync(folder, { recursive: true }));
   const at = (step, args) => binary.run(step, args, { root });
   const row = (run, verdict, extra = {}) => ({ role: binary.role, version: binary.version, case: run.case, item_id: entry.item_id,
     recording: entry.label, command: shortCommand(entry, run), note: run.note, verdict, ...extra });

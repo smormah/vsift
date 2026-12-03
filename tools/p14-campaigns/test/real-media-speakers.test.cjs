@@ -216,3 +216,13 @@ test('the workflow offers the mode, defaults its items and passes the inputs thr
   assert.doesNotMatch(workflow, /run: [^\n]*\$\{\{ inputs\.control_version \}\}/, 'an input never reaches a script by interpolation');
   assert.match(workflow, /report\/speakers\/summary\.md/);
 });
+
+test('the session root is left for vsift to make private: only its parent is made here (run 47216509671)', () => {
+  const made = [];
+  const folder = path.join(ABSOLUTE, 'under_test', 'rm06');
+  const root = speakers.prepareSessionRoot(folder, (target) => made.push(target));
+  assert.deepEqual(made, [folder]);
+  assert.equal(root, path.join(folder, 'root'));
+  const driver = fs.readFileSync(path.join(__dirname, '..', 'real-media-speakers.cjs'), 'utf8');
+  assert.doesNotMatch(driver, /mkdirSync\(root/, 'the driver never makes a session root itself');
+});

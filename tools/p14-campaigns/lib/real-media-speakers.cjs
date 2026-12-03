@@ -11,6 +11,8 @@
 //
 // Node.js 22, no dependency.
 
+const path = require('node:path');
+
 const SECOND = 1_000_000;
 
 /** A whole recording's labelled range may end this far from the duration FFprobe reads, either way. */
@@ -72,6 +74,19 @@ function planCases(itemIds) {
     }
   }
   return media;
+}
+
+/**
+ * The session root of one recording's runs: a path under `folder` that does
+ * not exist yet. Only `folder` is made. VSift makes the root itself, private to
+ * its user, and refuses (STORAGE_IO) a root that other accounts can read, as a
+ * folder made here with the default mode would be (run 47216509671).
+ * @param {string} folder the recording's folder for one binary
+ * @param {(folder: string) => void} makeDirectory
+ */
+function prepareSessionRoot(folder, makeDirectory) {
+  makeDirectory(folder);
+  return path.join(folder, 'root');
 }
 
 /** The arguments of one `transcript speakers` run (`--json` is added by the runner). */
@@ -236,6 +251,7 @@ module.exports = {
   CUTS_INSIDE_SPEECH,
   SpeakerCasesError,
   planCases,
+  prepareSessionRoot,
   SETUP_DOOR_ARGUMENTS,
   judgeSetup,
   speakersArguments,
