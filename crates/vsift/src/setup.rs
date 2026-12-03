@@ -8,15 +8,16 @@ use std::{
 
 use vsift_application::{
     CorePartSet, DiagnoseRuntime, LocalAsrSetupStatus, ManagedPlanAvailability,
-    ManagedPlanObservation, ManagedSetupPlan, ManagedUpdate, ObservedModel, OptionalCapability,
-    OptionalComponent, OptionalComponentSet, RuntimeDiagnosis, SetupProfile, SetupSelectionState,
-    UserSuppliedKind, UserSuppliedTool, plan_managed_setup_of_parts,
+    ManagedPlanObservation, ManagedSetupPlan, ManagedUpdate, ModelVerification, ObservedModel,
+    OptionalCapability, OptionalComponent, OptionalComponentSet, RuntimeDiagnosis, SetupProfile,
+    SetupSelectionState, UserSuppliedKind, UserSuppliedTool, plan_managed_setup_of_parts,
 };
 use vsift_contract::{DependencyLookup, SavedSetupPlan, SetupPlanResponse};
-use vsift_domain::{ManagedComponent, RuntimeDependency};
+use vsift_domain::{ManagedComponent, ReviewedAsrModel, RuntimeDependency};
 use vsift_infrastructure::{
     ExplicitProbePaths, ProcessCancellation, ProcessDependencyProbe, TrustedExecutable,
-    UserOnlineTool, accepted_host_catalogue, detect_managed_target, identify_user_online_tool,
+    UserDependencyConfigError, UserOnlineTool, accepted_host_catalogue, detect_managed_target,
+    identify_user_online_tool, identify_whisper_model_file,
 };
 
 use crate::{engine::Engine, error::EngineError};
@@ -649,16 +650,42 @@ impl Engine {
         Ok(())
     }
 
-    /// Saves one user-managed local ASR model path without reading its bytes.
+    /// Registers one user-managed local ASR model, only when it is a reviewed
+    /// pinned profile, and returns that profile.
+    ///
+    /// The file is identified as local speech recognition identifies it before
+    /// every run (ADR 0017 section 4): a size that matches no reviewed profile is
+    /// refused without reading the file, and a matching size is hashed in
+    /// bounded chunks (up to the largest reviewed profile, a few seconds) and
+    /// refused if it changes size while it is read. An unreviewed model could
+    /// never run, so registering one could only replace a working registration
+    /// (the Q1 trial of 2026-12-03, ADR 0014 and ADR 0017 notes of that date);
+    /// the previous registration is left as it was. A file swapped after it is
+    /// registered is still refused at use.
     ///
     /// # Errors
     ///
-    /// Fails when the path is not an absolute nonempty regular file or the
-    /// per-user configuration cannot be written.
-    pub fn configure_model(&self, file: &Path) -> Result<(), EngineError> {
+    /// Fails with [`EngineError::ModelNotReviewed`] when the file is not a
+    /// reviewed pinned profile, and with the configuration's own errors when
+    /// the path is not an absolute nonempty regular file or the per-user
+    /// configuration cannot be written.
+    pub fn configure_model(&self, file: &Path) -> Result<ReviewedAsrModel, EngineError> {
+        let invalid = || EngineError::from(UserDependencyConfigError::InvalidModel);
+        if !file.is_absolute() || std::fs::metadata(file).is_ok_and(|metadata| metadata.len() == 0)
+        {
+            return Err(invalid());
+        }
+        let profile = match identify_whisper_model_file(file)
+            .map_err(|_| EngineError::ReviewedPolicyInvalid)?
+        {
+            ModelVerification::KnownPinned(profile) => profile,
+            ModelVerification::Unrecognised => return Err(EngineError::ModelNotReviewed),
+            ModelVerification::Unreadable => return Err(invalid()),
+        };
         self.user_configuration()?
             .configure_model(file)
-            .map_err(EngineError::from)
+            .map_err(EngineError::from)?;
+        Ok(profile)
     }
 
     /// Saves the user-supplied yt-dlp for public video pages without running

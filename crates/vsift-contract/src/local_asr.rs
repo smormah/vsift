@@ -18,8 +18,33 @@ pub const LOCAL_ASR_TOOLS_REMEDIATION: &str = "Local speech recognition needs FF
 /// Remediation when no model is configured or the configured file is unusable.
 pub const LOCAL_ASR_MODEL_REMEDIATION: &str = "Local speech recognition needs a registered whisper.cpp model. Nothing was changed. Register the reviewed multilingual base model (ggml-base.bin) with setup configure-model --file <path>, then retry.";
 
+/// The reviewed whisper.cpp model files with their exact sizes, as the remediations
+/// name them. One list for both remediations below; a literal, because a constant
+/// cannot be built from the managed catalogue, which sits in a crate this one must not
+/// depend on. `every_reviewed_model_is_named_in_the_remediations` (vsift-cli) holds it
+/// to the catalogue's reviewed list, so a new reviewed profile fails until it is named.
+macro_rules! reviewed_model_files {
+    () => {
+        "ggml-base.bin (147,951,465 bytes, the default) or its quantization ggml-base-q5_1.bin (59,707,625 bytes)"
+    };
+}
+
 /// Remediation when the configured model is not a reviewed pinned profile.
-pub const UNPINNED_MODEL_REMEDIATION: &str = "The registered model file is not a reviewed pinned model profile, so VSift will not run it: its accuracy, licence and resource use are unknown. Nothing was changed. Register a reviewed multilingual whisper.cpp base model with setup configure-model --file <path>, then retry: ggml-base.bin (147,951,465 bytes, the default) or its quantization ggml-base-q5_1.bin (59,707,625 bytes).";
+pub const UNPINNED_MODEL_REMEDIATION: &str = concat!(
+    "The registered model file is not a reviewed pinned model profile, so VSift will not run it: its accuracy, licence and resource use are unknown. Nothing was changed. Register a reviewed multilingual whisper.cpp model with setup configure-model --file <path>, then retry: ",
+    reviewed_model_files!(),
+    "."
+);
+
+/// Remediation when `setup configure-model` was given a file that is not a reviewed
+/// pinned profile (Q1, 2026-12-03): it is refused at registration, since it could
+/// never run, and the registration before it stands. Fixed text; it never names the
+/// path it was given.
+pub const MODEL_NOT_REVIEWED_REMEDIATION: &str = concat!(
+    "That file is not a reviewed whisper.cpp model (or it changed while VSift read it), so it was not registered; the model registered before, if any, is still the one VSift uses. VSift runs only these reviewed models, identified by exact size and SHA-256: ",
+    reviewed_model_files!(),
+    ". Let VSift install the reviewed default with setup plan --profile desktop --json and accept that plan (a person can run vsift setup), or register one of these files with setup configure-model --file <path>."
+);
 
 /// Remediation when the video has no audio stream `VSift` can decode.
 pub const NO_AUDIO_STREAM_REMEDIATION: &str = "The video has no audio stream VSift can decode, so there is no speech to transcribe. Nothing was changed. Check that the video has sound; a supplied SubRip or WebVTT transcript can be imported with ingest --transcript instead.";
@@ -367,9 +392,9 @@ mod tests {
     use vsift_domain::{MediaTime, ProviderOutputError, TimeRange, TranscriptRevisionError};
 
     use super::{
-        LOCAL_ASR_MODEL_REMEDIATION, LOCAL_ASR_TOOLS_REMEDIATION, NO_AUDIO_STREAM_REMEDIATION,
-        UNKNOWN_REVISION_REMEDIATION, UNPINNED_MODEL_REMEDIATION, local_asr_failure_summary,
-        local_asr_verification_summary,
+        LOCAL_ASR_MODEL_REMEDIATION, LOCAL_ASR_TOOLS_REMEDIATION, MODEL_NOT_REVIEWED_REMEDIATION,
+        NO_AUDIO_STREAM_REMEDIATION, UNKNOWN_REVISION_REMEDIATION, UNPINNED_MODEL_REMEDIATION,
+        local_asr_failure_summary, local_asr_verification_summary,
     };
 
     type Built<T> = Result<T, Box<dyn std::error::Error>>;
@@ -709,6 +734,7 @@ mod tests {
             LOCAL_ASR_TOOLS_REMEDIATION,
             LOCAL_ASR_MODEL_REMEDIATION,
             UNPINNED_MODEL_REMEDIATION,
+            MODEL_NOT_REVIEWED_REMEDIATION,
             NO_AUDIO_STREAM_REMEDIATION,
             UNKNOWN_REVISION_REMEDIATION,
         ] {

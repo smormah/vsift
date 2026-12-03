@@ -73,7 +73,7 @@ stopped between two provider calls answers `CANCELLED`, never that a tool could 
 | `setup` (plain) | The setup door for a person at a terminal: the check, one offer and one question, and an install only on a typed yes (ADR 0036). With `--unattended --install <parts>` it installs the named parts without asking and reports pass, fail or error; `--json` gives the `setup` result ([`setup.schema.json`](../../schemas/v1/setup.schema.json)). Attended, `--json` and `--events` answer `INVALID_ARGUMENT`; unattended, `--events` does | Since 0.3.0 (ADR 0036; the unattended form with the second pull request) |
 | `setup check` | Read-only dependency diagnosis | Implemented |
 | `setup configure` | Persist an explicit user-managed executable path without running it (`ffmpeg`, `ffprobe`, `whisper`; `ocr-runner`, `yt-dlp` and `js-runtime` since 0.3.0) | Implemented in P06 (scope narrowed by ADR 0015) |
-| `setup configure-model` | Persist an explicit user-managed model file path without parsing it | Implemented in P06 (scope narrowed by ADR 0015) |
+| `setup configure-model` | Persist an explicit user-managed model file path; since `0.4.0` only a reviewed pinned model, identified by size and SHA-256 | Implemented in P06 (scope narrowed by ADR 0015); refusal `0.4.0` |
 | `setup plan` | Read-only diagnosis plus exact reviewed catalogue actions and digest (Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64, see "Catalogues per target"); manual guidance on unaccepted targets | Implemented in P06 (read-only plans); Windows and macOS catalogues since 0.3.0 (ADR 0032) |
 | `setup install` | Apply an accepted plan (Ubuntu 24.04 x86-64 or Windows x86-64): download (or import from `--artifact-dir`), verify, stage, smoke and activate each managed component | Implemented in P13 PR 4 |
 | `setup list`, `setup repair` | Read-only: the managed versions of each component and whether each verifies; a diagnosis and the plan of existing commands that fixes it | Implemented in P13 PR 6 |
@@ -4394,10 +4394,22 @@ keys/versions and unsafe storage; `setup check` revalidates and probes the
 selection on each call. A per-call path takes precedence.
 `setup configure-model --file <absolute-path>` stores a canonical nonempty
 user-managed model path in
-the same private record. Registration does not parse model bytes; `setup check`
-identifies them in its `local_asr` object (the legacy `local_asr_model` field stays
-`not_checked`). Configuration does not authorize downloads or establish
-model/provider compatibility.
+the same private record. **Since `0.4.0` it registers only a reviewed pinned model**
+(Q1, 2026-12-03; ADR 0014 and ADR 0017 notes of that date). The file is identified as
+local speech recognition identifies it before every run: a size that matches no reviewed
+profile is refused without reading the file, and a matching size is hashed in bounded
+chunks and refused if it changes size while it is read. Nothing is run. A file that is not
+a reviewed profile is refused with `INVALID_ARGUMENT` (exit 2) and a fixed remediation
+that names the reviewed files with their sizes and `setup plan`, never the path given.
+Nothing is written, so the registration before it stays exactly as it was. An absent,
+empty or relative path is refused as before. The success result keeps `source` and
+`validation` (`canonical_nonempty_file_only`, unchanged) and gains `model_profile`
+(additive), the reviewed profile identified (`base`, `base_q5_1`). Until `0.3.0` any
+nonempty file was registered and only refused at use. A record an older release wrote
+for an unreviewed file is still read: `setup check` reports it in its `local_asr`
+object as `unrecognised` (the legacy `local_asr_model` field stays `not_checked`), and
+a run refuses it with `MISSING_CAPABILITY` as before. A file replaced after it was
+registered is refused at use the same way. Configuration does not authorize downloads.
 
 Configuration writes use one private lock file. A held lock returns retryable
 `BUSY` without changing the record; an OS lock failure returns `STORAGE_IO`

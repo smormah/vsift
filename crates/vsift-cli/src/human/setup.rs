@@ -490,6 +490,12 @@ pub(super) fn configure_model(
         .push_value(&data.validation)
         .push_fixed(")")
         .end_line();
+    if let Some(profile) = &data.model_profile {
+        text.push_fixed("Model: the reviewed ")
+            .push_value(profile)
+            .push_fixed(" profile")
+            .end_line();
+    }
     text.push_fixed("Next: ")
         .push_value(&data.next_step)
         .end_line();

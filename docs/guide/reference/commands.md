@@ -743,7 +743,7 @@ Usage: vsift setup configure-model [OPTIONS] --file <FILE>
 
 Options:
       --file <FILE>
-          Absolute path to an existing model file; bytes are not parsed during registration
+          Absolute path to a reviewed whisper.cpp model file (ggml-base.bin or another reviewed profile); any other file is refused and the earlier registration kept
 
       --json
           Machine-readable output: one versioned JSON result

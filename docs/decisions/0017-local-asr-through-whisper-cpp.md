@@ -924,3 +924,14 @@ a few times for emphasis, and a loop that is a small part of a longer segment, o
 `only_a_segment_mostly_made_of_one_repeated_unit_loops`, the merge-rules digest sweep and ADR 0033's prefix property, both now with
 looping segments; the properties against the frozen earlier merge, which use unique words, are unchanged. The hosted run on the fix is
 in `real-media-set.md` section 14.7.
+
+## 2026-12-03 note: an unreviewed model is refused at registration too (0.4.0, Q1)
+
+Section 4 is unchanged: a run identifies the model before its first chunk and after the last, and refuses any file
+that is not a reviewed pinned profile with `MISSING_CAPABILITY`. From `0.4.0` the same identification also runs
+when the model is registered: `setup configure-model` refuses such a file with `INVALID_ARGUMENT`, and the earlier
+registration stays (ADR 0014 note of the same date). The check at use stays. It is what catches a file replaced
+after it was registered, and a record an older release wrote for an unreviewed file. The reviewed list is the
+managed catalogue's `reviewed_whisper_models()`, so a profile added there (the `small` profiles of story Q2) is
+accepted at registration with no other change. The two remediations name every file on that list; a test fails
+if one is left out.

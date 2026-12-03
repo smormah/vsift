@@ -1,2 +1,3 @@
 Registered the local ASR model as a configured_user_path (canonical_nonempty_file_only)
-Next: Model format and provider compatibility remain unverified; setup check still probes executables only.
+Model: the reviewed base profile
+Next: The file is a reviewed model, identified by its size and SHA-256; nothing was run. Run setup check to verify local speech recognition with it.

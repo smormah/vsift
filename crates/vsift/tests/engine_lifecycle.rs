@@ -580,11 +580,70 @@ fn model_identification_reports_identity_without_trusting_the_file() -> TestResu
         ModelVerification::Unreadable
     );
 
-    engine.configure_model(&model)?;
+    // Q1 (2026-12-03): a file that is not a reviewed profile is refused at
+    // registration, typed, and nothing is recorded.
+    let refused = engine.configure_model(&model);
+    assert_eq!(refused, Err(EngineError::ModelNotReviewed));
+    assert_eq!(
+        refused.map_err(|error| error.failure_code()),
+        Err(FailureCode::InvalidArgument)
+    );
+    assert_eq!(
+        engine.identify_model(ModelSelection::Configured),
+        Err(EngineError::ModelNotSelected)
+    );
+
+    // A record an older release wrote for the same file is still read, and the
+    // file is still identified as unrecognised.
+    vsift_infrastructure::UserDependencyConfigStore::at(harness.root.path("config"))?
+        .configure_model(&model)?;
     assert_eq!(
         engine.identify_model(ModelSelection::Configured)?,
         ModelVerification::Unrecognised
     );
+    Ok(())
+}
+
+/// Q1 (2026-12-03): a refused registration leaves the registration before it as it
+/// was, whatever the refused file is: unreviewed, empty, missing, a folder or relative.
+#[test]
+fn a_refused_model_registration_keeps_the_previous_one() -> TestResult {
+    let harness = Harness::new()?;
+    let engine = &harness.engine;
+    let store = vsift_infrastructure::UserDependencyConfigStore::at(harness.root.path("config"))?;
+    let previous = harness.root.path("previous-model.bin");
+    fs::write(&previous, b"the model registered before")?;
+    store.configure_model(&previous)?;
+    let recorded = store.read_model()?;
+    assert!(recorded.is_some());
+
+    let unreviewed = harness.root.path("ggml-small.bin");
+    fs::write(&unreviewed, b"a model VSift has not reviewed")?;
+    let empty = harness.root.path("empty.bin");
+    fs::write(&empty, b"")?;
+    for (file, code) in [
+        (unreviewed, FailureCode::InvalidArgument),
+        (empty, FailureCode::InvalidArgument),
+        (
+            harness.root.path("absent.bin"),
+            FailureCode::InvalidArgument,
+        ),
+        (harness.root.path(""), FailureCode::InvalidArgument),
+        (
+            PathBuf::from("relative-model.bin"),
+            FailureCode::InvalidArgument,
+        ),
+    ] {
+        let label = file.display().to_string();
+        assert_eq!(
+            engine
+                .configure_model(&file)
+                .map_err(|error| error.failure_code()),
+            Err(code),
+            "{label}"
+        );
+        assert_eq!(store.read_model()?, recorded, "{label}");
+    }
     Ok(())
 }
 

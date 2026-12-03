@@ -56,7 +56,7 @@ const {
 } = require('./lib/common.cjs');
 const { AWKWARD, managerEnvironment, managerProfile } = require('./lib/managers.cjs');
 const { LOCAL_REGISTRY, publishLocal, requireLoopback, startRegistry, stopRegistry } = require('./lib/local-registry.cjs');
-const { npmView, parseVersion } = require('./lib/release.cjs');
+const { compareVersions, npmView, parseVersion } = require('./lib/release.cjs');
 const { describeResolution, namesOf, scrubbedEnvironment } = require('./lib/scrub.cjs');
 const { findVsiftEntries, subsetProblems, vsiftFolders } = require('./lib/upgrade.cjs');
 const { fetchPlanArtifacts, plansAMovedAddress } = require('./lib/plan-artifacts.cjs');
@@ -218,9 +218,19 @@ async function main() {
       });
     }
     const model = path.join(work, 'registered model.bin');
-    writeFile(model, 'a stand-in for a model file: registration does not parse it\n');
-    await recorder.check('configuration: a model file registered with setup configure-model', () => {
+    writeFile(model, 'a stand-in for a model file: it is not a reviewed model\n');
+    // From 0.4.0 `setup configure-model` registers only a reviewed model (Q1, 2026-12-03)
+    // and refuses the stand-in, changing nothing; earlier versions registered any file.
+    const refusesStandIn = compareVersions(fromVersion, '0.4.0-0') >= 0;
+    await recorder.check(refusesStandIn
+      ? 'configuration: setup configure-model refuses a stand-in model (0.4.0 and later register only reviewed models)'
+      : 'configuration: a model file registered with setup configure-model', () => {
       const result = vsift(['setup', 'configure-model', '--file', model, '--json']);
+      if (refusesStandIn) {
+        const document = parseJson(result);
+        expect(result.status === 2 && document.error && document.error.code === 'INVALID_ARGUMENT', `${describeStatus(result)} ${result.stdout.slice(0, 300)}`);
+        return 'refused with INVALID_ARGUMENT';
+      }
       expect(result.status === 0, `${describeStatus(result)} ${result.stdout.slice(0, 300)}`);
       return 'registered';
     });

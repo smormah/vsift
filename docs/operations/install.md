@@ -580,7 +580,11 @@ On Windows use paths such as `"C:\tools\ffmpeg\bin\ffmpeg.exe"`. The reviewed mo
 multilingual `base` model, `ggml-base.bin`, 147,951,465 bytes, SHA-256
 `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`; `setup check` reports
 a file with that size and hash as the pinned model, and a different model as a different
-model. `setup check` says speech is `ready` only when whisper.cpp answers, the model is a
+model. From `0.4.0`, `setup configure-model` registers only a reviewed model: it reads the file once
+(a few seconds for the largest) and refuses any other, such as a `small` or `medium` file VSift has
+not reviewed, with `INVALID_ARGUMENT` and the list of reviewed files. The model registered
+before stays in use. Up to `0.3.0` any file was registered, and speech recognition then
+refused it at use until a reviewed model was registered again. `setup check` says speech is `ready` only when whisper.cpp answers, the model is a
 reviewed one and a short built-in speech test passes (tools that answer with no model
 registered say `model missing`); the first media operation that
 needs them (today `ingest --transcript`) then runs a small built-in video through FFmpeg and

@@ -225,7 +225,10 @@ async fn setup_check_resolves_the_managed_tier_between_configured_and_path() -> 
     engine.configure_executable(RuntimeDependency::Ffprobe, &configured)?;
     let configured_model = root.path("configured-model.bin");
     fs::write(&configured_model, b"stand-in configured model")?;
-    engine.configure_model(&configured_model)?;
+    // An unreviewed model is refused by `setup configure-model` since 0.4.0 (Q1); the
+    // record an older release wrote for one is seeded directly.
+    vsift_infrastructure::UserDependencyConfigStore::at(root.path("config"))?
+        .configure_model(&configured_model)?;
     let per_call = root.path("per-call-whisper");
     fs::write(&per_call, b"stand-in per-call tool")?;
     let report = engine

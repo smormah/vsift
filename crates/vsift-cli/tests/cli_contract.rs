@@ -448,11 +448,10 @@ fn setup_check_reports_an_unreviewed_model_without_running_or_disclosing_it()
     std::fs::create_dir_all(base)?;
     let model = base.join("ggml-unreviewed-model.bin");
     std::fs::write(&model, b"not a reviewed whisper.cpp model")?;
-    let registered = with_config_base(&mut Command::cargo_bin("vsift")?, base)
-        .args(["setup", "configure-model", "--json", "--file"])
-        .arg(&model)
-        .output()?;
-    assert!(registered.status.success());
+    // `setup configure-model` refuses this file since 0.4.0 (Q1); the record an
+    // older release wrote for it is seeded directly, and is still reported.
+    vsift_infrastructure::UserDependencyConfigStore::at(config_root(base))?
+        .configure_model(&model)?;
 
     let output = with_config_base(&mut Command::cargo_bin("vsift")?, base)
         .args(["setup", "check", "--json"])
@@ -596,42 +595,66 @@ fn configured_off_path_selection_persists_and_per_call_path_overrides_it()
     Ok(())
 }
 
+/// Q1 (2026-12-03): `setup configure-model` refuses a file that is not a
+/// reviewed pinned model, which could never run, with `INVALID_ARGUMENT` and
+/// the fixed remediation naming the reviewed files; it writes nothing, never
+/// prints the path, and leaves an earlier registration (here one an older
+/// release wrote for a stand-in) exactly as it was, still reported by
+/// `setup check` as `unrecognised`.
 #[test]
-fn model_registration_is_private_and_does_not_claim_compatibility()
+fn an_unreviewed_model_is_refused_at_registration_and_the_previous_one_stays()
 -> Result<(), Box<dyn std::error::Error>> {
     let config = ConfigBase::new()?;
     let base = config.path();
     std::fs::create_dir_all(base)?;
-    let model = base.join("selected-model.bin");
-    std::fs::write(&model, b"fixture only; no model parser runs")?;
-    let registered = with_config_base(&mut Command::cargo_bin("vsift")?, base)
-        .args(["setup", "configure-model", "--file"])
-        .arg(&model)
-        .arg("--json")
-        .output()?;
-    let response = parse_stdout(&registered)?;
-    assert!(registered.status.success());
-    assert_eq!(response["command"], "setup.configure-model");
-    assert_eq!(
-        response["data"]["validation"],
-        "canonical_nonempty_file_only"
-    );
-    assert!(
-        !String::from_utf8_lossy(&registered.stdout).contains(&model.to_string_lossy().to_string())
-    );
+    let model = base.join("ggml-small.bin");
+    std::fs::write(&model, b"a whisper.cpp model VSift has not reviewed")?;
+    let register = || -> Result<std::process::Output, Box<dyn std::error::Error>> {
+        Ok(with_config_base(&mut Command::cargo_bin("vsift")?, base)
+            .args(["setup", "configure-model", "--file"])
+            .arg(&model)
+            .arg("--json")
+            .output()?)
+    };
+    let assert_refused = |output: &std::process::Output| -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(output.status.code(), Some(2));
+        let response = parse_stdout(output)?;
+        assert_eq!(response["command"], "setup.configure-model");
+        assert_eq!(response["error"]["code"], "INVALID_ARGUMENT");
+        assert_eq!(
+            response["error"]["remediation"][0]["summary"],
+            vsift_contract::MODEL_NOT_REVIEWED_REMEDIATION
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(!stdout.contains("ggml-small"), "the path was printed");
+        Ok(())
+    };
 
-    let stored: Value = serde_json::from_slice(&std::fs::read(
-        config_root(base).join("dependencies-v1.json"),
-    )?)?;
+    // Nothing registered before: nothing is written.
+    assert_refused(&register()?)?;
+    assert!(!config_root(base).join("dependencies-v1.json").exists());
+
+    // An earlier registration stays byte for byte.
+    let previous = base.join("previous-model.bin");
+    std::fs::write(&previous, b"the model an older release registered")?;
+    vsift_infrastructure::UserDependencyConfigStore::at(config_root(base))?
+        .configure_model(&previous)?;
+    let record = config_root(base).join("dependencies-v1.json");
+    let before = std::fs::read(&record)?;
+    assert_refused(&register()?)?;
+    assert_eq!(std::fs::read(&record)?, before);
+    let stored: Value = serde_json::from_slice(&before)?;
     assert_eq!(
         stored["model"],
-        std::fs::canonicalize(&model)?.to_string_lossy().as_ref()
+        std::fs::canonicalize(&previous)?.to_string_lossy().as_ref()
     );
     let checked = with_config_base(&mut Command::cargo_bin("vsift")?, base)
         .args(["setup", "check", "--json"])
         .env("PATH", "")
         .output()?;
-    assert_eq!(parse_stdout(&checked)?["local_asr_model"], "not_checked");
+    let checked = parse_stdout(&checked)?;
+    assert_eq!(checked["local_asr_model"], "not_checked");
+    assert_eq!(checked["local_asr"]["model"]["status"], "unrecognised");
     Ok(())
 }
 
@@ -1032,5 +1055,35 @@ fn unqualified_plan_rejects_corrupt_byo_config_before_probing()
     assert_eq!(output.status.code(), Some(7));
     assert_eq!(value["error"]["code"], "INTEGRITY_FAILURE");
     assert_eq!(value["data"], Value::Null);
+    Ok(())
+}
+
+/// Q1 (2026-12-03): both model remediations name every reviewed whisper.cpp
+/// model file with its exact size, taken from the managed catalogue's own
+/// reviewed list, so a profile added there (Q2's `small` ones, for example)
+/// fails here until the fixed text names it.
+#[test]
+fn every_reviewed_model_is_named_in_the_remediations() -> Result<(), Box<dyn std::error::Error>> {
+    let reviewed = vsift_infrastructure::reviewed_whisper_models()?;
+    for model in reviewed {
+        let digits = model.integrity.bytes().to_string();
+        let mut grouped = String::new();
+        for (index, digit) in digits.chars().enumerate() {
+            if index > 0 && (digits.len() - index) % 3 == 0 {
+                grouped.push(',');
+            }
+            grouped.push(digit);
+        }
+        let named = format!("{} ({grouped} bytes", model.file_name);
+        for remediation in [
+            vsift_contract::UNPINNED_MODEL_REMEDIATION,
+            vsift_contract::MODEL_NOT_REVIEWED_REMEDIATION,
+        ] {
+            assert!(
+                remediation.contains(&named),
+                "{named} is missing from: {remediation}"
+            );
+        }
+    }
     Ok(())
 }
