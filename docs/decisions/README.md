@@ -42,4 +42,4 @@ Architecture decision records explain decisions that constrain future implementa
 - [0036: The setup door: plain `vsift setup`, attended by default, unattended on request](0036-the-setup-door.md) (Proposed 2026-10-27; the design accepted by the planner, the unattended acceptance ratified by the maintainer, superseding that part of ADR 0023; built in two pull requests)
 - [0037: The action: `vsift <video>` (explicitly `vsift watch <video>`), files beside the video](0037-vsift-video-the-action.md) (Accepted by the planner 2026-10-27; the name is the maintainer's)
 - [0038: AI integration without MCP: workflows, the skill everywhere, and the CLI alone](0038-ai-integration-without-mcp.md) (Accepted by the planner 2026-10-28, with conditions; D1 is the maintainer's)
-- [0039: A thin MCP server: `vsift mcp`, over stdio, running the CLI's own commands](0039-a-thin-mcp-server.md) (Proposed 2026-12-03 for `0.4.0`; awaits the planner's acceptance before any server code)
+- [0039: A thin MCP server: `vsift mcp`, over stdio, running the CLI's own commands](0039-a-thin-mcp-server.md) (Accepted by the planner 2026-12-03, with four conditions; built in `0.4.0`)

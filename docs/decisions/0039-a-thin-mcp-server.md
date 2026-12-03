@@ -1,10 +1,10 @@
 # ADR 0039: A thin MCP server: `vsift mcp`, over stdio, running the CLI's own commands
 
-- Status: **Proposed, 2026-12-03**, for the planner's acceptance before any server code is written
-  (story Q3 of the parity release `0.4.0`). The decisions D1 to D9 are listed in
-  [Decisions for the planner](#decisions-for-the-planner). The decision to have an MCP server at all is
-  the maintainer's, of 2026-12-03 (below). Until the implementation pull request lands, what this record
-  describes is a plan, not a feature.
+- Status: **Accepted, 2026-12-03, by the planner**, at `27627daf`: D1 to D9 as recommended, with four
+  conditions written into sections 2, 5, 7, 8 and 15 (marked "planner's condition";
+  [Outcome](#outcome-the-planners-ruling-of-2026-12-03)). The decision to have an MCP server at all is the
+  maintainer's, of 2026-12-03 (below). Story Q3 of the parity release `0.4.0`. Until the implementation
+  pull request lands, what this record describes is a plan, not a feature.
 - Date: 2026-12-03
 - Changes earlier placements of MCP (section 12 says exactly which text each keeps):
   [ADR 0011](0011-r1-industrial-capability-expansion.md) (MCP an R2 decision by default),
@@ -82,6 +82,12 @@ envelope it prints. The child's standard input is empty (for `handoff_check`, it
 standard output and error are captured up to a bound (8 MiB and 64 KiB), it starts no shell, it has no
 console window on Windows, and it runs in a process group (Unix) or job object (Windows) of its own that
 allows breakaway, so `job start`'s background runner leaves it exactly as it leaves an IDE's terminal.
+**The server reads the child to its exit, not only to the end of its output** (planner's condition 3):
+it waits for both the exit and the end of both pipes, within the output bounds and a deadline (the
+command's own bound plus a margin; 30 s for `start_transcription`, whose runner handshake is bounded at
+10 s). A child past its deadline is ended and the call answers `DEADLINE_EXCEEDED`. A background runner
+never holds the call's pipes: it starts with null standard streams on every system (on Windows with an
+explicit inheritance list, ADR 0026), and a test holds that (section 15).
 
 Why a process a call rather than calling the engine in the server's own process:
 
@@ -173,8 +179,15 @@ annotations as hints; the gate is section 7.
 the envelope's text. The server reads the file only if its SHA-256 equals the item's `image.sha256` and
 its size is within the inline limit (4 MiB); otherwise it adds a short text block that names the
 evidence id and says the image was not attached, and why (L-266). The pixels are the video's own, never
-scaled (ADR 0019). An image attached this way counts as image access for `handoff_check`'s rule that
-pixels are not claimed without it.
+scaled (ADR 0019).
+
+**What `handoff_check` checks** (planner's condition 1). It never sees whether an image was looked at: it
+checks the draft's own declaration, each visual citation's `pixels_inspected`
+(`crates/vsift-contract/src/handoff/rules.rs`), and refuses a claim that rests only on visual citations
+not so declared. Attaching the image is what lets an assistant set `pixels_inspected: true` truthfully;
+the check rests on that declaration, as it does for the skill. The `frame_get` description and the
+server's instructions say the same: set `pixels_inspected` true only for a frame whose image you looked
+at.
 
 ### 6. Reading while it transcribes
 
@@ -203,9 +216,11 @@ The server follows the skill's policy (ADR 0022 and ADR 0038):
 - **Every `never` command is absent:** `watch` and `vsift <video>`; `setup` (the door), `setup install`,
   `setup remove` and `setup rollback`; `skill install`; `job run` and `job batch`;
   `session init-workspace`; and `mcp` itself.
-- **Nothing that installs, downloads or deletes is exposed:** no `setup configure`,
-  `setup configure-model`, `session clean`, `job cancel` (it removes saved progress) or `ingest --url`
-  (it downloads).
+- **Nothing that installs or downloads is exposed, and nothing deletes anything except the session the
+  assistant opened, through `session_close`** (planner's condition 2), which ends that disposable session
+  and removes its data as the skill's `free` `session close` does. Not exposed: `setup configure`,
+  `setup configure-model`, `session clean` (every expired session of the root), `job cancel` (it removes
+  saved progress) and `ingest --url` (it downloads).
 - **`explicit` commands are absent, except `ocr`** (decision D3). MCP gives the server no proof that the
   person asked for something. For `ocr`, the gate is its description ("only when the person asked for
   on-screen text in this conversation"), as the skill's own gate is its text, and the client's approval
@@ -246,7 +261,14 @@ Pinned exactly (`=`), with `default-features = false` and only `server` and `tra
 no HTTP transport, no authentication, no child-process transport, no network client. The version is the
 newest release at least two weeks old when the implementation pull request is opened, as `ort` was chosen
 (today that is 3.11.0); the pull request records its own `cargo deny` run and the dependency review
-AGENTS.md asks for. `rmcp` logs through `tracing`; the server installs no subscriber, so nothing it logs
+AGENTS.md asks for.
+
+**The dependency review in the implementation pull request** (planner's condition 4): the exact pin and
+`default-features = false`; the whole `cargo deny check` output, bans and multiple versions included, with
+`licenses.include-dev` and `bans.multiple-versions-include-dev` kept in `deny.toml`; and for each of the
+fourteen new crates its licence and a line on its maintenance. **A bump** (`rmcp` went from 3.10 to 3.12
+in three weeks) is its own reviewed change: a new exact pin, the same review of what it adds, and the MCP
+contract tests (section 15) run on it before it merges. `rmcp` logs through `tracing`; the server installs no subscriber, so nothing it logs
 reaches standard output.
 
 **Alternative kept in reserve:** if `rmcp`'s review fails, the hand-written server is the fallback, with
@@ -338,7 +360,8 @@ in a recording's speech, its on-screen text or a file.
   envelopes are the CLI's, whose fixed messages never interpolate arguments.
 - **Lifetime:** in-flight children end with the server; a background transcription continues, as from
   a terminal, and its session expires as any disposable session does.
-- **Installs and deletions:** none exposed (section 7).
+- **Installs and deletions:** no install or download is exposed; the only deletion is `session_close` of
+  the session the assistant opened (section 7).
 
 ### 15. Tests (the implementation pull request)
 
@@ -356,6 +379,11 @@ in a recording's speech, its on-screen text or a file.
 - The catalogue agrees with the skill's command policy (section 7).
 - A cancelled call ends its child; `start_transcription`'s background runner outlives the call and the
   server.
+- **`start_transcription` answers within the runner handshake's bound (10 s) while the runner is still
+  alive** (planner's condition 3): with a stand-in recogniser slow enough that the runner outlives the
+  call, the answer arrives in time, and `job_status` then shows the job held by a live runner. It runs
+  in CI on Windows, Linux and macOS, because handle inheritance is where Windows differs. A child that
+  outlives its deadline is ended and answers `DEADLINE_EXCEEDED`.
 - Nothing but MCP messages reaches standard output.
 
 ### 16. Delivery, and the deadline rule
@@ -374,6 +402,8 @@ report; that it never asks for a missing `never` command; and that it closes its
 
 ## Decisions for the planner
 
+All nine accepted as recommended, 2026-12-03 ([Outcome](#outcome-the-planners-ruling-of-2026-12-03)).
+
 | | Decision | Recommendation |
 | --- | --- | --- |
 | D1 | A process a call running the CLI's own command, or the engine in the server's process | A process a call (section 2) |
@@ -385,6 +415,27 @@ report; that it never asks for a missing `never` command; and that it closes its
 | D7 | Absolute paths only | Yes |
 | D8 | `vsift skill install` and the plugin do not configure the server in this layer | Yes; follow-ups |
 | D9 | A new crate `vsift-mcp`, composed by the CLI's `mcp` command | Yes |
+
+## Outcome: the planner's ruling of 2026-12-03
+
+Relayed in a message to the Q3 session. D1 to D9 stand as recommended. D3 and D8 are within the planner's
+remit and fit the existing skill policy, so they do not go to the maintainer. Four conditions, written
+into this record:
+
+1. **Section 5:** attaching an image does not by itself satisfy `handoff_check`; the check rests on the
+   draft's `pixels_inspected` declaration, which the image lets an assistant make truthfully. The
+   instructions and `frame_get`'s description say so.
+2. **Section 7:** `session_close` deletes the assistant's own disposable session, and nothing else
+   deletes anything.
+3. **Sections 2 and 15:** the server reads each child to its exit within the output bounds and a
+   deadline, and a test on Windows, Linux and macOS holds that `start_transcription` answers within the
+   10 s handshake bound while its runner is still alive.
+4. **Section 8:** the implementation pull request's dependency review, and how a bump is reviewed.
+
+Notes, no change to this record: `docs/agents/mcp.md` prefers, on Windows, the native executable's
+absolute path to npm's `.cmd` shim where a client cannot start a `.cmd`, and says how a person finds that
+path; section 16's cut order stands, and a slip past 2026-12-11 seen on the implementation's second day
+goes to the coordinator at once.
 
 ## Consequences
 
