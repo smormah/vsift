@@ -1,0 +1,411 @@
+# ADR 0039: A thin MCP server: `vsift mcp`, over stdio, running the CLI's own commands
+
+- Status: **Proposed, 2026-12-03**, for the planner's acceptance before any server code is written
+  (story Q3 of the parity release `0.4.0`). The decisions D1 to D9 are listed in
+  [Decisions for the planner](#decisions-for-the-planner). The decision to have an MCP server at all is
+  the maintainer's, of 2026-12-03 (below). Until the implementation pull request lands, what this record
+  describes is a plan, not a feature.
+- Date: 2026-12-03
+- Changes earlier placements of MCP (section 12 says exactly which text each keeps):
+  [ADR 0011](0011-r1-industrial-capability-expansion.md) (MCP an R2 decision by default),
+  [ADR 0016](0016-embeddable-engine-and-evidence-contract.md) decision 7 (MCP an optional thin adapter
+  "after P12 if wanted"), [ADR 0027](0027-the-road-to-1-0.md) (an MCP server "Not chosen", staying R2) and
+  [ADR 0038](0038-ai-integration-without-mcp.md) (every AI integration except MCP), and the MCP half of
+  [L-043](../planning/known-limits.md#l-043). Refines [ADR 0022](0022-agent-skill-and-named-client-qualification.md)
+  (the skill's command policy, which the server follows) and meets [ADR 0033](0033-progress-during-long-transcriptions.md)
+  (`job start`, its modes, and reads of an open revision).
+- Tracking: story Q3 of `0.4.0` (cut target 2026-12-11). Register entries L-266 to L-269 are proposed in
+  section 13; each is added by the pull request that builds what it limits.
+
+## Context
+
+**The maintainer, 2026-12-03:** "with the MCP, I would say we need to come up with, as you just said,
+even if it's a thin layer, then work to improve it."
+
+It follows the maintainer's work-machine trial of `0.3.0` against another tool (planner's record,
+`work-machine-trial-2026-12-03.md`, outside the repository). The assistant used the other tool first
+because it was already connected as an MCP server; VSift needed its skill or the shell. Reach decided
+the first choice, not capability.
+
+The same trial showed one of VSift's clearest strengths, which this server must keep: **the transcript
+can be read while it is still being made.** `job start` in the watched mode answers at once and
+transcribes in the background; `job status` gives progress, speed and time left; `transcript get` and
+`search` answer over the part already published, marked `partial` with `pending_ranges` and
+`published_until_us`; `--since` follows what is new; `--first` transcribes a named moment first
+([cli-v1.md](../contracts/cli-v1.md), "Transcripts published as they go" and "`job start`"). An MCP tool
+that blocked until a one-hour transcription ended would throw that away.
+
+What exists (checked on `main` at `0dbd339c`, 2026-12-03, by reading the files named):
+
+- **The CLI and its v1 JSON** are the one public API. Every command answers one operation envelope
+  ([`operation-response.schema.json`](../../schemas/v1/operation-response.schema.json)): `status`
+  (`complete`, `partial` or `failed`), `data`, `coverage`, `warnings`, `lifecycle` and, on failure,
+  `error` with `code`, a fixed `message`, `retryable`, `affected_ids` and `remediation`.
+- **The mapping from engine errors to v1 failures lives in the CLI** (`crates/vsift-cli/src/lib.rs`,
+  about 2,100 lines, much of it remediation). The CLI's `execute_with` runs one command line against any
+  writer, which the CLI's own in-process tests use.
+- **`job start` already runs this executable again** for its background runner: by its own path
+  (`std::env::current_exe`), with an explicit argument list and the caller's `--session-root` and
+  `--host-isolation`, no shell, detached so that it leaves the caller's process group or job object
+  (`crates/vsift-cli/src/job.rs`, ADR 0033).
+- **The skill's command policy** (`skills/vsift/references/commands.md`) classes every command `free`,
+  `explicit` or `never`; `crates/vsift-cli/src/skill_contract.rs` holds every `vsift` line of the skill
+  to the real parser and to that policy.
+- **The Claude Code plugin ships no `.mcp.json`**, and a governance test refuses one (ADR 0038 section 4).
+- **The npm launcher** (`npm/vsift-cli/lib/launcher.cjs`) starts the native executable with
+  `stdio: 'inherit'` and no shell, so a client that starts `vsift mcp` through npm talks to the native
+  executable's own standard streams.
+
+## Decision
+
+### 1. The shape: `vsift mcp`, stdio only
+
+- **A subcommand of the existing binary,** `vsift mcp [--session-root <dir>] [--host-isolation <profile>]`,
+  so installs, the npm package and the release archives stay as they are. No separate binary: a second
+  executable would need its own archive entry, npm path, signing and managed-install handling for no gain.
+- **Standard input and output only.** The server opens no socket and listens on nothing. One client per
+  process: the client starts it and it ends when its standard input closes. Its standard output carries
+  only MCP messages (JSON-RPC 2.0, one per line); nothing else in the process writes there. Its standard
+  error carries short diagnostics with no path, transcript text or argument value.
+- **A host of its own, in a new crate `crates/vsift-mcp`** (decision D9). It depends on `vsift-contract`
+  (command names and the failure envelope) and the protocol crate (section 8), never on
+  `vsift-application`, `vsift-infrastructure` or `vsift-domain`, and holds no business rule. The CLI's
+  `mcp` command only composes it: it passes the executable's path and the two operator options.
+- **`vsift mcp --help`** says it is for MCP clients, not people, and points at the setup page
+  (section 10). The skill classes `vsift mcp` itself `never`: an agent does not start servers.
+
+### 2. How a tool runs: the CLI's own command, one process a call (decision D1)
+
+Each tool call runs **this same executable** (by `std::env::current_exe`, as `job start` does), with an
+argument list the server builds from the tool's typed arguments, ending in `--json`, and returns the
+envelope it prints. The child's standard input is empty (for `handoff_check`, it holds the draft), its
+standard output and error are captured up to a bound (8 MiB and 64 KiB), it starts no shell, it has no
+console window on Windows, and it runs in a process group (Unix) or job object (Windows) of its own that
+allows breakaway, so `job start`'s background runner leaves it exactly as it leaves an IDE's terminal.
+
+Why a process a call rather than calling the engine in the server's own process:
+
+- **The same JSON by construction.** The answer is the CLI's answer, byte for byte, including every
+  remediation. Nothing is mapped twice, so the two cannot drift.
+- **The engine is built and tested for short-lived processes.** A job's live owner, admission leases and
+  the reconciliation of interrupted work are per process (ADR 0020, ADR 0033). A server that lived for a
+  whole client session while holding engine state across calls would be a new, untested way to run it.
+- **Cancellation the engine already survives.** A cancelled call (`notifications/cancelled`) ends the
+  child's process tree. The engine is crash-safe by design and campaign (P10 durability): an interrupted
+  `ingest` leaves nothing published, and a background transcription keeps running in its own runner.
+- **A crash stays in one call,** and the server holds no session, file or lock between calls.
+
+The cost is a process start a call, tens of milliseconds, small beside an assistant's own turn.
+
+**Arguments are built, never parsed.** Each tool has a closed set of parameters, each mapped to one flag.
+Values go in the `--name=value` form, so a value that starts with `-` stays a value, and positionals
+(session and job ids, the source path) follow a `--`. The server never splits, quotes or joins a string
+into arguments, and no client text becomes a command or flag name. The child validates every value
+exactly as it does a person's command line.
+
+**Paths must be absolute (decision D7).** The server's working folder is whatever the client chose, so a
+relative path would silently name another file. A relative path is refused before any child runs, as a
+v1 `INVALID_ARGUMENT` failure whose remediation asks for the absolute path the person gave. An absolute
+path also can never be read as an option.
+
+**At most two children run at once;** further calls wait their turn. The engine's own admission still
+answers `BUSY` with its retry hint when the root is busy.
+
+### 3. The tools
+
+Each tool runs one CLI command. Tool names have no `vsift_` prefix, because clients already put the
+server's name in front (Claude Code shows `mcp__vsift__search`).
+
+| Tool | Runs | Class | Notes |
+| --- | --- | --- | --- |
+| `open_recording` | `ingest <path>` | free | An absolute path to a local video the person named; optional `transcript` (absolute path to an `.srt` or `.vtt`) and `transcript_offset_us`. No `--url` and no `--recorded-at` (section 11). Answers the session id. |
+| `start_transcription` | `job start <session> --mode watched` | free | **Answers at once** with the job id and `runner` `background`. `mode` is `watched` (default) or `queued`, never `quick`, which would block until the end (decision D5). Optional `first_from_us` and `first_to_us` (`--first`). |
+| `job_status` | `job status <job>` | free | Progress, `published_until_us`, speed and time left. |
+| `transcript_get` | `transcript get <session>` | free | `from_us`, `to_us`, `since`, `cursor`, `limit` (1 to 100, default 20), `revision`, `view` (default `brief`, decision D6). |
+| `search` | `search <session> --query=<text>` | free | Literal words; the same paging, `since`, range, `revision`, `speaker` and `view` (default `brief`). |
+| `frame_get` | `frame get <session>` | free | `at_us` or `candidate`, `select`, `tolerance_us`; the frame itself as MCP image content (section 5). |
+| `ocr` | `ocr <session>` | **explicit** | Reads on-screen text (decision D3): range, `max_frames` (1 to 200, default 40). |
+| `ocr_search` | `ocr search <session> --query=<text>` | free | What `ocr` read; partial until every planned frame is read. |
+| `handoff_skeleton` | `handoff skeleton <session> --question=<q>` | free | A valid handoff that states nothing yet, so no agent builds the JSON from a template (ADR 0038 section 1). |
+| `handoff_check` | `handoff check --session=<s>` | free | The draft is the tool's `draft` argument (a JSON object, at most 128 KiB serialised), written to the child's standard input. |
+| `session_status` | `session status <session>` | free | The first call after a context reset. |
+| `session_close` | `session close <session>` | free | Ends the investigation's own disposable session. |
+
+That is the brief's seven operations, plus `job_status` (the progress half of the transcription),
+`handoff_skeleton`, and the two session calls that keep the disposable lifecycle in the agent's hands
+(decision D4). Every other command stays reachable from the CLI and the skill only (section 11).
+
+**Descriptions are written for an assistant:** when to use the tool, what it costs, and its limits in a
+sentence each. For example, `transcript_get`: pages of 20 segments by default and 100 at most; follow
+`next_cursor`; over a transcription still running the answer is `partial`, its `pending_ranges` are not
+yet transcribed and are not silence, and `data.since.since_token` reads on from there. The `initialize`
+answer's `instructions` give the method in a few lines: open the recording, start the transcription,
+read and search while it runs, look at the frames you cite, start the report with `handoff_skeleton`,
+check it with `handoff_check`, close the session; cite times and evidence ids, never claims without
+them. The skill stays the full method; the instructions are the part an MCP-only client needs.
+
+**Annotations:** every tool has `openWorldHint` false. `job_status`, `transcript_get`, `search`,
+`ocr_search`, `handoff_skeleton`, `handoff_check` and `session_status` are `readOnlyHint` true;
+`session_close` is `destructiveHint` true; the others write only inside the session. Clients treat
+annotations as hints; the gate is section 7.
+
+### 4. Results and failures
+
+- **Every tool answer is a v1 operation envelope.** `complete` and `partial` answers have `isError`
+  false; the envelope is the result's `structuredContent`, and the same JSON is its one text block, as
+  the MCP specification asks of a tool with structured output, for clients that read only text.
+- **A `failed` envelope has `isError` true,** with the same envelope: the code, the fixed message,
+  `retryable`, `retry_after_ms`, `affected_ids` and the remediation. Typed VSift failures are tool
+  errors, never protocol errors, so the assistant sees them and can act on them. A remediation that
+  names a CLI command is for the assistant to relay to the person, as the skill already says.
+- **Failures the server finds itself are v1 envelopes too,** built with `vsift-contract`'s failure
+  type: a relative path or an over-long draft (`INVALID_ARGUMENT`), a child that cannot start
+  (`MISSING_CAPABILITY`), or a child that ends without one valid envelope or past the output bound
+  (`INTERNAL`). None interpolates the argument or the child's output.
+- **JSON-RPC errors only for the protocol itself:** an unknown tool, or arguments that do not match the
+  tool's input schema (`-32602`).
+- **No `outputSchema` in this layer** (section 11): the envelope and its per-command data schemas are
+  already published in `schemas/v1`.
+
+### 5. Frames as images
+
+`frame_get` adds one MCP `image` content block (`image/png`, base64) for each file in `data.files`, after
+the envelope's text. The server reads the file only if its SHA-256 equals the item's `image.sha256` and
+its size is within the inline limit (4 MiB); otherwise it adds a short text block that names the
+evidence id and says the image was not attached, and why (L-266). The pixels are the video's own, never
+scaled (ADR 0019). An image attached this way counts as image access for `handoff_check`'s rule that
+pixels are not claimed without it.
+
+### 6. Reading while it transcribes
+
+No tool waits for a transcription to end. The flow the descriptions and instructions teach:
+
+1. `start_transcription` answers within the runner's 10 s handshake with the `prepare` job, `mode`
+   `watched` and `runner` `background`; with `first_from_us` and `first_to_us`, that window is ready
+   within about one window's recognition.
+2. `transcript_get` and `search` answer at once over what is published: `status` `partial`,
+   `pending_ranges`, `published_until_us`, and `data.since` on the last page.
+3. `transcript_get` or `search` with `since` gives only what was published after the token.
+4. `job_status` says how far it is, how fast, and the estimate of time left.
+5. `frame_get` works while the transcription runs (the watched mode leaves capacity free for it).
+
+**MCP progress notifications are not in this layer** (decision D5, L-267). A notification needs the call
+to stay open, which is the blocking shape this design avoids. A later tool may stream progress on top of
+the above, never instead of it.
+
+When the client closes, the server ends; a background transcription keeps running in its own runner, as
+it does when a terminal closes. `job_status` and `session_status` find it again from a new server.
+
+### 7. Command policy
+
+The server follows the skill's policy (ADR 0022 and ADR 0038):
+
+- **Every `never` command is absent:** `watch` and `vsift <video>`; `setup` (the door), `setup install`,
+  `setup remove` and `setup rollback`; `skill install`; `job run` and `job batch`;
+  `session init-workspace`; and `mcp` itself.
+- **Nothing that installs, downloads or deletes is exposed:** no `setup configure`,
+  `setup configure-model`, `session clean`, `job cancel` (it removes saved progress) or `ingest --url`
+  (it downloads).
+- **`explicit` commands are absent, except `ocr`** (decision D3). MCP gives the server no proof that the
+  person asked for something. For `ocr`, the gate is its description ("only when the person asked for
+  on-screen text in this conversation"), as the skill's own gate is its text, and the client's approval
+  of each call. Without `ocr`, `ocr_search` would find nothing in a session the agent opened. Every other
+  `explicit` command (`session renew`, `session retain`, `transcript name-speaker`, `clocks`) stays in the
+  CLI (L-268).
+- **Paths and every other value from the client are untrusted input** under the same rules as CLI
+  arguments: the child validates them exactly as it validates a person's, plus the absolute-path rule.
+
+A test holds the tool catalogue to the skill's policy table: each tool names the command it runs, no
+tool runs a `never` command, and every tool whose command is not `free` is in a short allow list with its
+reason (today only `ocr`).
+
+### 8. The protocol implementation: `rmcp`, pinned (decision D2)
+
+Compared on 2026-12-03 (checked: `cargo info rmcp`, the crate's own manifest and source in the local
+cargo registry, a spike crate in a scratch folder built with `cargo check`, `cargo deny check licenses
+bans sources` against this repository's `deny.toml`, `cargo tree` against this repository's
+`Cargo.lock`, and `gh api` on the SDK's repository for its releases):
+
+| | `rmcp` (the official Rust SDK) | Hand-written JSON-RPC 2.0 over stdio |
+| --- | --- | --- |
+| Source | `modelcontextprotocol/rust-sdk`, the protocol's own organisation | this repository |
+| Version | 3.12.1 (2026-12-02); 3.12.0 (11-26), 3.11.0 (11-17), 3.10.0 (11-12) | n/a |
+| Licence | Apache-2.0 (allowed by `deny.toml`) | the workspace's |
+| MSRV | 1.88 (ours is 1.99), edition 2024 | ours |
+| New crates (features `server` and `transport-io`, no defaults) | 14 not in our lock today: `rmcp`, `schemars` and `schemars_derive`, `serde_derive_internals`, `dyn-clone`, `jiff` and `jiff-core`, `pastey`, `thiserror` 2 and `thiserror-impl`, `tinyvec`, `unicode-normalization`, `tokio-util`, `tracing-attributes`, `uuid` | none (`serde_json` and `tokio` are already ours) |
+| `cargo deny` | licences, bans and sources pass; no new duplicate (`syn` 2 and 3 are both already in our lock) | n/a |
+| Protocol versions | 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25 and 2026-07-28, negotiated | each one we write and test |
+| Our code | a `ServerHandler` with `get_info`, `list_tools` and `call_tool` | about 800 to 1,000 lines: framing, negotiation, lifecycle, cancellation, content types, errors |
+
+**Recommendation: `rmcp`.** The protocol moved through five revisions in under two years, and the
+newest one (2026-07-28) is, in `rmcp`'s own model, a revision without the `initialize` handshake. Keeping
+pace with that by hand is the maintenance we should not own for a thin layer; the protocol's own SDK
+does it for us. Fourteen small crates are a clear, bounded cost.
+
+Pinned exactly (`=`), with `default-features = false` and only `server` and `transport-io`: no macros,
+no HTTP transport, no authentication, no child-process transport, no network client. The version is the
+newest release at least two weeks old when the implementation pull request is opened, as `ort` was chosen
+(today that is 3.11.0); the pull request records its own `cargo deny` run and the dependency review
+AGENTS.md asks for. `rmcp` logs through `tracing`; the server installs no subscriber, so nothing it logs
+reaches standard output.
+
+**Alternative kept in reserve:** if `rmcp`'s review fails, the hand-written server is the fallback, with
+the same tools, results and tests, supporting 2025-06-18 and 2025-11-25.
+
+### 9. Contract and versioning
+
+The MCP surface is a public contract: `docs/contracts/mcp-v1.md`, written by the implementation pull
+request, with each tool's name, input schema, description and the command it runs, and the result rules
+of sections 4 and 5. Under MCP contract 1 the changes allowed are additive: a new tool, or a new optional
+parameter. Removing or renaming a tool or a parameter, or changing what a tool runs, is contract 2. The
+`initialize` answer's `serverInfo.version` is VSift's version. The input schemas are frozen by a contract
+test, as the v1 JSON examples are.
+
+### 10. Setup for clients
+
+`docs/agents/mcp.md` gives the configuration for Claude Code, Codex, VS Code (GitHub Copilot) and
+Cursor: the command `vsift` with the argument `mcp`, or the absolute path of the executable. Each
+client's syntax is confirmed from its own documentation, with the link, before it is written. On Windows,
+where npm installs `vsift` as a `.cmd` shim, the page says which form each client needs. The page also
+says that the server reads only local files the assistant names by absolute path, writes only VSift
+sessions, and opens no network connection.
+
+**`vsift skill install` does not offer it in this layer** (decision D8). Writing another client's MCP
+configuration changes the person's own settings, which the skill classes `never`, and those files hold
+other servers' settings and secrets. The Claude Code plugin keeps shipping no `.mcp.json`: a plugin's
+server starts in every session, so installing the plugin would run something, which ADR 0038 avoided.
+Both are follow-ups.
+
+### 11. What is not in the thin layer (named follow-ups)
+
+- **Resources** (a transcript or a frame as an MCP resource), **prompts** (the workflows as MCP prompts)
+  and **sampling**; also elicitation and roots.
+- **Progress notifications** on top of the polling flow (L-267).
+- **`outputSchema`** for each tool.
+- **More commands:** `candidates`, `changes`, `frame neighbours`, `frame burst`, `crop`, `audio`,
+  `transcript speakers`, `bundle search`, `setup check`, `setup plan`, `transcript retranscribe` with a
+  range; `ingest --url` and `--recorded-at`; the other `explicit` commands (L-268).
+- **Writing client configuration:** `vsift skill install` or a printed snippet, and a plugin `.mcp.json`.
+- **Any network transport.**
+
+The coordinator files the follow-ups as issues; this record names them.
+
+### 12. What this changes in earlier records
+
+Each accepted record keeps its text; the implementation pull request adds a dated note to each.
+
+- **ADR 0011:** "MCP remain R2 decisions by default" no longer covers a local, single-user stdio server,
+  which is in `0.4.0`. A network-reachable or multi-tenant MCP service stays R2.
+- **ADR 0016 decision 7:** unchanged in substance ("an optional thin adapter over the same library and
+  contract"); its timing ("after P12 if wanted") is now `0.4.0`, and the adapter runs the CLI rather than
+  linking the library (section 2).
+- **ADR 0027:** "Not chosen: an MCP server, which stays R2" and the alternative "Build an MCP server for
+  `0.3.0`" stand for `0.3.0`; for `0.4.0` the maintainer chose a thin server. The threat review that ADR
+  asked for is section 14.
+- **ADR 0038:** stays as accepted for the integrations it built; its title's "without MCP" describes
+  `0.3.0`. Its plugin rule (no `.mcp.json`) stays.
+- **L-043:** its open MCP decision is decided; its other half (the library API before `1.0.0`) stays.
+- **`docs/architecture.md` and the rustdoc of `vsift` and `vsift-contract`** name "a future MCP adapter";
+  they then name `vsift-mcp`.
+
+### 13. Proposed register entries
+
+- **L-266:** a frame larger than the inline limit (4 MiB) is not attached as an image; the answer names
+  its evidence id, and a region can be cut with the CLI's `crop`.
+- **L-267:** no MCP progress notifications; the assistant polls `job_status` and reads with `since`.
+- **L-268:** the thin tool set: the other commands, `ingest --url` and every `explicit` command but `ocr`
+  are reachable only from the CLI and the skill.
+- **L-269:** a client's own limit on tool output can cut a large page; reads default to the `brief` view
+  and pages of 20, and the structured answer and its text copy are the same JSON.
+
+### 14. Threat review
+
+The trust boundary is the MCP client: it relays an assistant, which may have read instructions planted
+in a recording's speech, its on-screen text or a file.
+
+- **Reading the person's files:** `open_recording` and `handoff_check`'s session read only what the CLI
+  reads for the same arguments; the assistant names the path, as with the skill, and the descriptions say
+  to open only a video the person named. No tool lists folders or reads arbitrary files back.
+- **Argument injection:** closed parameters, `--name=value`, `--` before positionals, absolute paths, no
+  shell (section 2).
+- **Network:** the server opens no socket; no exposed command makes a network connection (`ingest --url`
+  is not exposed; FFmpeg, whisper.cpp and the OCR runner run locally on local files).
+- **Exhaustion:** two children at once, bounded output capture, the CLI's own bounds on every command
+  (pages, frames, `max_frames`, draft size), and the 4 MiB image limit.
+- **Corrupting the protocol:** only the server writes standard output; children write into captured
+  pipes.
+- **Leaking local details:** the server's own messages and diagnostics carry no path or argument; the
+  envelopes are the CLI's, whose fixed messages never interpolate arguments.
+- **Lifetime:** in-flight children end with the server; a background transcription continues, as from
+  a terminal, and its session expires as any disposable session does.
+- **Installs and deletions:** none exposed (section 7).
+
+### 15. Tests (the implementation pull request)
+
+- A scripted MCP client in a test starts the built `vsift mcp` over stdio, with the stand-in engines the
+  CLI tests already use (no real engine, no network): `initialize`, `tools/list` (against the frozen
+  catalogue), and each tool's call, checking that its `structuredContent` equals what the CLI command
+  prints for the same arguments.
+- Reading while it transcribes: with a slow stand-in recogniser, `start_transcription` answers before
+  the transcript is sealed, and `transcript_get` and `search` answer `partial` with `pending_ranges`; a
+  read with `since` returns only what was published after it.
+- A failure is `isError` true with its code and remediation; a relative path is refused before any child
+  runs; arguments outside the schema are `-32602`.
+- A value starting with `-` stays a value; a path with spaces and non-ASCII characters works.
+- `frame_get` attaches the PNG; a file whose SHA-256 differs is not attached.
+- The catalogue agrees with the skill's command policy (section 7).
+- A cancelled call ends its child; `start_transcription`'s background runner outlives the call and the
+  server.
+- Nothing but MCP messages reaches standard output.
+
+### 16. Delivery, and the deadline rule
+
+Two pull requests: this design (the record alone), then the server with its tests, `mcp-v1.md`,
+`docs/agents/mcp.md`, the earlier records' notes and the register entries. About three days for the
+second. If time runs short, cut in this order, each leaving a working server: `ocr`, then
+`handoff_skeleton`, then the inline images (the answer still names the file), then `session_status`.
+`start_transcription`, `job_status`, `transcript_get` and `search` are never cut: they are why the server
+exists.
+
+**What an MCP agent trial should check** (the coordinator schedules it; this story runs none): that an
+assistant with only the server configured opens a long recording, starts the transcription and reads and
+cites from it while it runs; that it looks at the frames it cites; that `handoff_check` passes on its
+report; that it never asks for a missing `never` command; and that it closes its session.
+
+## Decisions for the planner
+
+| | Decision | Recommendation |
+| --- | --- | --- |
+| D1 | A process a call running the CLI's own command, or the engine in the server's process | A process a call (section 2) |
+| D2 | `rmcp` pinned, or a hand-written JSON-RPC server | `rmcp` (section 8) |
+| D3 | Expose `ocr`, the one `explicit` tool, gated by its description and the client's approval | Yes; without it `ocr_search` finds nothing |
+| D4 | Add `job_status`, `handoff_skeleton`, `session_status` and `session_close` to the brief's seven | Yes |
+| D5 | `start_transcription` never runs `quick`; no progress notifications in this layer | Yes |
+| D6 | Reads default to the `brief` view over MCP | Yes, for clients' output limits; `view` `full` stays available |
+| D7 | Absolute paths only | Yes |
+| D8 | `vsift skill install` and the plugin do not configure the server in this layer | Yes; follow-ups |
+| D9 | A new crate `vsift-mcp`, composed by the CLI's `mcp` command | Yes |
+
+## Consequences
+
+- An assistant in any MCP client reaches VSift by one line of configuration, without the skill, and keeps
+  VSift's strength of reading the transcript while it is made.
+- The public surface grows by one command (`vsift mcp`) and one versioned contract (MCP contract 1); the
+  v1 JSON does not change.
+- Fourteen crates join the build (section 8), behind an exact pin and a dependency review.
+- Each tool call costs a process start.
+- The skill remains the full method; MCP clients get the instructions and descriptions. An agent trial
+  over MCP is needed before any public claim about it.
+
+## Alternatives
+
+- **The engine in the server's process, through a shared presentation crate.** Rejected for this layer
+  (D1): it moves or duplicates the CLI's error mapping and runs the engine in a long-lived process it was
+  not built for. It stays possible later if process starts ever matter.
+- **A separate `vsift-mcp` executable.** Rejected: a second artifact in every archive, the npm package and
+  the managed install, for nothing a subcommand cannot do.
+- **One tool that takes a CLI command line.** Rejected: it would expose every command, including the
+  `never` ones, and turn client text into arguments.
+- **A blocking transcription tool with progress notifications.** Rejected: it hides the transcript until
+  the end, which the brief forbids.
+- **A hand-written protocol server.** The fallback (D2), not the first choice.
