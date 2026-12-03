@@ -986,3 +986,42 @@ the parity release (`0.4.0`) closes; size counts as well, because the install is
    gap on real speech that `small` does not close (names, accents, noisy rooms), with a real-time factor on a four-core CPU that a
    person would accept for a recording of an hour, or an accelerated backend that makes it so; and a maintainer's decision that a
    1.6 GB download (574 MB quantized) is acceptable as an optional group.
+
+### The measurement (hosted runners, 2026-12-03, head `02a55124`)
+
+The T-04 qualification (`P07 local ASR` run 47177092040 with `larger_profiles`; Ubuntu 24.04 on an Intel Xeon 6975P-C and Windows
+2025 on an AMD EPYC 7763, 4 logical CPUs each) ran every profile on the committed synthetic corpus (123 clean words, 35 spoken
+critical terms, a 188.7-second timing clip) and the noisy-speech set of issue #150 (469 words, English and Spanish, four levels).
+Where the two hosts differ, Ubuntu is given first.
+
+| Profile | Download | Clean WER | Critical terms | Noisy set WER, clean / 20 / 10 / 5 dB | Real-time factor | Peak memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| `base` (default) | 147,951,465 B | 4.06% / 3.25% | 33 of 35 | 4.90 / 5.33 / 4.47 / 7.24% | 0.154 / 0.268 | 312 / 334 MiB |
+| `base_q5_1` | 59,707,625 B | 4.06% | 34 / 33 of 35 | 5.54 / 4.90 / 5.11 / 7.67% (Ubuntu) | 0.225 / 0.345 | 230 / 250 MiB |
+| `small_q5_1` | 190,085,487 B | 0.81% | 34 of 35 | 2.77 / 2.13 / 2.34 / 2.13% (Ubuntu) | 0.749 / 1.078 | 498 / 515 MiB |
+| `small` | 487,601,967 B | 0.00% | 35 of 35 | 2.34 / 2.98 / 2.34 / 1.91% | 0.450 / 0.835 | 776 / 802 MiB |
+
+The real-media campaign (`P14 real media` run 47177100484, Ubuntu 24.04 on an AMD EPYC 7763, 4 logical CPUs, one campaign per
+profile) transcribed RM01, RM07 and RM10. Every item passed under every profile. The real-time factors were 0.26 / 0.27 / 0.24
+with `base`, 1.06 / 1.03 / 0.95 with `small_q5_1` and 0.86 / 0.83 / 0.75 with `small`. The word error rate below is scored from
+the campaign's kept segments against the Wikimedia Commons human captions of two stretches (RM01 0–120 s, 314 words,
+`TimedText:Editing_basics_-_watchlists.webm.en.srt` oldid 86586167; RM07 120–240 s, 367 words,
+`TimedText:Introduction_to_Wikidata_Lexeme_Forms_-_Lucas_Werkmeister_-_Lexicodays_2024.webm.en.srt` oldid 889277753). One
+normalisation was used for every model (lowercase, NFKC, hyphens and slashes split words, other punctuation dropped), and the
+alignment leaves hypothesis words before and after the stretch free. Captions are not always word-for-word, and the kept segments
+still carry the text repeated at chunk seams, so these figures compare the models; they are not absolute accuracy. The domain terms
+are counted in the exact spelling of the captions, so "watch list" for "watchlist" is a miss.
+
+| Profile | RM01 WER | RM07 WER | RM01 terms (watchlist, Wikipedia, preferences) | RM07 terms (Lexeme Forms, lexemes, Wikidata) |
+| --- | --- | --- | --- | --- |
+| `base` | 13.69% | 14.99% | 7 of 18 | 1 of 5 |
+| `small_q5_1` | 17.20% | 9.54% | 6 of 18 | 3 of 5 |
+| `small` | 11.15% | 10.63% | 16 of 18 | 3 of 5 |
+
+What it shows. Both `small` profiles hear more than `base`: no clean-corpus error with `small`, every critical term, and about
+half `base`'s word error rate on the noisy set at every level. On these x86 runners the quantized `small_q5_1` is **slower** than
+`small`, not faster (real-time factor 0.75 against 0.45 on Ubuntu, and above 1 on Windows and on real media), and it is less steady
+on real speech (RM01). It is the smaller download and uses about two thirds of the memory. `small` takes about three times as long
+as `base` on real media, so a recording of an hour takes about 50 minutes on a four-core CPU instead of about 16. macOS was not
+measured. Which profile the group installs, and whether the default changes, is the maintainer's decision on these numbers
+(decision 4); until then the group installs `small_q5_1`.

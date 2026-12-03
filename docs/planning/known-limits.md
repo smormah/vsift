@@ -6038,16 +6038,18 @@ arrived.**
 
 **The larger speech model is slower and larger, and its accuracy rests on hosted measurement (`0.4.0`, Q2, 2026-12-03).**
 
-- **What:** whisper.cpp's `small` model has about three times `base`'s parameters, so a transcription on a CPU takes about three
-  times as long. The `speech_small` group installs `small_q5_1` (190 MB) beside the core `base` model (148 MB), which stays as the
-  fallback, so a machine that installs it downloads both. Its accuracy, speed and memory were measured on hosted Ubuntu and Windows
-  runners, on the committed synthetic speech and noisy-speech sets and on a few public real recordings (ADR 0017's note of
-  2026-12-03); not on a person's own machine or on long recordings.
+- **What:** whisper.cpp's `small` model is slower than `base` on a CPU. On hosted runners with 4 logical CPUs a real
+  recording took 0.95 to 1.06 times its length with `small_q5_1`, 0.75 to 0.86 with `small` and 0.24 to 0.27 with `base`; the
+  quantized `small_q5_1` is slower than `small` on those x86 CPUs. Peak memory is about 500 MiB with `small_q5_1` and 800 MiB
+  with `small`, against about 320 MiB with `base`. The `speech_small` group installs `small_q5_1` (190 MB) beside the core
+  `base` model (148 MB), which stays as the fallback, so a machine that installs it downloads both. These figures come from
+  hosted Ubuntu and Windows runners, on the committed synthetic and noisy-speech sets and three public real recordings
+  (ADR 0017's note of 2026-12-03, its measurement section); not from macOS, a person's own machine or a long recording.
 - **What a user sees:** a long recording takes noticeably longer to transcribe with the group installed; `job start` still
   publishes the transcript as it goes (ADR 0033).
 - **Impact: low:** the group is opt-in, the default stays `base`, and `setup remove whisper_model_small` goes back.
 - **Mitigation:** the plan states the download size and the slowdown before anything is installed.
-- **Next step:** the maintainer's decision on the default after the measurement; a person's own check on their machine with the
+- **Next step:** the maintainer's decision, on the measurement, on the profile the group installs and on the default; a person's own check on their machine with the
   dogfood install.
 - **Owner:** `0.4.0` (Q2). **Issue:** none. **Status:** open. **Review:** pending.
 
