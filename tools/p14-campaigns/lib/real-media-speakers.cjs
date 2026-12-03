@@ -125,6 +125,13 @@ function failureOf(json) {
  * within a second of its duration), and every labelled stretch touching that
  * range. The domain itself refuses a turn outside the range, so an answer that
  * exits 0 has none.
+ *
+ * A labelled stretch may run past an edge, and that is correct: `labelled_ranges`
+ * holds the whole range of every labelled transcript segment that overlaps the
+ * labelled range (`SpeakerRecord::coverage` in crates/vsift-domain/src/speakers.rs),
+ * and a `--to` inside a sentence ends inside a segment. The turns themselves are
+ * not in the answer; `DiarizationError::TurnOutsideAudio` in the same file refuses
+ * any outside the range. So only a stretch lying wholly outside the range fails.
  * @param {{ exit: number | null, json: object | null }} answer
  * @param {{ range: { from_us: number, to_us: number } | null, duration_us: number }} expected
  */
