@@ -40,6 +40,18 @@ name: P14 real media
 # (RM03 and RM09 by default; prefixes of RM03 of 5, 10 and 15 minutes are cut on the
 # runner), the two modes on the same media, with `job status` sampled every ten seconds.
 # It keeps `progress.json` and `progress.md` in the artifact and never a private item.
+# With `-f mode=speakers` it runs, instead of the campaign, `vsift transcript speakers`
+# through the CLI on ranges that end while someone is still speaking (0.4.0, #660;
+# tools/p14-campaigns/real-media-speakers.cjs): RM06 and RM11 by default, each whole,
+# RM06's first 320 s cut on the runner, RM06 to 320 s and RM11 from 830 or 850 s to
+# 870 s. The commit's vsift installs the core and the speaker-labels extra through
+# the setup door from the reviewed catalogue's pins, with an empty PATH. The job
+# fails unless every run exits 0 with at least one label over the range asked for.
+# `-f control_version=0.3.0` also runs the cut and the range to 320 s on that
+# published release (installed from the registry with scripts disabled): its rows
+# are recorded and never fail the job. It keeps each `transcript speakers` answer,
+# `speakers.json` and `summary.md` under `speakers/` in the artifact; a failure
+# prints its code and remediation, never transcript text.
 # It cannot publish anything: `contents: read` only, no secret.
 on:
   pull_request:
@@ -50,6 +62,11 @@ on:
       - tools/p14-campaigns/real-media.cjs
       - tools/p14-campaigns/real-media-campaign.cjs
       - tools/p14-campaigns/progress-measurement.cjs
+      - tools/p14-campaigns/real-media-speakers.cjs
+      - tools/p14-campaigns/lib/real-media-speakers.cjs
+      - tools/p14-campaigns/test/real-media-speakers.test.cjs
+      - tools/p16_speakers_rm06_reference.json
+      - tools/p16_speakers_rm11_reference.json
       - tools/p14-campaigns/lib/progress-measurement.cjs
       - tools/p14-campaigns/lib/real-media.cjs
       - tools/p14-campaigns/lib/real-media-checks.cjs
@@ -65,7 +82,7 @@ on:
   workflow_dispatch:
     inputs:
       items:
-        description: Item ids separated by spaces (for example "RM01 RM04"); empty means every approved item, and RM03 and RM09 for mode progress
+        description: Item ids separated by spaces (for example "RM01 RM04"); empty means every approved item, RM03 and RM09 for mode progress, and RM06 and RM11 for mode speakers
         type: string
         default: ""
       keep_segments:
@@ -81,7 +98,12 @@ on:
           - both
           - changes
           - progress
+          - speakers
         default: campaign
+      control_version:
+        description: Mode speakers only, a published release to run as a control on the same cases (for example "0.3.0"); its rows never fail the job; empty runs none
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -149,6 +171,8 @@ jobs:
           set -euo pipefail
           # The progress measurement needs the long public talk and the briefing, and no other item.
           if [ "$MODE" = progress ] && [ -z "$ITEMS" ]; then ITEMS="RM03 RM09"; fi
+          # The speaker cases are read from RM06's and RM11's listened references.
+          if [ "$MODE" = speakers ] && [ -z "$ITEMS" ]; then ITEMS="RM06 RM11"; fi
           arguments=""
           for item in $ITEMS; do
             case "$item" in RM[0-9][0-9]) arguments="$arguments --item $item";; *) echo "an item id is RM followed by two digits"; exit 1;; esac
@@ -217,6 +241,40 @@ jobs:
             --prefix-of RM03 --prefix-minutes 5,10,15 \
             $ITEM_ARGUMENTS
 
+      - name: Install the published control release (mode speakers)
+        id: control
+        if: inputs.mode == 'speakers' && inputs.control_version != ''
+        env:
+          CONTROL_VERSION: ${{ inputs.control_version }}
+        run: |
+          set -euo pipefail
+          case "$CONTROL_VERSION" in
+            *[!0-9A-Za-z.-]*|"") echo "a control version is a published version such as 0.3.0"; exit 1;;
+          esac
+          node tools/p14-campaigns/install-published.cjs \
+            --prefix "$RUNNER_TEMP/control-release" --version "$CONTROL_VERSION" --github-output "$GITHUB_OUTPUT"
+
+      - name: Label speakers on ranges ending in speech (#660)
+        if: inputs.mode == 'speakers'
+        timeout-minutes: 180
+        env:
+          CONTROL_BINARY: ${{ steps.control.outputs.binary }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/work" "$RUNNER_TEMP/report"
+          control=()
+          if [ -n "$CONTROL_BINARY" ]; then control=(--control-vsift "$CONTROL_BINARY"); fi
+          # shellcheck disable=SC2086
+          node tools/p14-campaigns/real-media-speakers.cjs \
+            --vsift "$GITHUB_WORKSPACE/target/release/vsift" \
+            --media "$RUNNER_TEMP/real-media" \
+            --work "$RUNNER_TEMP/work" \
+            --report "$RUNNER_TEMP/report" \
+            --ffmpeg "$(command -v ffmpeg)" \
+            --ffprobe "$(command -v ffprobe)" \
+            "${control[@]}" \
+            $ITEM_ARGUMENTS
+
       - name: Measure the visual change rule (#175)
         if: inputs.mode == 'visual' || inputs.mode == 'both'
         env:
@@ -257,6 +315,9 @@ jobs:
           fi
           if [ -f "$RUNNER_TEMP/report/progress.md" ]; then
             cat "$RUNNER_TEMP/report/progress.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f "$RUNNER_TEMP/report/speakers/summary.md" ]; then
+            cat "$RUNNER_TEMP/report/speakers/summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
           for run in "$RUNNER_TEMP"/work/run-*; do
             if [ -f "$run/summary.md" ]; then
