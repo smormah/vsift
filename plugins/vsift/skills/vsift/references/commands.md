@@ -76,6 +76,7 @@ whole; do not pipe it into anything.
 | `vsift job run` | never | Worker-host command. |
 | `vsift job batch` | never | Worker-host command. |
 | `vsift watch` | never | Also run as vsift followed by a video path; it writes files into the user's folder for a person to read. |
+| `vsift mcp` | never | The MCP server, which an MCP client starts from its configuration; never start it yourself. |
 
 Also never, in any state:
 

@@ -1,0 +1,105 @@
+# MCP tool contract 1 (`vsift mcp`, `0.4.0`)
+
+`vsift mcp` is a local MCP server for one client, over standard input and output only
+([ADR 0039](../decisions/0039-a-thin-mcp-server.md)). This page is its public contract: the tools,
+their arguments, what they run and what they answer. How to add it to a client is in
+[`docs/agents/mcp.md`](../agents/mcp.md).
+
+## The server
+
+- **Start:** the client runs `vsift mcp`. The global `--session-root` and `--host-isolation` may come
+  before `mcp`; every tool then uses them, as `job start`'s runner does. `vsift mcp` takes no options of
+  its own and opens no socket. It ends when the client closes its standard input.
+- **Standard output** carries only MCP messages (JSON-RPC 2.0, one per line). Standard error is not
+  part of the contract.
+- **`initialize`:** `serverInfo.name` is `vsift`, `serverInfo.version` is VSift's version, the
+  capabilities offer `tools`, and `instructions` give the method in a few lines. The protocol versions
+  are those the pinned `rmcp` negotiates (2024-11-05 to 2026-07-28 in 3.11.0).
+- **A failure before the server serves** (for example `--host-isolation strict-linux` on a host that
+  cannot attest it) is the v1 failure envelope of command `mcp` on standard output, as for any command.
+
+## The tools
+
+`tools/list` answers exactly [`schemas/mcp-v1/tools.json`](../../schemas/mcp-v1/tools.json): each tool's
+name, description, input schema and annotations. A contract test holds the server to that file. Each
+tool runs one CLI command with `--json`:
+
+| Tool | Command it runs | Arguments (input schema members) |
+| --- | --- | --- |
+| `open_recording` | `ingest -- <path>` | `path` (absolute, required), `transcript` (absolute), `transcript_offset_us` |
+| `start_transcription` | `job start --mode=<mode> -- <session>` | `session`, `mode` (`watched`, the default, or `queued`), `first_from_us` and `first_to_us` (both or neither; `--first`) |
+| `job_status` | `job status -- <job>` | `job` |
+| `transcript_get` | `transcript get --view=<view> -- <session>` | `session`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `view` (`brief`, the default here, or `full`) |
+| `search` | `search --query=<query> --view=<view> -- <session>` | `session`, `query`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `speaker`, `view` |
+| `frame_get` | `frame get -- <session>` | `session`, `at_us` or `candidate`, `select` (`at-or-after` or `displayed-at`), `tolerance_us` |
+| `ocr` | `ocr -- <session>` | `session`, `from_us`, `to_us`, `max_frames` |
+| `ocr_search` | `ocr search --query=<query> -- <session>` | `session`, `query`, `from_us`, `to_us`, `cursor`, `limit` |
+| `handoff_skeleton` | `handoff skeleton --question=<question> -- <session>` | `session`, `question` |
+| `handoff_check` | `handoff check --session=<session>`, the draft on standard input | `session`, `draft` (a JSON object, at most 128 KiB serialised) |
+| `session_status` | `session status -- <session>` | `session` |
+| `session_close` | `session close -- <session>` | `session` |
+
+Each member maps to the command's flag of the same meaning, written `--name=value`; positionals follow
+`--`. A member's value is never read as an option or a command. Values the command validates (ranges,
+identifiers, the query's length) are validated by the command, with its own failure.
+
+**Never exposed:** every command the skill classes `never` (including `watch`, `vsift <video>`, the
+setup door, `setup install`, `setup remove`, `setup rollback`, `skill install`, `job run`, `job batch`,
+`session init-workspace` and `mcp`), anything that installs or downloads (`setup configure`,
+`setup configure-model`, `ingest --url`), and every deletion except `session_close` of the session the
+assistant opened (`session clean` and `job cancel` are not exposed). `ocr` is the one tool whose
+command the skill classes `explicit`; its description says it runs only when the person asked for
+on-screen text.
+
+## Results
+
+- **Every answer is a v1 operation envelope** ([`cli-v1.md`](cli-v1.md),
+  [`operation-response.schema.json`](../../schemas/v1/operation-response.schema.json)): the command's
+  own, byte for byte as the CLI prints it for the same arguments, or one the server builds for a failure
+  it finds itself.
+- **`structuredContent`** is the envelope, and the first content block is the same JSON as text.
+- **`isError`** is `false` when `status` is `complete` or `partial`, and `true` when it is `failed` or
+  `cancelled`.
+- **Failures the server finds itself**, each a v1 envelope of the tool's command with a fixed
+  remediation that never repeats the argument:
+
+  | Condition | Code |
+  | --- | --- |
+  | Arguments that do not match the tool's input schema (an unknown member, a wrong type, a missing required member, half a first window) | `INVALID_ARGUMENT` |
+  | A relative `path` or `transcript` | `INVALID_ARGUMENT` |
+  | A value holding a NUL character | `INVALID_ARGUMENT` |
+  | A `draft` larger than 128 KiB serialised | `INVALID_ARGUMENT` |
+  | The executable could not be started | `MISSING_CAPABILITY` |
+  | The command ran past the tool's deadline (it is ended) | `DEADLINE_EXCEEDED` |
+  | The client cancelled the call (the command is ended) | `CANCELLED` |
+  | The command printed no valid v1 envelope, or more than 8 MiB | `INTERNAL` |
+
+- **Protocol errors** only for a tool name the catalogue does not have (`-32602`).
+- **Deadlines:** `start_transcription` 30 s (its runner handshake is bounded at 10 s); `open_recording`
+  1 hour; `ocr` 30 minutes; `frame_get` 5 minutes; every other tool 2 minutes.
+- **At most two commands run at once;** further calls wait their turn.
+
+### `frame_get`'s images
+
+After the text block, one `image` block (`image/png`, base64) for each file in `data.files` whose bytes
+have the SHA-256 the matching item's `image.sha256` states and are at most 4 MiB. Any other file gets a
+text block that names its evidence id and says why it was not attached (larger than 4 MiB, or not
+readable and verified; L-266). The pixels are the video's own, never scaled.
+
+`handoff_check` never sees whether an image was looked at: it checks each visual citation's
+`pixels_inspected` declaration. The attached image is what lets an assistant make that declaration
+truthfully.
+
+### Reading while it transcribes
+
+`start_transcription` never runs the `quick` mode, so it answers once the background runner holds the
+job, without waiting for the transcript. `transcript_get` and `search` then answer over what is
+published: `status` `partial`, `data.transcript_coverage.pending_ranges`, and `data.since` on the last
+page, whose `since_token` passed as `since` returns only what was published after it. `job_status`
+gives progress and the estimate. There are no MCP progress notifications (L-267).
+
+## Changes
+
+MCP contract 1 changes only additively: a new tool, or a new optional member of an input schema.
+Removing or renaming a tool or a member, or changing the command a tool runs, is contract 2. A change of
+the tool list changes `schemas/mcp-v1/tools.json`, this page and the frozen-catalogue test together.

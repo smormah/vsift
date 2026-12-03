@@ -172,6 +172,10 @@ pub(crate) enum Command {
     /// Add the skill to your AI assistant, or print one of its files.
     #[command(after_help = help_text::SKILL)]
     Skill(SkillArguments),
+    /// Serve the evidence tools to an AI assistant over MCP (started by the
+    /// assistant's client from its configuration, not by a person).
+    #[command(after_help = help_text::MCP)]
+    Mcp(McpArguments),
     /// Make a transcript, subtitles and screen changes beside a video.
     ///
     /// The same as  vsift <video> . Writes <name>.txt (a readable transcript), <name>.srt (subtitles most
@@ -1497,6 +1501,12 @@ pub(crate) struct HandoffSkeletonArguments {
     #[arg(long)]
     pub question: String,
 }
+
+/// `vsift mcp` (ADR 0039): a local MCP server over standard input and
+/// output, for one client. It takes no options of its own; the global
+/// `--session-root` and `--host-isolation` apply to every tool it runs.
+#[derive(Args, Debug)]
+pub(crate) struct McpArguments {}
 
 /// Skill namespace arguments (ADR 0038).
 #[derive(Args, Debug)]

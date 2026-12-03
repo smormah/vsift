@@ -1,7 +1,8 @@
 //! Versioned v1 JSON wire contract shared by every `VSift` host.
 //!
-//! The CLI is the first host, but ADR 0016 commits `VSift` to further hosts (an
-//! optional MCP adapter, a worker, a desktop application). Each of them must emit
+//! The CLI is the first host, but ADR 0016 commits `VSift` to further hosts (the
+//! MCP server of ADR 0039, `vsift-mcp`, which passes the CLI's envelopes on; later
+//! a worker and a desktop application). Each of them must emit
 //! byte-for-byte the same JSON for the same outcome, so the wire types and the
 //! mapping from domain and application values into them live here once, instead
 //! of being re-implemented in every host.

@@ -460,3 +460,52 @@ goes to the coordinator at once.
 - **A blocking transcription tool with progress notifications.** Rejected: it hides the transcript until
   the end, which the brief forbids.
 - **A hand-written protocol server.** The fallback (D2), not the first choice.
+
+## Implementation note, 2026-12-03 (the server pull request)
+
+Built as accepted, with these differences, each for the reason given:
+
+1. **`rmcp` 3.12.1, not the newest release two weeks old (section 8).** That release, 3.11.0, links
+   `chrono`, which RUSTSEC-2026-0543 lists as unmaintained, so `cargo deny check` refuses it. 3.12.0
+   (2026-11-26) made `chrono` optional, and 3.12.1 (2026-12-02) adds two fixes to the standard-stream
+   server: a client notification during start-up is tolerated, and an oversized request is answered.
+   With `default-features = false` and `server` and `transport-io`, it adds sixteen crates (`rmcp`,
+   `jiff`, `jiff-core`, `jiff-static`, `schemars`, `schemars_derive`, `serde_derive_internals`,
+   `dyn-clone`, `pastey`, `thiserror` 2, `thiserror-impl`, `tinyvec`, `unicode-normalization`,
+   `tokio-util`, `tracing-attributes`, `uuid`), where the 3.12.1 spike's count of fourteen missed
+   `jiff-static` and counted `syn`'s versions, which are not new. `cargo deny check` passes: advisories,
+   bans (no new duplicate version), licences and sources. The review is in the pull request.
+2. **Arguments outside a tool's schema are a tool error, not `-32602` (section 4).** The protocol's
+   2025-11-25 revision asks servers to report input validation as a tool execution error, so the
+   assistant can correct its call; the answer is a v1 `INVALID_ARGUMENT` envelope. `-32602` stays for a
+   tool name the catalogue does not have.
+3. **`vsift-mcp` also depends on `vsift`,** for `FailureCode`, which `vsift-contract` does not re-export
+   (section 1). It is a host's allowed dependency (AGENTS.md); it calls no engine operation.
+4. **No job object on Windows (section 2).** `process-wrap`'s job object does not allow breakaway, so it
+   would hold `job start`'s runner and end it with the call. Each command is a plain child with no
+   console window (`CREATE_NO_WINDOW`), ended at once when the call is cancelled or overdue; the CLI's own
+   kill-on-close job ends its providers. On Unix it is first asked to stop with `SIGTERM`, which the CLI
+   turns into a clean cancellation, and killed 5 s later.
+5. **Deadlines:** `start_transcription` 30 s, `open_recording` 1 hour, `ocr` 30 minutes, `frame_get` 5
+   minutes, every other tool 2 minutes. Output is kept up to 8 MiB (standard error 64 KiB, never
+   forwarded); more is `INTERNAL`.
+6. **`vsift mcp` is classed `never` in the skill** (`references/commands.md` and the plugin's copy), so
+   the trial freeze moves for the `skill` component only.
+7. **`run()` no longer locks standard output for the whole command:** the server writes its messages
+   from the runtime's threads, which a lock held by the entry point would block.
+8. **Client setup (section 10):** Claude Code's and Codex's syntax were checked against their
+   documentation on 2026-12-03, and VS Code's add command; Cursor's documentation page redirected to
+   another site, so `docs/agents/mcp.md` says its entry is not checked.
+
+**Tests:** `crates/vsift-mcp` unit tests (argument building and refusals, answers and images, and the
+runner: a command past its deadline, a cancelled call and an output flood each ended, a missing
+executable); `crates/vsift-cli/tests/mcp_cli_contract.rs` (the scripted client: `initialize` and the
+frozen catalogue `schemas/mcp-v1/tools.json`, failures as tool errors, values that never become options
+and paths with spaces and non-ASCII characters, the session and handoff tools equal to their commands,
+and `start_transcription` answering while its runner is still alive, which then outlives the server);
+`growing_read_cli_contract.rs` (an open revision read over MCP, `partial` with `pending_ranges` and
+followed with `since`, each answer equal to the CLI's); and `skill_contract.rs`
+(`the_mcp_tools_follow_the_command_policy`). Register: [L-266](../planning/known-limits.md#l-266) to
+[L-269](../planning/known-limits.md#l-269). The contract: [`mcp-v1.md`](../contracts/mcp-v1.md); the setup
+page: [`docs/agents/mcp.md`](../agents/mcp.md).
+

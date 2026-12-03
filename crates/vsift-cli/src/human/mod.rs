@@ -183,8 +183,11 @@ fn render_value(
         CommandName::Watch => watch::finished(&envelope(value)?),
         // `setup check` renders from its typed report (`setup_check`), the
         // setup door writes its own conversation (`setup_door`), and a
-        // rejected command line only ever fails.
-        CommandName::SetupCheck | CommandName::Setup | CommandName::Parse => return Ok(None),
+        // rejected command line and `mcp` (whose answers are MCP messages)
+        // only ever fail here.
+        CommandName::SetupCheck | CommandName::Setup | CommandName::Parse | CommandName::Mcp => {
+            return Ok(None);
+        }
     };
     rendered.map(Some).map_err(|_| OutputError::TooLarge)
 }

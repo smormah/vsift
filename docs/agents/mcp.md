@@ -1,0 +1,123 @@
+# VSift for MCP clients (`vsift mcp`, `0.4.0`)
+
+`vsift mcp` lets an AI assistant use VSift through MCP, the protocol most assistants use for tools,
+without the skill or a shell. It is a thin layer: each tool runs one VSift command and returns that
+command's JSON answer ([ADR 0039](../decisions/0039-a-thin-mcp-server.md), contract
+[`mcp-v1.md`](../contracts/mcp-v1.md)). The skill ([`skill.md`](skill.md)) remains the fuller method and
+works alongside it.
+
+## What it does and does not do
+
+- It runs on your machine, started by your assistant's client. It talks to that client over standard
+  input and output, and opens no network connection of its own.
+- It reads only the local files the assistant names by absolute path (the recording and, optionally, a
+  subtitle file you supplied), and writes only VSift's own disposable sessions. It never deletes
+  anything but a session the assistant opened, and never your recording.
+- It cannot install or download anything, change your setup, or write files beside your video
+  (`vsift <video>` is for you to run).
+- **The transcript can be read while it is being made.** `start_transcription` answers at once; the
+  assistant then searches and reads what is already transcribed, and follows the rest as it arrives.
+
+The tools: `open_recording`, `start_transcription`, `job_status`, `transcript_get`, `search`, `frame_get`
+(the frame comes back as an image), `ocr` (on-screen text, only when you ask for it), `ocr_search`,
+`handoff_skeleton`, `handoff_check`, `session_status` and `session_close`.
+
+## Adding it to a client
+
+Install VSift first ([`install.md`](../operations/install.md)), then check that `vsift --version` runs
+in a terminal. Every client below starts the same thing: the command `vsift` with the one argument
+`mcp`.
+
+### Claude Code
+
+Checked on 2026-12-03 against <https://code.claude.com/docs/en/mcp>:
+
+```console
+claude mcp add --transport stdio vsift -- vsift mcp
+```
+
+Add `--scope project` to share it with a project through its `.mcp.json`, or `--scope user` for every
+project. The same entry written by hand, in `.mcp.json` at a project's root:
+
+```json
+{
+  "mcpServers": {
+    "vsift": { "command": "vsift", "args": ["mcp"] }
+  }
+}
+```
+
+### OpenAI Codex
+
+Checked on 2026-12-03 against the Codex MCP page (<https://developers.openai.com/codex/mcp>, which now
+redirects to OpenAI's documentation site):
+
+```console
+codex mcp add vsift -- vsift mcp
+```
+
+Or by hand, in `~/.codex/config.toml` (or a trusted project's `.codex/config.toml`):
+
+```toml
+[mcp_servers.vsift]
+command = "vsift"
+args = ["mcp"]
+```
+
+### VS Code (GitHub Copilot)
+
+Checked on 2026-12-03 against <https://code.visualstudio.com/docs/copilot/customization/mcp-servers>:
+run **MCP: Add Server** from the Command Palette, choose a command (stdio) server, and give the command
+`vsift mcp`. By hand, a stdio entry names its type:
+
+```json
+{
+  "mcpServers": {
+    "vsift": { "type": "stdio", "command": "vsift", "args": ["mcp"] }
+  }
+}
+```
+
+VS Code's documentation says where it reads this file for a user and for a workspace; follow it, since
+those places have changed between releases.
+
+### Cursor
+
+Not checked: on 2026-12-03 Cursor's MCP documentation page redirected to another site. Cursor has read
+the common `mcpServers` shape (as for Claude Code above) from `~/.cursor/mcp.json` or a project's
+`.cursor/mcp.json`; check its current documentation before relying on that.
+
+## On Windows
+
+If you installed VSift with npm, `vsift` on Windows is a small `.cmd` file that starts the real
+`vsift.exe`. Some clients start a server's command directly, without a shell, and cannot start a
+`.cmd`. For those, give the absolute path of `vsift.exe` itself as the command (and `mcp` as its
+argument). To find it, run this in PowerShell:
+
+```powershell
+Get-ChildItem (npm root -g) -Recurse -Filter vsift.exe | Select-Object -First 1 -ExpandProperty FullName
+```
+
+If you unpacked a release archive instead, `vsift.exe` is in the folder you unpacked it to. In JSON,
+write each backslash twice (`"C:\\Tools\\vsift\\vsift.exe"`).
+
+## What the assistant sees
+
+Every tool answers VSift's v1 JSON envelope, the same one `vsift <command> --json` prints: `status`
+(`complete`, `partial` while a transcription is still running, or `failed`), `data`, and on failure an
+`error` with a code and a remediation. A failure is shown to the assistant as a tool error, so it can
+follow or relay the remediation. A remediation may name a CLI command: that is for the assistant to tell
+you about, not to run.
+
+The server also gives the assistant a short method when it connects: open the recording, start the
+transcription, read and search while it runs, look at the frames it cites, start the report from
+`handoff_skeleton`, check it with `handoff_check`, and close the session.
+
+## Limits
+
+- No progress notifications: the assistant asks `job_status` (L-267).
+- A frame larger than 4 MiB is not attached as an image; the answer names it (L-266).
+- Only these twelve tools; everything else stays in the CLI and the skill (L-268).
+- A client may cut a very large answer; reads use the brief view and pages of 20 by default (L-269).
+- Not yet in this layer: MCP resources, prompts and sampling, and writing a client's configuration for
+  you (`vsift skill install` does not do it).

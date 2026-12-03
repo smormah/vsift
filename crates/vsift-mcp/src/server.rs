@@ -1,0 +1,160 @@
+//! The MCP server itself: `initialize`, `tools/list` and `tools/call` over
+//! the standard streams (ADR 0039 section 1). Standard output carries only
+//! MCP messages; nothing here writes anything else there.
+
+use std::{ffi::OsString, path::PathBuf, sync::Arc};
+
+use rmcp::{
+    ErrorData, RoleServer, ServerHandler, ServiceExt,
+    model::{
+        CallToolRequestParams, CallToolResponse, Implementation, ListToolsResult,
+        PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
+    },
+    service::RequestContext,
+};
+
+use crate::{
+    answer,
+    child::Runner,
+    tools::{ToolName, invocation},
+};
+
+/// The method an MCP-only client needs, in a few lines (ADR 0039 section 3).
+/// The skill stays the full method.
+pub const INSTRUCTIONS: &str = "VSift turns a local recording into cited evidence. The method: \
+open_recording with the absolute path the person gave; start_transcription, which answers at once; \
+while it runs, search and transcript_get read what is already transcribed (a partial answer lists \
+what is pending, which is not silence; since reads on from an earlier answer), and job_status says \
+how far it is; frame_get shows the frames you will cite. Cite every claim by segment ids and times, \
+or by evidence ids, never without them. Set a visual citation's pixels_inspected to true only for a \
+frame whose image you looked at; handoff_check rests on that declaration. Start the report with \
+handoff_skeleton, check it with handoff_check, and close the session with session_close when done. \
+Run ocr only when the person asked for on-screen text. Every answer is VSift's v1 JSON envelope; a \
+failure carries a code and a remediation to follow or relay. MCP tool contract 1.";
+
+/// What `vsift mcp` serves with: the executable each tool runs, and the
+/// operator options every command receives.
+#[derive(Debug)]
+pub struct McpHost {
+    executable: PathBuf,
+    operator: Vec<OsString>,
+}
+
+impl McpHost {
+    /// A host that runs `executable` (this same `vsift`, by its own path) for
+    /// each tool, passing `operator` (the caller's `--session-root` and
+    /// `--host-isolation`, as `job start` passes them to its runner).
+    #[must_use]
+    pub const fn new(executable: PathBuf, operator: Vec<OsString>) -> Self {
+        Self {
+            executable,
+            operator,
+        }
+    }
+}
+
+/// Why the server stopped other than by its client closing the connection.
+#[derive(Debug)]
+pub enum McpServeError {
+    /// The client never completed the protocol's initialization.
+    Initialize,
+    /// The service ended abnormally.
+    Service,
+}
+
+impl std::fmt::Display for McpServeError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Initialize => "the MCP client did not complete initialization",
+            Self::Service => "the MCP service ended abnormally",
+        })
+    }
+}
+
+impl std::error::Error for McpServeError {}
+
+/// Serves one MCP client over this process's standard input and output
+/// until the client closes its end.
+///
+/// # Errors
+///
+/// [`McpServeError`] when the client never initializes or the service ends
+/// abnormally.
+pub async fn serve(host: McpHost) -> Result<(), McpServeError> {
+    let server = Server {
+        runner: Arc::new(Runner::new(host.executable, host.operator)),
+    };
+    let service = server
+        .serve(rmcp::transport::stdio())
+        .await
+        .map_err(|_| McpServeError::Initialize)?;
+    service
+        .waiting()
+        .await
+        .map(|_| ())
+        .map_err(|_| McpServeError::Service)
+}
+
+#[derive(Clone)]
+struct Server {
+    runner: Arc<Runner>,
+}
+
+/// The `tools/list` entry of one tool.
+fn tool(tool: ToolName) -> Tool {
+    Tool::new(
+        tool.identifier(),
+        tool.description(),
+        Arc::new(tool.input_schema()),
+    )
+    .annotate(
+        ToolAnnotations::new()
+            .read_only(tool.read_only())
+            .destructive(tool.destructive())
+            .open_world(false),
+    )
+}
+
+impl ServerHandler for Server {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("vsift", env!("CARGO_PKG_VERSION")))
+            .with_instructions(INSTRUCTIONS)
+    }
+
+    fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + Send + '_ {
+        // The list is static: answered at once.
+        std::future::ready(Ok(ListToolsResult::with_all_items(
+            ToolName::ALL.into_iter().map(tool).collect(),
+        )))
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let Some(name) = ToolName::parse(&request.name) else {
+            return Err(ErrorData::invalid_params("unknown tool", None));
+        };
+        let call = match invocation(name, request.arguments) {
+            Ok(call) => call,
+            Err(refusal) => return Ok(answer::refused(name, refusal).into()),
+        };
+        let arguments = call.arguments.assemble(self.runner.operator());
+        let finished = self
+            .runner
+            .run(
+                arguments,
+                call.input,
+                call.tool.deadline(),
+                context.ct.cancelled(),
+            )
+            .await;
+        Ok(answer::finished(call.tool, finished).into())
+    }
+}

@@ -341,6 +341,15 @@ fn runner_arguments(job: &vsift::JobId, options: &RunnerOptions) -> Vec<OsString
         job.as_str().into(),
         "--json".into(),
     ];
+    arguments.extend(operator_arguments(options));
+    arguments
+}
+
+/// The caller's operator options as command-line arguments, for a command
+/// this executable starts again: `job start`'s runner, and every tool of
+/// `vsift mcp` (ADR 0039 section 2).
+pub(crate) fn operator_arguments(options: &RunnerOptions) -> Vec<OsString> {
+    let mut arguments = Vec::new();
     if let Some(root) = &options.session_root {
         arguments.push("--session-root".into());
         arguments.push(root.clone().into_os_string());

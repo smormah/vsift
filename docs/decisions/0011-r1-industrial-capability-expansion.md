@@ -56,3 +56,9 @@ R0 functional and security regression suite.
   same application contracts and cannot fork business logic.
 - This ADR changes release ownership only. It does not claim R0 or R1 implementation,
   accept a storage backend, or supply the missing P03 crash evidence.
+
+## Note, 2026-12-03: a local MCP server is in `0.4.0` (ADR 0039)
+
+Recorded by the planner's acceptance of [ADR 0039](0039-a-thin-mcp-server.md) on 2026-12-03, after the maintainer's decision of that day that a thin MCP layer comes before the launch. "MCP remain R2 decisions by default" no longer covers a local, single-user
+server over standard input and output: `vsift mcp` ships in `0.4.0`. A network-reachable or
+multi-tenant MCP service stays an R2 decision. The rest of this record is unchanged.

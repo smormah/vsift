@@ -62,6 +62,7 @@
 - [vsift skill install](#vsift-skill-install): Copy this release's skill into the folder each named client reads (once per folder); a folder that holds something else is left as it is unless --replace is given
 - [vsift skill status](#vsift-skill-status): Show what is at each skill folder, read only, and the skill's files
 - [vsift skill show](#vsift-skill-show): Print one text file of this release's skill, by its name in the skill (for example SKILL.md or references/commands.md)
+- [vsift mcp](#vsift-mcp): Serve VSift's tools to an AI assistant's MCP client
 
 ## vsift
 
@@ -97,6 +98,7 @@ Advanced
   bundle      Check and search the recordings you kept
   handoff     Start or check a report that cites its evidence
   skill       Add the skill to your AI assistant, or print one of its files
+  mcp         Serve VSift's tools to an AI assistant's MCP client
 
 Options:
       --json
@@ -3269,5 +3271,47 @@ Examples:
     Prints the skill's main file
 
 Guide: https://github.com/smormah/vsift/blob/main/docs/guide/let-your-agent-investigate.md
+```
+
+## vsift mcp
+
+Serve VSift's tools to an AI assistant's MCP client.
+
+```text
+Serve the evidence tools to an AI assistant over MCP (started by the assistant's client from its configuration, not by a person)
+
+Usage: vsift mcp [OPTIONS]
+
+Options:
+      --json
+          Machine-readable output: one versioned JSON result
+
+      --events <EVENTS>
+          Emit versioned evidence, progress and terminal records as JSON Lines
+
+          Possible values:
+          - jsonl: One bounded JSON object per line
+
+      --session-root <SESSION_ROOT>
+          For operators who run a worker host; an agent leaves it out. Explicit private disposable-session root; defaults to the per-user cache
+
+      --host-isolation <HOST_ISOLATION>
+          For operators who run a worker host; an agent leaves it out. Isolation to run under; strict-linux is attested before any work
+
+          Possible values:
+          - process-only: Per-process containment only; no strict boundary is claimed
+          - strict-linux: The strict Linux worker boundary: accepted only when the kernel attests a cgroup v2 with CPU, memory and process limits, a read-only root and no network but loopback; otherwise `ISOLATION_UNAVAILABLE` before any work
+
+          [default: process-only]
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+Examples:
+  vsift mcp
+    Is what an MCP client's configuration starts; it speaks MCP on its
+    standard input and output, so a person never runs it by hand
+
+Guide: https://github.com/smormah/vsift/blob/main/docs/agents/mcp.md
 ```
 

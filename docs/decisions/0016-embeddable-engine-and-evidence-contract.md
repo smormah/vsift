@@ -379,3 +379,10 @@ verification record and the user dependency configuration, which are read from o
 VSift creates and have no published parse function. The `Fuzz` workflow's cap is now 14,400 s a target; the
 long run (3,601 s each, 3.68 billion runs) found no crash. The weekly five-minute runs and the per-pull-request
 replay on stable are unchanged.
+
+## 2026-12-03 note: the MCP adapter is `vsift mcp` (ADR 0039)
+
+Recorded by the planner's acceptance of [ADR 0039](0039-a-thin-mcp-server.md) on 2026-12-03, after the maintainer's decision of that day that a thin MCP layer comes before the launch. Decision 7 stands in substance: MCP is an optional thin adapter over the same
+contract, local and single-user. Its timing ("after P12 if wanted") is now `0.4.0`, and the adapter,
+`vsift-mcp`, runs the CLI's own command for each tool rather than linking the engine's operations, so its
+answers are the CLI's v1 envelopes by construction (ADR 0039 section 2, decision D1).

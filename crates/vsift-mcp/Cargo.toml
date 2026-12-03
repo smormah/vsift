@@ -1,0 +1,34 @@
+[package]
+name = "vsift-mcp"
+description = "The thin MCP server of vsift mcp: each tool runs one VSift command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# A host (ADR 0039 section 1). It depends on the published contracts only:
+# `vsift-contract` for command names and the failure envelope, and `vsift` for
+# the failure codes it re-exports. It never links the application,
+# infrastructure or domain crates: every tool runs the CLI's own command in a
+# process of its own (section 2).
+[dependencies]
+base64.workspace = true
+rmcp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+vsift.workspace = true
+vsift-contract.workspace = true
+
+# A cancelled or overdue call first asks its command to stop with SIGTERM,
+# which the CLI turns into a clean cancellation that also ends its providers
+# (ADR 0039 section 2). Already a workspace dependency with this feature.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["process"] }
+
+[lints]
+workspace = true

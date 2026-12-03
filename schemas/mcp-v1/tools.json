@@ -1,0 +1,450 @@
+[
+  {
+    "name": "open_recording",
+    "description": "Open a local recording (a screen recording, walkthrough or demo) that the person named, as a disposable VSift session. Give the absolute path exactly as the person gave it; a relative path is refused. Optionally give a subtitle file (.srt or .vtt) they supplied. Call it once per investigation; the answer's data.session_id is the session every other tool takes. Copying a long recording can take a while. Then call start_transcription.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Absolute path of the local recording the person named.",
+          "type": "string"
+        },
+        "transcript": {
+          "description": "Absolute path of a subtitle file (.srt or .vtt) the person supplied.",
+          "type": "string"
+        },
+        "transcript_offset_us": {
+          "description": "Signed microseconds added to every subtitle time to reach the recording's time; needs transcript.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "start_transcription",
+    "description": "Start transcribing the whole recording in the background. It answers at once with the prepare job's id (data.job.job_id); it never waits for the transcript. While it runs, read and search what is already transcribed with transcript_get and search (the answer is partial and says what is still pending), and follow its progress with job_status. first_from_us and first_to_us (at most 30 minutes apart) transcribe the moment the person asked about first. mode queued waits its turn behind other recordings. Call it once per session.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "first_from_us": {
+          "description": "Start of a moment to transcribe first; needs first_to_us.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "first_to_us": {
+          "description": "End of that moment, at most 30 minutes after first_from_us.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mode": {
+          "default": "watched",
+          "description": "watched runs now in the background; queued waits its turn behind other recordings.",
+          "enum": [
+            "watched",
+            "queued"
+          ],
+          "type": "string"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "job_status",
+    "description": "How far a transcription job is: its state, how much of the recording is published (published_until_us), the speed and an estimate of the time left. Read-only. Poll it at a modest pace; there are no progress notifications.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "job": {
+          "description": "A job id (job_...) that start_transcription or session_status gave.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "transcript_get",
+    "description": "Read transcript segments between from_us and to_us (microseconds of the recording), pages of 20 by default and 100 at most (limit); follow data.next_cursor as cursor. Run search first and read around its hits. While the transcription runs the answer is partial: pending_ranges are not yet transcribed and are not silence, and data.since.since_token (on the last page) passed as since returns only what was published after it. view defaults to brief (each segment's ids, times and text); view full adds every field. Cite segments by their ids and times.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "data.next_cursor of the previous page.",
+          "type": "string"
+        },
+        "from_us": {
+          "description": "Inclusive start, in microseconds; may be left out with since.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limit": {
+          "description": "Items per page; defaults to 20.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "revision": {
+          "description": "A transcript revision (trv_...) to read instead of the newest.",
+          "type": "string"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        },
+        "since": {
+          "description": "data.since.since_token of an earlier answer: only what was published after it.",
+          "type": "string"
+        },
+        "to_us": {
+          "description": "Exclusive end, in microseconds; may be left out with since.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "view": {
+          "default": "brief",
+          "description": "brief (the default here) keeps each item's ids, times and text; full adds every field.",
+          "enum": [
+            "brief",
+            "full"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "search",
+    "description": "Search the transcript for literal words (at most 256 bytes; never a pattern). Whole tokens match; it is not a substring search. Pages of 20 by default and 100 at most (limit), followed by cursor; an optional from_us and to_us range; since follows a transcription that is still running (the answer is then partial). view defaults to brief. Read the hits' surroundings with transcript_get before citing them.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "data.next_cursor of the previous page.",
+          "type": "string"
+        },
+        "from_us": {
+          "description": "Inclusive start of the range searched; needs to_us.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limit": {
+          "description": "Items per page; defaults to 20.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Literal words, at most 256 bytes; never a pattern.",
+          "type": "string"
+        },
+        "revision": {
+          "description": "A transcript revision (trv_...) to search instead of the newest.",
+          "type": "string"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        },
+        "since": {
+          "description": "data.since.since_token of an earlier answer: only hits published after it.",
+          "type": "string"
+        },
+        "speaker": {
+          "description": "Only segments with this speaker label (S1, S2...).",
+          "type": "string"
+        },
+        "to_us": {
+          "description": "Exclusive end of the range searched; needs from_us.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "view": {
+          "default": "brief",
+          "description": "brief (the default here) keeps each item's ids, times and text; full adds every field.",
+          "enum": [
+            "brief",
+            "full"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "query"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "frame_get",
+    "description": "Get the exact video frame at at_us (microseconds; select at-or-after, the default, or displayed-at) or a visual candidate's own frame, with the frame attached as a PNG image at the video's own resolution. Look at the image before you cite it: in a handoff, set a visual citation's pixels_inspected to true only for a frame whose image you looked at; handoff_check rests on that declaration. A frame larger than the inline limit is not attached; the answer names its evidence id. Works while a transcription runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "at_us": {
+          "description": "The time of the frame, in microseconds; or give candidate.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "candidate": {
+          "description": "A visual candidate id (vcd_...): its own frame.",
+          "type": "string"
+        },
+        "select": {
+          "description": "With at_us: the first frame at or after it (default), or the frame on screen at it.",
+          "enum": [
+            "at-or-after",
+            "displayed-at"
+          ],
+          "type": "string"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        },
+        "tolerance_us": {
+          "description": "With at_us: how far the frame may lie from it; defaults to 1000000.",
+          "maximum": 10000000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "ocr",
+    "description": "Read the text on screen with the optional OCR runner. Use it only when the person asked for on-screen text in this conversation: it costs minutes of CPU on a long recording. At most max_frames frames a call (1 to 200, default 40), over an optional from_us and to_us range; then use ocr_search. It fails with a remediation when the OCR runner is not installed; relay that to the person.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_us": {
+          "description": "Inclusive start of the range read; needs to_us.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_frames": {
+          "description": "Most frames this call reads; defaults to 40.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        },
+        "to_us": {
+          "description": "Exclusive end of the range read; needs from_us.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "ocr_search",
+    "description": "Search the on-screen text that ocr has read, for literal words. Each hit cites its frame, time and region. The answer is partial, and says how much was read, until ocr has read every planned frame: text on a frame not read cannot be found. Pages with limit and cursor. Read-only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "data.next_cursor of the previous page.",
+          "type": "string"
+        },
+        "from_us": {
+          "description": "Inclusive start of the range searched; needs to_us.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limit": {
+          "description": "Items per page; defaults to 20.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Literal words, at most 256 bytes; never a pattern.",
+          "type": "string"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        },
+        "to_us": {
+          "description": "Exclusive end of the range searched; needs from_us.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session",
+        "query"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "handoff_skeleton",
+    "description": "Get a valid handoff report that states nothing yet, with the session's ids filled in, for the person's question (one line, at most 500 characters). Fill it in instead of writing the JSON from scratch, then check it with handoff_check. Read-only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "description": "The person's question in your own words: one line, 1 to 500 characters.",
+          "type": "string"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "question"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "handoff_check",
+    "description": "Check a draft handoff report (draft, a JSON object of at most 128 KiB) against the handoff schema and the session: every cited segment and evidence id must exist in it, and a claim that rests on visual evidence needs a citation whose pixels_inspected is true. Fix what it reports and check again before you give the report to the person. Read-only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "draft": {
+          "description": "The whole draft handoff report, as JSON (at most 128 KiB).",
+          "type": "object"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "draft"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "session_status",
+    "description": "The session's state, its source, its transcript revisions and its jobs. Call it first after a context reset to find your place again. Read-only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "session_close",
+    "description": "Close the session you opened with open_recording when the investigation is done. This deletes the session's disposable data (never the recording itself). Close only your own session.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  }
+]

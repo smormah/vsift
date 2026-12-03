@@ -108,7 +108,7 @@ const PLACEHOLDERS: [(&str, &str); 28] = [
 /// which writes files into the person's own folder (the planner, 2026-10-27).
 /// ADR 0038 adds `skill install`, which changes another client's
 /// configuration, the person's alone (the planner's D4, 2026-10-28).
-const NEVER: [&str; 9] = [
+const NEVER: [&str; 10] = [
     "setup",
     "setup.install",
     "setup.remove",
@@ -118,6 +118,8 @@ const NEVER: [&str; 9] = [
     "job.batch",
     "watch",
     "skill.install",
+    // An MCP client starts the server from its configuration (ADR 0039).
+    "mcp",
 ];
 
 /// Commands the skill runs only on the user's explicit instruction.
@@ -1467,6 +1469,33 @@ fn inline_commands_and_flags_exist() -> Result<(), String> {
                     problems.add(format!("{}: `{span}` is not a vsift flag", document.name));
                 }
             }
+        }
+    }
+    problems.into_result()
+}
+
+/// ADR 0039 section 7: every tool of `vsift mcp` runs a command the skill
+/// classes, none runs a `never` command, and the one tool whose command is not
+/// `free` is `ocr` (decision D3), whose description carries the skill's rule.
+#[test]
+fn the_mcp_tools_follow_the_command_policy() -> Result<(), String> {
+    let mut problems = Problems::default();
+    let table = policy_table(&mut problems)?;
+    for tool in vsift_mcp::ToolName::ALL {
+        let command = tool.command().identifier();
+        match (table.get(command), tool.identifier()) {
+            (Some(Class::Free), _) => {}
+            (Some(Class::Explicit), "ocr") => {
+                if !tool.description().contains("only when the person asked") {
+                    problems.add(format!(
+                        "the explicit tool {} does not say when it may run",
+                        tool.identifier()
+                    ));
+                }
+            }
+            (class, name) => problems.add(format!(
+                "the MCP tool {name} runs {command}, classed {class:?}"
+            )),
         }
     }
     problems.into_result()

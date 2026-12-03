@@ -20,6 +20,7 @@ mod human;
 mod job;
 mod json_input;
 mod live_line;
+mod mcp;
 mod ocr;
 mod output;
 mod parse_failure;
@@ -94,8 +95,10 @@ use vsift_contract::{
 pub async fn run() -> ExitCode {
     let status = execute_with(
         std::env::args_os(),
-        io::stdout().lock(),
-        io::stderr().lock(),
+        // Not locked for the whole command: `vsift mcp` writes its messages
+        // from the runtime's own threads, which a lock held here would block.
+        io::stdout(),
+        io::stderr(),
         EnginePorts::system(),
         Interruption::Trapped,
     )
@@ -148,7 +151,13 @@ const fn is_long_running(command: &Command) -> bool {
         Command::Setup(arguments) => matches!(arguments.command, Some(SetupCommand::Install(_))),
         // One search reads up to 1 GiB of bundles.
         Command::Bundle(arguments) => matches!(arguments.command, BundleCommand::Search(_)),
-        Command::Session(_) | Command::Search(_) | Command::Handoff(_) | Command::Skill(_) => false,
+        // `mcp` cancels each tool's command itself; an interruption ends
+        // the server.
+        Command::Session(_)
+        | Command::Search(_)
+        | Command::Handoff(_)
+        | Command::Skill(_)
+        | Command::Mcp(_) => false,
     }
 }
 
@@ -205,6 +214,7 @@ const fn operation_name(command: &Command) -> CommandName {
         Command::Job(arguments) => arguments.command.operation_name(),
         Command::Handoff(arguments) => arguments.command.operation_name(),
         Command::Skill(arguments) => arguments.command.operation_name(),
+        Command::Mcp(_) => CommandName::Mcp,
     }
 }
 
@@ -754,6 +764,7 @@ where
             };
             write_session_result(&mut writer, mode, operation, result)
         }
+        Command::Mcp(_) => mcp::serve(&runner).await,
         Command::Skill(arguments) => {
             let operation = arguments.command.operation_name();
             match arguments.command {

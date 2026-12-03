@@ -152,3 +152,9 @@ text above is unchanged; where it disagrees with this amendment, the amendment w
 3. **The deadline rule (decision 4) is relaxed in one way.** A feature that is not qualified at the cut moves to the
    next release, not necessarily `1.0.0`. `0.3.0` may move by up to a week (to about 4 December) so that progress is
    qualified; before that happens, "what changed on screen" or "search across kept sessions" moves to a `0.3.1`.
+
+## Note, 2026-12-03: a thin MCP server for `0.4.0` (ADR 0039)
+
+Recorded by the planner's acceptance of [ADR 0039](0039-a-thin-mcp-server.md) on 2026-12-03, after the maintainer's decision of that day that a thin MCP layer comes before the launch. "Not chosen: an MCP server, which stays R2" and the alternative "Build an MCP
+server for `0.3.0`" stand for `0.3.0`, which shipped without one. For `0.4.0` the maintainer chose a
+thin server; the threat review this record asked of an adapter is ADR 0039 section 14.

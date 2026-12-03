@@ -26,6 +26,7 @@ time.workspace = true
 tokio.workspace = true
 vsift.workspace = true
 vsift-contract.workspace = true
+vsift-mcp.workspace = true
 
 [dev-dependencies]
 assert_cmd.workspace = true
