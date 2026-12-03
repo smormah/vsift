@@ -615,14 +615,23 @@ fn setup_commands_render_readable_text() -> TestResult {
         "the path was printed"
     );
     assert!(configured.starts_with("Registered ffprobe"), "{configured}");
+    // A stand-in model is refused since 0.4.0 (Q1): the refusal is fixed text
+    // on stderr, terminal-safe, without the path.
     let model = root.write("stand-in-model.bin", b"not a real model")?;
-    let registered = human(
+    let refused = vsift(
         &root,
         &["setup", "configure-model", "--file", path_text(&model)?],
     )?;
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(refused.stdout.is_empty(), "stdout written");
+    let refusal = assert_terminal_safe(&refused.stderr, "setup configure-model")?;
     assert!(
-        registered.starts_with("Registered the local ASR model"),
-        "{registered}"
+        !refusal.contains(path_text(&model)?),
+        "the path was printed"
+    );
+    assert!(
+        refusal.contains("not a reviewed whisper.cpp model"),
+        "{refusal}"
     );
     Ok(())
 }

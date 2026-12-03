@@ -1280,29 +1280,27 @@ impl ConfiguredSelectionResponse {
 
 /// Data of a successful `setup configure-model` result.
 ///
-/// The model bytes are neither read nor run at registration, which the response
-/// states explicitly.
+/// Since `0.4.0` (Q1, 2026-12-03) only a reviewed pinned profile is registered, so
+/// the result names it (`model_profile`, additive). `validation` keeps the value it
+/// had: the path is still canonical and the file nonempty, and readers compare it.
+/// The model is identified, never run, at registration.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct ConfiguredModelResponse {
     source: &'static str,
     validation: &'static str,
+    model_profile: &'static str,
     next_step: &'static str,
 }
 
 impl ConfiguredModelResponse {
-    /// Describes a newly saved model-file selection.
+    /// Describes a newly saved model-file selection, identified as `profile`.
     #[must_use]
-    pub const fn new() -> Self {
+    pub const fn new(profile: ReviewedAsrModel) -> Self {
         Self {
             source: "configured_user_path",
             validation: "canonical_nonempty_file_only",
-            next_step: "Model format and provider compatibility remain unverified; setup check still probes executables only.",
+            model_profile: profile.identifier(),
+            next_step: "The file is a reviewed model, identified by its size and SHA-256; nothing was run. Run setup check to verify local speech recognition with it.",
         }
-    }
-}
-
-impl Default for ConfiguredModelResponse {
-    fn default() -> Self {
-        Self::new()
     }
 }

@@ -337,7 +337,8 @@ fn emitted_parse_failure_matches_its_frozen_example() -> Result<(), Box<dyn std:
 }
 
 /// Regression for issue #125: the binary emitted `setup.configure-model`
-/// envelopes that the published `command` pattern rejected.
+/// envelopes that the published `command` pattern rejected. Since 0.4.0 (Q1)
+/// a stand-in model is refused, so the envelopes checked are the refusal's.
 #[test]
 fn configure_model_json_and_jsonl_output_validate_against_the_schemas()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -355,7 +356,7 @@ fn configure_model_json_and_jsonl_output_validate_against_the_schemas()
             .env("XDG_CONFIG_HOME", &base)
             .env("HOME", &base)
             .output()?;
-        assert!(output.status.success());
+        assert_eq!(output.status.code(), Some(2));
         Ok(serde_json::from_slice::<Value>(&output.stdout)?)
     };
     let operation_schema = load("operation-response.schema.json")?;
@@ -363,6 +364,7 @@ fn configure_model_json_and_jsonl_output_validate_against_the_schemas()
     let json = register(&["--json"])?;
     validate(&operation_schema, &json)?;
     assert_eq!(json["command"], "setup.configure-model");
+    assert_eq!(json["error"]["code"], "INVALID_ARGUMENT");
 
     let event = register(&["--events", "jsonl"])?;
     validate(&load("terminal-event.schema.json")?, &event)?;

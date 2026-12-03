@@ -195,15 +195,21 @@ fn setup_configure_and_check_succeed_under_a_parent_that_passes_access_on() -> T
     assert_eq!(value["command"], "setup.configure");
     assert_private_and_protected(&base.join("vsift"), &base)?;
 
+    // A model that is not reviewed is refused as such (Q1, 0.4.0), not as
+    // storage that cannot be used, and the private folder stays as it was.
     let model = base.join("model.bin");
     fs::write(&model, b"fixture only")?;
-    let registered = base
+    let refused = base
         .vsift()?
         .args(["setup", "configure-model", "--file"])
         .arg(&model)
         .arg("--json")
         .output()?;
-    succeeded(&registered)?;
+    let value: Value = serde_json::from_slice(&refused.stdout)?;
+    assert_eq!(refused.status.code(), Some(2));
+    assert_eq!(value["error"]["code"], "INVALID_ARGUMENT");
+    schema_valid(&value)?;
+    assert_private_and_protected(&base.join("vsift"), &base)?;
 
     let checked = base
         .vsift()?

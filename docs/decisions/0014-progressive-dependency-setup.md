@@ -266,3 +266,30 @@ decision of 2026-10-21; whisper.cpp on Windows if its upstream build needs a run
 runner and its republished models), VSift builds the binary from a pinned upstream source in its engine release
 workflow and hosts it on its own releases, with the licence and, for FFmpeg's LGPL build, the corresponding source.
 VSift still mirrors no binary a publisher builds.
+
+## 2026-12-03 note: `setup configure-model` registers only a reviewed model (0.4.0, Q1)
+
+This amends the implementation note of 2026-09-14 ("model file selection"), which stays as the record of what
+`0.1.0` to `0.3.0` did: registration recorded any canonical nonempty file and did not parse it.
+
+- **Why it changes.** A trial of `0.3.0` on 2026-12-03 registered a whisper.cpp `small` model. Speech recognition
+  then failed until the managed `base` was registered again. Local speech recognition runs only a reviewed pinned
+  profile (ADR 0017 section 4), so registering an unreviewed file can only replace a working registration. Nothing
+  can use it. The planner approved the change on 2026-12-03.
+- **Decision.** `setup configure-model` identifies the file before it writes the record, with the same
+  identification a run uses (`verify_model_file`). A size that matches no reviewed profile is refused without reading
+  the file. A matching size is hashed in bounded chunks, and a file that changes size while it is read is refused.
+  Nothing is run. Any other file is refused with `EngineError::ModelNotReviewed` (`INVALID_ARGUMENT`, the code
+  `configure-model` already used for an unusable path) and the fixed `MODEL_NOT_REVIEWED_REMEDIATION`, which names
+  the reviewed files with their sizes and `setup plan`. Nothing is written, so the earlier registration stays.
+- **What stays.** Executables are still registered without being run. `setup check` still reports a record an older
+  release wrote for an unreviewed file as `unrecognised`. The result's `validation` keeps its value; the result gains
+  `model_profile` (additive).
+- **Cost.** One full read of a matching file at registration: about 0.3 s for `base`, a few seconds for the largest
+  reviewed profile.
+
+Tested: the engine (`model_identification_reports_identity_without_trusting_the_file`,
+`a_refused_model_registration_keeps_the_previous_one`), the binary
+(`an_unreviewed_model_is_refused_at_registration_and_the_previous_one_stays`, and
+`setup_check_reports_an_unreviewed_model_without_running_or_disclosing_it` over an older release's record), and the
+remediation against the catalogue's reviewed list (`every_reviewed_model_is_named_in_the_remediations`).

@@ -387,7 +387,10 @@ async fn missing_dependencies_and_bad_ranges_fail_before_any_work() -> TestResul
     assert_eq!(no_model.failure_code(), FailureCode::MissingCapability);
 
     let model = harness.write("not-the-base-model.bin", b"ggml model stand-in")?;
-    whisper_only.configure_model(&model)?;
+    // An unreviewed model is refused by `setup configure-model` since 0.4.0 (Q1); the
+    // record an older release wrote for one is seeded directly.
+    vsift_infrastructure::UserDependencyConfigStore::at(harness.root.path("config"))?
+        .configure_model(&model)?;
     let unpinned = whisper_only
         .retranscribe(request(&session, None))
         .await

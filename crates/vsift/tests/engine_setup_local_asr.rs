@@ -315,7 +315,10 @@ async fn whisper_setups_report_the_first_missing_piece_without_running_anything(
     let model = harness
         .root
         .write("ggml-model.bin", b"not a reviewed model")?;
-    engine.configure_model(&model)?;
+    // An unreviewed model is refused by `setup configure-model` since 0.4.0 (Q1); the
+    // record an older release wrote for one is seeded directly.
+    vsift_infrastructure::UserDependencyConfigStore::at(harness.root.path("config"))?
+        .configure_model(&model)?;
     assert_eq!(
         harness
             .check(

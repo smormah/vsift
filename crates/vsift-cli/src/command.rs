@@ -511,7 +511,7 @@ pub(crate) struct SetupConfigureArguments {
 /// Explicit user-managed ASR model registration.
 #[derive(Args, Debug)]
 pub(crate) struct SetupConfigureModelArguments {
-    /// Absolute path to an existing model file; bytes are not parsed during registration.
+    /// Absolute path to a reviewed whisper.cpp model file (ggml-base.bin or another reviewed profile); any other file is refused and the earlier registration kept.
     #[arg(long)]
     pub file: PathBuf,
 }

@@ -1003,7 +1003,7 @@ fn setup_registrations_say_what_was_registered_and_what_is_next() -> TestResult 
     )?;
     let model = OperationResponse::complete(
         CommandName::SetupConfigureModel.identifier(),
-        &ConfiguredModelResponse::new(),
+        &ConfiguredModelResponse::new(vsift_domain::ReviewedAsrModel::Base),
     )?;
     let selection = result(CommandName::SetupConfigure, &selection)?.ok_or("no renderer")?;
     let model = result(CommandName::SetupConfigureModel, &model)?.ok_or("no renderer")?;

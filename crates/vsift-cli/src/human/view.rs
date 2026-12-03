@@ -852,6 +852,9 @@ pub(crate) struct ConfiguredSelection {
 pub(crate) struct ConfiguredModel {
     pub(crate) source: String,
     pub(crate) validation: String,
+    /// The reviewed profile the file was identified as (`0.4.0`); absent from
+    /// an older release's answer.
+    pub(crate) model_profile: Option<String>,
     pub(crate) next_step: String,
 }
 

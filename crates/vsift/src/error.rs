@@ -138,6 +138,10 @@ pub enum EngineError {
     /// The configured model is not a reviewed pinned profile, so it is never
     /// run (maintainer decision D5).
     LocalAsrModelNotPinned,
+    /// `setup configure-model` was given a file that is not a reviewed pinned
+    /// profile (or that changed while it was read), so it was not registered
+    /// and the previous registration stands (Q1, 2026-12-03).
+    ModelNotReviewed,
     /// The automatic local-ASR preflight did not pass, so nothing was written.
     LocalAsrVerificationFailed(LocalAsrVerificationFailure),
     /// Local speech recognition failed at a typed stage; nothing was committed.
@@ -527,6 +531,7 @@ impl EngineError {
             | Self::NoAudioStream
             | Self::RangeOutsideSource
             | Self::TranscriptRevisionNotFound
+            | Self::ModelNotReviewed
             | Self::InvalidSpeakerCount
             | Self::InvalidSpeakerLabel
             | Self::InvalidSpeakerName
@@ -930,6 +935,9 @@ impl fmt::Display for EngineError {
             Self::LocalAsrModelNotPinned => {
                 formatter.write_str("the configured local ASR model is not a reviewed pinned model")
             }
+            Self::ModelNotReviewed => {
+                formatter.write_str("the model file is not a reviewed pinned model, so it was not registered")
+            }
             Self::LocalAsrVerificationFailed(failure) => match failure {
                 LocalAsrVerificationFailure::Transcription(asr) => {
                     write!(
@@ -1134,6 +1142,7 @@ impl Error for EngineError {
             | Self::NoAudioStream
             | Self::RangeOutsideSource
             | Self::TranscriptRevisionNotFound
+            | Self::ModelNotReviewed
             | Self::DiarizerUnavailable
             | Self::InvalidSpeakerCount
             | Self::InvalidSpeakerLabel
