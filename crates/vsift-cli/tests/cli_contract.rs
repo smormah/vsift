@@ -1058,13 +1058,34 @@ fn unqualified_plan_rejects_corrupt_byo_config_before_probing()
     Ok(())
 }
 
-/// Q1 (2026-12-03): both model remediations name every reviewed whisper.cpp
-/// model file with its exact size, taken from the managed catalogue's own
-/// reviewed list, so a profile added there (Q2's `small` ones, for example)
-/// fails here until the fixed text names it.
+/// Q1 (2026-12-03): both model remediations name exactly the reviewed
+/// whisper.cpp model files, each with its exact size, as the managed
+/// catalogue's own reviewed list holds them. Both ways: a profile added there
+/// (Q2's `small` ones, for example) fails here until the fixed text names it in
+/// the same change, and the text can never name a file `configure-model` would
+/// refuse (the planner's ruling of 2026-12-03).
 #[test]
 fn every_reviewed_model_is_named_in_the_remediations() -> Result<(), Box<dyn std::error::Error>> {
     let reviewed = vsift_infrastructure::reviewed_whisper_models()?;
+    let mut expected: Vec<&str> = reviewed.iter().map(|model| model.file_name).collect();
+    expected.sort_unstable();
+    for remediation in [
+        vsift_contract::UNPINNED_MODEL_REMEDIATION,
+        vsift_contract::MODEL_NOT_REVIEWED_REMEDIATION,
+    ] {
+        let mut named: Vec<&str> = remediation
+            .split(|character: char| character.is_whitespace() || character == ',')
+            .map(|word| {
+                word.trim_matches(|character: char| {
+                    matches!(character, '(' | ')' | '.' | ';' | ':')
+                })
+            })
+            .filter(|word| word.starts_with("ggml-"))
+            .collect();
+        named.sort_unstable();
+        named.dedup();
+        assert_eq!(named, expected, "the model files named in: {remediation}");
+    }
     for model in reviewed {
         let digits = model.integrity.bytes().to_string();
         let mut grouped = String::new();
