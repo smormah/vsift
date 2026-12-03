@@ -41,16 +41,17 @@ use vsift_application::{
 };
 use vsift_domain::{
     AdmissionWait, AsrModelProfile, CheckpointOutcome, ChunkPlan, JobId, MediaSelection, MediaTime,
-    OperationId, PlannedChunk, ProviderChunkOutput, RecognitionKey, RuntimeDependency, SessionId,
-    SessionPhase, TimeRange, TranscriptRevision, plan_chunks, recognizer_threads,
+    OperationId, PlannedChunk, ProviderChunkOutput, RecognitionKey, ReviewedAsrModel,
+    RuntimeDependency, SessionId, SessionPhase, TimeRange, TranscriptRevision, plan_chunks,
+    recognizer_threads,
 };
 use vsift_infrastructure::{
     BoundSource, ExecutableResolutionError, ExecutableResolver, FfmpegMedia, FfmpegSpeechAudio,
     FilesystemMediaToolVerificationCache, FilesystemSessionStore, FixtureAsrVerifier,
     LocalAsrFiles, MediaError, MediaProviderConformance, MediaToolVerificationAuthority,
     ProcessCancellation, ProcessWorkingDirectory, SessionStatus, SourceError, TokioRetryTimer,
-    TrustedExecutable, WhisperCli, WhisperError, WhisperSpeechRecognizer, local_asr_fingerprint,
-    media_tool_fingerprint, reviewed_compatibility_policy,
+    TrustedExecutable, WhisperCli, WhisperError, WhisperSpeechRecognizer, expected_whisper_model,
+    local_asr_fingerprint, media_tool_fingerprint, reviewed_compatibility_policy,
 };
 
 use crate::{
@@ -733,6 +734,25 @@ impl Engine {
             }
             other => other,
         })
+    }
+
+    /// The reviewed model a transcription started now is expected to run
+    /// with, for limits that follow its speed: the registered model, else the
+    /// managed one ([`ManagedLookup::model`]), judged by its size
+    /// ([`expected_whisper_model`]). `base` when a host supplied the
+    /// recognizer (its speed is the host's), when none is set up, and when
+    /// the file has no reviewed size (such a file is refused at use).
+    pub(crate) fn expected_recognition_model(&self) -> ReviewedAsrModel {
+        if self.host_asr().is_some() {
+            return ReviewedAsrModel::Base;
+        }
+        let configured = self
+            .user_configuration()
+            .ok()
+            .and_then(|store| store.read_model().ok().flatten());
+        configured
+            .or_else(|| self.managed_lookup().model().map(|model| model.path))
+            .map_or(ReviewedAsrModel::Base, |path| expected_whisper_model(&path))
     }
 
     /// The host's recognizer when one was supplied, otherwise whisper.cpp

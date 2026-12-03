@@ -105,7 +105,7 @@ on:
         type: string
         default: ""
       model_profiles:
-        description: Mode campaign only. The reviewed speech-model profiles to run the campaign with, one whole campaign each, separated by spaces (base, base_q5_1, small_q5_1, small; ADR 0017, note of 2026-12-03). A profile other than base reports under report/<profile>/
+        description: Mode campaign only. The reviewed speech-model profiles to run the campaign with, one whole campaign each, separated by spaces (base, base_q5_1, small_q5_1, small; ADR 0017, note of 2026-12-03). A profile other than base reports under report/<profile>/. All of them share the campaign job's 330 minutes (GitHub's limit is 360), and a small profile takes about three to four times as long as base, so with more than one profile, name in items only the recordings that fit
         type: string
         default: base
 

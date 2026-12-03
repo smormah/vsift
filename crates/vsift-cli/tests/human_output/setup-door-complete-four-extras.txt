@@ -1,0 +1,13 @@
+VSift 0.0.0-test setup
+
+  Part                 Status      Uses         What it's for
+  Video                ready       FFmpeg       reading videos, taking frames
+  Speech               ready       whisper.cpp  turning speech into text
+  Web videos           none added  yt-dlp       web page videos (optional)
+  On-screen text       none added  OCR runner   reading text shown on screen (optional)
+  Speaker labels       none added  sherpa-onnx  labelling who speaks (optional)
+  Larger speech model  none added  small model  a larger, slower speech model (optional)
+
+Setup complete: video and speech both work.
+Optional extras: web videos, on-screen text, speaker labels, the larger speech model. Add one with: vsift setup --include web-videos, --include on-screen-text, --include speaker-labels, or --include larger-speech-model
+Try it: vsift ./your-video.mp4

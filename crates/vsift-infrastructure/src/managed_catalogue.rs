@@ -2,7 +2,7 @@
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 use std::fs;
-use std::{collections::HashSet, error::Error, fmt};
+use std::{collections::HashSet, error::Error, fmt, path::Path};
 
 use vsift_application::{
     AcceptedManagedArtifact, AcceptedManagedCatalogue, ManagedSetupAction, ReviewedArchiveLimits,
@@ -616,6 +616,31 @@ pub fn whisper_model_profile(bytes: u64, sha256: [u8; 32]) -> AsrModelProfile {
             })
         })
         .map_or(AsrModelProfile::Unreviewed, |model| model.profile.profile())
+}
+
+/// The reviewed model a model file is expected to run as, judged by its size
+/// alone, for limits that follow the model's speed
+/// ([`ReviewedAsrModel::pace`]); `base` when the file cannot be read or has
+/// no reviewed size.
+///
+/// This is an estimate, never an identity: every reviewed pin has its own
+/// size, and a run still identifies the file by size and SHA-256 before it
+/// recognises anything, refusing any other file ([`whisper_model_profile`]).
+/// A file of a reviewed size with other bytes is therefore refused before
+/// the estimate could matter, and the speed it gives is never recorded.
+#[must_use]
+pub fn expected_whisper_model(model: &Path) -> ReviewedAsrModel {
+    let Ok(metadata) = std::fs::metadata(model) else {
+        return ReviewedAsrModel::Base;
+    };
+    reviewed_whisper_models()
+        .ok()
+        .and_then(|models| {
+            models
+                .into_iter()
+                .find(|reviewed| reviewed.integrity.bytes() == metadata.len())
+        })
+        .map_or(ReviewedAsrModel::Base, |reviewed| reviewed.profile)
 }
 
 /// The policy of the Ubuntu and Windows catalogues, whose `FFmpeg` pins are
@@ -2417,6 +2442,63 @@ mod tests {
             SPEAKER_SEGMENTATION_SHA256,
             "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
         );
+    }
+
+    /// Q2's review (2026-12-03): limits that follow a model's speed judge the
+    /// file by its size alone, each reviewed size naming its own model, and
+    /// fall back to `base` for a file that is missing or of another size; the
+    /// chunk deadline keeps `base`'s 120 s and scales for the others.
+    #[test]
+    fn a_models_speed_is_judged_by_its_reviewed_size() -> Result<(), Box<dyn std::error::Error>> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos();
+        let folder = std::env::temp_dir().join(format!(
+            "vsift-expected-model-test-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&folder)?;
+        let judged = judge_reviewed_sizes_in(&folder);
+        std::fs::remove_dir_all(&folder)?;
+        judged?;
+        let deadlines: Vec<u64> = ReviewedAsrModel::ALL
+            .into_iter()
+            .map(|model| crate::whisper_chunk_deadline(model).as_secs())
+            .collect();
+        assert_eq!(deadlines, [120, 155, 483, 374]);
+        assert_eq!(
+            crate::whisper_chunk_deadline(ReviewedAsrModel::Base),
+            crate::WHISPER_CHUNK_DEADLINE
+        );
+        Ok(())
+    }
+
+    /// Writes a sparse file of each reviewed size in `folder`, and files of no
+    /// reviewed size, and checks the model each is judged to be.
+    fn judge_reviewed_sizes_in(folder: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+        let sizes: Vec<u64> = reviewed_whisper_models()?
+            .iter()
+            .map(|model| model.integrity.bytes())
+            .collect();
+        let unique: HashSet<u64> = sizes.iter().copied().collect();
+        assert_eq!(unique.len(), sizes.len(), "every reviewed size is its own");
+        for model in reviewed_whisper_models()? {
+            let path = folder.join(model.file_name);
+            std::fs::File::create(&path)?.set_len(model.integrity.bytes())?;
+            assert_eq!(super::expected_whisper_model(&path), model.profile);
+            std::fs::remove_file(&path)?;
+        }
+        let other = folder.join("other.bin");
+        std::fs::write(&other, b"not a model")?;
+        assert_eq!(
+            super::expected_whisper_model(&other),
+            ReviewedAsrModel::Base
+        );
+        assert_eq!(
+            super::expected_whisper_model(&folder.join("missing.bin")),
+            ReviewedAsrModel::Base
+        );
+        Ok(())
     }
 
     /// Q2 (ADR 0017 and ADR 0032, notes of 2026-12-03): the `speech_small`

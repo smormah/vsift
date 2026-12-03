@@ -531,8 +531,12 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
 - **`speech_small`** (since `0.4.0`; `larger-speech-model` at the setup door) is a larger speech model: whisper.cpp's multilingual `small` model, 5-bit quantized
   (`ggml-small-q5_1.bin`), **one download of 190 MB**, from the same pinned Hugging Face revision as the reviewed
   `base` models, MIT. It is offered on all three systems. Once it is installed, transcriptions use it in place of the
-  148 MB `base` model, unless you registered a model of your own with `setup configure-model`; a transcription takes
-  longer (ADR 0017's note of 2026-12-03 has the measurement). To go back to `base`, run
+  148 MB `base` model, unless you registered a model of your own with `setup configure-model`. It needs about 500 MiB of
+  memory while it transcribes (about 330 MiB with `base`), and a transcription takes about four times as long: a recording
+  of an hour about an hour on a four-core computer, against about 16 minutes (hosted runners; ADR 0017's note of
+  2026-12-03 has the measurement). Its time limits grow with it: each 30-second piece of audio may take up to 483 s
+  instead of 120 s, and `job start` answers in the foreground only for a recording under about two and a half minutes
+  instead of ten. To go back to `base`, run
   `vsift setup remove whisper_model_small`. The install test runs whisper.cpp with it on a tone.
 - **Installed after the core.** `setup install` installs FFmpeg, whisper.cpp and the model first, then each
   optional component on its own. If an optional component cannot be installed (a proxy that blocks its download,
@@ -767,6 +771,11 @@ the message:
 | `proxy_auth` | The proxy asked for credentials (`407`) | Give the proxy its credentials in the proxy address your environment uses, or `--artifact-dir` |
 | `offline` | No connection, a dropped or stalled transfer, or the deadline | Check the network and run the same command again (it restarts that download) |
 | `size` | The declared or received size is not the reviewed size | The file is not the reviewed file: do not retry blindly; use section 5.2 or report it |
+
+**The time a download is given.** Connecting may take 15 s, and a transfer that receives nothing for 30 s stops as
+`offline`. Each file's whole transfer may take 600 s, or since `0.4.0` longer for a large file: as long as the file takes
+at 2 Mbit/s (250,000 bytes a second). So the 488 MB `small` model may take about 33 minutes, and a file of 150 MB or less
+keeps the 600 s it had before. A connection of 5 Mbit/s finishes every reviewed file in about half its time.
 
 Bytes of the reviewed size with the wrong SHA-256 are a different failure,
 `INTEGRITY_FAILURE` (also exit 7): the file is discarded and never used. The reviewed

@@ -84,7 +84,7 @@ vsift ingest <video> --transcript <transcript> --transcript-offset <offset-us> -
 
   Without one: `vsift ingest <video> --json`. Record `session_id` and, with a transcript, `revision_id`.
 - No transcript and `local_asr.verification.status` is `verified`: transcribe once (when the user named a moment,
-  add `--first <from-us>:<to-us>`, at most 30 minutes: that part comes first). A recording of 10 minutes or more
+  add `--first <from-us>:<to-us>`, at most 30 minutes: that part comes first). A long recording (resume.md)
   runs in the background (`data.start.runner` `background`): go on, and follow it as resume.md says.
 
 ```console

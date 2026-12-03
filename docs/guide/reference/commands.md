@@ -50,7 +50,7 @@
 - [vsift job status](#vsift-job-status): Report one job: state, resumability, progress, result or failure
 - [vsift job resume](#vsift-job-resume): Continue one interrupted job from its checkpoints
 - [vsift job cancel](#vsift-job-cancel): Cancel one job, or ask the process running it to stop
-- [vsift job start](#vsift-job-start): Prepare a session as one job and follow it with job status: index its video for candidates, then transcribe it; in the background for a recording of ten minutes or more, in the foreground for a shorter one
+- [vsift job start](#vsift-job-start): Prepare a session as one job and follow it with job status: index its video for candidates, then transcribe it; in the background for a recording of ten minutes or more (about two and a half with the larger speech model), in the foreground for a shorter one
 - [vsift bundle](#vsift-bundle): Check and search the recordings you kept
 - [vsift bundle validate](#vsift-bundle-validate): Validate a bundle as bounded data without executing its contents
 - [vsift bundle search](#vsift-bundle-search): Search the transcript and on-screen text of retained bundles
@@ -159,8 +159,9 @@ A typical investigation (every command takes --json):
        Without a transcript file, speech is found only when local speech
        recognition is set up (setup check says); then run:
          vsift job start <session> --json
-       A recording under 10 minutes is transcribed before it answers. A longer
-       one is transcribed in the background: follow it with
+       A recording under 10 minutes (about 2.5 with the larger speech model) is
+       transcribed before it answers. A longer one is transcribed in the
+       background: follow it with
          vsift job status <job> --json
        and search and read the part already done meanwhile (answers say
        partial). If recognition is not set up there is no speech evidence: say
@@ -2357,7 +2358,7 @@ Commands:
   status  Report one job: state, resumability, progress, result or failure
   resume  Continue one interrupted job from its checkpoints
   cancel  Cancel one job, or ask the process running it to stop
-  start   Prepare a session as one job and follow it with job status: index its video for candidates, then transcribe it; in the background for a recording of ten minutes or more, in the foreground for a shorter one
+  start   Prepare a session as one job and follow it with job status: index its video for candidates, then transcribe it; in the background for a recording of ten minutes or more (about two and a half with the larger speech model), in the foreground for a shorter one
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -2656,10 +2657,10 @@ Guide: https://github.com/smormah/vsift/blob/main/docs/guide/investigate-a-recor
 
 ## vsift job start
 
-Prepare a session as one job and follow it with job status: index its video for candidates, then transcribe it; in the background for a recording of ten minutes or more, in the foreground for a shorter one.
+Prepare a session as one job and follow it with job status: index its video for candidates, then transcribe it; in the background for a recording of ten minutes or more (about two and a half with the larger speech model), in the foreground for a shorter one.
 
 ```text
-Prepare a session as one job and follow it with job status: index its video for candidates, then transcribe it; in the background for a recording of ten minutes or more, in the foreground for a shorter one.
+Prepare a session as one job and follow it with job status: index its video for candidates, then transcribe it; in the background for a recording of ten minutes or more (about two and a half with the larger speech model), in the foreground for a shorter one.
 
 A background job publishes the transcript as it goes: search and transcript get answer over the finished part, marked partial, while it runs. job status reports how far each step has come in seconds of the recording, its speed and an estimate of the time left. With --first, the range named is transcribed before everything else. job cancel or session close stops it, and what it published stays.
 
@@ -2674,7 +2675,7 @@ Options:
           Machine-readable output: one versioned JSON result
 
       --mode <MODE>
-          quick runs in the foreground and answers when done; watched runs in the background and answers at once; queued waits its turn in the root's queue in the background. Defaults by the recording's length: quick under ten minutes, watched from ten minutes on
+          quick runs in the foreground and answers when done; watched runs in the background and answers at once; queued waits its turn in the root's queue in the background. Defaults by the recording's expected transcription time: quick under ten minutes with the default model (about two and a half with the larger speech model), watched beyond
 
           Possible values:
           - quick:   In the foreground: the command answers when the job is done

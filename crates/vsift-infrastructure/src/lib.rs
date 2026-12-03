@@ -180,9 +180,9 @@ pub use managed_artifact_store::{
 pub use managed_catalogue::{
     ManagedCatalogueError, ReviewedActionStageError, ReviewedUbuntuAction, ReviewedWhisperModel,
     accepted_catalogue, accepted_host_catalogue, accepted_ubuntu_catalogue,
-    accepted_windows_catalogue, detect_managed_target, managed_executable_name,
-    pinned_whisper_model, reviewed_compatibility_policy, reviewed_whisper_models,
-    whisper_model_profile,
+    accepted_windows_catalogue, detect_managed_target, expected_whisper_model,
+    managed_executable_name, pinned_whisper_model, reviewed_compatibility_policy,
+    reviewed_whisper_models, whisper_model_profile,
 };
 pub use managed_installer::{
     ActionAuthority, ManagedArtifactSource, ManagedInstallerConfig, ReviewedManagedInstaller,
@@ -284,7 +284,7 @@ pub use whisper_build::{
 pub use whisper_cli::{
     MAX_WHISPER_MODEL_BYTES, WHISPER_CHUNK_DEADLINE, WHISPER_STDERR_LIMIT, WHISPER_STDOUT_LIMIT,
     WhisperCli, WhisperError, WhisperOutputError, WhisperOutputLimits, WhisperSpeechRecognizer,
-    encode_speech_wav, parse_whisper_full_json,
+    encode_speech_wav, parse_whisper_full_json, whisper_chunk_deadline,
 };
 pub use xz_tar_inventory::{
     MAX_XZ_ARCHIVE_BYTES, XzTarInventoryError, inspect_xz_tar_inventory,

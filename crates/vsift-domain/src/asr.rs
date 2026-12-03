@@ -405,6 +405,68 @@ impl ReviewedAsrModel {
     pub const fn identifier(self) -> &'static str {
         self.profile().identifier()
     }
+
+    /// How fast this model recognises speech on a CPU, a conservative
+    /// figure: the slowest host of the hosted T-04 qualification (`P07 local
+    /// ASR` run 47177092040, 2026-12-03, 4 logical CPUs; ADR 0017's note of
+    /// that date, its measurement section). Every time limit that depends on
+    /// the model's speed scales from `base`'s by [`RecognitionPace::scale`],
+    /// so a limit set for `base` keeps its margin with a slower model.
+    #[must_use]
+    pub const fn pace(self) -> RecognitionPace {
+        RecognitionPace::from_millis_per_media_second(match self {
+            Self::Base => 268,
+            Self::BaseQ5_1 => 345,
+            Self::Small => 835,
+            Self::SmallQ5_1 => 1_078,
+        })
+    }
+}
+
+/// How long recognition takes for each second of media, in milliseconds of
+/// wall time: 268 means a ten-minute recording takes about 161 seconds.
+///
+/// A whole number, so a limit derived from it is exact: scaling `base`'s own
+/// limits by `base`'s pace gives them back unchanged.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct RecognitionPace {
+    millis_per_media_second: u32,
+}
+
+impl RecognitionPace {
+    /// The pace of a model that takes `millis` of wall time for every second
+    /// of media; zero is raised to one, so no limit scales to nothing.
+    #[must_use]
+    pub const fn from_millis_per_media_second(millis: u32) -> Self {
+        Self {
+            millis_per_media_second: if millis == 0 { 1 } else { millis },
+        }
+    }
+
+    /// Milliseconds of wall time for each second of media.
+    #[must_use]
+    pub const fn millis_per_media_second(self) -> u32 {
+        self.millis_per_media_second
+    }
+
+    /// The expected wall time, in microseconds, of recognising
+    /// `media_micros` of media, rounded down; it saturates rather than wraps.
+    #[must_use]
+    pub fn wall_micros(self, media_micros: u64) -> u64 {
+        let wall = u128::from(media_micros) * u128::from(self.millis_per_media_second) / 1_000;
+        u64::try_from(wall).unwrap_or(u64::MAX)
+    }
+
+    /// A limit set for a model of pace `reference`, scaled to this pace and
+    /// rounded up, so a slower model gets proportionally more time and the
+    /// reference model gets exactly `limit` back. It saturates rather than
+    /// wraps.
+    #[must_use]
+    pub fn scale(self, limit: u64, reference: Self) -> u64 {
+        let numerator = u128::from(limit) * u128::from(self.millis_per_media_second);
+        let scaled = numerator.div_ceil(u128::from(reference.millis_per_media_second));
+        u64::try_from(scaled).unwrap_or(u64::MAX)
+    }
 }
 
 /// The exact model a run used: its profile and file digest.

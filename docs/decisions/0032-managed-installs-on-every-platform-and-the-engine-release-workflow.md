@@ -538,7 +538,9 @@ contract only by values decision G already lets grow.
   bytes) from the Hugging Face repository and revision the `base_q5_1` pin already uses, anchored by Hugging Face's LFS SHA-256 and
   read as metadata, not downloaded to a development machine. Its version key is `whisper-small-q5_1-multilingual-5359861`, its
   route is a reviewed Hugging Face route like the core model's, and it is the same file on every target. The catalogue names the
-  profile in one constant (`SPEECH_SMALL_PROFILE`), so the full `small` could take its place with a new revision and nothing else.
+  profile in one constant (`SPEECH_SMALL_PROFILE`), but switching the group to the full `small` changes more than that: its
+  route joins `REVIEWED_ROUTES`, the offer's words ("5-bit quantized", the size and the memory) change, the version key and the
+  catalogue revisions change, and the tests, examples and snapshots that pin them follow.
 - **A group, not a choice of core model.** A plan's core stays exactly as before (the `base` model, its version key and the digest
   of a plan that includes nothing), so `setup check`'s `managed_updates` and every `current` comparison are unchanged; the larger
   model sits beside `base`, which stays as the fallback. The cost is the 148 MB `base` download as well, on a machine that wants

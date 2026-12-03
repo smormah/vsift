@@ -65,7 +65,7 @@ use vsift_application::{
     LocalAsrVerificationFailure, LocalAsrVerifier, MediaToolFailure, MediaToolVerification,
     MediaToolVerifier, RecognizerIdentity, ReviewedCompatibilityPolicy, SpeechRecognitionError,
 };
-use vsift_domain::{ManagedComponent, SharedLibraryName, SpeakerCount};
+use vsift_domain::{ManagedComponent, ReviewedAsrModel, SharedLibraryName, SpeakerCount};
 
 use crate::{
     ExecutableResolutionError, FixtureAsrVerifier, FixtureMediaToolVerifier, HostIsolation,
@@ -705,6 +705,17 @@ impl<V: SmokeFixtureVerifiers> StagedCompatibilitySmoke<V> {
                 SpeechRecognitionError::ModelUnavailable => Reason::ChangedContent,
                 _ => Reason::ProviderFailed,
             })?;
+        // The reviewed deadline is set for `base`; the larger model gets it
+        // scaled by its pace, the per-chunk deadline's rule.
+        let reference = ReviewedAsrModel::Base.pace();
+        let deadline = expected.model.profile().reviewed().map_or(
+            self.policy.inference_deadline_seconds,
+            |model| {
+                model
+                    .pace()
+                    .scale(self.policy.inference_deadline_seconds, reference)
+            },
+        );
         let cancellation = self.cancellation.child();
         let verifier = self.verifiers.speech(SpeechSmokeRequest {
             tools: tools.clone(),
@@ -714,7 +725,7 @@ impl<V: SmokeFixtureVerifiers> StagedCompatibilitySmoke<V> {
             host_isolation: self.host_isolation,
             cancellation: cancellation.clone(),
         });
-        let budget = Duration::from_secs(self.policy.inference_deadline_seconds);
+        let budget = Duration::from_secs(deadline);
         match run_within_budget(budget, &cancellation, verifier.verify()).await {
             None => Err(Reason::DeadlineExceeded),
             Some(LocalAsrVerification::Verified) => Ok(()),

@@ -102,8 +102,12 @@ class LargerModelTests(unittest.TestCase):
                 tools.requested_larger_models(refused)
 
     def test_an_unreviewed_request_is_refused_before_anything_is_staged(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary,                 mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true",
-                                             "VSIFT_STAGE_LARGER_MODELS": "medium"}),                 mock.patch("platform.machine", return_value="x86_64"):
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true",
+                                         "VSIFT_STAGE_LARGER_MODELS": "medium"}),
+            mock.patch("platform.machine", return_value="x86_64"),
+        ):
             work = Path(temporary) / "work"
             with self.assertRaises(CandidateRejected):
                 tools.main([str(work)])

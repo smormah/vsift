@@ -47,7 +47,7 @@ whole; do not pipe it into anything.
 | `vsift session clean` | explicit | Removes every expired session of the root, not only yours. `--expired --dry-run` is read-only and may run freely. |
 | `vsift session init-workspace` | never | Worker-host setup. |
 | `vsift transcript get` | free | Bounded pages around `search` hits (or a resume card's windows); run `search` first. |
-| `vsift job start` | free | Once per investigation, the whole-video transcription of your own session; for 10 minutes or more it answers at once and transcribes in the background (resume.md). `--first` puts the range the user named (at most 30 minutes) first; `--mode queued` (several recordings, or no rush) waits its turn. |
+| `vsift job start` | free | Once per investigation, the whole-video transcription of your own session; for a long recording (10 minutes or more with the default model, about 2.5 with the larger one) it answers at once and transcribes in the background (resume.md). `--first` puts the range the user named (at most 30 minutes) first; `--mode queued` (several recordings, or no rush) waits its turn. |
 | `vsift transcript retranscribe` | free | Only when the session has no usable transcript or a range needs checking (once, if the question needs it, see handoff.md); always with `--operation-id`. |
 | `vsift search` | free | Literal words, never a pattern. |
 | `vsift transcript speakers` | free | Only when the question is who said what: labels the transcript's segments by voice (S1, S2) once per session; add `--speakers <n>` when the user says how many people speak. Labels are provisional ("S2, by voice"), never who the person is. |

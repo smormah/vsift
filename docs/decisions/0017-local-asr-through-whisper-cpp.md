@@ -1025,3 +1025,23 @@ on real speech (RM01). It is the smaller download and uses about two thirds of t
 as `base` on real media, so a recording of an hour takes about 50 minutes on a four-core CPU instead of about 16. macOS was not
 measured. Which profile the group installs, and whether the default changes, is the maintainer's decision on these numbers
 (decision 4); until then the group installs `small_q5_1`.
+
+### The planner's review of 2026-12-03: limits that follow the model, macOS, and mixed revisions
+
+- **Time limits follow the model that runs.** Every limit set for `base`'s speed scales by the model's pace
+  (`ReviewedAsrModel::pace`, the slowest host of the measurement above: `base` 268, `base_q5_1` 345, `small` 835,
+  `small_q5_1` 1,078 ms a media second): the chunk deadline (120 s with `base`, 483 s with `small_q5_1`), the `setup check`
+  speech test's budget, the install smoke's speech deadline and `job start`'s choice between quick and watched (ADR 0033's
+  note of 2026-12-03). `base`'s own limits are unchanged. A limit is chosen by the file's size before a run (every reviewed
+  pin has its own size); the run's identification by size and SHA-256 still decides whether it runs.
+- **macOS was not measured.** Hosted macOS runs whisper.cpp about eleven times slower than Ubuntu (L-230). The managed smoke
+  of the final head runs the `speech_small` group on macOS; if it cannot meet the scaled limits there, the group is not
+  offered on macOS in `0.4.0` and the register says why (L-273).
+- **One revision, one model, or a visible mix.** A revision's own run uses one model. A range retranscription, or the
+  transcript after a `--first` window, carries the superseded revision's segments outside what it heard, and those may have
+  been heard by another model. Each carried segment keeps its originating revision's provenance (`segment_provenance`), so the
+  full JSON names its model in `alignment.local_asr.model_profile` and marks it `carried_from`; the brief view, `search` and
+  the readable text show only `carried_from` ([L-274](../planning/known-limits.md#l-274)). The engine is not changed to keep
+  a revision's model: transcribing the whole recording again gives one model throughout.
+- **Downloads.** Each file's transfer may take as long as it needs at 2 Mbit/s, and never less than the 600 s every file
+  had; a transfer that receives nothing for 30 s still stops (`publisher_artifact_transfer.rs`).

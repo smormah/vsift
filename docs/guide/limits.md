@@ -42,8 +42,10 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
 - **Names and numbers are the usual casualties** ([L-021](../planning/known-limits.md#l-021)). In the tests,
   "queued", "invoice 4407" and "E-409" were misheard. Search will not bridge the difference: `407` never finds
   `4407`. Check any number you rely on against the audio clip. Since 0.4.0 you can install a larger speech model,
-  which is slower: `vsift setup --include larger-speech-model` (one download of 190 MB;
-  [L-265](../planning/known-limits.md#l-265)).
+  which is slower: `vsift setup --include larger-speech-model` (one download of 190 MB, about 500 MiB of memory while it
+  transcribes and about four times as long; [L-265](../planning/known-limits.md#l-265)). A transcript made before keeps
+  its words: transcribe the whole recording again to hear it all with the larger model
+  ([L-274](../planning/known-limits.md#l-274)).
 - **The confidence figure is the recogniser's own** and is not a probability. VSift marks it as uncalibrated.
 - **Speech recognition prints nothing until it is finished** ([L-017](../planning/known-limits.md#l-017)), and a long
   recording takes many minutes. Press Ctrl-C to stop; running it again continues.

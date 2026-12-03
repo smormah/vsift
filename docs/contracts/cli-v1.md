@@ -1364,10 +1364,11 @@ vsift job status job_0123456789abcdef0123456789abcdef --json
 ([ADR 0033](../decisions/0033-progress-during-long-transcriptions.md) sections 5 and 6).**
 `job start <session>` records the session's `prepare` job and runs it in one of two modes:
 
-- **quick** (the default for a recording under 10 minutes): in the foreground, as
-  `transcript retranscribe` does; the call answers when the job is done and the revision
-  is sealed in one generation;
-- **watched** (the default from 10 minutes on, and when the session holds no transcript
+- **quick** (the default for a recording expected to be recognised within about 161 s: under
+  10 minutes with the default `base` model, under about 3 minutes 13 s with `small` and about
+  2 minutes 29 s with `small_q5_1`): in the foreground, as `transcript retranscribe` does; the
+  call answers when the job is done and the revision is sealed in one generation;
+- **watched** (the default for a longer one, and when the session holds no transcript
   yet, so its length is not known): a runner in the background, which publishes the
   revision as it goes ("Transcripts published as they go") and leaves one unit of the
   root's admission capacity free, so `frame get`, crops and audio clips are admitted while
@@ -1436,7 +1437,8 @@ same share and continues the same job.
 **The answer** ([`job-start-data.schema.json`](../../schemas/v1/job-start-data.schema.json),
 example [`job-start.watched.json`](../../schemas/v1/examples/job-start.watched.json)):
 `job` (the `prepare` job, `job-data`, with `request.first` when one was named), `start` (`state`, `mode`, `mode_basis`: `requested`,
-`short_recording`, `long_recording` or `length_unknown`; `runner`: `foreground`,
+`short_recording`, `long_recording` or `length_unknown`, where since `0.4.0` short and long mean expected to be recognised
+within about 161 s or not, with the model that will run (ADR 0033's note of 2026-12-03); `runner`: `foreground`,
 `background` or `none`; and for a background runner its `detachment`) and `outcome`, for a
 quick job the retranscription it committed, exactly as `transcript retranscribe` reports
 it (with its operation id, lifecycle and warnings in the envelope), and `null` otherwise.
@@ -3985,6 +3987,21 @@ used, and the first transcription with it runs the local-ASR preflight for that 
 in for it). `speech_small`, `larger_speech_model` and `whisper_model_small` are additive (decision G); a revision transcribed with a
 `small` profile records it in `model_profile`, which an earlier release reads as damage
 ([L-264](../planning/known-limits.md#l-264)).
+
+**These values may grow, like decision G's names.** The model profile (`model_profile` in a revision's `local_asr` block and in
+each local-ASR segment's `alignment.local_asr`, and `local_asr.model.profile` in `setup check`) and the `setup` result's
+`parts[].part` are open sets: a reader skips or shows a value it does not know and never treats it as an error. `0.4.0` adds
+`small`, `small_q5_1` and `larger_speech_model`, as `base_q5_1` was added to the profiles (ADR 0017, D6) and `web_videos`,
+`on_screen_text` and `speaker_labels` to the parts in `0.3.0`. Only VSift's own stored records are strict: an earlier release
+that reads a revision with a newer profile reports damage (L-264).
+
+**Which model a revision used, segment by segment.** A revision's own run used one model, named in its `local_asr` block. A
+spliced revision (a range retranscription, or the transcript after a `--first` window) also carries segments from the revision
+it supersedes, and those may have been heard by another model, for example `base` before the larger model was installed: the
+full view names each segment's model in `alignment.local_asr.model_profile`, from the revision that produced it, and marks it
+`carried_from`. The brief view, `search` and the readable text show `carried_from` but not the model
+([L-274](../planning/known-limits.md#l-274)). To have the whole transcript from the larger model, transcribe it again
+(`transcript retranscribe` without a range, or `job start` on a new session).
 
 - **`setup plan --include <name>`** (repeatable; an older release answers it as an unknown argument) adds the
   group's actions to the plan. The plan's additive `optional_components` array lists every optional component of

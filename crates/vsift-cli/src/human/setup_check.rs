@@ -388,7 +388,7 @@ pub(crate) const fn extra_words(component: OptionalComponent) -> ExtraWords {
             part: "Larger speech model",
             uses: "small model",
             purpose: "a larger, slower speech model (optional)",
-            sentence: "larger speech model",
+            sentence: "the larger speech model",
             include_name: "larger-speech-model",
         },
     }

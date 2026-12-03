@@ -142,8 +142,8 @@ vsift job resume <job> --events jsonl | tail -n 1
 
 ## A transcription in the background
 
-`vsift job start` transcribes a recording of 10 minutes or more in the background (`data.start.runner`
-`background`); `data.job.job_id` is its job. It runs on its own while you work, and leaves room for frames:
+`vsift job start` transcribes a long recording in the background (10 minutes or more with the default model, about
+2.5 minutes or more with the larger one; `data.start.runner` `background`); `data.job.job_id` is its job. It runs on its own while you work, and leaves room for frames:
 
 - Go on with FIND_SPOKEN_SPANS and the states after it at once. The video is indexed first (the `visual` entry
   of `data.streams[]`), so `candidates` answers without analysing once that entry has `succeeded`; a `--first`

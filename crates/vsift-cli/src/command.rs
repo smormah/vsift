@@ -1690,7 +1690,8 @@ pub(crate) enum JobCommand {
     Cancel(JobIdentityArguments),
     /// Prepare a session as one job and follow it with job status: index its
     /// video for candidates, then transcribe it; in the background for a
-    /// recording of ten minutes or more, in the foreground for a shorter one.
+    /// recording of ten minutes or more (about two and a half with the larger
+    /// speech model), in the foreground for a shorter one.
     ///
     /// A background job publishes the transcript as it goes: search and
     /// transcript get answer over the finished part, marked partial, while it
@@ -1779,8 +1780,9 @@ pub(crate) struct JobStartArguments {
     pub session: SessionId,
     /// quick runs in the foreground and answers when done; watched runs in
     /// the background and answers at once; queued waits its turn in the
-    /// root's queue in the background. Defaults by the recording's length:
-    /// quick under ten minutes, watched from ten minutes on.
+    /// root's queue in the background. Defaults by the recording's expected
+    /// transcription time: quick under ten minutes with the default model
+    /// (about two and a half with the larger speech model), watched beyond.
     #[arg(long, value_enum)]
     pub mode: Option<JobModeArgument>,
     /// The window to transcribe first: its start and end in microseconds of

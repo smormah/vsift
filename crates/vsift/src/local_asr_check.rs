@@ -151,9 +151,12 @@ impl Engine {
             }
         };
         // The file may have changed since it was identified above.
-        if identity.model.profile().reviewed().is_none() {
+        let Some(model) = identity.model.profile().reviewed() else {
             return not_run(LocalAsrNotRunReason::ModelNotPinned);
-        }
+        };
+        // The budget is set for `base`; a slower reviewed model gets it
+        // scaled by its pace (ADR 0017's note of 2026-12-03).
+        let budget = scaled_to(budget, model);
         self.verify_local_asr_within(&tools, &SelectedRecognizer::Whisper(cli), &identity, budget)
             .await
     }
@@ -243,5 +246,16 @@ fn media_tools(
             (Some(ffmpeg), Some(ffprobe)) => Some(MediaProviderConformance::r0(ffmpeg, ffprobe)),
             _ => None,
         },
+    )
+}
+
+/// `budget`, set for `base`, scaled from `base`'s pace to `model`'s and
+/// rounded up to the whole millisecond.
+fn scaled_to(budget: Duration, model: vsift_domain::ReviewedAsrModel) -> Duration {
+    let millis = u64::try_from(budget.as_millis()).unwrap_or(u64::MAX);
+    Duration::from_millis(
+        model
+            .pace()
+            .scale(millis, vsift_domain::ReviewedAsrModel::Base.pace()),
     )
 }

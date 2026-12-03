@@ -39,14 +39,14 @@ use vsift_application::{
 use vsift_domain::{
     AsrDecodingProfile, AsrModel, AsrProvider, AsrProviderBuild, ChunkTime, CueText, LanguageTag,
     PlannedChunk, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind,
-    SPEECH_SAMPLE_RATE, Sha256Hex, TranscriptRejection,
+    ReviewedAsrModel, SPEECH_SAMPLE_RATE, Sha256Hex, TranscriptRejection,
 };
 
 use crate::{
     HostIsolation, ProcessCancellation, ProcessError, ProcessRequest, ProcessRequestError,
     ProcessSupervisor, ProcessWorkingDirectory, SupervisorPolicy, TerminationReason,
-    TrustedExecutable, identify_whisper_build, whisper_build::hash_file_bounded,
-    whisper_build::hex, whisper_model_profile,
+    TrustedExecutable, expected_whisper_model, identify_whisper_build,
+    whisper_build::hash_file_bounded, whisper_build::hex, whisper_model_profile,
 };
 
 /// Retained standard output of one run; whisper prints its transcript there,
@@ -54,8 +54,22 @@ use crate::{
 pub const WHISPER_STDOUT_LIMIT: usize = 256 * 1024;
 /// Retained standard error of one run; loader and progress logs, ignored.
 pub const WHISPER_STDERR_LIMIT: usize = 64 * 1024;
-/// Deadline for recognizing one chunk of at most thirty seconds on a CPU.
+/// Deadline for recognizing one chunk of at most thirty seconds on a CPU with
+/// `base`; a slower reviewed model gets it scaled by its pace
+/// ([`whisper_chunk_deadline`]), so every model keeps `base`'s margin over its
+/// measured speed (about fifteen times).
 pub const WHISPER_CHUNK_DEADLINE: Duration = Duration::from_secs(120);
+
+/// The deadline for one chunk recognised with `model`:
+/// [`WHISPER_CHUNK_DEADLINE`] scaled from `base`'s pace to `model`'s, rounded
+/// up to the whole second (about 374 s for `small`, 483 s for `small_q5_1`).
+#[must_use]
+pub fn whisper_chunk_deadline(model: ReviewedAsrModel) -> Duration {
+    Duration::from_secs(model.pace().scale(
+        WHISPER_CHUNK_DEADLINE.as_secs(),
+        ReviewedAsrModel::Base.pace(),
+    ))
+}
 /// Largest whisper model file the adapter will hash for provenance.
 pub const MAX_WHISPER_MODEL_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
@@ -339,6 +353,7 @@ pub struct WhisperCli {
     threads: NonZeroU16,
     host_isolation: HostIsolation,
     output_limits: WhisperOutputLimits,
+    chunk_deadline: Duration,
 }
 
 impl WhisperCli {
@@ -348,7 +363,9 @@ impl WhisperCli {
     ///
     /// Returns [`WhisperError::InvalidModel`] unless `model` is an absolute
     /// path to an existing regular file; it is canonicalized so the provider
-    /// is always given one exact file.
+    /// is always given one exact file. Each chunk's deadline follows the model
+    /// the file is expected to be ([`expected_whisper_model`]), judged by its
+    /// size now; the run's identification still decides whether it runs.
     pub fn new(
         executable: TrustedExecutable,
         model: &Path,
@@ -362,12 +379,14 @@ impl WhisperCli {
         if !std::fs::metadata(&model).is_ok_and(|metadata| metadata.is_file()) {
             return Err(WhisperError::InvalidModel);
         }
+        let chunk_deadline = whisper_chunk_deadline(expected_whisper_model(&model));
         Ok(Self {
             executable,
             model,
             threads,
             host_isolation,
             output_limits: WhisperOutputLimits::R0,
+            chunk_deadline,
         })
     }
 
@@ -468,7 +487,7 @@ impl WhisperCli {
         // (#469, `ProcessWorkingDirectory::of_executable`).
         let cwd = ProcessWorkingDirectory::of_executable(&self.executable)
             .map_err(WhisperError::Request)?;
-        let request = ProcessRequest::new(self.executable.clone(), cwd, WHISPER_CHUNK_DEADLINE)
+        let request = ProcessRequest::new(self.executable.clone(), cwd, self.chunk_deadline)
             .map_err(WhisperError::Request)?
             .with_arguments(self.argv(&wav, &base));
         let stdout = NonZeroUsize::new(WHISPER_STDOUT_LIMIT).unwrap_or(NonZeroUsize::MIN);

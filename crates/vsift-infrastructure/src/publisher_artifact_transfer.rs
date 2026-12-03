@@ -27,7 +27,24 @@ const MAX_REDIRECTS: usize = 3;
 const MAX_RESPONSE_CHUNK_BYTES: usize = 8 * 1024 * 1024;
 const CONNECT_DEADLINE: Duration = Duration::from_secs(15);
 const STALL_DEADLINE: Duration = Duration::from_secs(30);
-const TRANSFER_DEADLINE: Duration = Duration::from_secs(600);
+/// The shortest total time one artifact's transfer is given, whatever its
+/// size: the flat limit every artifact had before `0.4.0`.
+const MIN_TRANSFER_DEADLINE: Duration = Duration::from_secs(600);
+/// The slowest steady rate a transfer's total time still allows, in bytes a
+/// second: 250,000 B/s (2 Mbit/s), so ordinary 5 Mbit/s broadband finishes
+/// the largest reviewed artifact, the 488 MB `small` model, with more than
+/// twice the time it needs (Q2's review, 2026-12-03). A connection that
+/// stops sending is caught sooner by [`STALL_DEADLINE`].
+const MIN_TRANSFER_BYTES_PER_SECOND: u64 = 250_000;
+
+/// The total time one transfer of `bytes` is given: [`MIN_TRANSFER_DEADLINE`],
+/// or the time `bytes` take at [`MIN_TRANSFER_BYTES_PER_SECOND`] when that is
+/// longer, so no artifact's limit is tighter than before and a large one's
+/// grows with its size. Within it, [`STALL_DEADLINE`] still ends a transfer
+/// that receives nothing for thirty seconds.
+fn transfer_deadline(bytes: u64) -> Duration {
+    Duration::from_secs(bytes.div_ceil(MIN_TRANSFER_BYTES_PER_SECOND)).max(MIN_TRANSFER_DEADLINE)
+}
 /// Bytes between two progress observations of one transfer.
 pub(crate) const PROGRESS_STEP_BYTES: u64 = 1024 * 1024;
 /// The neutral client identity sent to publishers: the product and purpose
@@ -118,6 +135,10 @@ pub struct ReviewedPublisherArtifact {
     /// use the system proxy settings.
     #[cfg(any(test, feature = "install-test-hooks"))]
     test_proxy: Option<Url>,
+    /// A shorter no-progress limit for a loopback test route, so a test of
+    /// a stalled transfer need not wait [`STALL_DEADLINE`].
+    #[cfg(any(test, feature = "install-test-hooks"))]
+    test_stall: Option<Duration>,
 }
 
 /// A URL in reviewed source is not an immutable publisher artifact route.
@@ -177,6 +198,8 @@ impl ReviewedPublisherArtifact {
             integrity,
             #[cfg(any(test, feature = "install-test-hooks"))]
             test_proxy: None,
+            #[cfg(any(test, feature = "install-test-hooks"))]
+            test_stall: None,
         })
     }
 
@@ -212,7 +235,29 @@ impl ReviewedPublisherArtifact {
             origin: PublisherOrigin::Loopback,
             integrity,
             test_proxy,
+            test_stall: None,
         })
+    }
+
+    /// The same loopback route with `stall` in place of [`STALL_DEADLINE`],
+    /// for a test of a transfer that stops sending; a route from the
+    /// reviewed catalogue keeps the real limit.
+    #[cfg(any(test, feature = "install-test-hooks"))]
+    #[must_use]
+    pub fn with_test_stall(mut self, stall: Duration) -> Self {
+        if self.origin == PublisherOrigin::Loopback {
+            self.test_stall = Some(stall);
+        }
+        self
+    }
+
+    /// The no-progress limit of this transfer.
+    fn stall_deadline(&self) -> Duration {
+        #[cfg(any(test, feature = "install-test-hooks"))]
+        if let Some(stall) = self.test_stall {
+            return stall;
+        }
+        STALL_DEADLINE
     }
 
     /// Whole-artifact bytes and SHA-256 which the transport must verify.
@@ -283,7 +328,7 @@ pub async fn download_reviewed_publisher_artifact(
     if cancellation.is_cancelled() {
         return Err(PublisherTransferError::Cancelled);
     }
-    let deadline = Instant::now() + TRANSFER_DEADLINE;
+    let deadline = Instant::now() + transfer_deadline(artifact.integrity.bytes());
     let client = transfer_client(artifact)?;
     let request = client
         .get(artifact.url.clone())
@@ -393,8 +438,8 @@ fn transfer_client(artifact: &ReviewedPublisherArtifact) -> Result<Client, Publi
         .no_zstd()
         .no_deflate()
         .connect_timeout(CONNECT_DEADLINE)
-        .read_timeout(STALL_DEADLINE)
-        .timeout(TRANSFER_DEADLINE)
+        .read_timeout(artifact.stall_deadline())
+        .timeout(transfer_deadline(artifact.integrity.bytes()))
         .user_agent(USER_AGENT);
     #[cfg(debug_assertions)]
     let builder = if development_network_allowed() {
@@ -568,8 +613,9 @@ mod tests {
     use crate::{ManagedArtifactStore, ProcessCancellation};
 
     use super::{
-        PublisherOrigin, PublisherSourceError, PublisherTransferError, ReviewedPublisherArtifact,
-        download_reviewed_publisher_artifact, reviewed_redirect,
+        MIN_TRANSFER_DEADLINE, PublisherOrigin, PublisherSourceError, PublisherTransferError,
+        ReviewedPublisherArtifact, STALL_DEADLINE, download_reviewed_publisher_artifact,
+        reviewed_redirect, transfer_deadline,
     };
     use crate::test_folder::TestFolder;
 
@@ -716,6 +762,92 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    /// Q2's review (2026-12-03): no artifact's total limit is tighter than the
+    /// flat 600 s of before, and a large one's grows with its size, so 5 Mbit/s
+    /// broadband (625,000 B/s) finishes even the 488 MB `small` model within
+    /// it; a stall is still caught at 30 s.
+    #[test]
+    fn the_total_limit_grows_with_the_artifacts_size() {
+        assert_eq!(MIN_TRANSFER_DEADLINE.as_secs(), 600);
+        assert_eq!(STALL_DEADLINE.as_secs(), 30);
+        for bytes in [0, 1, 3, 59_707_625, 147_951_465, 150_000_000] {
+            assert_eq!(transfer_deadline(bytes), MIN_TRANSFER_DEADLINE, "{bytes}");
+        }
+        assert_eq!(transfer_deadline(150_000_001).as_secs(), 601);
+        assert_eq!(transfer_deadline(190_085_487).as_secs(), 761);
+        let small = 487_601_967_u64;
+        assert_eq!(transfer_deadline(small).as_secs(), 1_951);
+        let at_five_megabits = small.div_ceil(625_000);
+        assert!(transfer_deadline(small).as_secs() >= 2 * at_five_megabits);
+        assert!(transfer_deadline(u64::MAX) > MIN_TRANSFER_DEADLINE);
+    }
+
+    /// A transfer whose server stops sending ends as `offline` at the stall
+    /// limit, long before its total limit, and leaves no stage behind.
+    #[tokio::test]
+    async fn a_transfer_that_stops_sending_ends_at_the_stall_limit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let port = listener.local_addr()?.port();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let server = std::thread::spawn(move || -> std::io::Result<()> {
+            let (mut stream, _) = listener.accept()?;
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request)?;
+            stream.write_all(
+                b"HTTP/1.1 200 OK
+Content-Length: 3
+Connection: close
+
+a",
+            )?;
+            stream.flush()?;
+            // Holds the connection open, sending nothing more, until the
+            // test is done.
+            let _ = held.recv_timeout(std::time::Duration::from_secs(20));
+            Ok(())
+        });
+        let parent = unique_parent()?;
+        let result = async {
+            let store = ManagedArtifactStore::at(parent.join("managed"))?;
+            let artifact = ReviewedPublisherArtifact::loopback_for_tests(
+                &format!("http://127.0.0.1:{port}/a.bin"),
+                integrity()?,
+                None,
+            )?
+            .with_test_stall(std::time::Duration::from_millis(300));
+            let started = std::time::Instant::now();
+            let outcome = download_reviewed_publisher_artifact(
+                &store,
+                &artifact,
+                &ProcessCancellation::new(),
+                &NoProgress,
+            )
+            .await;
+            let offline = matches!(
+                outcome,
+                Err(PublisherTransferError::Failed(
+                    vsift_application::DownloadFailureReason::Offline
+                ))
+            );
+            let failure = outcome.err().map(|error| error.to_string());
+            assert!(offline, "{failure:?}");
+            let elapsed = started.elapsed();
+            assert!(
+                elapsed >= std::time::Duration::from_millis(300),
+                "{elapsed:?}"
+            );
+            assert!(elapsed < std::time::Duration::from_secs(10), "{elapsed:?}");
+            Ok::<(), Box<dyn std::error::Error>>(())
+        }
+        .await;
+        let _ = release.send(());
+        let _ = server.join();
+        fs::remove_dir_all(parent)?;
+        result
     }
 
     #[tokio::test]
