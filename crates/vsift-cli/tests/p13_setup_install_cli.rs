@@ -500,7 +500,7 @@ fn publish_stand_in(base: &Base, component: ManagedComponent, version: &str) -> 
             true,
         ),
         ManagedComponent::WhisperCli => one_executable(ManagedRuntimeRole::WhisperCli)?,
-        ManagedComponent::WhisperModel => (
+        ManagedComponent::WhisperModel | ManagedComponent::WhisperModelSmall => (
             vec![(ManagedRuntimeRole::SpeechModel, String::from("model.bin"))],
             false,
         ),

@@ -99,7 +99,7 @@ Other causes you will meet:
   file belongs to this video ([use an existing transcript](use-an-existing-transcript.md)).
 - **`handoff check --file`** needs an absolute path.
 - **`setup configure-model` refuses a model file** (from `0.4.0`). VSift runs only the whisper.cpp models it has
-  reviewed. The `Fix:` line names them and their exact sizes. A different model, such as a `small` or `medium`
+  reviewed. The `Fix:` line names them and their exact sizes. A different model, such as a `medium`
   file you downloaded, is refused, and the model registered before stays in use, so speech recognition keeps
   working. Register one of the files named, or let VSift install the default with `vsift setup`. Up to `0.3.0`
   any file was registered and transcription then failed with `MISSING_CAPABILITY` until a reviewed model was

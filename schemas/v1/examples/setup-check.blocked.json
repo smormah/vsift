@@ -116,6 +116,24 @@
       "name": "speakers",
       "next_step": "The optional speaker labels component is not installed; local investigation does not need it. Ask the operator first; to add it, run vsift setup plan --profile desktop --include speakers --json and accept that plan.",
       "status": "not_installed"
+    },
+    {
+      "add_command": {
+        "arguments": [
+          "setup",
+          "plan",
+          "--profile",
+          "desktop",
+          "--include",
+          "speech_small",
+          "--json"
+        ],
+        "executable": "vsift"
+      },
+      "components": [],
+      "name": "speech_small",
+      "next_step": "The optional larger speech model component is not installed; local investigation does not need it. Ask the operator first; to add it, run vsift setup plan --profile desktop --include speech_small --json and accept that plan.",
+      "status": "not_installed"
     }
   ],
   "profile": "desktop",

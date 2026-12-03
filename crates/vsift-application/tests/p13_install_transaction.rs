@@ -133,6 +133,7 @@ const fn key(component: ManagedComponent) -> u8 {
         ManagedComponent::SpeakerDiarizer => 6,
         ManagedComponent::SpeakerSegmentationModel => 7,
         ManagedComponent::SpeakerEmbeddingModel => 8,
+        ManagedComponent::WhisperModelSmall => 9,
     }
 }
 
@@ -884,8 +885,14 @@ fn the_default_desktop_plan_offers_the_optional_component_and_installs_none_of_i
         OptionalComponentSet::EMPTY,
         ManagedTarget::Ubuntu2404X86_64,
     )?;
-    // A desktop plan lists every group the catalogue offers, none included.
-    assert_eq!(plan.optional.len(), 3);
+    // A desktop plan lists every group of the release, none included; this
+    // test's catalogue does not offer `speech_small`, so it is unavailable.
+    assert_eq!(plan.optional.len(), 4);
+    assert_eq!(plan.optional[3].component, OptionalComponent::SpeechSmall);
+    assert_eq!(
+        plan.optional[3].disposition,
+        OptionalComponentDisposition::Unavailable
+    );
     assert_eq!(plan.optional[2].component, OptionalComponent::Speakers);
     assert_eq!(
         plan.optional[2].disposition,

@@ -272,6 +272,10 @@ pub(crate) enum DoorExtra {
     /// Who speaks when, labelled by voice: `speakers` in the JSON results.
     #[value(name = "speaker-labels")]
     SpeakerLabels,
+    /// The larger speech model, whisper.cpp's reviewed `small`
+    /// model: `speech_small` in the JSON results.
+    #[value(name = "larger-speech-model")]
+    LargerSpeechModel,
 }
 
 /// Setup lifecycle operations.
@@ -383,6 +387,9 @@ pub(crate) enum OptionalComponentArgument {
     /// Speaker labels: the diarization tool with its runtime and models.
     #[value(name = "speakers")]
     Speakers,
+    /// The larger speech model: a reviewed whisper.cpp `small` model.
+    #[value(name = "speech_small")]
+    SpeechSmall,
 }
 
 impl OptionalComponentArgument {
@@ -394,6 +401,7 @@ impl OptionalComponentArgument {
                 Self::OnlineLinks => set.with(OptionalComponent::OnlineLinks),
                 Self::Ocr => set.with(OptionalComponent::Ocr),
                 Self::Speakers => set.with(OptionalComponent::Speakers),
+                Self::SpeechSmall => set.with(OptionalComponent::SpeechSmall),
             },
         )
     }

@@ -625,6 +625,78 @@ jobs:
           real_managed_install_with_speakers_installs_and_labels_a_sentence
           -- --ignored --exact --nocapture
 
+  # ADR 0017 and ADR 0032 (notes of 2026-12-03, Q2): the same install with the
+  # optional `speech_small` group (`setup plan --include speech_small`) on all
+  # three systems, built from this ref (a dispatch only, like the other groups).
+  # Each job installs the core and the group's one model file (whisper.cpp's
+  # `small_q5_1`, 190 MB, from its pinned Hugging Face revision), checks that
+  # `setup check` names `small_q5_1`, transcribes F05 with the managed tools
+  # alone and checks the revision's `model_profile`, then removes the group and
+  # checks that `base` is used again. The downloads are the pinned artifacts of
+  # the accepted catalogue; no credentials and no personal details are sent.
+  managed-install-speech-small:
+    name: Managed install with the larger speech model (Ubuntu 24.04)
+    if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan with speech_small, install, check, transcribe with it, remove it, transcribe with base
+        env:
+          VSIFT_P13_REAL_INSTALL: "1"
+        run: >-
+          cargo test --release --locked -p vsift-cli
+          --test p13_managed_install_real
+          real_managed_install_with_speech_small_transcribes_with_the_larger_model
+          -- --ignored --exact --nocapture
+
+  managed-install-speech-small-windows:
+    name: Managed install with the larger speech model (Windows x64)
+    if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan with speech_small, install, check, transcribe with it, remove it, transcribe with base
+        env:
+          VSIFT_P13_REAL_INSTALL: "1"
+        run: >-
+          cargo test --release --locked -p vsift-cli
+          --test p13_managed_install_real
+          real_managed_install_with_speech_small_transcribes_with_the_larger_model
+          -- --ignored --exact --nocapture
+
+  managed-install-speech-small-macos:
+    name: Managed install with the larger speech model (macOS arm64)
+    if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan with speech_small, install, check, transcribe with it, remove it, transcribe with base
+        env:
+          VSIFT_P13_REAL_INSTALL: "1"
+        run: >-
+          cargo test --release --locked -p vsift-cli
+          --test p13_managed_install_real
+          real_managed_install_with_speech_small_transcribes_with_the_larger_model
+          -- --ignored --exact --nocapture
+
   # P13 PR 7: the P13 stage of the end-to-end spine. From a fresh per-user
   # base with an empty PATH it kills the accepted install (SIGKILL) during a
   # download and during a smoke, checks setup repair and setup list after

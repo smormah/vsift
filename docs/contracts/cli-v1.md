@@ -821,7 +821,10 @@ pinned profile runs, and its identity decides the profile (no configuration fiel
 does): `base`, the multilingual whisper.cpp base model (`ggml-base.bin`, 147,951,465
 bytes, the default), or `base_q5_1`, its 5-bit quantization (`ggml-base-q5_1.bin`,
 59,707,625 bytes, SHA-256 `422f1ae4…a8898`, from the same Hugging Face repository at
-revision `5359861`, a pin the maintainer accepted on 2026-09-25). Any other file is refused before any work with
+revision `5359861`, a pin the maintainer accepted on 2026-09-25), and, **since `0.4.0`**, `small`
+(`ggml-small.bin`, 487,601,967 bytes, SHA-256 `1be3a9b2…fea987b`) and `small_q5_1` (`ggml-small-q5_1.bin`,
+190,085,487 bytes, SHA-256 `ae85e4a9…20411bb`), whisper.cpp's larger multilingual model and its 5-bit quantization,
+pinned at the same revision ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-03). Any other file is refused before any work with
 `MISSING_CAPABILITY`. The profile is recorded in every revision's `local_asr`
 provenance (`model_profile`). The order is part of the contract: the range is checked, the
 tools and model are resolved and identified, the session is checked (it must be open
@@ -3107,8 +3110,10 @@ response carries a `local_asr` object:
 
 - `model.status` is `not_selected` (nothing registered with `setup configure-model`),
   `unreadable`, `unrecognised` (readable but not a reviewed pin) or `known_pinned`,
-  with `profile` `base` or `base_q5_1` (null otherwise). The file is identified by
-  size and SHA-256 on every check; its path is never shown.
+  with `profile` `base` or `base_q5_1` (null otherwise), and since `0.4.0` also `small`
+  or `small_q5_1`. The file is identified by size and SHA-256 on every check; its path
+  is never shown. With no registered model it is the managed model a transcription
+  would use: the `speech_small` group's when that is installed, else the core one.
 - `verification.status` is `verified`, `failed` or `not_run`. Every detail field is
   present and null unless it applies. `verified` has `source` `recorded` (a
   still-valid pass for exactly this setup is on record; nothing ran) or `ran_now`.
@@ -3925,7 +3930,8 @@ components**: named groups of managed components that a plan installs only when 
 runner with its ONNX Runtime library, the two text models and their licence files, one component, `ocr_runner`,
 offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64) and `speakers` (sherpa-onnx's speaker-diarization
 tool with its ONNX Runtime library, the pyannote segmentation 3.0 model and the `NeMo` `TitaNet` small model, three
-components, offered on the same three systems).
+components, offered on the same three systems). `0.4.0` adds a fourth, `speech_small` (a larger reviewed whisper.cpp
+model, one component, `whisper_model_small`, offered on the same three systems; below).
 
 **Each extra, its names (the planner's ruling on the Fable 0.3.0 review, P-3).** An extra has a person-facing
 name on the setup door ([ADR 0036](../decisions/0036-the-setup-door.md)) and the catalogue's name everywhere else,
@@ -3944,6 +3950,9 @@ on-screen text (`ocr`) is the second and speaker labels (`speakers`) the third, 
 | The setup door for speaker labels: plain `vsift setup` and `vsift setup --unattended`, and the `setup` result's `parts[].part` | `speaker_labels` | `--include speaker-labels` |
 | The catalogue's group for speaker labels: `setup plan`, `setup install`, `setup check` (`optional_components[].name`) | `speakers` | `--include speakers` |
 | The three managed components inside that group (plan actions `install-speaker_diarizer` and so on, the group's `installs`, `components[].component`, `setup list`, `setup remove`, `setup rollback`) | `speaker_diarizer`, `speaker_segmentation_model`, `speaker_embedding_model` | `transcript speakers --diarizer`, `--segmentation-model`, `--embedding-model` for a tool or model of the user's own |
+| The setup door for the larger speech model (since `0.4.0`): plain `vsift setup` and `vsift setup --unattended`, and the `setup` result's `parts[].part` | `larger_speech_model` | `--include larger-speech-model` |
+| The catalogue's group for the larger speech model: `setup plan`, `setup install`, `setup check` (`optional_components[].name`) | `speech_small` | `--include speech_small` |
+| The managed model inside that group (plan action `install-whisper_model_small`, the group's `installs`, `components[].component`, `setup list`, `setup remove`, `setup rollback`) | `whisper_model_small` | `setup configure-model --file` for a reviewed model file of the user's own |
 
 A reader that maps the `setup` result's `web_videos` to `setup check`'s `optional_components` takes the rows above:
 `web_videos` is the group `online_links`, which installs `yt_dlp` and `js_runtime_deno`, and `on_screen_text` is the
@@ -3963,6 +3972,19 @@ decision 2); no licence file is installed beside the pieces ([L-226](../planning
 `vsift transcript speakers` takes each piece from its flag when given, otherwise from the managed install, and the
 tool, last, from the filtered `PATH`; the models are never looked up there. `speaker_labels`, `speakers` and the
 three component names are additive (ADR 0032 decision G).
+
+**The larger speech model, `speech_small` (since `0.4.0`, [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md) and
+[ADR 0032](../decisions/0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md), notes of 2026-12-03).** The
+fourth group is one component, `whisper_model_small`: a reviewed whisper.cpp `small` profile (`small_q5_1`, `ggml-small-q5_1.bin`,
+190,085,487 bytes), one raw file from the same Hugging Face repository and revision as the `base_q5_1` pin, offered on all three
+systems. It installs after the core, and its smoke runs the selected whisper.cpp with it on the reviewed tone. **When it is
+installed, a transcription with no model of the user's own uses it in place of the core `base` model;** a model registered with
+`setup configure-model` still comes first, a managed version that does not verify is passed over for the core model, and
+`setup remove whisper_model_small` returns to `base`. `setup check`'s `local_asr.model.profile` names the model that would be
+used, and the first transcription with it runs the local-ASR preflight for that profile (a pass recorded for `base` never stands
+in for it). `speech_small`, `larger_speech_model` and `whisper_model_small` are additive (decision G); a revision transcribed with a
+`small` profile records it in `model_profile`, which an earlier release reads as damage
+([L-264](../planning/known-limits.md#l-264)).
 
 - **`setup plan --include <name>`** (repeatable; an older release answers it as an unknown argument) adds the
   group's actions to the plan. The plan's additive `optional_components` array lists every optional component of

@@ -1,6 +1,6 @@
 # ADR 0017: Local speech recognition through whisper.cpp
 
-- Status: Accepted (maintainer, 2026-09-25); decision 4 (Ctrl-C) superseded by [ADR 0020](0020-recoverable-jobs-and-durable-publication.md) in P10 PR 3 (2026-09-27)
+- Status: Accepted (maintainer, 2026-09-25); decision 4 (Ctrl-C) superseded by [ADR 0020](0020-recoverable-jobs-and-durable-publication.md) in P10 PR 3 (2026-09-27); two `small` profiles and the `speech_small` group added (note of 2026-12-03)
 - Date: 2026-09-25
 - Tracking: [P07 / issue #10](https://github.com/smormah/vsift/issues/10), increment 3b
 - Refines: [ADR 0005](0005-r0-scope-and-qualification-profiles.md) (the CPU speech
@@ -935,3 +935,54 @@ after it was registered, and a record an older release wrote for an unreviewed f
 managed catalogue's `reviewed_whisper_models()`, so a profile added there (the `small` profiles of story Q2) is
 accepted at registration with no other change. The two remediations name every file on that list; a test fails
 if one is left out.
+
+
+## 2026-12-03 note: two reviewed `small` profiles, and a larger model that setup installs on request (Q2)
+
+### Why
+
+In the maintainer's trial of 3 December 2026 VSift transcribed a 116-second narrated screen recording with `base` and heard
+the domain term "POP Reader" as "POP" alone, where a tool that defaults to whisper.cpp's `small` model caught it. Registering
+`small` by hand was refused, as section 4 requires of an unreviewed file. Accuracy on names and technical terms is the main gap
+the parity release (`0.4.0`) closes; size counts as well, because the install is already larger than the maintainer likes.
+
+### The decisions
+
+1. **Two more reviewed profiles, `small` and `small_q5_1`,** pinned like `base_q5_1` (2026-09-25 note, D6): in the same Hugging Face
+   repository, `ggerganov/whisper.cpp`, at the same revision `5359861c739e955e79d9a303bcbc70fb988958b1`, which on 2026-12-03 was still
+   the repository's newest. The sizes and SHA-256 digests are the Hub's own Git LFS records of the files at that revision, read from its
+   file metadata with a client that sends no identifying header; no model was downloaded to a development machine, and the hosted
+   staging tool checks both against the bytes it fetches. The repository's model card labels MIT.
+
+   | Profile | File | Bytes | SHA-256 |
+   | --- | --- | --- | --- |
+   | `small_q5_1` | `ggml-small-q5_1.bin` | 190,085,487 | `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb` |
+   | `small` | `ggml-small.bin` | 487,601,967 | `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b` |
+
+   Section 4 is unchanged and applies to all four: a file is its profile only by exact size and digest, `model_profile` records it in
+   every revision, and the verification fingerprint of section 9 binds the profile and the model's digest, so a pass recorded for one
+   profile never stands in for another (`a_quantized_profile_run_round_trips_as_base_q5_1` now covers both `small` profiles). The
+   decoding profile (`r0-v1`), the chunk plan and the merge rules are the same for every profile.
+2. **Setup installs a larger model only when asked,** as an optional group of ADR 0032 section C, the smallest change the contract
+   already allows (ADR 0032 decision G, D3): the group `speech_small` (`setup plan --include speech_small`; `--include larger-speech-model`
+   at the setup door, whose part is `larger_speech_model`) installs one managed component, `whisper_model_small`, a raw model file of the
+   reviewed profile the catalogue names. It is offered on all three catalogues (Ubuntu `…-2026-12-03-r10`, Windows `…-r8`, macOS
+   `…-r5`); the core and every other group are unchanged. It installs after the core like every group, and its smoke runs the
+   selected whisper.cpp with it on the reviewed tone.
+3. **Which model a transcription uses.** A model the user registered with `setup configure-model` comes first, as before. In the
+   managed tier the group's model comes before the core `base` model when it is installed and verifies; a version that does not verify
+   is passed over like any managed version, and the core model is used. Removing the component (`setup remove whisper_model_small`)
+   returns to `base`. `setup check` reports the model that would be used (`local_asr.model.profile`), so after the group it says
+   `small_q5_1`, and its first transcription runs the section 9 verification for that profile. The preference is visible
+   (the planner's condition, 2026-12-03): installing the group is the person's choice, `setup check` names the profile that
+   would run, every revision's `model_profile` names the one that ran, and the verification fingerprint keeps binding the
+   profile, so nothing verified under `base` is reused for it. Registering a `small` file by hand works too: both are on
+   `reviewed_whisper_models()`, so `setup configure-model` accepts them (Q1's note above), and the two remediations name them
+   with their sizes (`every_reviewed_model_is_named_in_the_remediations`).
+4. **The default stays `base`** until the maintainer decides otherwise on the measurement below. If they choose a `small` profile as
+   the default, the core `whisper_model` component is re-pinned to it (a new catalogue revision, with `base` listed as replaced) and
+   the group is withdrawn; `base` and `base_q5_1` stay reviewed for a model registered by hand.
+5. **`large-v3-turbo` (1,624,555,275 bytes at the same revision) is not reviewed.** What would justify it later: a measured accuracy
+   gap on real speech that `small` does not close (names, accents, noisy rooms), with a real-time factor on a four-core CPU that a
+   person would accept for a recording of an hour, or an accelerated backend that makes it so; and a maintainer's decision that a
+   1.6 GB download (574 MB quantized) is acceptable as an optional group.

@@ -386,7 +386,11 @@ impl<V: SmokeFixtureVerifiers> StagedCompatibilitySmoke<V> {
         };
         let media_candidate = staged(ManagedComponent::MediaTools);
         let whisper_candidate = staged(ManagedComponent::WhisperCli);
-        let model_candidate = staged(ManagedComponent::WhisperModel);
+        // The core model, or the optional `speech_small` group's model when
+        // that group installs as its own part: either is smoked with the
+        // whisper.cpp of this part or the one already selected.
+        let model_candidate = staged(ManagedComponent::WhisperModel)
+            .or_else(|| staged(ManagedComponent::WhisperModelSmall));
         let speech_needed = whisper_candidate.is_some() || model_candidate.is_some();
         let mut banners = Vec::new();
 

@@ -496,8 +496,8 @@ vsift setup install --plan plan.json --accept-plan <the plan digest>
 
 `--include` is repeatable and takes the group's name below. A person at a terminal adds the same groups with the
 setup door instead, by their plain names: `vsift setup --include web-videos`,
-`vsift setup --include on-screen-text` or `vsift setup --include speaker-labels` (the door's table lists each one as
-added, not added or not available).
+`vsift setup --include on-screen-text`, `vsift setup --include speaker-labels` or, since `0.4.0`,
+`vsift setup --include larger-speech-model` (the door's table lists each one as added, not added or not available).
 
 - **`online_links`** is what fetching a video from a public web page (YouTube and other sites) needs: yt-dlp and
   the Deno runtime it runs, so `ingest --url` can read a public video page, about 83 MB in two downloads, on Ubuntu 24.04 x64 only. yt-dlp's build is GPL-3.0-or-later,
@@ -528,6 +528,12 @@ added, not added or not available).
   archives hold no licence file, so none is installed beside them ([L-226](../planning/known-limits.md#l-226)). The
   install test starts the tool on a three-second tone with both models; `vsift transcript speakers` then uses them
   with no setting, unless you give `--diarizer`, `--segmentation-model` or `--embedding-model`.
+- **`speech_small`** (since `0.4.0`; `larger-speech-model` at the setup door) is a larger speech model: whisper.cpp's multilingual `small` model, 5-bit quantized
+  (`ggml-small-q5_1.bin`), **one download of 190 MB**, from the same pinned Hugging Face revision as the reviewed
+  `base` models, MIT. It is offered on all three systems. Once it is installed, transcriptions use it in place of the
+  148 MB `base` model, unless you registered a model of your own with `setup configure-model`; a transcription takes
+  longer (ADR 0017's note of 2026-12-03 has the measurement). To go back to `base`, run
+  `vsift setup remove whisper_model_small`. The install test runs whisper.cpp with it on a tone.
 - **Installed after the core.** `setup install` installs FFmpeg, whisper.cpp and the model first, then each
   optional component on its own. If an optional component cannot be installed (a proxy that blocks its download,
   say), the core stays installed, the result is `partial` (exit 0) with a warning, and its line says what failed and
@@ -576,12 +582,17 @@ vsift setup configure-model --file /absolute/path/to/ggml-base.bin
 vsift setup check
 ```
 
-On Windows use paths such as `"C:\tools\ffmpeg\bin\ffmpeg.exe"`. The reviewed model is the
+On Windows use paths such as `"C:\tools\ffmpeg\bin\ffmpeg.exe"`. The default reviewed model is the
 multilingual `base` model, `ggml-base.bin`, 147,951,465 bytes, SHA-256
 `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`; `setup check` reports
 a file with that size and hash as the pinned model, and a different model as a different
-model. From `0.4.0`, `setup configure-model` registers only a reviewed model: it reads the file once
-(a few seconds for the largest) and refuses any other, such as a `small` or `medium` file VSift has
+model. Three more files are reviewed, all from the Hugging Face repository `ggerganov/whisper.cpp` at revision
+`5359861c739e955e79d9a303bcbc70fb988958b1`: `ggml-base-q5_1.bin` (59,707,625 bytes, `base`'s 5-bit quantization),
+and since `0.4.0` `ggml-small-q5_1.bin` (190,085,487 bytes, SHA-256
+`ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb`) and `ggml-small.bin` (487,601,967 bytes, SHA-256
+`1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b`), the larger `small` model, which is
+slower. From `0.4.0`, `setup configure-model` registers only a reviewed model: it reads the file once
+(a few seconds for the largest) and refuses any other, such as a `medium` file VSift has
 not reviewed, with `INVALID_ARGUMENT` and the list of reviewed files. The model registered
 before stays in use. Up to `0.3.0` any file was registered, and speech recognition then
 refused it at use until a reviewed model was registered again. `setup check` says speech is `ready` only when whisper.cpp answers, the model is a

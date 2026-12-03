@@ -280,9 +280,10 @@ Options:
           Plain `vsift setup` only: also offer an optional extra (repeatable). `web-videos` fetches videos from public web pages (Ubuntu 24.04 x86-64 only for now); `on-screen-text` reads the text shown on screen; `speaker-labels` labels who speaks when
 
           Possible values:
-          - web-videos:     Videos from public web pages: `online_links` in the JSON results
-          - on-screen-text: Text shown on screen, read by the OCR runner: `ocr` in the JSON results
-          - speaker-labels: Who speaks when, labelled by voice: `speakers` in the JSON results
+          - web-videos:          Videos from public web pages: `online_links` in the JSON results
+          - on-screen-text:      Text shown on screen, read by the OCR runner: `ocr` in the JSON results
+          - speaker-labels:      Who speaks when, labelled by voice: `speakers` in the JSON results
+          - larger-speech-model: The larger speech model, whisper.cpp's reviewed `small` model: `speech_small` in the JSON results
 
       --unattended
           Plain `vsift setup` only: nobody is there to answer. Installs the parts named with --install without asking, and reports pass, fail or error; --json gives the `setup` result
@@ -406,6 +407,7 @@ Options:
           - online_links: Online links: yt-dlp and the JavaScript runtime it needs
           - ocr:          On-screen text: the OCR runner with its runtime and models
           - speakers:     Speaker labels: the diarization tool with its runtime and models
+          - speech_small: The larger speech model: a reviewed whisper.cpp `small` model
 
       --session-root <SESSION_ROOT>
           For operators who run a worker host; an agent leaves it out. Explicit private disposable-session root; defaults to the per-user cache

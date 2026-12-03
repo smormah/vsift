@@ -64,12 +64,18 @@ pub enum ManagedComponent {
     /// `speakers` group (ADR 0031): one raw file of sherpa-onnx's model
     /// release.
     SpeakerEmbeddingModel,
+    /// The optional larger whisper.cpp model of the `speech_small` group
+    /// (ADR 0017 and ADR 0032, notes of 2026-12-03): a reviewed `small`
+    /// profile, one raw file at a pinned Hugging Face revision. When it is
+    /// installed, a transcription with no model of the user's own uses it in
+    /// place of [`Self::WhisperModel`].
+    WhisperModelSmall,
 }
 
 impl ManagedComponent {
     /// Every component, the core three first and then the optional ones, in
     /// the order a plan installs them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::MediaTools,
         Self::WhisperCli,
         Self::WhisperModel,
@@ -79,6 +85,7 @@ impl ManagedComponent {
         Self::SpeakerDiarizer,
         Self::SpeakerSegmentationModel,
         Self::SpeakerEmbeddingModel,
+        Self::WhisperModelSmall,
     ];
 
     /// Stable identifier used by the catalogue and public plans.
@@ -94,6 +101,7 @@ impl ManagedComponent {
             Self::SpeakerDiarizer => "speaker_diarizer",
             Self::SpeakerSegmentationModel => "speaker_segmentation_model",
             Self::SpeakerEmbeddingModel => "speaker_embedding_model",
+            Self::WhisperModelSmall => "whisper_model_small",
         }
     }
 
@@ -111,7 +119,10 @@ impl ManagedComponent {
     pub const fn is_model(self) -> bool {
         matches!(
             self,
-            Self::WhisperModel | Self::SpeakerSegmentationModel | Self::SpeakerEmbeddingModel
+            Self::WhisperModel
+                | Self::SpeakerSegmentationModel
+                | Self::SpeakerEmbeddingModel
+                | Self::WhisperModelSmall
         )
     }
 
@@ -127,7 +138,8 @@ impl ManagedComponent {
             | Self::OcrRunner
             | Self::SpeakerDiarizer
             | Self::SpeakerSegmentationModel
-            | Self::SpeakerEmbeddingModel => true,
+            | Self::SpeakerEmbeddingModel
+            | Self::WhisperModelSmall => true,
         }
     }
 }
@@ -483,7 +495,8 @@ mod tests {
                 "ocr_runner",
                 "speaker_diarizer",
                 "speaker_segmentation_model",
-                "speaker_embedding_model"
+                "speaker_embedding_model",
+                "whisper_model_small"
             ]
         );
         for component in ManagedComponent::ALL {
@@ -495,7 +508,9 @@ mod tests {
         }
         assert_eq!(
             ManagedComponent::ALL.map(ManagedComponent::is_optional),
-            [false, false, false, true, true, true, true, true, true]
+            [
+                false, false, false, true, true, true, true, true, true, true
+            ]
         );
         assert_eq!(ManagedComponent::from_identifier("YT_DLP"), None);
         assert_eq!(ManagedComponent::from_identifier("yt-dlp"), None);

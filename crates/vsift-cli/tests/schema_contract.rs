@@ -206,15 +206,20 @@ fn adjust_for_host(blocked: &mut Value) -> Result<(), Box<dyn std::error::Error>
                 "add_command": null,
             })
         };
-        // The optional OCR runner and the speaker group are offered on every
-        // system with a catalogue (Ubuntu, Windows and macOS), so their frozen
-        // entries stand there; a host with no catalogue has neither group.
+        // The optional OCR runner, the speaker group and the larger speech
+        // model are offered on every system with a catalogue (Ubuntu, Windows
+        // and macOS), so their frozen entries stand there; a host with no
+        // catalogue has none of these groups.
         let mut groups = vec![unavailable(
             vsift_application::OptionalComponent::OnlineLinks,
         )];
         for (name, group) in [
             ("ocr", vsift_application::OptionalComponent::Ocr),
             ("speakers", vsift_application::OptionalComponent::Speakers),
+            (
+                "speech_small",
+                vsift_application::OptionalComponent::SpeechSmall,
+            ),
         ] {
             match blocked["optional_components"]
                 .as_array()

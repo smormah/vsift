@@ -275,6 +275,7 @@ fn response(
                 OptionalComponent::OnlineLinks => SetupPartName::WebVideos,
                 OptionalComponent::Ocr => SetupPartName::OnScreenText,
                 OptionalComponent::Speakers => SetupPartName::SpeakerLabels,
+                OptionalComponent::SpeechSmall => SetupPartName::LargerSpeechModel,
             },
             requested: true,
             status,

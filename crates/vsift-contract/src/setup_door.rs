@@ -46,6 +46,9 @@ pub enum SetupPartName {
     /// The optional extra that labels who speaks when (`speakers` in
     /// `setup check` and `setup plan`).
     SpeakerLabels,
+    /// The optional extra that transcribes speech with a
+    /// larger model (`speech_small` in `setup check` and `setup plan`).
+    LargerSpeechModel,
 }
 
 /// Where one part stands after the run.
@@ -167,6 +170,9 @@ pub fn setup_next_install(part: SetupPartName) -> String {
         }
         SetupPartName::SpeakerLabels => {
             return String::from("vsift setup --include speaker-labels");
+        }
+        SetupPartName::LargerSpeechModel => {
+            return String::from("vsift setup --include larger-speech-model");
         }
     };
     format!("vsift setup --unattended --install {name}")

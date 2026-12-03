@@ -71,6 +71,7 @@ fn component(
         ManagedComponent::SpeakerDiarizer => "sherpa-onnx-1.13.8-linux-x64",
         ManagedComponent::SpeakerSegmentationModel => "pyannote-segmentation-3.0-9403a690",
         ManagedComponent::SpeakerEmbeddingModel => "nemo-en-titanet-small",
+        ManagedComponent::WhisperModelSmall => "whisper-small-q5_1-multilingual-5359861",
     };
     ComponentInstallReport {
         component,

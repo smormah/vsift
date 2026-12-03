@@ -29,22 +29,24 @@ use crate::{
 /// `r7` (2026-11-20) adds the optional `ocr` group (W5b); `r8` (2026-11-21)
 /// adds the optional `speakers` group (W5c); `r9` (2026-11-30) re-pins
 /// `FFmpeg` to the 9.1 month-end build of 2026-11-30 (`n9.1-7`, `0.3.0-rc.4`,
-/// L-261).
-const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-11-30-r9";
+/// L-261); `r10` (2026-12-03) adds the optional `speech_small` group (Q2).
+const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-12-03-r10";
 /// The Windows x86-64 catalogue (ADR 0032). `r2` (2026-11-04) re-pins
 /// `FFmpeg` to the same month-end build as Ubuntu; `r3` (2026-11-09) points it
 /// at the repository's new owner, like Ubuntu's `r6`; `r4` (2026-11-20) adds
 /// whisper.cpp, `VSift`'s own build (decision D2), so the catalogue is complete;
 /// `r5` (2026-11-20) adds the optional `ocr` group (W5b); `r6` (2026-11-21) adds
 /// the optional `speakers` group (W5c); `r7` (2026-11-30) re-pins `FFmpeg` to
-/// the same 9.1 month-end build as Ubuntu's `r9`.
-const WINDOWS_CATALOGUE_REVISION: &str = "windows-x86_64-2026-11-30-r7";
+/// the same 9.1 month-end build as Ubuntu's `r9`; `r8` (2026-12-03) adds the
+/// optional `speech_small` group (Q2).
+const WINDOWS_CATALOGUE_REVISION: &str = "windows-x86_64-2026-12-03-r8";
 /// The macOS arm64 catalogue (ADR 0032). `r1` (2026-11-20) is the first
 /// revision: `FFmpeg` and whisper.cpp from `VSift`'s own engine releases, and
 /// the same model; `r2` (2026-11-20) adds the optional `ocr` group (W5b); `r3`
 /// (2026-11-21) adds the optional `speakers` group (W5c); `r4` (2026-11-30)
-/// re-pins `FFmpeg` to `VSift`'s build of the same 9.1 commit as the other pins.
-const MACOS_CATALOGUE_REVISION: &str = "macos-arm64-2026-11-30-r4";
+/// re-pins `FFmpeg` to `VSift`'s build of the same 9.1 commit as the other pins;
+/// `r5` (2026-12-03) adds the optional `speech_small` group (Q2).
+const MACOS_CATALOGUE_REVISION: &str = "macos-arm64-2026-12-03-r5";
 /// The publisher record of every engine `VSift` builds and publishes itself
 /// (`engines.yml`, ADR 0032 decision D): each archive is built twice and
 /// compared, attested, and pinned here from its release's `.inventory.json`.
@@ -178,7 +180,7 @@ const EXPECTED_OCR_RUNNER_DESCRIPTION: &str = "{\"record\":\"describe\",\"protoc
 
 /// Every reviewed publisher route of every catalogue, with the origin its
 /// redirects are held to: the only URLs a managed download ever starts from.
-const REVIEWED_ROUTES: [(&str, PublisherOrigin); 17] = [
+const REVIEWED_ROUTES: [(&str, PublisherOrigin); 18] = [
     (FFMPEG_URL, PublisherOrigin::GitHubRelease),
     (WHISPER_URL, PublisherOrigin::GitHubRelease),
     (MODEL_URL, PublisherOrigin::HuggingFaceModel),
@@ -196,6 +198,7 @@ const REVIEWED_ROUTES: [(&str, PublisherOrigin); 17] = [
     (SHERPA_MACOS_URL, PublisherOrigin::GitHubRelease),
     (SPEAKER_SEGMENTATION_URL, PublisherOrigin::HuggingFaceModel),
     (SPEAKER_EMBEDDING_URL, PublisherOrigin::GitHubRelease),
+    (MODEL_SMALL_Q5_1_URL, PublisherOrigin::HuggingFaceModel),
 ];
 
 /// Reviewed source data is internally inconsistent and must not produce a plan.
@@ -335,6 +338,7 @@ pub fn accepted_windows_catalogue() -> Result<AcceptedManagedCatalogue, ManagedC
             sherpa_artifact(&WINDOWS_SHERPA)?,
             speaker_segmentation_artifact()?,
             speaker_embedding_artifact()?,
+            speech_small_artifact()?,
         ],
         compatibility_policy()?,
         windows_superseded_versions(),
@@ -367,6 +371,7 @@ pub fn accepted_macos_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCat
             sherpa_artifact(&MACOS_SHERPA)?,
             speaker_segmentation_artifact()?,
             speaker_embedding_artifact()?,
+            speech_small_artifact()?,
         ],
         macos_compatibility_policy()?,
         macos_superseded_versions(),
@@ -427,6 +432,7 @@ pub fn accepted_ubuntu_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCa
         sherpa_artifact(&LINUX_SHERPA)?,
         speaker_segmentation_artifact()?,
         speaker_embedding_artifact()?,
+        speech_small_artifact()?,
     ];
     for artifact in artifacts.iter().chain(&optional_artifacts) {
         validate_layout(artifact)?;
@@ -972,7 +978,7 @@ impl ReviewedUbuntuAction {
                 .chain(named(ManagedRuntimeRole::Ffprobe))
                 .collect(),
             ManagedComponent::WhisperCli => named(ManagedRuntimeRole::WhisperCli).collect(),
-            ManagedComponent::WhisperModel => model
+            ManagedComponent::WhisperModel | ManagedComponent::WhisperModelSmall => model
                 .map(|name| vec![(ManagedRuntimeRole::SpeechModel, name)])
                 .unwrap_or_default(),
             ManagedComponent::JsRuntimeDeno => named(ManagedRuntimeRole::Deno).collect(),
@@ -2224,6 +2230,58 @@ fn model_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
     })
 }
 
+/// The reviewed profile the optional `speech_small` group installs (ADR 0017
+/// and ADR 0032, notes of 2026-12-03): one of the two `small` pins, chosen by
+/// the qualification of 2026-12-03. The other stays a reviewed profile a user
+/// may register with `setup configure-model`.
+const SPEECH_SMALL_PROFILE: ReviewedAsrModel = ReviewedAsrModel::SmallQ5_1;
+/// The managed version key of the `speech_small` group's model: the profile
+/// and the Hugging Face revision it is pinned at.
+const SPEECH_SMALL_VERSION: &str = "whisper-small-q5_1-multilingual-5359861";
+
+/// The `speech_small` group's one artifact: the reviewed `small` model file
+/// [`SPEECH_SMALL_PROFILE`] names, raw, at its pinned revision. The same on
+/// every target: a model is data, which every reviewed whisper.cpp build reads.
+fn speech_small_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
+    let model = reviewed_whisper_models()?
+        .into_iter()
+        .find(|model| model.profile == SPEECH_SMALL_PROFILE)
+        .ok_or(ManagedCatalogueError::InvalidIntegrity)?;
+    let revision_url = |kind: &str| {
+        model
+            .source_url
+            .split_once("/resolve/")
+            .and_then(|(repository, rest)| {
+                rest.split_once('/')
+                    .map(|(revision, _)| format!("{repository}/{kind}/{revision}"))
+            })
+            .ok_or(ManagedCatalogueError::InvalidPublisherSource)
+    };
+    Ok(AcceptedManagedArtifact {
+        component: ManagedComponent::WhisperModelSmall,
+        version: String::from(SPEECH_SMALL_VERSION),
+        publisher: String::from("ggerganov whisper.cpp model repository"),
+        source_url: String::from(model.source_url),
+        integrity: model.integrity,
+        format: ManagedArtifactFormat::RawFile,
+        archive_limits: None,
+        selected_files: Vec::new(),
+        archive_links: Vec::new(),
+        runtime_copies: Vec::new(),
+        licence: String::from("MIT (repository model-card disclosure)"),
+        notice_url: format!("{}/README.md", revision_url("blob")?),
+        source_code_url: revision_url("tree")?,
+        trust_limit: String::from(
+            "Pinned model bytes; accuracy, speed and memory measured by the P07 qualification and the real-media campaign (ADR 0017, note of 2026-12-03). The repository model card labels MIT.",
+        ),
+        files: vec![ReviewedManagedFile {
+            name: String::from(model.file_name),
+            integrity: model.integrity,
+            executable: false,
+        }],
+    })
+}
+
 /// The managed Deno runtime: the one executable of the publisher's zip.
 fn deno_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
     let integrity = integrity(DENO_ZIP_BYTES, DENO_ZIP_SHA256)?;
@@ -2359,6 +2417,74 @@ mod tests {
             SPEAKER_SEGMENTATION_SHA256,
             "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
         );
+    }
+
+    /// Q2 (ADR 0017 and ADR 0032, notes of 2026-12-03): the `speech_small`
+    /// group installs one raw model file, the reviewed `small_q5_1` pin, the
+    /// same artifact on every target, on a reviewed route, as a model (no
+    /// executable), with notice and source pages at its pinned revision.
+    #[test]
+    fn the_speech_small_group_is_the_reviewed_small_q5_1_model_on_every_target()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let reviewed = reviewed_whisper_models()?
+            .into_iter()
+            .find(|model| model.profile == ReviewedAsrModel::SmallQ5_1)
+            .ok_or("no small_q5_1 pin")?;
+        let mut artifacts = Vec::new();
+        for catalogue in [
+            accepted_ubuntu_catalogue()?,
+            accepted_windows_catalogue()?,
+            accepted_macos_catalogue()?,
+        ] {
+            assert!(
+                catalogue
+                    .artifacts
+                    .iter()
+                    .all(|artifact| artifact.component != ManagedComponent::WhisperModelSmall),
+                "the larger model is never a core component"
+            );
+            let small: Vec<_> = catalogue
+                .optional_artifacts
+                .into_iter()
+                .filter(|artifact| artifact.component == ManagedComponent::WhisperModelSmall)
+                .collect();
+            assert_eq!(small.len(), 1);
+            artifacts.extend(small);
+        }
+        for artifact in &artifacts {
+            assert_eq!(artifact, &artifacts[0]);
+        }
+        let artifact = &artifacts[0];
+        assert_eq!(artifact.integrity, reviewed.integrity);
+        assert_eq!(artifact.integrity.bytes(), 190_085_487);
+        assert_eq!(artifact.source_url, reviewed.source_url);
+        assert_eq!(artifact.version, "whisper-small-q5_1-multilingual-5359861");
+        assert_eq!(
+            artifact.format,
+            vsift_domain::ManagedArtifactFormat::RawFile
+        );
+        assert_eq!(artifact.files.len(), 1);
+        assert_eq!(artifact.files[0].name, "ggml-small-q5_1.bin");
+        assert!(!artifact.files[0].executable);
+        assert!(
+            REVIEWED_ROUTES
+                .iter()
+                .any(|(url, _)| *url == artifact.source_url)
+        );
+        let revision = "5359861c739e955e79d9a303bcbc70fb988958b1";
+        assert_eq!(
+            artifact.notice_url,
+            format!("https://huggingface.co/ggerganov/whisper.cpp/blob/{revision}/README.md")
+        );
+        assert_eq!(
+            artifact.source_code_url,
+            format!("https://huggingface.co/ggerganov/whisper.cpp/tree/{revision}")
+        );
+        assert_eq!(
+            whisper_model_profile(artifact.integrity.bytes(), artifact.integrity.sha256()),
+            AsrModelProfile::SmallQ5_1
+        );
+        Ok(())
     }
 
     /// D6: the quantized profile sits beside the default, in the same
@@ -2621,11 +2747,12 @@ mod tests {
                 ManagedComponent::OcrRunner,
                 ManagedComponent::SpeakerDiarizer,
                 ManagedComponent::SpeakerSegmentationModel,
-                ManagedComponent::SpeakerEmbeddingModel
+                ManagedComponent::SpeakerEmbeddingModel,
+                ManagedComponent::WhisperModelSmall
             ]
         );
         let [deno, yt_dlp, ..] = catalogue.optional_artifacts.as_slice() else {
-            return Err("six optional artifacts".into());
+            return Err("seven optional artifacts".into());
         };
         assert_eq!(deno.format, vsift_domain::ManagedArtifactFormat::Zip);
         assert_eq!(deno.integrity.bytes(), 41_596_794);
@@ -2738,11 +2865,11 @@ mod tests {
             accepted_catalogue(ManagedTarget::WindowsX86_64)?.ok_or("no Windows catalogue")?;
         assert_eq!(windows, accepted_windows_catalogue()?);
         assert_eq!(windows.target, ManagedTarget::WindowsX86_64);
-        assert_eq!(windows.revision, "windows-x86_64-2026-11-30-r7");
+        assert_eq!(windows.revision, "windows-x86_64-2026-12-03-r8");
         let macos = accepted_catalogue(ManagedTarget::MacOsArm64)?.ok_or("no macOS catalogue")?;
         assert_eq!(macos, accepted_macos_catalogue()?);
         assert_eq!(macos.target, ManagedTarget::MacOsArm64);
-        assert_eq!(macos.revision, "macos-arm64-2026-11-30-r4");
+        assert_eq!(macos.revision, "macos-arm64-2026-12-03-r5");
         for catalogue in [&windows, &macos] {
             let components: Vec<ManagedComponent> = catalogue
                 .artifacts
@@ -2750,7 +2877,8 @@ mod tests {
                 .map(|artifact| artifact.component)
                 .collect();
             assert_eq!(components, core);
-            // The optional groups of Windows and macOS are `ocr` and `speakers`.
+            // The optional groups of Windows and macOS are `ocr`, `speakers`
+            // and `speech_small`.
             let optional: Vec<ManagedComponent> = catalogue
                 .optional_artifacts
                 .iter()
@@ -2762,7 +2890,8 @@ mod tests {
                     ManagedComponent::OcrRunner,
                     ManagedComponent::SpeakerDiarizer,
                     ManagedComponent::SpeakerSegmentationModel,
-                    ManagedComponent::SpeakerEmbeddingModel
+                    ManagedComponent::SpeakerEmbeddingModel,
+                    ManagedComponent::WhisperModelSmall
                 ]
             );
             assert_eq!(catalogue.artifacts[2].integrity, pinned_whisper_model()?);

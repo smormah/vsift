@@ -607,7 +607,7 @@ fn an_unreviewed_model_is_refused_at_registration_and_the_previous_one_stays()
     let config = ConfigBase::new()?;
     let base = config.path();
     std::fs::create_dir_all(base)?;
-    let model = base.join("ggml-small.bin");
+    let model = base.join("ggml-medium.bin");
     std::fs::write(&model, b"a whisper.cpp model VSift has not reviewed")?;
     let register = || -> Result<std::process::Output, Box<dyn std::error::Error>> {
         Ok(with_config_base(&mut Command::cargo_bin("vsift")?, base)
@@ -626,7 +626,7 @@ fn an_unreviewed_model_is_refused_at_registration_and_the_previous_one_stays()
             vsift_contract::MODEL_NOT_REVIEWED_REMEDIATION
         );
         let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(!stdout.contains("ggml-small"), "the path was printed");
+        assert!(!stdout.contains("ggml-medium"), "the path was printed");
         Ok(())
     };
 

@@ -321,6 +321,13 @@ fn the_optional_components_are_listed_rolled_back_and_removed_like_the_core() ->
             "speaker-fixture-1",
         )?);
     }
+    // The `speech_small` group's model likewise (ADR 0032, note of 2026-12-03).
+    drop(publish_component(
+        &store,
+        &guard,
+        ManagedComponent::WhisperModelSmall,
+        "whisper-small-fixture-1",
+    )?);
     let maintainer = GuardedManagedStore::new(&store, &guard);
 
     let inventory = maintainer.inventory()?.ok_or("no root")?;
