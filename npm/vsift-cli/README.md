@@ -18,34 +18,57 @@ or Bun 1.2 or later, runs the launcher.
 
 ## Which version you get
 
-**Version 0.2.4 is the hot fix of 0.2.3**, and the commands above, without a tag, install it: it
-replaces 0.2.3 under the dist-tag `latest`, where 0.2.0 (2026-10-09) was the first release and 0.2.1
-(2026-10-15), 0.2.2 (2026-10-18) and 0.2.3 (2026-10-25) the ones before this. It has not been announced. Yarn 4 holds back a version for a day after it is
-published, so Yarn users get 0.2.4 a day after the publish (the installation guide has the setting that lets it through).
+**Version 0.3.0 is the minor release after 0.2.4**, and the commands above, without a tag, install it: it
+replaces 0.2.4 under the dist-tag `latest`, where 0.2.0 (2026-10-09) was the first release and 0.2.1
+(2026-10-15), 0.2.2 (2026-10-18), 0.2.3 (2026-10-25) and 0.2.4 (2026-11-05) the ones before this. Yarn 4 holds back a version for a day after it is
+published, so Yarn users get 0.3.0 a day after the publish (the installation guide has the setting that lets it through).
 
-The dist-tag `next` is for release candidates and you do not need it: it names `0.2.4-rc.1`,
-the release candidate that 0.2.4 was built from, or a later candidate or release. The older
+The dist-tag `next` is for release candidates and you do not need it: it names `0.3.0-rc.4`,
+the release candidate that 0.3.0 was built from, or a later candidate or release. The older
 candidates stay published; `0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.1-rc.3` and `0.2.2-rc.1` are deprecated and superseded, and so are `0.2.3-rc.1` and `0.2.4-rc.1` since 2026-11-06.
-The release candidates of later releases go to `next` when they are published and never to `latest`. The first
-candidate of the next release, `0.3.0-rc.1`, was cut on 2026-11-24; until 0.3.0 itself is published, a plain install gets 0.2.4.
+The four candidates of 0.3.0, `0.3.0-rc.1` to `0.3.0-rc.4`, stay published too and are deprecated since 2026-12-02; you do not need any of them.
+The release candidates of later releases go to `next` when they are published and never to `latest`.
 
-## What changed since 0.2.3
+## What changed since 0.2.4
 
-The changelog has the detail. In short: a new managed install on Ubuntu gets a newer, reviewed FFmpeg (9.0.2 plus 39
-commits, a build of 2026-10-31, in place of the build of 2026-08-31), which carries the upstream memory-safety fixes
-made since in code VSift runs (the VP8, VP9, H.264, Opus and AAC decoders, the MP4 key atom and a Matroska duration
-overflow). A machine set up by 0.2.3 or earlier keeps its FFmpeg, and `vsift setup check` says it is older than the
-reviewed one until you run `vsift setup plan` and `vsift setup install` again. **One flaw is not fixed:** an MP4 with
-very many `pssh` boxes (CVE-2026-107678) can keep FFmpeg busy; the fix is on FFmpeg's development line only, and
-VSift's time bound ends the work after about 15 seconds without fixing the flaw. Five other FFmpeg security records are not fixed by this build either. No command or JSON field changed. The agent skill did not change.
+The changelog has the detail. In short:
+
+- **One command for a video.** `vsift ./meeting.mp4` writes a transcript, subtitles and the moments the screen
+  changed beside the video, shows how far it has got, keeps the run when you press Ctrl-C and continues it when you
+  run the command again.
+- **Setting up.** Plain `vsift setup` checks what is there, offers what is missing and installs it on your yes.
+  VSift now installs FFmpeg, whisper.cpp and the speech model for you on Windows x64 and macOS on Apple silicon as
+  well as on Ubuntu 24.04, and two optional parts the same way: on-screen text and speaker labels.
+- **New questions you can ask:** who said what, what the screen showed (searchable with the speech), what changed on
+  screen between two times, when something happened in the world (from the recording's own time or a clock on the
+  screen), one search over the recordings you kept, and a video from a link (a direct `https://` link to the file,
+  or a public video page through a yt-dlp you add yourself).
+- **Long recordings.** `vsift job start` runs a long transcription in the background and says how it is going within
+  seconds; the finished part can be read and searched while the rest runs.
+- **For AI assistants.** Help that starts with the person and says how to cite; `vsift skill install` puts the agent
+  skill where each client reads it; `handoff skeleton` and `handoff finish` start and close a checked report.
+- **A newer FFmpeg.** The FFmpeg VSift installs for you moves to the 9.1 line on every system (a build of
+  2026-11-30). It has the fixes of four High FFmpeg security records that the build of 0.2.4 lacks, and of the MP4
+  with very many `pssh` boxes (CVE-2026-107678) that 0.2.4 left open. A machine set up by 0.2.4 or earlier keeps
+  its FFmpeg, and `vsift setup check` says it is superseded for security fixes until you run `vsift setup plan` and
+  `vsift setup install` again. On a new Ubuntu machine the managed install works again: 0.2.3 and 0.2.4 cannot
+  fetch their FFmpeg since the builds repository moved.
+
+No command or JSON field was removed; the changes are additive. The agent skill changed.
 
 ## What was not tried
 
-0.2.4 is built from the same source as the release candidate `0.2.4-rc.1` and differs from it
+0.3.0 is built from the same source as the release candidate `0.3.0-rc.4` and differs from it
 only in its version numbers, this README and the installation guide. That candidate was tried on hosted runners, on a
-synthetic corpus and a synthetic voice; **no long runs were made before its publish; the checks run on it were** the install and upgrade checks, the managed install, the test with deliberately malformed and malicious files,
-the local speech recognition accuracy set and the dependency scan. Seven evidence items were waived by the maintainer for this release only (among them the fuzzing hour, the stress and the agent-trial runs, which run in the next window), and two standing waivers carry. The executables of 0.2.4 itself are checked after its publish. The accuracy set with noisy speech was not run on hosted macOS runners. The agent skill is unchanged, so its trials were not run again; in the earlier trials without the skill, a smaller model often stated the right facts without citing the
-identifiers VSift returned for them (the help is to say how; the agent skill does). Two things were not tried before this release, and it ships without them:
+synthetic corpus and a synthetic voice, with a few real recordings for on-screen text and speaker labels: the installs
+and upgrades, the managed install on all three systems, the journeys on all three systems, the test with
+deliberately malformed and malicious files, the local speech recognition accuracy set and the dependency scan passed.
+**The long runs did not run on it:** the fuzzing hour, the load run, the power-loss and durability campaigns and the
+runbook walk passed on an earlier candidate, and the maintainer waived them for this one; the stress run is waived
+for 0.3.0 (one slow repetition under load on Windows, with the right answer); the agent-trial runs passed on the
+candidate before it, whose skill is this release's. None of those waivers is a pass. The executables of 0.3.0 itself
+were checked after its publish, on 2026-12-02, and passed. The accuracy set with noisy speech was not run on hosted macOS runners. Two things were
+not tried before this release, and it ships without them:
 
 - **Windows Smart App Control, SmartScreen and macOS Gatekeeper** have not been seen reacting
   to VSift, and no machine without a developer's tools has installed this package. The

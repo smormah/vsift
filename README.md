@@ -14,11 +14,11 @@ You need Node.js 22 or later.
 
 ```console
 npm install --global vsift-cli
-vsift setup check
-vsift ingest ./your-video.mp4
+vsift setup
+vsift ./your-video.mp4
 ```
 
-`vsift setup check` tells you what is missing for video (FFmpeg) and speech (whisper.cpp and a model), and exactly how to fix it. On Ubuntu 24.04 x64 VSift can install them for you (`vsift setup plan`, then `vsift setup install`) and installs nothing until you accept its plan; elsewhere you install them yourself and register them once.
+`vsift setup` checks what your computer has and sets up video and speech for you. It shows what it would download and installs nothing until you say yes. It can install them on Windows x64, macOS on Apple silicon and Ubuntu 24.04 x64; elsewhere you install them yourself and register them once. `vsift ./your-video.mp4` then writes a transcript, subtitles and the moments the screen changed beside the video.
 
 [**Install the tools yourself**](#install-the-tools-yourself) · [**Use it with your AI assistant**](#use-it-with-your-ai-assistant) · [**Already have a transcript?**](#already-have-a-transcript) · [**Without Node.js**](#without-nodejs)
 
@@ -246,7 +246,7 @@ vsift transcript get <session> --from 0 --to 600000000
 vsift search <session> --query "budget"
 ```
 
-Local transcription needs whisper.cpp and a model; `vsift setup check` says whether they are in place, and on systems other than Ubuntu 24.04 x64 you point VSift at your own copy. Add `--json` for output a program can read. The [user guide](docs/guide/index.md) walks through a first investigation step by step.
+Local transcription needs whisper.cpp and a model; `vsift setup check` says whether they are in place, and on systems other than Windows x64, macOS on Apple silicon and Ubuntu 24.04 x64 you point VSift at your own copy. Add `--json` for output a program can read. The [user guide](docs/guide/index.md) walks through a first investigation step by step.
 
 ## How it works
 
@@ -294,17 +294,17 @@ VSift is built in public, with its reasoning written down. The claims on this pa
 
 ## Honest status
 
-VSift is at **0.2.4**, a hot fix of 0.2.3 published on 5 November 2026, and it is not announced. `npm install vsift-cli` installs it.
+VSift is at **0.3.0**, the minor release published on 2 December 2026, and it is not announced. `npm install vsift-cli` installs it.
 
-- **Works today:** the whole journey above, on recordings you point it at: ingest, transcript import or local recognition, search, visual candidates, frames, crops, audio, recoverable jobs, a worker-host mode for supervisors, `handoff check`, and installation from npm or native archives.
-- **R0 is complete.** Its fifteen work packets, P00 to P14, are done, and the release qualification (P14) was recorded complete on 2026-10-10. For 0.2.4, nine of the twenty evidence items are waived, not passed: seven for this release only, two standing. The evidence gathered so far, with its gaps, is recorded in the release evidence ledger ([`p14-evidence-ledger.json`](docs/planning/p14-evidence-ledger.json)), and the [0.2.4 release notes](https://github.com/smormah/vsift/releases/tag/v0.2.4) say what was not shown.
+- **Works today:** the whole journey above, on recordings you point it at: one command for a video (`vsift <video>`), the guided `vsift setup`, ingest from a file or a link, transcript import or local recognition, speaker labels, on-screen text, search, what changed on screen, clock times, visual candidates, frames, crops, audio, background jobs with progress, search across kept sessions, a worker-host mode for supervisors, `handoff check`, and installation from npm or native archives.
+- **R0 is complete.** Its fifteen work packets, P00 to P14, are done, and the release qualification (P14) was recorded complete on 2026-10-10. For 0.3.0, nine of the twenty evidence items are waived, not passed: seven for this release only, two standing. The evidence gathered so far, with its gaps, is recorded in the release evidence ledger ([`p14-evidence-ledger.json`](docs/planning/p14-evidence-ledger.json)), and the [0.3.0 release notes](https://github.com/smormah/vsift/releases/tag/v0.3.0) say what was not shown.
 - **Measured mostly on a synthetic corpus.** Accuracy figures come from synthetic recordings and a synthetic voice; since 0.2.3 a handful of real recordings are tested too, with hand-made labels. The first real recordings tried found the two transcription defects that 0.2.1 changes ([#353](https://github.com/smormah/vsift/issues/353), [#359](https://github.com/smormah/vsift/issues/359)).
-- **Platforms:** built for Windows 11 x64, macOS 15 (Apple silicon) and Linux x64. On hosted test machines the published 0.2.4 installed with npm, pnpm, Yarn and Bun on all three and ran the speech and screen-change journeys, and on hosted macOS the noisy-speech set is left out because it does not fit that runner ([L-230](docs/planning/known-limits.md#l-230)). A hosted machine is not a clean one, and nobody has yet run VSift on a Mac. Windows Smart App Control, a clean machine and macOS Gatekeeper were not tried, so these machines are R0 targets, not yet a supported platform. Managed tool installation is tested on Ubuntu 24.04 x64 only. Codex's Windows sandbox cannot run VSift today ([#204](https://github.com/smormah/vsift/issues/204)). The [support matrix](docs/planning/support-and-resource-profiles.md) lists what each machine has shown and what is still missing.
+- **Platforms:** built for Windows 11 x64, macOS 15 (Apple silicon) and Linux x64. On hosted test machines the published 0.3.0 installed with npm, pnpm, Yarn and Bun on all three and ran the speech and screen-change journeys, and on hosted macOS the noisy-speech set is left out because it does not fit that runner ([L-230](docs/planning/known-limits.md#l-230)). A hosted machine is not a clean one, and nobody has yet run VSift on a Mac. Windows Smart App Control, a clean machine and macOS Gatekeeper were not tried, so these machines are R0 targets, not yet a supported platform. Managed tool installation is tested on hosted Ubuntu 24.04 x64, Windows x64 and macOS (Apple silicon) machines. Codex's Windows sandbox cannot run VSift today ([#204](https://github.com/smormah/vsift/issues/204)). The [support matrix](docs/planning/support-and-resource-profiles.md) lists what each machine has shown and what is still missing.
 - **The executables are not code-signed or notarized.** Windows SmartScreen or macOS Gatekeeper may warn about a file you download directly; the [installation guide](docs/operations/install.md) says what to expect and how to verify a download instead.
-- **What is next:** 0.3.0, cut when its scope is merged and the checks before the cut pass, and about 27 November at the latest, is to add on-screen text, speaker labels, online links, clock times, what changed on screen, search across kept sessions and progress during long transcriptions. A feature that is not ready at the cut moves to the next release, so read these as plans. 1.0.0 follows with the first promise of API stability, and then [R1](docs/planning/r1-industrial-capability-expansion.md) adds managed cross-video indexing, enrichment, reconstruction and operated worker growth.
+- **What is next:** 1.0.0, with the first promise of API stability, the language of each chunk of a recording and adversarial evidence for the worker's isolation. Then [R1](docs/planning/r1-industrial-capability-expansion.md) adds managed cross-video indexing, enrichment, reconstruction and operated worker growth.
 
 <p align="center">
-  <img src="docs/assets/readme/roadmap.svg" alt="Roadmap. R0, done: work packets P00 to P14, each with its evidence, and 0.2.0, the R0 release, on 10 October 2026. The 0.2.x line: 0.2.3 with Windows fixes, a whisper.cpp update and tests on real recordings; 0.2.4 now, on npm latest, with the FFmpeg update. 0.3.0, planned: on-screen text, speakers, online links, clock times, what changed on screen, search across kept sessions and progress on long recordings. Then 1.0.0, planned, with the first promise of API stability, and work packets P15 to P20 for cross-video indexing, enrichment and workers. Planned steps are plans, not dates." width="100%">
+  <img src="docs/assets/readme/roadmap.svg" alt="Roadmap. R0, done: work packets P00 to P14, each with its evidence, and 0.2.0, the R0 release, on 10 October 2026. The 0.2.x line, done: 0.2.3 with Windows fixes, a whisper.cpp update and tests on real recordings; 0.2.4 with the FFmpeg update. 0.3.0 now, on npm latest since 2 December 2026: on-screen text, speakers, online links, clock times, what changed on screen, search across kept sessions and progress on long recordings. Then 1.0.0, planned, with the first promise of API stability, and work packets P15 to P20 for cross-video indexing, enrichment and workers. Planned steps are plans, not dates." width="100%">
 </p>
 
 The roadmap comes from the [delivery ledger](docs/planning/delivery-ledger.json), [ADR 0024](docs/decisions/0024-r0-qualification-and-release-candidate.md) for the release steps, [ADR 0027](docs/decisions/0027-the-road-to-1-0.md) and the [release calendar](docs/planning/backlog-iterations.md) for the road to 1.0, and the [R1 plan](docs/planning/r1-industrial-capability-expansion.md).
