@@ -315,6 +315,21 @@ the SHA-256 of its text, so two runs can be compared segment by segment from the
   read a seam finding without a local run. **Only for a public, openly licensed item**, by the rule that keeps crops: never a
   private item's (the campaign refuses `--keep-segments` with `--private-manifest`, and a test drives a private item and one
   without an open licence and finds nothing written).
+  With `-f mode=speakers` (0.4.0, #660; [`real-media-speakers.cjs`](../../tools/p14-campaigns/real-media-speakers.cjs)) it
+  runs, instead of the campaign, `vsift transcript speakers` **through the CLI** on ranges that end while someone is still
+  speaking, which `0.3.0` refused with `MISSING_CAPABILITY`. For RM06 and RM11 (the default when `items` is empty) it labels
+  each whole recording; a copy of RM06's first 320 s, cut on the runner and ending inside a speaker's turn of 277 to 368 s;
+  RM06 to 320 s; and RM11 from 830 s and from 850 s to 870 s, inside a turn of 838.5 to 887.9 s (the turns are those of the
+  listened references `tools/p16_speakers_rm*_reference.json`, and a test checks each edge against them). Another item is
+  labelled whole only. The commit's `vsift` installs the core and the speaker-labels extra itself, through the setup door
+  (`vsift setup --unattended --install video,speech --include speaker-labels`) from the reviewed catalogue's pins, with its own
+  per-user folders and an empty `PATH`. **The job fails** unless every run exits 0 with at least one label over exactly the
+  range asked for (a whole recording's within a second of its duration); a failure prints its code and remediation, never
+  transcript text. With `-f control_version=0.3.0` the same cut and range to 320 s also run on that published release
+  (installed from the registry with scripts disabled), in its own folders: its rows say whether they reached the defect and
+  never fail the job. The artifact keeps, under `speakers/`, each `transcript speakers` answer (labels and times only),
+  `speakers.json` (every verdict, and for the cut whether its last segment is labelled) and `summary.md`, the table of the
+  release candidate's speaker plan. It is the real-media proof of #660 for each release candidate.
   It fetches the approved items with `real-media.cjs cross-check` into the runner's temporary folder **from the test-media
   release**, never from Wikimedia (a pinned item must match
   its pin; one not yet pinned is pinned there and its SHA-256 printed, which is the hosted cross-check of a pin made

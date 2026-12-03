@@ -2356,7 +2356,7 @@ it cannot be packaged for crates.io as it is.**
 
 *Since P14 PR 8 (2026-10-02):* the same holds for a stable version, and latest is what a
  part-way publish leaves half moved: the packages published so far already have latest at the
- new version, and sift-cli, published last and the one users install, still has the old one
+ new version, and vsift-cli, published last and the one users install, still has the old one
  until the re-run completes. The re-run's pre-check accepts latest being the version itself.
  The stable path itself is [L-105](#l-105).
 
