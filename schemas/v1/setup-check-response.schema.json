@@ -27,13 +27,13 @@
           "required": ["status", "profile"],
           "properties": {
             "status": { "enum": ["not_selected", "unreadable", "unrecognised", "known_pinned"] },
-            "profile": { "enum": [null, "base", "base_q5_1"] }
+            "profile": { "enum": [null, "base", "base_q5_1", "small", "small_q5_1"] }
           },
           "oneOf": [
             {
               "properties": {
                 "status": { "const": "known_pinned" },
-                "profile": { "enum": ["base", "base_q5_1"] }
+                "profile": { "enum": ["base", "base_q5_1", "small", "small_q5_1"] }
               }
             },
             {

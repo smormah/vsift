@@ -327,6 +327,14 @@ pub enum AsrModelProfile {
     /// model: about 40% of its size, for machines where the default does not
     /// fit (maintainer decision D6).
     BaseQ5_1,
+    /// The pinned multilingual whisper `small` model: about three times the
+    /// size of `base` and slower, for recordings where `base` mishears terms
+    /// (ADR 0017, note of 2026-12-03).
+    Small,
+    /// The pinned 5-bit (`q5_1`) quantization of the multilingual `small`
+    /// model: about 40% of its size, close to its accuracy (ADR 0017, note of
+    /// 2026-12-03).
+    SmallQ5_1,
     /// A model file whose bytes match no reviewed profile.
     Unreviewed,
 }
@@ -338,6 +346,8 @@ impl AsrModelProfile {
         match self {
             Self::Base => "base",
             Self::BaseQ5_1 => "base_q5_1",
+            Self::Small => "small",
+            Self::SmallQ5_1 => "small_q5_1",
             Self::Unreviewed => "unreviewed",
         }
     }
@@ -348,6 +358,8 @@ impl AsrModelProfile {
         match self {
             Self::Base => Some(ReviewedAsrModel::Base),
             Self::BaseQ5_1 => Some(ReviewedAsrModel::BaseQ5_1),
+            Self::Small => Some(ReviewedAsrModel::Small),
+            Self::SmallQ5_1 => Some(ReviewedAsrModel::SmallQ5_1),
             Self::Unreviewed => None,
         }
     }
@@ -366,11 +378,16 @@ pub enum ReviewedAsrModel {
     Base,
     /// The `q5_1` quantization of the multilingual `base` model.
     BaseQ5_1,
+    /// The multilingual whisper `small` model.
+    Small,
+    /// The `q5_1` quantization of the multilingual `small` model.
+    SmallQ5_1,
 }
 
 impl ReviewedAsrModel {
-    /// Every reviewed profile, default first.
-    pub const ALL: [Self; 2] = [Self::Base, Self::BaseQ5_1];
+    /// Every reviewed profile, default first, then by size within each
+    /// model family: `base`'s two, then `small`'s two.
+    pub const ALL: [Self; 4] = [Self::Base, Self::BaseQ5_1, Self::SmallQ5_1, Self::Small];
 
     /// The model profile recorded in provenance.
     #[must_use]
@@ -378,6 +395,8 @@ impl ReviewedAsrModel {
         match self {
             Self::Base => AsrModelProfile::Base,
             Self::BaseQ5_1 => AsrModelProfile::BaseQ5_1,
+            Self::Small => AsrModelProfile::Small,
+            Self::SmallQ5_1 => AsrModelProfile::SmallQ5_1,
         }
     }
 

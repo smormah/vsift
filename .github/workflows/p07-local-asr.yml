@@ -11,6 +11,10 @@ on:
         description: 'With the tag: the archive SHA-256 from its .inventory.json (the run fetches the archive and inventory from the release and refuses any disagreement).'
         type: string
         default: ''
+      larger_profiles:
+        description: 'Also stage and measure the reviewed small profiles (small_q5_1, 190 MB, and small, 488 MB) in the T-04 qualification step (ADR 0017, note of 2026-12-03). It adds about an hour a leg. The weekly run measures base and base_q5_1 only.'
+        type: boolean
+        default: false
   schedule:
     # Weekly, Monday 04:17 UTC: the reviewed binaries and models are pinned,
     # so a change here means a runner image or VSift change, not new inputs.
@@ -28,7 +32,7 @@ jobs:
   local-asr:
     name: Local ASR (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ inputs.larger_profiles && 240 || 120 }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,6 +53,7 @@ jobs:
         env:
           VSIFT_WHISPER_WINDOWS_TAG: ${{ inputs.vsift_whisper_windows_tag }}
           VSIFT_WHISPER_WINDOWS_ARCHIVE_SHA256: ${{ inputs.vsift_whisper_windows_archive_sha256 }}
+          VSIFT_STAGE_LARGER_MODELS: ${{ inputs.larger_profiles && 'small_q5_1 small' || '' }}
         run: python tools/p07_local_asr_tools.py "${{ runner.temp }}/vsift-p07-local-asr"
 
       - name: Show toolchain and host
@@ -82,7 +87,7 @@ jobs:
       - name: Providers in a folder deeper than MAX_PATH (base)
         run: cargo test --release --locked -p vsift-infrastructure --test long_provider_paths -- --ignored --nocapture
 
-      - name: T-04 accuracy, timing and memory for both profiles
+      - name: T-04 accuracy, timing and memory for every staged profile
         run: cargo test --release --locked -p vsift-infrastructure --test p07_asr_qualification -- --ignored --nocapture
 
       - name: Upload reports

@@ -10,6 +10,8 @@
 //! VSIFT_TEST_WHISPER_CLI=<absolute whisper-cli path>
 //! VSIFT_TEST_WHISPER_MODEL=<absolute ggml-base.bin path>
 //! VSIFT_TEST_WHISPER_MODEL_Q5_1=<absolute ggml-base-q5_1.bin path>   # optional
+//! VSIFT_TEST_WHISPER_MODEL_SMALL_Q5_1=<absolute ggml-small-q5_1.bin path>   # optional
+//! VSIFT_TEST_WHISPER_MODEL_SMALL=<absolute ggml-small.bin path>   # optional
 //! cargo test --release -p vsift-infrastructure --locked --test p07_asr_qualification -- --ignored --nocapture
 //! ```
 //!
@@ -46,6 +48,12 @@
 //! rate is gated (maintainer decision, 2026-10-20, issue #150): at most 10% at
 //! 20 and 10 dB and 15% at 5 dB (`NOISY_SET_WER_LIMITS_BP`). The clean level,
 //! the critical terms, the noise-only words and `base_q5_1` are reported only.
+//!
+//! The two `small` profiles (ADR 0017, note of 2026-12-03) are measured only
+//! when their variables are set, and are reported only, like `base_q5_1`. Each
+//! profile's report also carries its model file's size (`download_bytes`) and
+//! its critical-term recall over the corpus clips (`critical_term_recall`),
+//! so the profiles can be compared in one table.
 
 mod asr_scoring;
 
@@ -106,6 +114,13 @@ const NOISY_SET_SKIP_HOSTED_MACOS: &str = "hosted-macos";
 /// of its noise-only clips or the job's time limit. `P07 local ASR` measures
 /// and gates the set on Ubuntu and Windows.
 const NOISY_SET_SKIPPED_REASON: &str = "not run on hosted macOS (issue #520, known limit L-230): the runner is too slow for its 120 s chunk deadline and the job's time limit; measured and gated on hosted Ubuntu and Windows by P07 local ASR";
+/// The variables naming the optional profiles' model files, in the order
+/// they are measured after `base` (smallest first within each family).
+const OPTIONAL_MODEL_VARIABLES: [&str; 3] = [
+    "VSIFT_TEST_WHISPER_MODEL_Q5_1",
+    "VSIFT_TEST_WHISPER_MODEL_SMALL_Q5_1",
+    "VSIFT_TEST_WHISPER_MODEL_SMALL",
+];
 /// Target length of the concatenated timing clip.
 const TIMING_CLIP_TARGET_US: u64 = 180_000_000;
 const UTTERANCE_GAP_US: u64 = 300_000;
@@ -941,6 +956,17 @@ fn percent(basis_points: usize) -> String {
     format!("{}.{:02}%", basis_points / 100, basis_points % 100)
 }
 
+/// The spoken critical terms the fixtures' reports found, and how many were
+/// spoken: each fixture's `found` and `missed` lists together are its spoken
+/// terms (visual-only terms are listed apart and not counted).
+fn term_recall(fixtures: &[Value]) -> (usize, usize) {
+    let count = |fixture: &Value, key: &str| fixture[key].as_array().map_or(0, Vec::len);
+    fixtures.iter().fold((0, 0), |(found, spoken), fixture| {
+        let hit = count(fixture, "found");
+        (found + hit, spoken + hit + count(fixture, "missed"))
+    })
+}
+
 /// Accuracy of one profile over every speech clip.
 async fn accuracy(
     bench: &Bench,
@@ -1168,7 +1194,7 @@ async fn noisy_speech_set(
 }
 
 #[tokio::test]
-#[ignore = "requires VSIFT_TEST_WHISPER_CLI, VSIFT_TEST_WHISPER_MODEL (and optionally VSIFT_TEST_WHISPER_MODEL_Q5_1) and FFmpeg/FFprobe on PATH; use --release"]
+#[ignore = "requires VSIFT_TEST_WHISPER_CLI, VSIFT_TEST_WHISPER_MODEL (and optionally VSIFT_TEST_WHISPER_MODEL_Q5_1, _SMALL_Q5_1 and _SMALL) and FFmpeg/FFprobe on PATH; use --release"]
 #[allow(
     clippy::too_many_lines,
     reason = "One qualification run per profile, reported as it runs"
@@ -1189,8 +1215,10 @@ async fn local_asr_accuracy_timing_and_memory() -> TestResult {
         .collect();
     let (timing_clip, timing_order) = bench.timing_clip(&utterances)?;
     let mut models = vec![required_path("VSIFT_TEST_WHISPER_MODEL")?];
-    if let Ok(quantized) = required_path("VSIFT_TEST_WHISPER_MODEL_Q5_1") {
-        models.push(quantized);
+    for optional in OPTIONAL_MODEL_VARIABLES {
+        if let Ok(model) = required_path(optional) {
+            models.push(model);
+        }
     }
 
     let mut profiles = Vec::new();
@@ -1207,6 +1235,8 @@ async fn local_asr_accuracy_timing_and_memory() -> TestResult {
 
         let (fixtures, clean, noisy, unexpected) =
             accuracy(&bench, &recognizer, &identity, &expectations, &variants).await?;
+        let (terms_found, terms_spoken) = term_recall(&fixtures);
+        let download_bytes = fs::metadata(model)?.len();
         let noisy_set_report = if skip_noisy_set {
             println!("  noisy-speech set: SKIPPED, {NOISY_SET_SKIPPED_REASON}");
             json!({
@@ -1267,9 +1297,10 @@ async fn local_asr_accuracy_timing_and_memory() -> TestResult {
             }
         }
         println!(
-            "  clean WER {}, F08 WER {}, unexpected misses {unexpected:?}, load {load_ms:.0} ms, RTF {}.{:03}, peak {} MiB",
+            "  clean WER {}, F08 WER {}, terms {terms_found}/{terms_spoken}, unexpected misses {unexpected:?}, {} MiB file, load {load_ms:.0} ms, RTF {}.{:03}, peak {} MiB",
             percent(clean.wer_basis_points()),
             percent(noisy.wer_basis_points()),
+            download_bytes / MIB,
             rtf_milli / 1_000,
             rtf_milli % 1_000,
             peak.map_or_else(
@@ -1281,6 +1312,13 @@ async fn local_asr_accuracy_timing_and_memory() -> TestResult {
             "profile": profile.identifier(),
             "model_sha256": identity.model.sha256().as_str(),
             "gates_enforced": profile == AsrModelProfile::Base,
+            "download_bytes": download_bytes,
+            "critical_term_recall": {
+                "found": terms_found,
+                "spoken": terms_spoken,
+                "percent": percent(terms_found * 10_000 / terms_spoken.max(1)),
+                "over": "the spoken critical terms of every corpus speech clip, noisy F08 included, known misses counted as misses",
+            },
             "accuracy": {
                 "clean_pooled": {
                     "reference_words": clean.reference_words,

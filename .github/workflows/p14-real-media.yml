@@ -104,6 +104,10 @@ on:
         description: Mode speakers only, a published release to run as a control on the same cases (for example "0.3.0"); its rows never fail the job; empty runs none
         type: string
         default: ""
+      model_profiles:
+        description: Mode campaign only. The reviewed speech-model profiles to run the campaign with, one whole campaign each, separated by spaces (base, base_q5_1, small_q5_1, small; ADR 0017, note of 2026-12-03). A profile other than base reports under report/<profile>/
+        type: string
+        default: base
 
 permissions: {}
 
@@ -179,6 +183,26 @@ jobs:
           done
           echo "ITEM_ARGUMENTS=$arguments" >> "$GITHUB_ENV"
 
+      - name: Choose the speech-model profiles (ADR 0017, note of 2026-12-03)
+        env:
+          PROFILES: ${{ inputs.model_profiles }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          profiles=""
+          larger=""
+          for profile in ${PROFILES:-base}; do
+            case "$profile" in
+              base|base_q5_1) ;;
+              small|small_q5_1) larger="$larger $profile";;
+              *) echo "a profile is base, base_q5_1, small_q5_1 or small"; exit 1;;
+            esac
+            profiles="$profiles $profile"
+          done
+          if [ "$profiles" != " base" ] && [ "$MODE" != campaign ]; then echo "model_profiles other than base run with mode campaign only"; exit 1; fi
+          echo "MODEL_PROFILES=$profiles" >> "$GITHUB_ENV"
+          echo "VSIFT_STAGE_LARGER_MODELS=$larger" >> "$GITHUB_ENV"
+
       - name: Choose the segments to keep (#485)
         env:
           KEEP: ${{ inputs.keep_segments }}
@@ -197,7 +221,7 @@ jobs:
           # shellcheck disable=SC2086
           node tools/p14-campaigns/real-media.cjs cross-check "$RUNNER_TEMP/real-media" $ITEM_ARGUMENTS | tee "$RUNNER_TEMP/cross-check.txt"
 
-      - name: Stage pinned FFmpeg, whisper.cpp v1.9.2 and both pinned models
+      - name: Stage pinned FFmpeg, whisper.cpp v1.9.5, both base models and any small one chosen
         run: python tools/p07_local_asr_tools.py "${{ runner.temp }}/vsift-tools"
 
       - name: Build the commit's vsift
@@ -208,18 +232,30 @@ jobs:
         if: inputs.mode == 'campaign' || inputs.mode == 'both'
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/work"
-          # shellcheck disable=SC2086
-          node tools/p14-campaigns/real-media-campaign.cjs \
-            --vsift "$GITHUB_WORKSPACE/target/release/vsift" \
-            --media "$RUNNER_TEMP/real-media" \
-            --work "$RUNNER_TEMP/work" \
-            --ffmpeg "$(command -v ffmpeg)" \
-            --ffprobe "$(command -v ffprobe)" \
-            --whisper "$VSIFT_TEST_WHISPER_CLI" \
-            --model "$VSIFT_TEST_WHISPER_MODEL" \
-            --available-only \
-            $ITEM_ARGUMENTS $KEEP_ARGUMENTS
+          # One whole campaign per chosen profile: base under work/ as before,
+          # any other under work-<profile>/ (reported under report/<profile>/).
+          for profile in $MODEL_PROFILES; do
+            case "$profile" in
+              base) model="$VSIFT_TEST_WHISPER_MODEL"; work="$RUNNER_TEMP/work";;
+              base_q5_1) model="$VSIFT_TEST_WHISPER_MODEL_Q5_1"; work="$RUNNER_TEMP/work-$profile";;
+              small_q5_1) model="$VSIFT_TEST_WHISPER_MODEL_SMALL_Q5_1"; work="$RUNNER_TEMP/work-$profile";;
+              small) model="$VSIFT_TEST_WHISPER_MODEL_SMALL"; work="$RUNNER_TEMP/work-$profile";;
+              *) echo "unreviewed profile $profile"; exit 1;;
+            esac
+            echo "campaign with the $profile model"
+            mkdir -p "$work"
+            # shellcheck disable=SC2086
+            node tools/p14-campaigns/real-media-campaign.cjs \
+              --vsift "$GITHUB_WORKSPACE/target/release/vsift" \
+              --media "$RUNNER_TEMP/real-media" \
+              --work "$work" \
+              --ffmpeg "$(command -v ffmpeg)" \
+              --ffprobe "$(command -v ffprobe)" \
+              --whisper "$VSIFT_TEST_WHISPER_CLI" \
+              --model "$model" \
+              --available-only \
+              $ITEM_ARGUMENTS $KEEP_ARGUMENTS
+          done
 
       - name: Measure quick against watched, and the estimate (ADR 0033 sections 6 and 9)
         if: inputs.mode == 'progress'
@@ -319,10 +355,17 @@ jobs:
           if [ -f "$RUNNER_TEMP/report/speakers/summary.md" ]; then
             cat "$RUNNER_TEMP/report/speakers/summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
-          for run in "$RUNNER_TEMP"/work/run-*; do
+          for run in "$RUNNER_TEMP"/work/run-* "$RUNNER_TEMP"/work-*/run-*; do
+            # A campaign with a profile other than base reports under report/<profile>/.
+            destination="$RUNNER_TEMP/report"
+            case "$run" in "$RUNNER_TEMP"/work-*/*) destination="$RUNNER_TEMP/report/$(basename "$(dirname "$run")" | sed 's/^work-//')";; esac
             if [ -f "$run/summary.md" ]; then
+              mkdir -p "$destination"
+              if [ "$destination" != "$RUNNER_TEMP/report" ]; then
+                { echo "### Speech model: $(basename "$destination")"; echo; } >> "$GITHUB_STEP_SUMMARY"
+              fi
               cat "$run/summary.md" >> "$GITHUB_STEP_SUMMARY"
-              cp "$run/summary.md" "$run/report.json" "$RUNNER_TEMP/report/"
+              cp "$run/summary.md" "$run/report.json" "$destination/"
             fi
             # #173: the few native crops the campaign kept of public, openly licensed
             # screen recordings (four an item, twelve a run), with their attribution.
@@ -330,15 +373,15 @@ jobs:
             for kept in "$run"/RM[0-9][0-9]/kept-segments; do
               if [ -d "$kept" ]; then
                 item="$(basename "$(dirname "$kept")")"
-                mkdir -p "$RUNNER_TEMP/report/kept-segments/$item"
-                cp "$kept"/segments.json "$kept"/ATTRIBUTION.txt "$RUNNER_TEMP/report/kept-segments/$item/"
+                mkdir -p "$destination/kept-segments/$item"
+                cp "$kept"/segments.json "$kept"/ATTRIBUTION.txt "$destination/kept-segments/$item/"
               fi
             done
             for crops in "$run"/RM[0-9][0-9]/crops; do
               if [ -d "$crops" ]; then
                 item="$(basename "$(dirname "$crops")")"
-                mkdir -p "$RUNNER_TEMP/report/crops/$item"
-                cp "$crops"/*.png "$crops"/ATTRIBUTION.txt "$RUNNER_TEMP/report/crops/$item/"
+                mkdir -p "$destination/crops/$item"
+                cp "$crops"/*.png "$crops"/ATTRIBUTION.txt "$destination/crops/$item/"
               fi
             done
           done

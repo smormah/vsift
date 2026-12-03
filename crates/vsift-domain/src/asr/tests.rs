@@ -4370,10 +4370,19 @@ fn the_rule_keeps_text_that_reaches_into_a_gap_unless_the_runs_own_text_overlaps
 fn only_reviewed_model_profiles_are_pinned() {
     assert_eq!(AsrModelProfile::Base.identifier(), "base");
     assert_eq!(AsrModelProfile::BaseQ5_1.identifier(), "base_q5_1");
+    assert_eq!(AsrModelProfile::Small.identifier(), "small");
+    assert_eq!(AsrModelProfile::SmallQ5_1.identifier(), "small_q5_1");
     assert_eq!(AsrModelProfile::Unreviewed.reviewed(), None);
     for reviewed in ReviewedAsrModel::ALL {
         assert_eq!(reviewed.profile().reviewed(), Some(reviewed));
         assert_eq!(reviewed.identifier(), reviewed.profile().identifier());
     }
     assert_eq!(ReviewedAsrModel::ALL[0], ReviewedAsrModel::Base);
+    let mut identifiers: Vec<&str> = ReviewedAsrModel::ALL
+        .into_iter()
+        .map(ReviewedAsrModel::identifier)
+        .collect();
+    identifiers.sort_unstable();
+    identifiers.dedup();
+    assert_eq!(identifiers.len(), ReviewedAsrModel::ALL.len());
 }

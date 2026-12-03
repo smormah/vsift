@@ -509,6 +509,9 @@ enum StoredModelProfile {
     Base,
     #[serde(rename = "base_q5_1")]
     BaseQ5_1,
+    Small,
+    #[serde(rename = "small_q5_1")]
+    SmallQ5_1,
     Unreviewed,
 }
 
@@ -706,6 +709,8 @@ impl StoredAsrRun {
             model_profile: match run.model().profile() {
                 AsrModelProfile::Base => StoredModelProfile::Base,
                 AsrModelProfile::BaseQ5_1 => StoredModelProfile::BaseQ5_1,
+                AsrModelProfile::Small => StoredModelProfile::Small,
+                AsrModelProfile::SmallQ5_1 => StoredModelProfile::SmallQ5_1,
                 AsrModelProfile::Unreviewed => StoredModelProfile::Unreviewed,
             },
             model_sha256: run.model().sha256().as_str().to_owned(),
@@ -784,6 +789,8 @@ impl StoredAsrRun {
                 match self.model_profile {
                     StoredModelProfile::Base => AsrModelProfile::Base,
                     StoredModelProfile::BaseQ5_1 => AsrModelProfile::BaseQ5_1,
+                    StoredModelProfile::Small => AsrModelProfile::Small,
+                    StoredModelProfile::SmallQ5_1 => AsrModelProfile::SmallQ5_1,
                     StoredModelProfile::Unreviewed => AsrModelProfile::Unreviewed,
                 },
                 Sha256Hex::parse(self.model_sha256).ok()?,

@@ -125,6 +125,18 @@ const MODEL_SHA256: &str = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df40
 const MODEL_Q5_1_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin";
 const MODEL_Q5_1_BYTES: u64 = 59_707_625;
 const MODEL_Q5_1_SHA256: &str = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
+/// The multilingual `small` model and its `q5_1` quantization (ADR 0017,
+/// note of 2026-12-03), at the same revision `5359861` as the `q5_1` pin
+/// above. It was still the repository's newest revision on 2026-12-03. Each
+/// size and SHA-256 is Hugging Face's own Git LFS record of the file at that
+/// revision, read from the Hub's file metadata, not from a download.
+const MODEL_SMALL_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin";
+const MODEL_SMALL_BYTES: u64 = 487_601_967;
+const MODEL_SMALL_SHA256: &str = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b";
+const MODEL_SMALL_Q5_1_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin";
+const MODEL_SMALL_Q5_1_BYTES: u64 = 190_085_487;
+const MODEL_SMALL_Q5_1_SHA256: &str =
+    "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
 const COMPATIBILITY_FIXTURE_BYTES: u64 = 76_500;
 const COMPATIBILITY_FIXTURE_SHA256: &str =
     "65cec002d7dd8747e8ceb76f25270d35f38bfe354292e3c07bfa6169e2445070";
@@ -532,17 +544,19 @@ pub struct ReviewedWhisperModel {
     pub file_name: &'static str,
 }
 
-/// Returns every reviewed pinned whisper.cpp model, default first.
+/// Returns every reviewed pinned whisper.cpp model, in the order of
+/// [`ReviewedAsrModel::ALL`] (the default first).
 ///
 /// A registered model runs only when its size and SHA-256 equal one of these
-/// (maintainer decisions D5 and D6); which one it equals is its profile, so no
+/// (maintainer decisions D5 and D6, and ADR 0017's note of 2026-12-03 for the
+/// two `small` profiles); which one it equals is its profile, so no
 /// configuration field selects a profile. Only the default is part of the
 /// managed installation plan.
 ///
 /// # Errors
 ///
 /// Fails if any reviewed model literal or publisher URL is malformed.
-pub fn reviewed_whisper_models() -> Result<[ReviewedWhisperModel; 2], ManagedCatalogueError> {
+pub fn reviewed_whisper_models() -> Result<[ReviewedWhisperModel; 4], ManagedCatalogueError> {
     let reviewed =
         |profile: ReviewedAsrModel| -> Result<ReviewedWhisperModel, ManagedCatalogueError> {
             let (bytes, sha256, source_url, file_name) = match profile {
@@ -552,6 +566,18 @@ pub fn reviewed_whisper_models() -> Result<[ReviewedWhisperModel; 2], ManagedCat
                     MODEL_Q5_1_SHA256,
                     MODEL_Q5_1_URL,
                     "ggml-base-q5_1.bin",
+                ),
+                ReviewedAsrModel::Small => (
+                    MODEL_SMALL_BYTES,
+                    MODEL_SMALL_SHA256,
+                    MODEL_SMALL_URL,
+                    "ggml-small.bin",
+                ),
+                ReviewedAsrModel::SmallQ5_1 => (
+                    MODEL_SMALL_Q5_1_BYTES,
+                    MODEL_SMALL_Q5_1_SHA256,
+                    MODEL_SMALL_Q5_1_URL,
+                    "ggml-small-q5_1.bin",
                 ),
             };
             let integrity = integrity(bytes, sha256)?;
@@ -563,9 +589,12 @@ pub fn reviewed_whisper_models() -> Result<[ReviewedWhisperModel; 2], ManagedCat
                 file_name,
             })
         };
+    let [first, second, third, fourth] = ReviewedAsrModel::ALL;
     Ok([
-        reviewed(ReviewedAsrModel::Base)?,
-        reviewed(ReviewedAsrModel::BaseQ5_1)?,
+        reviewed(first)?,
+        reviewed(second)?,
+        reviewed(third)?,
+        reviewed(fourth)?,
     ])
 }
 
@@ -2337,13 +2366,33 @@ mod tests {
     #[test]
     fn reviewed_models_are_distinct_pins_identified_only_by_exact_identity()
     -> Result<(), Box<dyn std::error::Error>> {
-        let [base, quantized] = reviewed_whisper_models()?;
+        let models = reviewed_whisper_models()?;
+        let [base, quantized, small_quantized, small] = models;
         assert_eq!(base.profile, ReviewedAsrModel::Base);
         assert_eq!(base.integrity, pinned_whisper_model()?);
         assert_eq!(quantized.profile, ReviewedAsrModel::BaseQ5_1);
         assert_eq!(quantized.integrity.bytes(), 59_707_625);
-        assert_ne!(base.integrity.sha256(), quantized.integrity.sha256());
-        for model in [base, quantized] {
+        assert_eq!(small_quantized.profile, ReviewedAsrModel::SmallQ5_1);
+        assert_eq!(small_quantized.integrity.bytes(), 190_085_487);
+        assert_eq!(small.profile, ReviewedAsrModel::Small);
+        assert_eq!(small.integrity.bytes(), 487_601_967);
+        let digests: HashSet<[u8; 32]> = models
+            .iter()
+            .map(|model| model.integrity.sha256())
+            .collect();
+        assert_eq!(digests.len(), models.len());
+        for (model, profile) in models.into_iter().zip(ReviewedAsrModel::ALL) {
+            assert_eq!(model.profile, profile);
+        }
+        // The three later pins share one immutable revision of the repository.
+        for model in [quantized, small_quantized, small] {
+            assert!(
+                model
+                    .source_url
+                    .contains("/5359861c739e955e79d9a303bcbc70fb988958b1/")
+            );
+        }
+        for model in models {
             assert!(
                 model
                     .source_url
