@@ -775,7 +775,7 @@ fn ctrl_break_stops_a_request_resumably() -> TestResult {
 /// Opt-in real-tool run of every step kind: ingest, a whisper.cpp
 /// retranscription (its P10 job under the derived operation id), visual
 /// candidates until nothing is unanalysed, a retained bundle and a close,
-/// then a replay. The recognition's chunk progress names its job.
+/// then a replay. Any chunk progress of the recognition names its job.
 #[test]
 #[ignore = "opt-in: needs FFmpeg and FFprobe on PATH, VSIFT_TEST_WHISPER_CLI and VSIFT_TEST_WHISPER_MODEL"]
 fn every_step_runs_with_real_tools() -> TestResult {
@@ -823,9 +823,18 @@ fn every_step_runs_with_real_tools() -> TestResult {
         ["ingest", "retranscribe", "candidates", "retain", "close"]
     );
     let job = data["steps"][1]["job_id"].as_str().ok_or("no job")?;
-    assert!(events.iter().any(|event| event["event"] == "progress"
-        && event["stage"] == "recognising_speech"
-        && event["job_id"] == job));
+    // The recognition's chunk progress names its job when the stream carries
+    // it. It need not: progress is advisory, one event a second, and a newer
+    // update inside the second replaces the held one (docs/contracts/cli-v1.md,
+    // the `progress` event; #655), so a recognition that ends inside the
+    // interval can be replaced by the next step's count. The engine's
+    // `engine_jobs` tests hold the naming without timing.
+    for event in events
+        .iter()
+        .filter(|event| event["event"] == "progress" && event["stage"] == "recognising_speech")
+    {
+        assert_eq!(event["job_id"], job, "{event}");
+    }
     assert!(data["steps"][2]["outputs"]["visual_index_id"].is_string());
 
     // The recognition is a P10 job the job commands know.

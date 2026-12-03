@@ -916,13 +916,18 @@ fn mechanical_stage(root: &OwnedRoot, tools: &Tools) -> StageResult {
         "F10's ingest did not import its sidecar",
     )?;
     let recognition_job = str_of(&step(&f03, "retranscribe")?["job_id"])?;
+    // The recognition's chunk progress names its job when the stream carries
+    // it. It need not: progress is advisory, one event a second per request,
+    // and a newer update inside the second replaces the held one
+    // (docs/contracts/cli-v1.md, the `progress` event; #655), so a recognition
+    // that ends inside the interval can be replaced by the next step's count.
+    // The engine's `engine_jobs` tests hold the naming without timing.
     ensure(
-        run.events.iter().any(|event| {
-            event["event"] == "progress"
-                && event["stage"] == "recognising_speech"
-                && event["job_id"] == recognition_job.as_str()
-        }),
-        "the recognition reported no chunk progress",
+        run.events
+            .iter()
+            .filter(|event| event["event"] == "progress" && event["stage"] == "recognising_speech")
+            .all(|event| event["job_id"] == recognition_job.as_str()),
+        "the recognition's chunk progress names another job",
     )?;
 
     // F03: search for the critical term, candidates near the hit, the frame

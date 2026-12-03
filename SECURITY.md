@@ -21,15 +21,15 @@ These documents do not certify that the planned mitigations have shipped.
 
 ## Supported versions
 
-VSift 0.2.4, published on 2026-11-05 under npm's `latest` tag, is the version that receives security fixes. `0.2.3` (2026-10-27), `0.2.2` (2026-10-18), `0.2.1` (2026-10-15), `0.2.0` (2026-10-09), the 0.1.0 pre-release (2026-10-01) and the release candidates are published but are not a supported version: they receive none, so move to the newest release.
+VSift 0.3.0, published on 2026-12-02 under npm's `latest` tag, is the version that receives security fixes. `0.2.4` (2026-11-05), `0.2.3` (2026-10-27), `0.2.2` (2026-10-18), `0.2.1` (2026-10-15), `0.2.0` (2026-10-09), the 0.1.0 pre-release (2026-10-01) and the release candidates are published but are not a supported version: they receive none, so move to the newest release.
 
-The table says which versions receive security fixes. It was a policy until `0.2.0` was published, and it is the practice from that day; with `0.2.4` published, the newest patch of the line is `0.2.4`. It is about security fixes, not about platforms: which machines VSift has been shown to work on is in the [support matrix](docs/planning/support-and-resource-profiles.md).
+The table says which versions receive security fixes. It was a policy until `0.2.0` was published, and it is the practice from that day; with `0.3.0` published on 2026-12-02, the newest release line is `0.3.x` and its newest version is `0.3.0`. It is about security fixes, not about platforms: which machines VSift has been shown to work on is in the [support matrix](docs/planning/support-and-resource-profiles.md).
 
 | Version | What it is | Security fixes |
 | --- | --- | --- |
-| The newest `0.2.x` | The R0 release line, published under npm's `latest` tag (`0.2.4` is its newest patch; `0.2.0` was the first) | Yes. A fix is released as a new patch version of the line (`0.2.5` and so on) with a security advisory. Only the newest patch of the line is fixed, so `0.2.3` and every earlier version no longer receive fixes. |
-| `0.3.0` | The next release line, not published yet: its first release candidate, `0.3.0-rc.1`, was cut on 2026-11-24 and goes to npm's `next` tag when it is published | Not yet. **Until `0.3.0` is published under `latest`, the newest `0.2.x` (`0.2.4`) keeps receiving security fixes**, from the branch `release/0.2.x`. The release records of `0.3.0` change this table. |
-| `0.2.0-rc.N`, `0.2.1-rc.N`, `0.2.2-rc.N`, `0.2.3-rc.N`, `0.2.4-rc.N`, `0.3.0-rc.N` | The release candidates, published under `next` and never announced (`0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.2-rc.1`, `0.2.3-rc.1` and `0.2.4-rc.1` are deprecated on npm) | No. The release replaces them. |
+| The newest `0.3.x` | The current release line, published under npm's `latest` tag (`0.3.0`, published on 2026-12-02, is its first version) | Yes. A fix is released as a new patch version of the line (`0.3.1` and so on) with a security advisory. Only the newest patch of the line is fixed. |
+| `0.2.x` | The R0 release line (`0.2.0` to `0.2.4`), superseded by `0.3.0` | **No, since `0.3.0` was published on 2026-12-02**, as the line's own rule said: until then the newest `0.2.x` (`0.2.4`) received security fixes from the branch `release/0.2.x`. Move to `0.3.0`: the FFmpeg that `0.2.4` installs for you lacks fixes of High FFmpeg records that `0.3.0`'s has. |
+| `0.2.0-rc.N`, `0.2.1-rc.N`, `0.2.2-rc.N`, `0.2.3-rc.N`, `0.2.4-rc.N`, `0.3.0-rc.N` | The release candidates, published under `next` and never announced (`0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.2-rc.1`, `0.2.3-rc.1`, `0.2.4-rc.1` and `0.3.0-rc.1` to `0.3.0-rc.4` are deprecated on npm) | No. The release replaces them. |
 | `0.1.0` | The first pre-release (2026-10-01) | No. Move to the newest release. |
 | The default branch | Source for building from the repository | Fixes land here first. |
 

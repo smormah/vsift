@@ -819,7 +819,14 @@ the candidate's evidence replaces it.
 Since the cut of `0.2.4-rc.1` (2026-11-04) it also names RQ-08, RQ-15 and RQ-16, `planned` for that candidate (their waivers for 0.2.3 are kept in each item's `prior`);
 `--complete-for 0.2.3` names them until the evidence for `0.2.4` replaces them.
 Since the cut of `0.3.0-rc.1` (2026-11-24) `--complete-for 0.2.4` also names RQ-07, RQ-08, RQ-09, RQ-11, RQ-12, RQ-15 and RQ-16, `planned` for that
-candidate (their waivers for 0.2.4 are kept in each item's `prior`); `--complete-for 0.3.0-rc.1` is the check of the candidate.
+candidate (their waivers for 0.2.4 are kept in each item's `prior`); `--complete-for 0.3.0-rc.1` was the check of the first candidate, and since the cut of
+`0.3.0-rc.2` (2026-11-25) `--complete-for 0.3.0-rc.2` was the check of the second, and since the cut of `0.3.0-rc.3` (2026-11-27)
+`--complete-for 0.3.0-rc.3` was the check of the third, which named 16 items at its cut: RQ-08 is waived for `0.3.0` (a waived item names no version, so since
+2026-11-27 no `--complete-for` names RQ-08, `0.2.4` included). Since the cut of `0.3.0-rc.4` (2026-12-01) `--complete-for 0.3.0-rc.4` is the check of the
+fourth, which names 11 items at its cut: the ten `passed` for `0.3.0-rc.3` whose scope the FFmpeg re-pin touched, and RQ-13.
+Since the records change after the publish of `0.3.0` (2026-12-02) the ledger's `release_delta` is the stable's (`0.3.0-rc.4` at `aae89e19c920` to `0.3.0` at
+`4fed0a5b8d9b`, Release run 46936871989), the nine repeat items have their `0.3.0` entries, and `--complete-for 0.3.0 --commit 4fed0a5b8d9bb73b025facbbaeeb1a1bbc8ea90f`
+passes; `--complete-for 0.2.4` no longer can, because the delta it reads is now `0.3.0`'s.
 
 - **The ledger's shape** (schema version 1; the Rust types in
   `tools/vsift-governance/src/release_evidence/schema.rs` are the schema, and every struct

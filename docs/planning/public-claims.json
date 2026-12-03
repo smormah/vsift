@@ -276,6 +276,13 @@
     },
     {
       "kind": "non_claim",
+      "id": "NC-816",
+      "documents": ["docs/operations/release.md"],
+      "text": "0.3.0 stable steps",
+      "note": "The file name of the maintainer checklist for the stable release 0.3.0 (docs/planning/release-0.3.0-stable-steps.md), which section 6.28 points at; a name, not a quality."
+    },
+    {
+      "kind": "non_claim",
       "id": "NC-815",
       "documents": ["docs/operations/release.md"],
       "text": "a stable release",
