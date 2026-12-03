@@ -60,6 +60,11 @@ const OCR_MACOS_URL: &str = "https://github.com/smormah/vsift/releases/download/
 /// sherpa-onnx v1.13.8's prebuilt shared archives (ADR 0031, ADR 0032), one per
 /// target, as the publisher's release serves them. Their only digest is
 /// GitHub's own asset digest (L-217).
+///
+/// A new version, or a new segmentation model below, must re-derive
+/// `ENGINE_EDGE_TOLERANCE_MICROS` in `vsift-application`'s `speakers` from the new
+/// `ComputeResult` timing (ADR 0031 note of 2026-12-03);
+/// `a_sherpa_onnx_bump_re_derives_the_turn_edge_tolerance` fails until it does.
 const SHERPA_LINUX_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2";
 const SHERPA_WINDOWS_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2";
 const SHERPA_MACOS_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-osx-arm64-shared.tar.bz2";
@@ -2305,6 +2310,27 @@ mod tests {
         whisper_model_profile,
     };
     use crate::{WhisperBuildIdentity, WhisperBuildRecognition};
+
+    /// Q1 (2026-12-03): the use case forgives a turn edge 33 ms outside the range
+    /// because sherpa-onnx v1.13.8's `ComputeResult` times a turn by the centre of a
+    /// frame of this segmentation model (a 270-sample hop, a 991-sample receptive
+    /// field). Another engine version or model may time turns differently, so a bump
+    /// fails here first: re-derive `ENGINE_EDGE_TOLERANCE_MICROS` in
+    /// `vsift-application`'s `speakers` from the new source, then update these pins.
+    #[test]
+    fn a_sherpa_onnx_bump_re_derives_the_turn_edge_tolerance() {
+        for url in [
+            super::SHERPA_LINUX_URL,
+            super::SHERPA_WINDOWS_URL,
+            super::SHERPA_MACOS_URL,
+        ] {
+            assert!(url.contains("/v1.13.8/"), "{url}");
+        }
+        assert_eq!(
+            SPEAKER_SEGMENTATION_SHA256,
+            "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
+        );
+    }
 
     /// D6: the quantized profile sits beside the default, in the same
     /// repository, and a file is its profile only by exact size and digest.

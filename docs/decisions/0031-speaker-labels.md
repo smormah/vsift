@@ -172,3 +172,38 @@ Tested at the lowest useful layer: the domain (`an_open_revision_is_refused_and_
 the contract (`speaker_labels_say_whether_their_revision_is_sealed_or_stopped`, with the schemas) and the binary
 (`transcript_speakers_refuses_an_open_revision_and_names_its_job`, against the example
 `transcript-speakers.revision-open.json`).
+
+## Note, 2026-12-03: a turn at the edge of the range, and honest advice when the engine answers badly
+
+A real 116 s recording, labelled whole on `0.3.0`, failed with `MISSING_CAPABILITY` and no remediation; ranges ending in a
+pause worked. The cause, read from the reviewed engine's source (sherpa-onnx v1.13.8, `ComputeResult` in
+`offline-speaker-diarization-pyannote-impl.h`): a turn is timed by the centre of its pyannote segmentation 3.0 frame,
+`frame * 270 / 16000 + 991 / 32000` s, and frames are kept up to the last whole 270-sample step of the audio, so a voice
+still speaking at the end of the audio ends 14.1 to 31.0 ms past it. The use case forgave only 10 ms, and the domain
+refused the rest as `DiarizationError::TurnOutsideAudio`.
+
+- **Decision.** A turn whose edge (end, or start) lies outside the diarized range by at most 33 ms is trimmed to the
+  range; one left with no time inside it is dropped. 33 ms is half the receptive field (30.97 ms) plus the engine's
+  three-decimal output, the WAV's whole samples and its `float` arithmetic at the two-hour cap, rounded up to the
+  millisecond (`ENGINE_EDGE_TOLERANCE_MICROS` in `vsift-application`). A turn further outside is still refused.
+- **Failure code.** `TurnOutsideAudio` stays `MISSING_CAPABILITY`: after the fix only an engine that answers outside
+  its reviewed behaviour reaches it, the same class as unparseable output, and a published code stays. What changes is
+  the remediation: every `MISSING_CAPABILITY` of `transcript speakers` now carries one. A missing or unidentifiable
+  engine gets the install advice (`DIARIZER_REMEDIATION`); an engine that failed, answered in another format or placed a
+  turn too far outside gets `DIARIZER_FAILED_REMEDIATION`, which begins "Nothing is missing" (the engine broke its own
+  frame timing; run `setup check`, install the reviewed engine if it names one, otherwise narrow the range and
+  report); an engine or model changed during the run gets `DIARIZER_CHANGED_REMEDIATION`. No new code: within v1 a
+  new failure code for one engine misbehaviour would cost every reader a branch for a case the remediation already
+  explains.
+- **Re-check on a bump.** The 33 ms holds for v1.13.8 and the pinned segmentation model only; the managed catalogue's
+  `a_sherpa_onnx_bump_re_derives_the_turn_edge_tolerance` fails when either pin moves.
+- **A window that decodes no audio (the planner's ruling).** It stays silent in what the engine hears and the run goes
+  on; its segments are reported with no confident speaker. Any other decode failure fails the run. This is
+  transcription's rule (`fresh_chunk` gaps only a window with no decoded audio). Listing such windows in the answer is
+  a possible follow-up, [L-262](../planning/known-limits.md#l-262).
+
+Tested in the use case (`a_turn_still_speaking_at_the_range_edge_is_trimmed_to_it`, failing on `0.3.0` with
+`TurnOutsideAudio`) and in the CLI (`every_missing_capability_of_transcript_speakers_has_its_own_remediation`, failing on
+`0.3.0` with no remediation); the decode rule in the adapter
+(`a_window_without_audio_stays_silent_and_any_other_decode_failure_fails_the_run`) and the use case
+(`segments_in_a_window_heard_as_silence_are_reported_unlabelled`).

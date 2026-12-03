@@ -336,6 +336,17 @@ pub(crate) fn with_unlabelled_warning(
 /// Fixed remediation when the diarization tool or a model is missing.
 pub const DIARIZER_REMEDIATION: &str = "Speaker labels need the speaker-diarization tool (sherpa-onnx-offline-speaker-diarization) and its two models: the pyannote segmentation 3.0 model and the NeMo TitaNet small embedding model. Ask the user first, then install them with setup plan --profile desktop --include speakers --json and accept that plan (a person can run vsift setup --include speaker-labels), or give their paths with --diarizer, --segmentation-model and --embedding-model. No need to search folders: ask the user where they are. Transcripts and search work without them.";
 
+/// Fixed remediation when the diarization tool ran but broke its own output rules: it
+/// failed, answered in another format, or placed a turn further outside the audio it
+/// heard than the reviewed build's frame timing allows (Q1, 2026-12-03: such a failure
+/// had no remediation, and its code, `MISSING_CAPABILITY`, read as a missing tool). The
+/// code stays, as a published code does; this says first that nothing is missing.
+pub const DIARIZER_FAILED_REMEDIATION: &str = "Nothing is missing: the speaker-diarization tool is installed and ran, but its answer broke its own output rules, so no labels were made. It failed, answered in a format VSift does not read, or placed a speaker turn further outside the audio it was given than the reviewed build ever does. Nothing was committed. Run vsift setup check --json: if it says the speaker tool or a model is not the reviewed one, ask the user first, then install the reviewed ones with setup plan --profile desktop --include speakers --json and accept that plan. If the check passes, label a shorter part with --from and --to (microseconds) to find where it fails, and report it. Transcripts and search work without speaker labels.";
+
+/// Fixed remediation when the diarization tool or a model file changed while it ran,
+/// so its turns were not kept.
+pub const DIARIZER_CHANGED_REMEDIATION: &str = "The speaker-diarization tool or one of its models changed on disk while it ran (an update or a replaced file), so its speaker turns were not kept. Nothing was committed. When the update has finished, run the same command again.";
+
 /// Fixed remediation when the range is longer than one diarization may hear.
 pub const DIARIZATION_RANGE_REMEDIATION: &str = "One diarization hears at most two hours. Label a part of the recording with --from and --to (microseconds), at most two hours long; labels of different parts are not linked, so S1 in one part need not be S1 in another.";
 

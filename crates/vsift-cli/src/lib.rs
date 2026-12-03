@@ -60,17 +60,17 @@ use vsift::{
 use vsift_contract::{
     ADMISSION_BUSY_REMEDIATION, ADMISSION_CAPACITY_REMEDIATION, ARTIFACT_DIRECTORY_REMEDIATION,
     CANDIDATE_CURSOR_REMEDIATION, CLOCK_RULES_REMEDIATION, CommandName, ConfiguredModelResponse,
-    ConfiguredSelectionResponse, DIARIZATION_RANGE_REMEDIATION, DIARIZER_REMEDIATION,
-    DURABILITY_UNAVAILABLE_REMEDIATION, EvidenceStream, IDEMPOTENCY_CONFLICT_REMEDIATION,
-    ISOLATION_UNAVAILABLE_REMEDIATION, JOB_BUSY_REMEDIATION, JOB_CANCELLED_REMEDIATION,
-    JOB_INTERRUPTED_REMEDIATION, JOB_NOT_RESUMABLE_REMEDIATION, JOB_SESSION_NOT_OPEN_REMEDIATION,
-    LOCAL_ASR_MODEL_REMEDIATION, LOCAL_ASR_TOOLS_REMEDIATION, MANAGED_INSTALL_BUSY_REMEDIATION,
-    MANAGED_STORAGE_REMEDIATION, MANAGED_UNAVAILABLE_REMEDIATION,
-    MEDIA_TOOLS_FOR_TRANSCRIPT_REMEDIATION, MODEL_NOT_REVIEWED_REMEDIATION,
-    NO_AUDIO_STREAM_REMEDIATION, NO_SPEAKER_RECORD_REMEDIATION, NO_TRANSCRIPT_REMEDIATION,
-    NO_VIDEO_STREAM_REMEDIATION, OCR_FAILED_REMEDIATION, OCR_INDEX_FULL_REMEDIATION,
-    OCR_RUNNER_REMEDIATION, OCR_SEARCH_CURSOR_REMEDIATION, OperationResponse,
-    REVISION_LEFT_OPEN_REMEDIATION, SESSION_NOT_PUBLISHED_REMEDIATION,
+    ConfiguredSelectionResponse, DIARIZATION_RANGE_REMEDIATION, DIARIZER_CHANGED_REMEDIATION,
+    DIARIZER_FAILED_REMEDIATION, DIARIZER_REMEDIATION, DURABILITY_UNAVAILABLE_REMEDIATION,
+    EvidenceStream, IDEMPOTENCY_CONFLICT_REMEDIATION, ISOLATION_UNAVAILABLE_REMEDIATION,
+    JOB_BUSY_REMEDIATION, JOB_CANCELLED_REMEDIATION, JOB_INTERRUPTED_REMEDIATION,
+    JOB_NOT_RESUMABLE_REMEDIATION, JOB_SESSION_NOT_OPEN_REMEDIATION, LOCAL_ASR_MODEL_REMEDIATION,
+    LOCAL_ASR_TOOLS_REMEDIATION, MANAGED_INSTALL_BUSY_REMEDIATION, MANAGED_STORAGE_REMEDIATION,
+    MANAGED_UNAVAILABLE_REMEDIATION, MEDIA_TOOLS_FOR_TRANSCRIPT_REMEDIATION,
+    MODEL_NOT_REVIEWED_REMEDIATION, NO_AUDIO_STREAM_REMEDIATION, NO_SPEAKER_RECORD_REMEDIATION,
+    NO_TRANSCRIPT_REMEDIATION, NO_VIDEO_STREAM_REMEDIATION, OCR_FAILED_REMEDIATION,
+    OCR_INDEX_FULL_REMEDIATION, OCR_RUNNER_REMEDIATION, OCR_SEARCH_CURSOR_REMEDIATION,
+    OperationResponse, REVISION_LEFT_OPEN_REMEDIATION, SESSION_NOT_PUBLISHED_REMEDIATION,
     SESSION_ROOT_NAME_REMEDIATION, SESSION_ROOT_OWN_ACCESS_REMEDIATION,
     SOURCE_ACCESS_DENIED_REMEDIATION, SOURCE_COPY_TOO_SLOW_REMEDIATION,
     SOURCE_COPY_WOULD_BE_TOO_SLOW_REMEDIATION, SOURCE_IS_FOLDER_REMEDIATION,
@@ -1130,10 +1130,25 @@ fn local_asr_remediation(error: &EngineError) -> Option<String> {
             .to_owned(),
         ),
         EngineError::TranscriptRevisionNotFound => Some(UNKNOWN_REVISION_REMEDIATION.to_owned()),
-        EngineError::DiarizerUnavailable => Some(DIARIZER_REMEDIATION.to_owned()),
         EngineError::SpeakerRecordNotFound => Some(NO_SPEAKER_RECORD_REMEDIATION.to_owned()),
         EngineError::SpeakerLabels(vsift::SpeakerLabelError::RangeTooLong { .. }) => {
             Some(DIARIZATION_RANGE_REMEDIATION.to_owned())
+        }
+        // Q1 (2026-12-03): every MISSING_CAPABILITY of transcript speakers carries
+        // advice; an engine that is there but answered badly is not a missing one.
+        EngineError::DiarizerUnavailable
+        | EngineError::SpeakerLabels(vsift::SpeakerLabelError::Diarization(
+            vsift::DiarizationRunError::EngineUnavailable,
+        )) => Some(DIARIZER_REMEDIATION.to_owned()),
+        EngineError::SpeakerLabels(
+            vsift::SpeakerLabelError::Diarization(
+                vsift::DiarizationRunError::EngineFailed
+                | vsift::DiarizationRunError::UnparseableOutput,
+            )
+            | vsift::SpeakerLabelError::Record(vsift::DiarizationError::TurnOutsideAudio),
+        ) => Some(DIARIZER_FAILED_REMEDIATION.to_owned()),
+        EngineError::SpeakerLabels(vsift::SpeakerLabelError::EngineChanged) => {
+            Some(DIARIZER_CHANGED_REMEDIATION.to_owned())
         }
         EngineError::VisualToolUnavailable(_) => Some(VISUAL_TOOLS_REMEDIATION.to_owned()),
         EngineError::NoVideoStream => Some(NO_VIDEO_STREAM_REMEDIATION.to_owned()),
@@ -1578,6 +1593,66 @@ mod tests {
         CommandFailure, Interruption, OutputMode, OutputWriter, ProcessExit, execute_with,
         write_command_failure,
     };
+
+    /// Q1 (2026-12-03): a whole-recording `transcript speakers` failed with
+    /// `MISSING_CAPABILITY` and no advice, which read as a missing tool. The
+    /// published codes stay; every `MISSING_CAPABILITY` of the command now says
+    /// what happened and what to do, and a turn outside the audio is not told to
+    /// install a tool that is there.
+    #[test]
+    fn every_missing_capability_of_transcript_speakers_has_its_own_remediation() {
+        use vsift::{DiarizationError, DiarizationRunError, SpeakerLabelError};
+        use vsift_contract::{
+            DIARIZER_CHANGED_REMEDIATION, DIARIZER_FAILED_REMEDIATION, DIARIZER_REMEDIATION,
+        };
+
+        for (error, remediation) in [
+            (EngineError::DiarizerUnavailable, DIARIZER_REMEDIATION),
+            (
+                EngineError::SpeakerLabels(SpeakerLabelError::Diarization(
+                    DiarizationRunError::EngineUnavailable,
+                )),
+                DIARIZER_REMEDIATION,
+            ),
+            (
+                EngineError::SpeakerLabels(SpeakerLabelError::Diarization(
+                    DiarizationRunError::EngineFailed,
+                )),
+                DIARIZER_FAILED_REMEDIATION,
+            ),
+            (
+                EngineError::SpeakerLabels(SpeakerLabelError::Diarization(
+                    DiarizationRunError::UnparseableOutput,
+                )),
+                DIARIZER_FAILED_REMEDIATION,
+            ),
+            (
+                EngineError::SpeakerLabels(SpeakerLabelError::Record(
+                    DiarizationError::TurnOutsideAudio,
+                )),
+                DIARIZER_FAILED_REMEDIATION,
+            ),
+            (
+                EngineError::SpeakerLabels(SpeakerLabelError::EngineChanged),
+                DIARIZER_CHANGED_REMEDIATION,
+            ),
+        ] {
+            let label = error.to_string();
+            assert_eq!(
+                error.failure_code(),
+                FailureCode::MissingCapability,
+                "{label}"
+            );
+            assert_eq!(
+                CommandFailure::from(error).summary(),
+                Some(remediation),
+                "{label}"
+            );
+        }
+        assert!(!DIARIZER_FAILED_REMEDIATION.contains("need the speaker-diarization tool"));
+        assert!(DIARIZER_FAILED_REMEDIATION.starts_with("Nothing is missing:"));
+        assert!(DIARIZER_FAILED_REMEDIATION.contains("setup check"));
+    }
 
     /// #369: an ingest whose path names no file, names a folder, or may not be
     /// read keeps the code 0.2.0 gave it, `STORAGE_IO`, and its exit status (7;
