@@ -60,6 +60,12 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// visible: changing this constant is the decision to cut another candidate and write a new freeze
 /// (`docs/operations/release.md` section 6.8), and it shows in the diff of a test, not only of a data file.
 ///
+/// **The `0.4.0` development freeze of `vsift mcp` (ADR 0039, story Q3, 2026-12-03):** `references/commands.md`
+/// gains the row `vsift mcp` (never), so only the `skill` component moved, `7190955a...` to `d82b7c22...`, and this
+/// digest `47b87f56...` (the freeze of `0.3.0-rc.3` and the stable `0.3.0`) to the value below; the other six
+/// components are unchanged. `freeze write` with `--commit` naming the server's commit on `q3/mcp-server`
+/// (`5717451c2f1ab865b57d370d643707ab00460f4e`); a merge rebase rewrites it, and the cut of `0.4.0` writes its own.
+///
 /// **The freeze of `0.3.0-rc.3` (#628, 2026-11-27):** after `handoff finish` the skill's reply is the checked report,
 /// whole and unchanged (REPORT and `CLOSE_OR_RETAIN` in `SKILL.md`, `references/handoff.md`, `references/commands.md`
 /// and the six workflows; `docs/agents/skill.md`, "The change for `0.3.0-rc.3`"), so only the `skill` component moved,
@@ -215,7 +221,7 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// in `batch-2-rc.3/` and `batch-3-rc.3/`); the first two candidates' was
 /// `1e89b5cc488e7245d1a6d63ec8809c1f8a5c137ee87f5ed05f9b692c2af6e392` (copies in `batch-2-rc.1/` and
 /// `batch-2-rc.2/`).
-const CUT_FREEZE_SHA256: &str = "47b87f56f697c41fed7918e712fafef7168af704f9d3f2a462175b9022640520";
+const CUT_FREEZE_SHA256: &str = "19cd83a5eb13f79661a38d4b8205d545998c022af47b55f99a3afc9f08219904";
 
 #[test]
 fn the_committed_freezes_are_the_ones_written_at_the_cut() -> TestResult {
