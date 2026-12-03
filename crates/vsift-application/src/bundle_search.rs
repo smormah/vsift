@@ -892,6 +892,7 @@ fn parse_position(key: &str) -> Result<BundleHitPosition, CursorError> {
     let tier = match tier {
         "1" => SearchMatch::Phrase,
         "2" => SearchMatch::AllTerms,
+        "3" => SearchMatch::Part,
         _ => return Err(invalid),
     };
     let number = |text: &str| -> Option<u32> {

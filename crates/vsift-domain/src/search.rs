@@ -34,13 +34,19 @@
 //!
 //! # Matching and ranking
 //!
-//! A segment matches in one of two tiers, decided within that one segment:
+//! A segment matches in one of three tiers, decided within that one segment:
 //!
 //! 1. **phrase:** the query words joined without spaces equal a run of
 //!    consecutive segment words joined without spaces, so `AB 731` finds
 //!    `AB-731` and `dialog r 17` finds `Dialog R-17`, while `407` never finds
 //!    `4407` (a word is never matched in part);
-//! 2. **all terms:** every query word equals some segment word, in any order.
+//! 2. **all terms:** every query word equals some segment word, in any order;
+//! 3. **part** (0.4.0, ADR 0018's note of 2026-12-03): neither of those, but
+//!    one of them would hold if every hyphen-joined word were also read as its
+//!    parts, the words on either side of each joining hyphen. So `zx` finds
+//!    `ZX-5`, `409` finds `E-409` and `deploy eu` finds `deploy-eu-west`, and
+//!    rank after every whole-word hit. A part is always a whole
+//!    hyphen-delimited piece, so `407` still never finds `4407`.
 //!
 //! A phrase that continues from one segment into the next is not found; each
 //! segment is matched alone. Hits are ranked by tier, then by segment start,
@@ -111,7 +117,18 @@ const NUMBER_WORDS: [(&str, &str); 28] = [
 #[must_use]
 pub fn normalise_search_text(text: &str) -> Vec<String> {
     let mut words = Words::default();
-    words.fill(text);
+    words.fill(text, Hyphen::Join);
+    words.iter().map(str::to_owned).collect()
+}
+
+/// Returns the normalised words of `text` with every hyphen-joined word read
+/// as its parts: the words the [`SearchMatch::Part`] tier matches against
+/// (`error ZX-5` is `error`, `zx`, `5`). A text without a joining hyphen has
+/// the same words as [`normalise_search_text`] gives.
+#[must_use]
+pub fn normalise_search_parts(text: &str) -> Vec<String> {
+    let mut words = Words::default();
+    words.fill(text, Hyphen::Split);
     words.iter().map(str::to_owned).collect()
 }
 
@@ -220,11 +237,14 @@ pub enum SearchMatch {
     Phrase,
     /// Tier 2: every query word occurs, in any order.
     AllTerms,
+    /// Tier 3: the query matches as tier 1 or 2 would only once every
+    /// hyphen-joined word is also read as its parts ([`normalise_search_parts`]).
+    Part,
 }
 
 impl SearchMatch {
     /// Every tier, in rank order.
-    pub const ALL: [Self; 2] = [Self::Phrase, Self::AllTerms];
+    pub const ALL: [Self; 3] = [Self::Phrase, Self::AllTerms, Self::Part];
 
     /// Stable identifier written to a hit's `match` field.
     #[must_use]
@@ -232,6 +252,7 @@ impl SearchMatch {
         match self {
             Self::Phrase => "phrase",
             Self::AllTerms => "all_terms",
+            Self::Part => "part",
         }
     }
 
@@ -241,6 +262,7 @@ impl SearchMatch {
         match self {
             Self::Phrase => 1,
             Self::AllTerms => 2,
+            Self::Part => 3,
         }
     }
 
@@ -250,6 +272,7 @@ impl SearchMatch {
         match tier {
             1 => Some(Self::Phrase),
             2 => Some(Self::AllTerms),
+            3 => Some(Self::Part),
             _ => None,
         }
     }
@@ -356,54 +379,36 @@ pub fn search_revision_among<'a>(
     let limit = usize::from(limit.get());
     let wanted = limit.saturating_add(1);
     let mut matcher = Matcher::new(query);
-    let segments = revision.segments();
-    let mut hits = match after.map(SearchPosition::tier) {
-        Some(SearchMatch::AllTerms) => {
-            let skip = after.map_or(0, |position| {
-                usize::try_from(position.ordinal()).unwrap_or(usize::MAX)
-            });
-            let mut all_terms = Vec::new();
-            for segment in in_window(segments.iter().skip(skip), window, among) {
-                if matcher.classify(segment.text().text()) == Some(SearchMatch::AllTerms) {
-                    all_terms.push(SearchHit {
-                        segment,
-                        tier: SearchMatch::AllTerms,
-                    });
-                    if all_terms.len() == wanted {
-                        break;
-                    }
-                }
-            }
-            all_terms
+    // Hits rank by (tier, ordinal) and a revision's ordinals follow start
+    // order, so a continuation in the last tier skips every segment up to its
+    // own, and the page is decided once the tier the page starts in holds
+    // `wanted` hits: every later segment ranks after them.
+    let first_tier = after.map_or(SearchMatch::Phrase, SearchPosition::tier);
+    let skip = match after {
+        Some(position) if position.tier() == SearchMatch::Part => {
+            usize::try_from(position.ordinal()).unwrap_or(usize::MAX)
         }
-        None | Some(SearchMatch::Phrase) => {
-            let phrase_after = after.map_or(0, SearchPosition::ordinal);
-            let mut phrases = Vec::new();
-            let mut all_terms = Vec::new();
-            for segment in in_window(segments.iter(), window, among) {
-                match matcher.classify(segment.text().text()) {
-                    Some(SearchMatch::Phrase) if segment.ordinal() > phrase_after => {
-                        phrases.push(SearchHit {
-                            segment,
-                            tier: SearchMatch::Phrase,
-                        });
-                        if phrases.len() == wanted {
-                            break;
-                        }
-                    }
-                    Some(SearchMatch::AllTerms) if all_terms.len() < wanted => {
-                        all_terms.push(SearchHit {
-                            segment,
-                            tier: SearchMatch::AllTerms,
-                        });
-                    }
-                    Some(SearchMatch::Phrase | SearchMatch::AllTerms) | None => {}
-                }
-            }
-            phrases.extend(all_terms);
-            phrases
-        }
+        _ => 0,
     };
+    let mut tiers: [Vec<SearchHit<'a>>; SearchMatch::ALL.len()] = Default::default();
+    for segment in in_window(revision.segments().iter().skip(skip), window, among) {
+        let Some(tier) = matcher.classify(segment.text().text()) else {
+            continue;
+        };
+        if after.is_some_and(|after| SearchPosition::new(tier, segment.ordinal()) <= after) {
+            continue;
+        }
+        let Some(found) = tiers.get_mut(usize::from(tier.tier() - 1)) else {
+            continue;
+        };
+        if found.len() < wanted {
+            found.push(SearchHit { segment, tier });
+        }
+        if tier == first_tier && found.len() == wanted {
+            break;
+        }
+    }
+    let mut hits: Vec<SearchHit<'a>> = tiers.into_iter().flatten().collect();
     let has_more = hits.len() > limit;
     hits.truncate(limit);
     SearchSlice { hits, has_more }
@@ -451,6 +456,7 @@ fn in_window<'a>(
 struct Matcher<'q> {
     query: &'q SearchQuery,
     words: Words,
+    parts: Words,
 }
 
 impl<'q> Matcher<'q> {
@@ -458,40 +464,62 @@ impl<'q> Matcher<'q> {
         Self {
             query,
             words: Words::default(),
+            parts: Words::default(),
         }
     }
 
     fn classify(&mut self, text: &str) -> Option<SearchMatch> {
-        self.words.fill(text);
-        if self.contains_phrase() {
+        let joined = self.words.fill(text, Hyphen::Join);
+        if contains_phrase(&self.words, &self.query.phrase) {
             return Some(SearchMatch::Phrase);
         }
-        let all_terms = self
-            .query
-            .terms
+        let terms = &self.query.terms;
+        if terms
             .iter()
-            .all(|term| self.words.iter().any(|word| word == term));
-        all_terms.then_some(SearchMatch::AllTerms)
+            .all(|term| self.words.iter().any(|word| word == term))
+        {
+            return Some(SearchMatch::AllTerms);
+        }
+        if !joined {
+            // Without a joining hyphen the parts are the words: no third tier.
+            return None;
+        }
+        self.parts.fill(text, Hyphen::Split);
+        let part = contains_phrase(&self.parts, &self.query.phrase)
+            || terms.iter().all(|term| {
+                self.words.iter().any(|word| word == term)
+                    || self.parts.iter().any(|part| part == term)
+            });
+        part.then_some(SearchMatch::Part)
     }
+}
 
-    /// Whether the query words joined without spaces equal a run of
-    /// consecutive words joined without spaces. Words are never empty, so
-    /// every step consumes part of the phrase and the scan is bounded by the
-    /// number of words times the phrase length.
-    fn contains_phrase(&self) -> bool {
-        let phrase = self.query.phrase.as_str();
-        (0..self.words.len()).any(|start| {
-            let mut rest = phrase;
-            for word in self.words.iter().skip(start) {
-                match rest.strip_prefix(word) {
-                    Some("") => return true,
-                    Some(remaining) => rest = remaining,
-                    None => return false,
-                }
+/// Whether `phrase` (query words joined without spaces) equals a run of
+/// consecutive `words` joined without spaces. Words are never empty, so every
+/// step consumes part of the phrase and the scan is bounded by the number of
+/// words times the phrase length.
+fn contains_phrase(words: &Words, phrase: &str) -> bool {
+    (0..words.len()).any(|start| {
+        let mut rest = phrase;
+        for word in words.iter().skip(start) {
+            match rest.strip_prefix(word) {
+                Some("") => return true,
+                Some(remaining) => rest = remaining,
+                None => return false,
             }
-            false
-        })
-    }
+        }
+        false
+    })
+}
+
+/// What a hyphen between two letters or digits does to the words around it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Hyphen {
+    /// It joins them into one word (`ZX-5` is `zx5`): normalisation as the
+    /// module documentation states it, used by tiers 1 and 2.
+    Join,
+    /// It separates them (`ZX-5` is `zx` `5`): the parts the third tier reads.
+    Split,
 }
 
 /// Reusable buffers holding the normalised words of one text.
@@ -507,7 +535,11 @@ struct Words {
 }
 
 impl Words {
-    fn fill(&mut self, source: &str) {
+    /// Normalises `source` into the buffers, and says whether a hyphen joined
+    /// two letters or digits (with [`Hyphen::Join`]; always false with
+    /// [`Hyphen::Split`]).
+    fn fill(&mut self, source: &str, hyphen: Hyphen) -> bool {
+        let mut joined = false;
         self.lowered.clear();
         self.lowered
             .extend(source.chars().flat_map(char::to_lowercase));
@@ -520,7 +552,9 @@ impl Words {
                 |neighbour: Option<&char>| neighbour.is_some_and(|value| value.is_alphanumeric());
             match character {
                 ',' if digit(before) && thousands_group_follows(&self.lowered, index) => {}
-                '-' if alphanumeric(before) && alphanumeric(after) => {}
+                '-' if hyphen == Hyphen::Join && alphanumeric(before) && alphanumeric(after) => {
+                    joined = true;
+                }
                 '.' if digit(before) && digit(after) => self.spaced.push('.'),
                 other if other.is_alphanumeric() => self.spaced.push(other),
                 _ => self.spaced.push(' '),
@@ -533,6 +567,7 @@ impl Words {
             self.text.push_str(canonical_word(word));
             self.bounds.push((start, self.text.len()));
         }
+        joined
     }
 
     fn len(&self) -> usize {

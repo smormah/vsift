@@ -421,6 +421,34 @@ fn the_stream_matches_the_frozen_example_byte_for_byte() -> TestResult {
     Ok(())
 }
 
+/// 0.4.0 (ADR 0018's note of 2026-12-03): part of a hyphenated identifier
+/// (`17` of `R-17`) is a `part` hit in every view and in the stream, and the
+/// value is one the v1 schemas accept; `match` is declared open in `cli-v1.md`.
+#[test]
+fn part_of_a_hyphenated_identifier_is_a_part_hit() -> TestResult {
+    let page = search(&f10_revision()?, "17", None, 20)?;
+    validate("operation-response.schema.json", &page.json)?;
+    validate("search-data.schema.json", &page.json["data"])?;
+    validate("operation-response.schema.json", &page.brief)?;
+    validate("search-brief-data.schema.json", &page.brief["data"])?;
+    for line in parsed(&page.lines)? {
+        validate_line(&line)?;
+    }
+    let data = &page.json["data"];
+    assert_eq!(data["hits"].as_array().map(Vec::len), Some(1));
+    assert_eq!(data["hits"][0]["match"], "part");
+    assert_eq!(data["items"][0]["text"], "Dialog R-17 is displayed now.");
+    assert_eq!(page.brief["data"]["hits"], data["hits"]);
+    // The whole identifier is still a phrase, ranked before any part.
+    let whole = search(&f10_revision()?, "R-17", None, 20)?;
+    assert_eq!(whole.json["data"]["hits"][0]["match"], "phrase");
+    // A value no release has written is still refused.
+    let mut unknown = data.clone();
+    unknown["hits"][0]["match"] = Value::from("prefix");
+    assert!(!is_valid("search-data.schema.json", &unknown)?);
+    Ok(())
+}
+
 /// "dialog r 17" is the same phrase spelled as spoken; it cites the same
 /// segment as "R-17".
 #[test]

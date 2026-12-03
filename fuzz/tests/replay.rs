@@ -600,6 +600,18 @@ const SEEDS: &[Seed] = &[
             text_in: "fixtures/corpus/transcripts/F10.srt",
         },
     ),
+    // ADR 0018's note of 2026-12-03: a part of a hyphen-joined word is found
+    // in the third tier (`17` in `R-17`).
+    seed(
+        Target::SearchQuery,
+        "f10-part-17.txt",
+        Origin::SearchPair {
+            query: "17",
+            query_in: "fixtures/corpus/manifest.json",
+            text: "Dialog R-17 is displayed now.",
+            text_in: "fixtures/corpus/transcripts/F10.srt",
+        },
+    ),
     seed(
         Target::SearchQuery,
         "f01-build-2048.txt",
@@ -972,6 +984,7 @@ fn well_formed_seeds_are_accepted() -> TestResult {
         (Target::VisualIndexRecord, "F10-index.json"),
         (Target::SearchQuery, "f10-r-17.txt"),
         (Target::SearchQuery, "f10-dialog-r-17.txt"),
+        (Target::SearchQuery, "f10-part-17.txt"),
         (Target::SearchQuery, "f01-build-2048.txt"),
         (Target::FrameShowinfo, "F01-frame-1025000.txt"),
         (Target::FrameShowinfo, "F01-audio-only-wav-0-1000000.txt"),

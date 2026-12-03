@@ -9,7 +9,8 @@ use proptest::{
 
 use super::{
     CoverageBasis, MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_TERMS, SearchCoverage, SearchMatch,
-    SearchPosition, SearchQuery, SearchQueryRejection, normalise_search_text, search_revision,
+    SearchPosition, SearchQuery, SearchQueryRejection, normalise_search_parts,
+    normalise_search_text, search_revision,
 };
 use crate::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
@@ -282,7 +283,9 @@ fn all_terms_match_every_word_in_any_order() -> TestResult {
     assert_eq!(query("dialog")?.classify(text), Some(SearchMatch::Phrase));
     assert_eq!(SearchMatch::Phrase.tier(), 1);
     assert_eq!(SearchMatch::AllTerms.tier(), 2);
-    assert_eq!(SearchMatch::from_tier(3), None);
+    assert_eq!(SearchMatch::Part.tier(), 3);
+    assert_eq!(SearchMatch::from_tier(0), None);
+    assert_eq!(SearchMatch::from_tier(4), None);
     for tier in SearchMatch::ALL {
         assert_eq!(SearchMatch::from_tier(tier.tier()), Some(tier));
     }
@@ -355,6 +358,127 @@ fn hits_rank_by_tier_then_start_and_respect_the_window() -> TestResult {
         ranked(&revision, &search, None),
         "ranking is deterministic"
     );
+    Ok(())
+}
+
+/// The maintainer's trial of 3 Dec 2026: `search ZX` did not find `ZX-5`.
+/// Each row of ADR 0018's note of 2026-12-03, in order.
+#[test]
+fn part_of_a_hyphenated_identifier_is_found_in_the_third_tier() -> TestResult {
+    let rows: [(&str, &str, Option<SearchMatch>); 15] = [
+        ("ZX-5", "error ZX-5", Some(SearchMatch::Phrase)),
+        ("zx5", "error ZX-5", Some(SearchMatch::Phrase)),
+        ("ZX 5", "error ZX-5", Some(SearchMatch::Phrase)),
+        ("zx", "error ZX-5", Some(SearchMatch::Part)),
+        (
+            "ZX",
+            "Build failed: error ZX-5 in stage",
+            Some(SearchMatch::Part),
+        ),
+        ("5", "error ZX-5", Some(SearchMatch::Part)),
+        ("409", "HTTP E-409", Some(SearchMatch::Part)),
+        ("deploy eu", "stage deploy-eu-west", Some(SearchMatch::Part)),
+        (
+            "west deploy",
+            "stage deploy-eu-west",
+            Some(SearchMatch::Part),
+        ),
+        ("zx-5", "ZX-5-B", Some(SearchMatch::Part)),
+        ("zx 5", "ZX-5-B", Some(SearchMatch::Part)),
+        ("error zx", "error ZX-5", Some(SearchMatch::Part)),
+        ("407", "invoice 4407", None),
+        ("zx", "ZX5", None),
+        ("zx", "ZX_5", Some(SearchMatch::Phrase)),
+    ];
+    for (text_query, text, tier) in rows {
+        assert_eq!(
+            query(text_query)?.classify(text),
+            tier,
+            "{text_query} in {text}"
+        );
+    }
+    // A part is a whole hyphen-delimited piece: never a prefix or a substring.
+    assert_eq!(query("z")?.classify("error ZX-5"), None);
+    assert_eq!(query("4")?.classify("order 44-07"), None);
+    assert_eq!(
+        query("44")?.classify("order 44-07"),
+        Some(SearchMatch::Part)
+    );
+    assert_eq!(query("440")?.classify("invoice 4407-B"), None);
+    // A part is normalised as a word is: a number word is its digits.
+    assert_eq!(
+        query("2")?.classify("thirty-two rows"),
+        Some(SearchMatch::Part)
+    );
+    assert_eq!(
+        normalise_search_parts("Error ZX-5, 2,048 rows"),
+        ["error", "zx", "5", "2048", "rows"]
+    );
+    assert_eq!(
+        normalise_search_parts("no hyphen here"),
+        words("no hyphen here")
+    );
+    assert_eq!(SearchMatch::Part.identifier(), "part");
+    Ok(())
+}
+
+#[test]
+fn part_hits_rank_after_every_whole_word_hit_and_page_on() -> TestResult {
+    let revision = imported(
+        20 * SECOND,
+        &[
+            "ZX-5 failed",
+            "zx probe",
+            "nothing",
+            "retry ZX-9",
+            "zx again",
+        ],
+    )?;
+    let search = query("zx")?;
+    let full = ranked(&revision, &search, None);
+    assert_eq!(
+        full,
+        [
+            (SearchMatch::Phrase, 2),
+            (SearchMatch::Phrase, 5),
+            (SearchMatch::Part, 1),
+            (SearchMatch::Part, 4),
+        ]
+    );
+    for limit in 1..=4 {
+        let mut after: Option<SearchPosition> = None;
+        let mut seen = Vec::new();
+        loop {
+            let slice = search_revision(&revision, &search, None, after, PageLimit::new(limit)?);
+            seen.extend(
+                slice
+                    .hits
+                    .iter()
+                    .map(|hit| (hit.tier(), hit.segment().ordinal())),
+            );
+            match (slice.has_more, slice.hits.last()) {
+                (true, Some(last)) => after = Some(last.position()),
+                (false, _) => break,
+                (true, None) => return Err("more hits but an empty page".into()),
+            }
+        }
+        assert_eq!(seen, full, "limit {limit}");
+    }
+    // A continuation from the second tier still reaches the third.
+    let after_all_terms = Some(SearchPosition::new(SearchMatch::AllTerms, 5));
+    let slice = search_revision(
+        &revision,
+        &search,
+        None,
+        after_all_terms,
+        PageLimit::DEFAULT,
+    );
+    let rest: Vec<(SearchMatch, u32)> = slice
+        .hits
+        .iter()
+        .map(|hit| (hit.tier(), hit.segment().ordinal()))
+        .collect();
+    assert_eq!(rest, [(SearchMatch::Part, 1), (SearchMatch::Part, 4)]);
     Ok(())
 }
 
@@ -1502,6 +1626,33 @@ proptest! {
             if let Ok(reversed) = SearchQuery::parse(&reversed.join(" ")) {
                 prop_assert!(reversed.classify(&text).is_some());
             }
+        }
+    }
+
+    /// The third tier holds exactly when the whole-word tiers do not and the
+    /// query matches the text's parts (an independent statement of ADR
+    /// 0018's note of 2026-12-03, as the fuzz harness checks it).
+    #[test]
+    fn the_part_tier_is_what_the_parts_say(text in text_strategy(), query_text in text_strategy()) {
+        let Ok(search) = SearchQuery::parse(&query_text) else {
+            return Ok(());
+        };
+        let whole = words(&text);
+        let parts = normalise_search_parts(&text);
+        let terms = search.terms();
+        let in_parts = parts.concat().contains(&terms.concat())
+            && (0..parts.len()).any(|start| {
+                let mut joined = String::new();
+                parts.iter().skip(start).any(|part| {
+                    joined.push_str(part);
+                    joined == terms.concat()
+                })
+            });
+        let every = terms.iter().all(|term| whole.contains(term) || parts.contains(term));
+        match search.classify(&text) {
+            Some(SearchMatch::Part) => prop_assert!(in_parts || every),
+            Some(SearchMatch::Phrase | SearchMatch::AllTerms) => {}
+            None => prop_assert!(!in_parts && !every),
         }
     }
 

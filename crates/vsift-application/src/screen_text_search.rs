@@ -185,6 +185,7 @@ fn parse_position(key: &str) -> Result<SearchPosition, CursorError> {
     let tier = match tier {
         "1" => SearchMatch::Phrase,
         "2" => SearchMatch::AllTerms,
+        "3" => SearchMatch::Part,
         _ => return Err(invalid),
     };
     let canonical = !ordinal.starts_with('0') && ordinal.bytes().all(|byte| byte.is_ascii_digit());

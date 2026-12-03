@@ -288,7 +288,7 @@ fn forged_positions_are_rejected() -> TestResult {
     let query = SearchQuery::parse("dialog")?;
     let digest = search_query_digest(revision.id(), None, &query)?;
     for key in [
-        "1", "0-1", "3-1", "1-0", "1-01", "1-9", "01-1", "1-1-1", "a-1",
+        "1", "0-1", "4-1", "1-0", "1-01", "1-9", "3-9", "01-1", "1-1-1", "a-1",
     ] {
         let token = CursorToken::new(session_id.clone(), 1, digest.clone(), key, EXPIRES)?;
         let result = page_search(
@@ -306,7 +306,7 @@ fn forged_positions_are_rejected() -> TestResult {
             "{key}"
         );
     }
-    for key in ["1-8", "2-8"] {
+    for key in ["1-8", "2-8", "3-8"] {
         let token = CursorToken::new(session_id.clone(), 1, digest.clone(), key, EXPIRES)?;
         assert!(
             page_search(
@@ -319,6 +319,30 @@ fn forged_positions_are_rejected() -> TestResult {
             .is_ok(),
             "{key}"
         );
+    }
+    Ok(())
+}
+
+/// 0.4.0 (ADR 0018's note of 2026-12-03): `17` finds the `R-17` segments in
+/// the third tier, after the whole-word hits, and a cursor in any tier
+/// (`3-<ordinal>` included) pages on with no gap or duplicate.
+#[test]
+fn part_hits_page_after_whole_word_hits() -> TestResult {
+    let session_id = session("0123456789abcdef")?;
+    let revision = revision(&TEXTS, 1)?;
+    let expected = all_pages(&session_id, &revision, request("17", 100, None)?)?;
+    assert_eq!(
+        expected,
+        [
+            (SearchMatch::Phrase, 2),
+            (SearchMatch::Phrase, 5),
+            (SearchMatch::Part, 1),
+            (SearchMatch::Part, 6),
+        ]
+    );
+    for limit in 1..=4 {
+        let paged = all_pages(&session_id, &revision, request("17", limit, None)?)?;
+        assert_eq!(paged, expected, "limit {limit}");
     }
     Ok(())
 }

@@ -824,6 +824,11 @@ pub(crate) struct TranscriptArguments {
 pub(crate) enum TranscriptCommand {
     /// Read timestamped text from a bounded range.
     ///
+    /// A page holds 20 segments unless --limit asks for up to 100. When more
+    /// follow, the answer's next_cursor is set: pass it back as --cursor, with
+    /// the same session and range, for the next page. A short page keeps an
+    /// assistant's context small, so read on rather than asking for the most.
+    ///
     /// Over a part of the range that was not transcribed the answer is partial
     /// and names the part: an empty page there is a gap, not a silence.
     #[command(after_help = help_text::TRANSCRIPT_GET)]
@@ -907,8 +912,9 @@ pub(crate) struct TranscriptGetArguments {
     /// full segments are large, and --view brief makes a long page smaller.
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..=100))]
     pub limit: Option<u16>,
-    /// Opaque continuation token returned by the previous page of the same query.
-    #[arg(long, conflicts_with = "since", hide_short_help = true)]
+    /// The previous page's next_cursor, to read the page after it (the same
+    /// session and range).
+    #[arg(long, conflicts_with = "since")]
     pub cursor: Option<String>,
     /// Revision to read (a `trv_` identity); defaults to the newest, which may
     /// be a revision still being transcribed (open, so the answer is partial).

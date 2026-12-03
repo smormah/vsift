@@ -158,7 +158,9 @@ Lifecycle: ephemeral, expires 2026-10-05T17:21:00Z
 the machine that recognised them; yours will list each segment as in the first investigation.*
 
 `search` finds the exact words you type, nothing cleverer, and lists the segments that hold them:
-`vsift search <session> --query "1017"`. A long transcript comes in pages: add `--limit 20`
+`vsift search <session> --query "1017"`. Part of a hyphenated name or code is found too, after the
+exact matches: `ZX` finds `ZX-5` and `409` finds `E-409`. A word is never matched in part otherwise, so
+`407` does not find `4407`, and `ZX` does not find `ZX5` written without the hyphen. A long transcript comes in pages: add `--limit 20`
 (1 to 100) and, when the output ends with `More on the next page: repeat the command with --cursor N`,
 repeat it with that number. A page can be short and still have a next page; keep following the cursor
 until it no longer appears.
