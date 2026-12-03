@@ -232,7 +232,7 @@ pub fn diarization_range(
 ///
 /// The engine is identified before and after the run, so turns from a swapped
 /// executable or model are never kept. A turn whose edge lies outside the range by no
-/// more than the engine can place it ([`ENGINE_EDGE_TOLERANCE_MICROS`]) is trimmed to
+/// more than the engine can place it (33 ms for the reviewed sherpa-onnx v1.13.8) is trimmed to
 /// it; any other turn outside it is refused by the domain.
 ///
 /// # Errors
