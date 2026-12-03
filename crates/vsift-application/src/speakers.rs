@@ -231,9 +231,9 @@ pub fn diarization_range(
 /// Diarizes the revision's source and returns its new speaker record, uncommitted.
 ///
 /// The engine is identified before and after the run, so turns from a swapped
-/// executable or model are never kept. Turns that end past the range by less than one
-/// 10 ms frame (the engine's own rounding) are trimmed to it; any other turn outside it
-/// is refused by the domain.
+/// executable or model are never kept. A turn whose edge lies outside the range by no
+/// more than the engine can place it ([`ENGINE_EDGE_TOLERANCE_MICROS`]) is trimmed to
+/// it; any other turn outside it is refused by the domain.
 ///
 /// # Errors
 ///
@@ -286,23 +286,51 @@ pub async fn label_speakers(
     .map_err(SpeakerLabelError::Record)
 }
 
-/// The engine's 10 ms output frame: a turn may end this far past the audio it heard.
-const ENGINE_ROUNDING_MICROS: u64 = 10_000;
+/// How far past the audio it heard the reviewed engine can place a turn's edge, in
+/// microseconds.
+///
+/// sherpa-onnx v1.13.8 times a turn by the centre of its pyannote segmentation 3.0
+/// frame: `frame * 270 / 16000 + 991 / 32000` seconds, where 270 samples is the model's
+/// frame step and 991 its receptive field (`ComputeResult` in
+/// `sherpa-onnx/csrc/offline-speaker-diarization-pyannote-impl.h`; both values asserted
+/// by `scripts/pyannote/segmentation/export-onnx.py`). It keeps frames up to the last
+/// whole step of the audio (`num_samples / receptive_field_shift`), so a turn still
+/// active there ends between 14.1 and 30.97 ms (half the receptive field) past the
+/// audio. The bound is that half-field, plus 0.5 ms of the engine's three-decimal
+/// output, 0.1 ms of the WAV's whole samples, and 0.9 ms of the engine's `float`
+/// arithmetic at the two-hour cap, rounded up to the millisecond. A turn's start is
+/// never earlier than the first frame centre, so the same bound is generous there.
+/// The Q1 trial of 2026-12-03 found the 10 ms forgiven before refused every range
+/// whose speech ran to its end.
+const ENGINE_EDGE_TOLERANCE_MICROS: u64 = 33_000;
 
+/// Trims to `range` each turn whose edge lies outside it by at most
+/// [`ENGINE_EDGE_TOLERANCE_MICROS`]; a turn left with no time inside the range is
+/// dropped. Any other turn outside it is kept as it is, for the domain to refuse.
 fn trim_to_range(turns: Vec<DiarizedTurn>, range: TimeRange) -> Vec<DiarizedTurn> {
+    let earliest = range
+        .start()
+        .as_micros()
+        .saturating_sub(ENGINE_EDGE_TOLERANCE_MICROS);
+    let latest = range
+        .end()
+        .as_micros()
+        .saturating_add(ENGINE_EDGE_TOLERANCE_MICROS);
     turns
         .into_iter()
         .filter_map(|turn| {
+            let start = turn.range().start();
             let end = turn.range().end();
-            if end > range.end()
-                && end.as_micros() <= range.end().as_micros() + ENGINE_ROUNDING_MICROS
-            {
-                TimeRange::new(turn.range().start(), range.end())
-                    .ok()
-                    .map(|trimmed| DiarizedTurn::new(trimmed, turn.speaker()))
-            } else {
-                Some(turn)
+            if start.as_micros() < earliest || end.as_micros() > latest {
+                return Some(turn);
             }
+            if start >= range.start() && end <= range.end() {
+                return Some(turn);
+            }
+            TimeRange::new(start.max(range.start()), end.min(range.end()))
+                .ok()
+                .filter(|trimmed| trimmed.duration_micros() > 0)
+                .map(|trimmed| DiarizedTurn::new(trimmed, turn.speaker()))
         })
         .collect()
 }

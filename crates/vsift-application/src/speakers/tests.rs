@@ -275,6 +275,73 @@ async fn engine_failures_and_turns_outside_the_audio_are_typed() -> TestResult {
     Ok(())
 }
 
+/// The Q1 trial finding of 2026-12-03: a whole recording whose speech runs to its end was
+/// refused. sherpa-onnx v1.13.8 ends a turn still active at the last frame at
+/// `last_frame * 270 / 16000 + 991 / 32000` s, so between 14 and 31 ms past the audio
+/// it heard; the 10 ms then forgiven refused every such range.
+#[tokio::test]
+async fn a_turn_still_speaking_at_the_range_edge_is_trimmed_to_it() -> TestResult {
+    let revision = revision(&[(0, 4), (4, 8)])?;
+    let session = session()?;
+    let request = |range| LabelSpeakersRequest {
+        session_id: &session,
+        revision: &revision,
+        source_duration: MediaTime::from_micros(20 * SECOND),
+        range,
+        count: SpeakerCount::Automatic,
+        number: NonZeroU32::MIN,
+    };
+    // The smallest overshoot of a turn active at the end (one 270-sample frame less
+    // than half the receptive field: 14.1 ms, printed 14 ms), the brief's 17 ms, and
+    // the largest (half the 991-sample receptive field, 30.97 ms, printed 31 ms).
+    for overshoot in [14_000, 17_000, 31_000] {
+        let diarizer = FakeDiarizer::answering(vec![
+            turn(0, 4 * SECOND, 0)?,
+            turn(4 * SECOND, 8 * SECOND + overshoot, 1)?,
+        ])?;
+        let record = label_speakers(request(Some(span(0, 8 * SECOND)?)), &diarizer).await?;
+        assert_eq!(
+            record.turns()[1].range(),
+            span(4 * SECOND, 8 * SECOND)?,
+            "{overshoot}"
+        );
+    }
+    // The whole source, with speech to its last sample.
+    let whole = FakeDiarizer::answering(vec![
+        turn(31_000, 8 * SECOND, 0)?,
+        turn(8 * SECOND, 20 * SECOND + 31_000, 1)?,
+    ])?;
+    let record = label_speakers(request(None), &whole).await?;
+    assert_eq!(record.turns()[1].range(), span(8 * SECOND, 20 * SECOND)?);
+    // A turn that starts the same distance before the range start is trimmed too.
+    let early = FakeDiarizer::answering(vec![turn(2 * SECOND - 31_000, 8 * SECOND, 0)?])?;
+    let record = label_speakers(request(Some(span(2 * SECOND, 8 * SECOND)?)), &early).await?;
+    assert_eq!(record.turns()[0].range(), span(2 * SECOND, 8 * SECOND)?);
+    // A turn wholly inside the forgiven edge holds no audio of the range and is dropped.
+    let beyond = FakeDiarizer::answering(vec![
+        turn(0, 8 * SECOND, 0)?,
+        turn(8 * SECOND + 5_000, 8 * SECOND + 30_000, 1)?,
+    ])?;
+    let record = label_speakers(request(Some(span(0, 8 * SECOND)?)), &beyond).await?;
+    assert_eq!(record.turns().len(), 1);
+    // Further outside than the engine can place a turn is still refused, at either edge.
+    for refused in [
+        turn(2 * SECOND, 8 * SECOND + 40_000, 0)?,
+        turn(2 * SECOND - 40_000, 8 * SECOND, 0)?,
+    ] {
+        let outside = FakeDiarizer::answering(vec![refused])?;
+        assert_eq!(
+            label_speakers(request(Some(span(2 * SECOND, 8 * SECOND)?)), &outside)
+                .await
+                .map(|record| record.turns().len()),
+            Err(SpeakerLabelError::Record(
+                DiarizationError::TurnOutsideAudio
+            ))
+        );
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn naming_makes_the_next_record_of_the_same_turns() -> TestResult {
     let revision = revision(&[(0, 4), (4, 8)])?;

@@ -304,6 +304,18 @@ recognition. Nothing was committed, the job is marked failed and not resumable, 
 starts it from the beginning. (A recording in which only a stretch or two fail is not this: it finishes as `partial`,
 with those stretches listed as not transcribed. Before `0.2.1` a single such stretch failed the whole run.)
 
+**`MISSING_CAPABILITY` from `transcript speakers` on a whole recording, while a part of it works.** In `0.3.0`,
+labelling a recording whose speech ran right up to the end of the range (the whole recording, or a `--to` in the middle
+of a sentence) failed with `MISSING_CAPABILITY` and no `Fix:` line, although the speaker tool was installed and a
+range ending in a pause worked. The speaker tool times a voice that is still speaking at the end to a few hundredths
+of a second past it, and VSift refused that as a turn outside the audio. From `0.4.0` such a turn is cut at the end of
+the range. Nothing needs to be installed: in `0.3.0`, end the range with `--to` a second or two earlier, in a
+pause. From `0.4.0` every `MISSING_CAPABILITY` of `transcript speakers` has a `Fix:` line. One that says the speaker
+tool **ran but gave no usable speaker turns** means the tool is there but answered in a way VSift cannot use. Run
+`vsift setup check`: if it says the speaker tool or a model is not the reviewed one, install the reviewed ones. If
+the check passes, label a shorter part with `--from` and `--to` to find where it fails, and report it. One that says the
+tool **changed while it ran** means an update or a replaced file. Run the command again once the update has finished.
+
 **A sentence breaks off where two 30-second chunks meet and carries on in the middle of a phrase, or `search` or `transcript get` is `partial`
 for a stretch of a recording whose run was `complete`.** The first is the defect of [#359](https://github.com/smormah/vsift/issues/359) in `0.2.0` and
 `0.2.1-rc.1`: the transcript lost the end of a copy at a join and `search` called the stretch transcribed. From `0.2.1` on, run `vsift transcript retranscribe` again over that part (`--from` and `--to` a minute either side);

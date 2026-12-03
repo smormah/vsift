@@ -2208,7 +2208,16 @@ from it. A session that never ran `transcript speakers` is unchanged. Use the ne
 
 **Failures.** `MISSING_CAPABILITY` when the engine or a model is neither given nor installed (the
 remediation names `setup install` and the three options; transcripts and search work without them) or
-the engine fails or answers in another format; `RESOURCE_LIMIT` for a range longer than the cap (the
+the engine fails, answers in another format, places a turn outside the audio it heard further than the reviewed
+build can, or changes during the run. From `0.4.0` each of these carries a fixed remediation: the install
+advice when the engine or a model is missing or cannot be identified; when it ran but gave no usable turns (it
+failed, answered in another format, or placed a turn too far outside), advice to run `setup check`, install the
+reviewed engine and models if the check names them, and otherwise label a shorter part to find where it fails; and,
+when the engine or a model changed during the run, advice to run the command again after the update. The code
+stays `MISSING_CAPABILITY`, as a published code does (Q1 of 2026-12-03). A turn whose edge lies outside the range by at most 33 ms is
+not a failure: the reviewed sherpa-onnx v1.13.8 times a voice still speaking at the end of the audio up to half its
+segmentation model's 991-sample receptive field (31 ms) past it, so such a turn is trimmed to the range. `0.3.0`
+forgave only 10 ms and refused every range whose speech ran to its end. `RESOURCE_LIMIT` for a range longer than the cap (the
 remediation names `--from` and `--to`), more turns or speakers than reviewed, or an engine that ended
 abnormally; `INVALID_ARGUMENT` for a bad range, count, label or name, a revision without a transcript or
 the requested revision, a label the record does not have, and `name-speaker` or `search --speaker` on a
