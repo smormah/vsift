@@ -251,7 +251,8 @@ jobs:
           case "$CONTROL_VERSION" in
             *[!0-9A-Za-z.-]*|"") echo "a control version is a published version such as 0.3.0"; exit 1;;
           esac
-          node tools/p14-campaigns/install-published.cjs             --prefix "$RUNNER_TEMP/control-release" --version "$CONTROL_VERSION" --github-output "$GITHUB_OUTPUT"
+          node tools/p14-campaigns/install-published.cjs \
+            --prefix "$RUNNER_TEMP/control-release" --version "$CONTROL_VERSION" --github-output "$GITHUB_OUTPUT"
 
       - name: Label speakers on ranges ending in speech (#660)
         if: inputs.mode == 'speakers'
@@ -264,7 +265,15 @@ jobs:
           control=()
           if [ -n "$CONTROL_BINARY" ]; then control=(--control-vsift "$CONTROL_BINARY"); fi
           # shellcheck disable=SC2086
-          node tools/p14-campaigns/real-media-speakers.cjs             --vsift "$GITHUB_WORKSPACE/target/release/vsift"             --media "$RUNNER_TEMP/real-media"             --work "$RUNNER_TEMP/work"             --report "$RUNNER_TEMP/report"             --ffmpeg "$(command -v ffmpeg)"             --ffprobe "$(command -v ffprobe)"             "${control[@]}"             $ITEM_ARGUMENTS
+          node tools/p14-campaigns/real-media-speakers.cjs \
+            --vsift "$GITHUB_WORKSPACE/target/release/vsift" \
+            --media "$RUNNER_TEMP/real-media" \
+            --work "$RUNNER_TEMP/work" \
+            --report "$RUNNER_TEMP/report" \
+            --ffmpeg "$(command -v ffmpeg)" \
+            --ffprobe "$(command -v ffprobe)" \
+            "${control[@]}" \
+            $ITEM_ARGUMENTS
 
       - name: Measure the visual change rule (#175)
         if: inputs.mode == 'visual' || inputs.mode == 'both'
