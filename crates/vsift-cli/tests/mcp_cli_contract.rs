@@ -194,12 +194,25 @@ fn failures_are_tool_errors_and_only_an_unknown_tool_is_a_protocol_error() -> Te
     let answer = client.answer(id, mcp_client::ANSWER_BOUND)?;
     assert_eq!(answer["error"]["code"], -32602, "{answer}");
 
-    let result = client.call("session_status", json!({"session": SESSION, "extra": true}))?;
-    assert_eq!(result["isError"], true);
-    assert_eq!(
-        result["structuredContent"]["error"]["code"],
-        "INVALID_ARGUMENT"
-    );
+    // Arguments outside the schema are a tool error the assistant can
+    // correct (MCP 2025-11-25; the planner's ruling of 2026-12-03), never a
+    // protocol error, and the answer never repeats the value.
+    let planted = "planted-value-7f3a";
+    for arguments in [
+        json!({"session": SESSION, "extra": planted}),
+        json!({"session": [planted]}),
+        json!({}),
+    ] {
+        let result = client.call("session_status", arguments)?;
+        assert_eq!(result["isError"], true, "{result}");
+        let envelope = &result["structuredContent"];
+        assert_eq!(envelope["error"]["code"], "INVALID_ARGUMENT", "{envelope}");
+        assert_eq!(envelope["command"], "session.status");
+        assert!(
+            !result.to_string().contains(planted),
+            "the answer repeats the value: {result}"
+        );
+    }
 
     let before = fs::read_dir(root.sessions())?.count();
     let result = client.call("open_recording", json!({"path": "placeholder.mp4"}))?;

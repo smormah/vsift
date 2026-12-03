@@ -1,8 +1,9 @@
 //! The embeddable `VSift` engine.
 //!
 //! This crate is the one library API every `VSift` host uses: the command-line
-//! interface, the MCP server of ADR 0039 (`vsift-mcp`, for its failure codes),
-//! and later a worker, an indexing service and a desktop application
+//! interface today, and later a worker, an indexing service and a desktop
+//! application (the MCP server of ADR 0039, `vsift-mcp`, runs the CLI and
+//! needs only `vsift-contract`)
 //! ([ADR 0016](https://github.com/smormah/vsift/blob/main/docs/decisions/0016-embeddable-engine-and-evidence-contract.md)).
 //! A host builds an [`Engine`] from explicit [`EngineConfig`] and
 //! [`EnginePorts`], calls typed operations, and presents the typed results,

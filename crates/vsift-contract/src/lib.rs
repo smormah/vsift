@@ -360,6 +360,13 @@ pub use transcript::{
 };
 pub use verification::media_tool_verification_summary;
 pub use view::{BRIEF_VIEW_STREAM_REMEDIATION, ResultView};
+/// The typed failure codes this crate's own public signatures take
+/// ([`OperationResponse::failure`], [`OperationResponse::failure_with_remediation`],
+/// [`ErrorResponse::from_code`]). Re-exported so that a host can build a v1
+/// failure envelope from the contract alone, without depending on the engine
+/// or the domain crate for one enum (ADR 0039, the planner's ruling of
+/// 2026-12-03 for `vsift-mcp`).
+pub use vsift_domain::FailureCode;
 pub use watch::{
     WATCH_BEYOND_BOUND_REASON, WATCH_FOLDER_EXISTS_REMEDIATION, WATCH_FRAME_MISMATCH_REMEDIATION,
     WATCH_FRAMES_SKIPPED_REASON, WATCH_FRAMES_STOPPED_REASON, WATCH_KEEP_FOLDER_REMEDIATION,

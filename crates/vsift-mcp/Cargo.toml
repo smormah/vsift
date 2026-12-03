@@ -9,11 +9,10 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-# A host (ADR 0039 section 1). It depends on the published contracts only:
-# `vsift-contract` for command names and the failure envelope, and `vsift` for
-# the failure codes it re-exports. It never links the application,
-# infrastructure or domain crates: every tool runs the CLI's own command in a
-# process of its own (section 2).
+# A host (ADR 0039 section 1). It depends on the published contract only,
+# `vsift-contract`, for command names, failure codes and the failure envelope.
+# It never links the engine, application, infrastructure or domain crates:
+# every tool runs the CLI's own command in a process of its own (section 2).
 [dependencies]
 base64.workspace = true
 rmcp.workspace = true
@@ -21,7 +20,6 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio.workspace = true
-vsift.workspace = true
 vsift-contract.workspace = true
 
 # A cancelled or overdue call first asks its command to stop with SIGTERM,

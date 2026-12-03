@@ -12,8 +12,7 @@ use base64::Engine as _;
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use vsift::FailureCode;
-use vsift_contract::OperationResponse;
+use vsift_contract::{FailureCode, OperationResponse};
 
 use crate::{
     child::Finished,

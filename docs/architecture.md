@@ -44,8 +44,8 @@ VSift is a local-first Rust application that converts technical video into evide
 - `vsift-mcp` is the host behind `vsift mcp` ([ADR 0039](decisions/0039-a-thin-mcp-server.md)): a
   local MCP server over standard input and output. Each tool runs one CLI command (this same
   executable, by its own path, with `--json`) in a process of its own and returns its v1 envelope
-  unchanged, so it holds no engine state between calls. It depends on `vsift` (for its failure
-  codes) and `vsift-contract`; `vsift-cli` composes it for its `mcp` command.
+  unchanged, so it holds no engine state between calls. It depends on `vsift-contract` alone (and
+  the protocol crate `rmcp`); `vsift-cli` composes it for its `mcp` command.
 
 Arrows show the only permitted dependency directions; every path ends at
 `vsift-domain`, and a crate may also use any crate further down its path (the engine

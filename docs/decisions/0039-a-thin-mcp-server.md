@@ -169,7 +169,8 @@ annotations as hints; the gate is section 7.
   (`MISSING_CAPABILITY`), or a child that ends without one valid envelope or past the output bound
   (`INTERNAL`). None interpolates the argument or the child's output.
 - **JSON-RPC errors only for the protocol itself:** an unknown tool, or arguments that do not match the
-  tool's input schema (`-32602`).
+  tool's input schema (`-32602`). *(Note, 2026-12-03: arguments outside the schema are a tool error
+  instead; only an unknown tool is `-32602`. The planner's ruling, [below](#the-planners-ruling-of-2026-12-03-on-the-implementations-departures), (b).)*
 - **No `outputSchema` in this layer** (section 11): the envelope and its per-command data schemas are
   already published in `schemas/v1`.
 
@@ -251,6 +252,9 @@ bans sources` against this repository's `deny.toml`, `cargo tree` against this r
 | `cargo deny` | licences, bans and sources pass; no new duplicate (`syn` 2 and 3 are both already in our lock) | n/a |
 | Protocol versions | 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25 and 2026-07-28, negotiated | each one we write and test |
 | Our code | a `ServerHandler` with `get_info`, `list_tools` and `call_tool` | about 800 to 1,000 lines: framing, negotiation, lifecycle, cancellation, content types, errors |
+
+*(Note, 2026-12-03: the pin and the crate count of this section are corrected by the planner's
+ruling, [below](#the-planners-ruling-of-2026-12-03-on-the-implementations-departures), (a).)*
 
 **Recommendation: `rmcp`.** The protocol moved through five revisions in under two years, and the
 newest one (2026-07-28) is, in `rmcp`'s own model, a revision without the `initialize` handshake. Keeping
@@ -373,7 +377,8 @@ in a recording's speech, its on-screen text or a file.
   the transcript is sealed, and `transcript_get` and `search` answer `partial` with `pending_ranges`; a
   read with `since` returns only what was published after it.
 - A failure is `isError` true with its code and remediation; a relative path is refused before any child
-  runs; arguments outside the schema are `-32602`.
+  runs; arguments outside the schema are `-32602`. *(Note, 2026-12-03: a tool error with `INVALID_ARGUMENT`
+  that never repeats the value, and `-32602` for an unknown tool only; ruling (b) below.)*
 - A value starting with `-` stays a value; a path with spaces and non-ASCII characters works.
 - `frame_get` attaches the PNG; a file whose SHA-256 differs is not attached.
 - The catalogue agrees with the skill's command policy (section 7).
@@ -443,7 +448,8 @@ goes to the coordinator at once.
   VSift's strength of reading the transcript while it is made.
 - The public surface grows by one command (`vsift mcp`) and one versioned contract (MCP contract 1); the
   v1 JSON does not change.
-- Fourteen crates join the build (section 8), behind an exact pin and a dependency review.
+- Fourteen crates join the build (section 8), behind an exact pin and a dependency review. *(Note,
+  2026-12-03: sixteen, with `rmcp` 3.12.1; ruling (a) below.)*
 - Each tool call costs a process start.
 - The skill remains the full method; MCP clients get the instructions and descriptions. An agent trial
   over MCP is needed before any public claim about it.
@@ -465,22 +471,10 @@ goes to the coordinator at once.
 
 Built as accepted, with these differences, each for the reason given:
 
-1. **`rmcp` 3.12.1, not the newest release two weeks old (section 8).** That release, 3.11.0, links
-   `chrono`, which RUSTSEC-2026-0543 lists as unmaintained, so `cargo deny check` refuses it. 3.12.0
-   (2026-11-26) made `chrono` optional, and 3.12.1 (2026-12-02) adds two fixes to the standard-stream
-   server: a client notification during start-up is tolerated, and an oversized request is answered.
-   With `default-features = false` and `server` and `transport-io`, it adds sixteen crates (`rmcp`,
-   `jiff`, `jiff-core`, `jiff-static`, `schemars`, `schemars_derive`, `serde_derive_internals`,
-   `dyn-clone`, `pastey`, `thiserror` 2, `thiserror-impl`, `tinyvec`, `unicode-normalization`,
-   `tokio-util`, `tracing-attributes`, `uuid`), where the 3.12.1 spike's count of fourteen missed
-   `jiff-static` and counted `syn`'s versions, which are not new. `cargo deny check` passes: advisories,
-   bans (no new duplicate version), licences and sources. The review is in the pull request.
-2. **Arguments outside a tool's schema are a tool error, not `-32602` (section 4).** The protocol's
-   2025-11-25 revision asks servers to report input validation as a tool execution error, so the
-   assistant can correct its call; the answer is a v1 `INVALID_ARGUMENT` envelope. `-32602` stays for a
-   tool name the catalogue does not have.
-3. **`vsift-mcp` also depends on `vsift`,** for `FailureCode`, which `vsift-contract` does not re-export
-   (section 1). It is a host's allowed dependency (AGENTS.md); it calls no engine operation.
+1. **`rmcp` 3.12.1, not 3.11.0 (section 8):** see ruling (a) below.
+2. **Arguments outside a tool's schema are a tool error, not `-32602` (section 4):** see ruling (b) below.
+3. **`vsift-mcp` depends on `vsift-contract` alone (section 1):** see ruling (c) below; the first build's
+   dependency on `vsift` was refused and removed.
 4. **No job object on Windows (section 2).** `process-wrap`'s job object does not allow breakaway, so it
    would hold `job start`'s runner and end it with the call. Each command is a plain child with no
    console window (`CREATE_NO_WINDOW`), ended at once when the call is cancelled or overdue; the CLI's own
@@ -508,4 +502,52 @@ followed with `since`, each answer equal to the CLI's); and `skill_contract.rs`
 (`the_mcp_tools_follow_the_command_policy`). Register: [L-266](../planning/known-limits.md#l-266) to
 [L-269](../planning/known-limits.md#l-269). The contract: [`mcp-v1.md`](../contracts/mcp-v1.md); the setup
 page: [`docs/agents/mcp.md`](../agents/mcp.md).
+
+## The planner's ruling of 2026-12-03 on the implementation's departures
+
+Relayed in a message to the Q3 session. The accepted text above stays; these notes amend it.
+
+**(a) `rmcp` is pinned to `=3.12.1`: accepted.** A RUSTSEC advisory outranks the age rule. **The rule as
+it now stands:** pin exactly the newest release at least two weeks old that passes `cargo deny check`; if
+none does, the oldest release that passes. The newest release two weeks old, 3.11.0 (2026-11-17), links
+`chrono`, which RUSTSEC-2026-0543 lists as unmaintained, and `cargo deny check` on the workspace refused it
+(2026-12-03). 3.12.0 (2026-11-26) is the oldest release that makes `chrono` optional; 3.12.1 (2026-12-02)
+is chosen over it for two fixes to the standard-stream server this layer uses: a client notification
+during start-up is tolerated (rust-sdk #1506), and an oversized request is answered (#1471). With
+`default-features = false` and `server` and `transport-io`, `cargo deny check` passes advisories, bans,
+licences and sources, and adds no duplicate version (the six duplicates are `main`'s). **Sixteen crates
+are new to the lock, not fourteen** (the spike's count missed `jiff-static` and counted `syn`'s two
+versions, neither new):
+
+| Crate | Version | Licence | Maintenance |
+| --- | --- | --- | --- |
+| `rmcp` | 3.12.1 | Apache-2.0 | The MCP organisation's official SDK; a release about weekly |
+| `jiff`, `jiff-core`, `jiff-static` | 1.1.0 | Unlicense OR MIT | BurntSushi's date-time library; active, 1.x |
+| `schemars`, `schemars_derive` | 1.2.3 | MIT | The common JSON Schema derive; active, 1.x |
+| `serde_derive_internals` | 0.30.0 | MIT OR Apache-2.0 | In `serde`'s own repository |
+| `dyn-clone` | 1.0.20 | MIT OR Apache-2.0 | dtolnay; small and stable |
+| `thiserror`, `thiserror-impl` | 2.0.21 | MIT OR Apache-2.0 | dtolnay; the common error derive |
+| `pastey` | 0.2.3 | MIT OR Apache-2.0 | The maintained fork of the archived `paste`; small |
+| `tinyvec` | 1.13.3 | Zlib OR Apache-2.0 OR MIT | Long-lived; forbids `unsafe` |
+| `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | The unicode-rs project; long-lived |
+| `tokio-util` | 0.7.20 | MIT | The `tokio` project, already a dependency |
+| `tracing-attributes` | 0.1.31 | MIT | The `tokio-rs/tracing` project |
+| `uuid` | 1.29.3 | Apache-2.0 OR MIT | The uuid-rs project; 1.x |
+
+Licences are read from each crate's manifest; the maintenance lines are general knowledge of these
+projects, except `rmcp`'s, checked with `gh api` on 2026-12-03. A bump stays its own reviewed change: a new
+exact pin under the rule above, this review for what it adds, and the MCP contract tests.
+
+**(b) Arguments outside a tool's schema are a tool error: accepted.** It follows the protocol's
+2025-11-25 revision and lets the assistant correct its call: `isError` true, a v1 `INVALID_ARGUMENT`
+envelope whose message and remediation are fixed prose that never repeat the argument's value. An unknown
+tool stays the protocol error `-32602`. Sections 4 and 15 carry dated notes; `mcp_cli_contract.rs`
+asserts both, and that a planted value is absent from the answer.
+
+**(c) No dependency on `vsift`: refused, with another fix.** Pulling in the engine for one enum undoes
+the "thin" of section 1. `FailureCode` lives in `vsift-domain`, and `vsift-contract` already takes it in
+its public signatures (`ErrorResponse::from_code`, `OperationResponse::failure`) without re-exporting it,
+a gap in the contract crate. `vsift-contract` now re-exports `FailureCode`, with rustdoc saying why, and
+`vsift-mcp` depends on `vsift-contract` and `rmcp` only, as section 1 says; it never depends on
+`vsift-domain` directly. No other domain type is needed by the failure API it uses.
 
