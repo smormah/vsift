@@ -797,13 +797,8 @@ mod tests {
             let (mut stream, _) = listener.accept()?;
             let mut request = [0_u8; 1024];
             let _ = stream.read(&mut request)?;
-            stream.write_all(
-                b"HTTP/1.1 200 OK
-Content-Length: 3
-Connection: close
-
-a",
-            )?;
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\na")?;
             stream.flush()?;
             // Holds the connection open, sending nothing more, until the
             // test is done.

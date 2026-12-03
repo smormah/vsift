@@ -1663,8 +1663,7 @@ async fn the_table_and_the_extras_line_name_all_four_extras() -> TestResult {
     }
     assert!(
         stdout.contains(
-            "Optional extras: web videos, on-screen text, speaker labels, the larger speech model. Add one with: vsift setup --include web-videos, --include on-screen-text, --include speaker-labels, or --include larger-speech-model
-"
+            "Optional extras: web videos, on-screen text, speaker labels, the larger speech model. Add one with: vsift setup --include web-videos, --include on-screen-text, --include speaker-labels, or --include larger-speech-model\n"
         ),
         "{stdout}"
     );
