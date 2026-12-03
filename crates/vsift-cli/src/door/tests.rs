@@ -1605,13 +1605,13 @@ async fn an_included_larger_speech_model_extra_is_offered_with_its_own_words() -
     plan["data"]["optional_components"] = json!([{
         "name": "speech_small",
         "status": "included",
-        "summary": "whisper.cpp's multilingual small model (MIT), 5-bit quantized, a larger model than the base model, transcribes speech on this machine, more slowly.",
+        "summary": "whisper.cpp's multilingual small model (MIT), a larger model than the base model, transcribes speech on this machine, more slowly.",
         "add_command": null,
         "actions": [action(
             "whisper_model_small",
-            "whisper-small-q5_1-multilingual-5359861",
+            "whisper-small-multilingual-5359861",
             "ggerganov whisper.cpp (Hugging Face)",
-            190_085_487
+            487_601_967
         )],
         "next_step": "Ask the operator before accepting."
     }]);
@@ -1703,7 +1703,7 @@ async fn unattended_larger_speech_model_is_refused_by_name_and_reported_by_part(
 
     let installed = OptionalCapability::Installed(vec![(
         ManagedComponent::WhisperModelSmall,
-        String::from("whisper-small-q5_1-multilingual-5359861"),
+        String::from("whisper-small-multilingual-5359861"),
     )]);
     let steps = ScriptedSteps::new(vec![with_larger_speech_model(all_ready(), installed)]);
     let (exit, stdout, _) = unattended_including(

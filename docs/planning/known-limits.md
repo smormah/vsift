@@ -269,7 +269,7 @@ Each entry has these fields:
 | [L-269](#l-269) | A client's own limit on a tool's output can cut a large MCP answer, which carries its JSON twice (structured and as text) | contract/UX | low | after `0.4.0` | none | accepted residual |
 | [L-272](#l-272) | A hard kill of `vsift mcp` can leave the command it was running going until it ends by itself; a drive letter mapped to a network share is not recognised as one | integrity/durability | low | after `0.4.0` | none | accepted residual |
 | [L-264](#l-264) | A revision transcribed with a `small` profile records `small` or `small_q5_1` in `model_profile`, which `0.3.0` and earlier read as damage (`INTEGRITY_FAILURE`) after a downgrade | contract/UX | low | accepted with the profiles (Q2) | none | open |
-| [L-265](#l-265) | The `small` profiles are slower than `base` on a CPU, the `speech_small` group downloads 190 MB beside the 148 MB `base` it falls back to, and their accuracy was measured on hosted runners, synthetic speech and a few real recordings only | performance | low | `0.4.0` (Q2) | none | open |
+| [L-265](#l-265) | The `small` profiles are slower than `base` on a CPU, the `speech_small` group downloads 488 MB beside the 148 MB `base` it falls back to, and their accuracy was measured on hosted runners, synthetic speech and a few real recordings only | performance | low | `0.4.0` (Q2) | none | open |
 | [L-274](#l-274) | A spliced revision can mix segments heard by two models (the larger one and `base`); the full JSON names each segment's model, but the brief view, `search` and the readable text show only that a segment was carried | correctness | low | `0.4.0` (Q2) | none | open |
 | [L-242](#l-242) | The six workflows, the Claude Code plugin, `vsift skill install` and the help's ready-made outcomes are untried by agents until the 0.3.0 cut: the text ships and its commands are held to the CLI by tests, but how agents follow it is unmeasured; C-04, the cold scenario that asks for a bug report, first runs in batch 3 at the cut and has no baseline | process/CI | low | 0.3.0 cut | none | open |
 | [L-205](#l-205) | One diarization hears at most two hours (it holds the whole stretch in memory, about 1 GiB an hour); a longer recording is labelled a part at a time, and labels of two parts are not linked | performance | medium | `0.3.0` (speaker labels) | [#108](https://github.com/smormah/vsift/issues/108) | open |
@@ -6042,7 +6042,7 @@ arrived.**
 - **What:** whisper.cpp's `small` model is slower than `base` on a CPU. On hosted runners with 4 logical CPUs a real
   recording took 0.95 to 1.06 times its length with `small_q5_1`, 0.75 to 0.86 with `small` and 0.24 to 0.27 with `base`; the
   quantized `small_q5_1` is slower than `small` on those x86 CPUs. Peak memory is about 500 MiB with `small_q5_1` and 800 MiB
-  with `small`, against about 320 MiB with `base`. The `speech_small` group installs `small_q5_1` (190 MB) beside the core
+  with `small`, against about 320 MiB with `base`. The `speech_small` group installs `small` (488 MB, the maintainer's choice of 2026-12-03) beside the core
   `base` model (148 MB), which stays as the fallback, so a machine that installs it downloads both. These figures come from
   hosted Ubuntu and Windows runners, on the committed synthetic and noisy-speech sets and three public real recordings
   (ADR 0017's note of 2026-12-03, its measurement section); not from macOS, a person's own machine or a long recording.
@@ -6062,7 +6062,7 @@ arrived.**
 
 - **What:** a range retranscription, or the transcript after a `--first` window, carries the superseded revision's segments
   outside the stretch it heard. When the larger speech model was installed in between, those carried segments were heard by
-  `base` and the new ones by `small_q5_1` (or the other way round), in one revision.
+  `base` and the new ones by `small` (or the other way round), in one revision.
 - **What a user sees:** the full JSON view names each segment's model in `alignment.local_asr.model_profile` (from the revision
   that produced it) and marks it `carried_from`; the revision's `local_asr` block names its own run's model only. The brief view,
   `search` and the readable text show `carried_from` but not which model heard it.

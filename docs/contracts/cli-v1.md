@@ -3977,8 +3977,8 @@ three component names are additive (ADR 0032 decision G).
 
 **The larger speech model, `speech_small` (since `0.4.0`, [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md) and
 [ADR 0032](../decisions/0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md), notes of 2026-12-03).** The
-fourth group is one component, `whisper_model_small`: a reviewed whisper.cpp `small` profile (`small_q5_1`, `ggml-small-q5_1.bin`,
-190,085,487 bytes), one raw file from the same Hugging Face repository and revision as the `base_q5_1` pin, offered on all three
+fourth group is one component, `whisper_model_small`: the reviewed whisper.cpp `small` profile (`small`, `ggml-small.bin`,
+487,601,967 bytes, about 800 MiB of memory while it transcribes; the maintainer's choice of 2026-12-03 over `small_q5_1`), one raw file from the same Hugging Face repository and revision as the `base_q5_1` pin, offered on all three
 systems. It installs after the core, and its smoke runs the selected whisper.cpp with it on the reviewed tone. **When it is
 installed, a transcription with no model of the user's own uses it in place of the core `base` model;** a model registered with
 `setup configure-model` still comes first, a managed version that does not verify is passed over for the core model, and

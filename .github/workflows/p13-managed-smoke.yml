@@ -629,8 +629,8 @@ jobs:
   # optional `speech_small` group (`setup plan --include speech_small`) on all
   # three systems, built from this ref (a dispatch only, like the other groups).
   # Each job installs the core and the group's one model file (whisper.cpp's
-  # `small_q5_1`, 190 MB, from its pinned Hugging Face revision), checks that
-  # `setup check` names `small_q5_1`, transcribes F05 with the managed tools
+  # `small`, 488 MB, from its pinned Hugging Face revision), checks that
+  # `setup check` names `small`, transcribes F05 with the managed tools
   # alone and checks the revision's `model_profile`, then removes the group and
   # checks that `base` is used again. The downloads are the pinned artifacts of
   # the accepted catalogue; no credentials and no personal details are sent.
@@ -681,7 +681,11 @@ jobs:
     name: Managed install with the larger speech model (macOS arm64)
     if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
     runs-on: macos-15
-    timeout-minutes: 60
+    # Hosted macOS runs whisper.cpp about eleven times slower than Ubuntu
+    # (L-230), and this job is the check of whether the larger model meets
+    # VSift's scaled limits there (L-273): the job's own limit must not be
+    # what ends it.
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

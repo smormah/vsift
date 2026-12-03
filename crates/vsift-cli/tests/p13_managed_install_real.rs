@@ -1117,7 +1117,7 @@ fn assert_transcribed_with(base: &Base, profile: &str) -> TestResult {
 
 /// The checkpoint with the optional `speech_small` group (ADR 0017 and ADR
 /// 0032, notes of 2026-12-03), on every system with a catalogue: a real
-/// install of the core and the group; `setup check` names `small_q5_1`; a
+/// install of the core and the group; `setup check` names `small`; a
 /// transcription uses it; removing the group goes back to `base`.
 #[test]
 #[ignore = "opt-in real managed installation with speech_small; set VSIFT_P13_REAL_INSTALL=1 on a host with a managed catalogue and run --release"]
@@ -1140,8 +1140,8 @@ fn real_managed_install_with_speech_small_transcribes_with_the_larger_model() ->
     install_the_speech_small_group(&base, pinned.integrity.bytes())?;
     let model = checked_model_profile(&base)?;
     assert_eq!(model["status"], "known_pinned", "{model}");
-    assert_eq!(model["profile"], "small_q5_1", "{model}");
-    assert_transcribed_with(&base, "small_q5_1")?;
+    assert_eq!(model["profile"], "small", "{model}");
+    assert_transcribed_with(&base, "small")?;
 
     let removed = base
         .vsift()?

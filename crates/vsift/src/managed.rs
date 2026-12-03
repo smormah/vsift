@@ -366,18 +366,15 @@ mod tests {
         publish_model(
             &managed,
             ManagedComponent::WhisperModelSmall,
-            "ggml-small-q5_1.bin",
+            "ggml-small.bin",
         )?;
-        assert_eq!(
-            chosen_model(&engine).as_deref(),
-            Some("ggml-small-q5_1.bin")
-        );
+        assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-small.bin"));
 
         // A group model whose bytes changed is never used: the core model is.
         let version = managed
             .join("versions-v1")
             .join("whisper_model_small--fixture-1")
-            .join("ggml-small-q5_1.bin");
+            .join("ggml-small.bin");
         let mut altered = fs::read(&version)?;
         if let Some(byte) = altered.first_mut() {
             *byte ^= 0xff;

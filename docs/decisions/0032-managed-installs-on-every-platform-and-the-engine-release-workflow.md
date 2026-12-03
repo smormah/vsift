@@ -534,13 +534,13 @@ The fourth optional group, `speech_small`, offers a larger reviewed speech model
 note of 2026-12-03, which has the pins, the measurement and the rule for which model a transcription uses). It changes the
 contract only by values decision G already lets grow.
 
-- **One component, one raw file.** `whisper_model_small` is the reviewed `small_q5_1` model (`ggml-small-q5_1.bin`, 190,085,487
-  bytes) from the Hugging Face repository and revision the `base_q5_1` pin already uses, anchored by Hugging Face's LFS SHA-256 and
-  read as metadata, not downloaded to a development machine. Its version key is `whisper-small-q5_1-multilingual-5359861`, its
+- **One component, one raw file.** `whisper_model_small` is the reviewed `small` model (`ggml-small.bin`, 487,601,967 bytes; the
+  maintainer's choice of 2026-12-03 on ADR 0017's measurement, over `small_q5_1`) from the Hugging Face repository and revision the `base_q5_1` pin already uses, anchored by Hugging Face's LFS SHA-256 and
+  read as metadata, not downloaded to a development machine. Its version key is `whisper-small-multilingual-5359861`, its
   route is a reviewed Hugging Face route like the core model's, and it is the same file on every target. The catalogue names the
-  profile in one constant (`SPEECH_SMALL_PROFILE`), but switching the group to the full `small` changes more than that: its
-  route joins `REVIEWED_ROUTES`, the offer's words ("5-bit quantized", the size and the memory) change, the version key and the
-  catalogue revisions change, and the tests, examples and snapshots that pin them follow.
+  profile in one constant (`SPEECH_SMALL_PROFILE`), but switching it from `small_q5_1` to `small` changed more than that: the
+  route in `REVIEWED_ROUTES`, the offer's words (no longer "5-bit quantized"; the size and the memory), the version key, and
+  the tests, examples and snapshots that pin them. The catalogue revisions, not yet released, stayed.
 - **A group, not a choice of core model.** A plan's core stays exactly as before (the `base` model, its version key and the digest
   of a plan that includes nothing), so `setup check`'s `managed_updates` and every `current` comparison are unchanged; the larger
   model sits beside `base`, which stays as the fallback. The cost is the 148 MB `base` download as well, on a machine that wants

@@ -528,15 +528,16 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
   archives hold no licence file, so none is installed beside them ([L-226](../planning/known-limits.md#l-226)). The
   install test starts the tool on a three-second tone with both models; `vsift transcript speakers` then uses them
   with no setting, unless you give `--diarizer`, `--segmentation-model` or `--embedding-model`.
-- **`speech_small`** (since `0.4.0`; `larger-speech-model` at the setup door) is a larger speech model: whisper.cpp's multilingual `small` model, 5-bit quantized
-  (`ggml-small-q5_1.bin`), **one download of 190 MB**, from the same pinned Hugging Face revision as the reviewed
+- **`speech_small`** (since `0.4.0`; `larger-speech-model` at the setup door) is a larger speech model: whisper.cpp's multilingual `small` model
+  (`ggml-small.bin`), **one download of 488 MB**, from the same pinned Hugging Face revision as the reviewed
   `base` models, MIT. It is offered on all three systems. Once it is installed, transcriptions use it in place of the
-  148 MB `base` model, unless you registered a model of your own with `setup configure-model`. It needs about 500 MiB of
-  memory while it transcribes (about 330 MiB with `base`), and a transcription takes about four times as long: a recording
-  of an hour about an hour on a four-core computer, against about 16 minutes (hosted runners; ADR 0017's note of
-  2026-12-03 has the measurement). Its time limits grow with it: each 30-second piece of audio may take up to 483 s
-  instead of 120 s, and `job start` answers in the foreground only for a recording under about two and a half minutes
-  instead of ten. To go back to `base`, run
+  148 MB `base` model, unless you registered a model of your own with `setup configure-model`. It needs about 800 MiB of
+  memory while it transcribes (about 330 MiB with `base`), and a transcription takes about three times as long: a
+  recording of an hour about 50 minutes on a four-core computer, against about 16 minutes (hosted runners; ADR 0017's note of
+  2026-12-03 has the measurement). Its time limits grow with it: each 30-second piece of audio may take up to 374 s
+  instead of 120 s, and `job start` answers in the foreground only for a recording under about three minutes instead
+  of ten. The maintainer chose the full `small` over its 5-bit quantization (190 MB, about 500 MiB) on 2026-12-03: on the
+  measured x86 computers it was both more accurate and faster. To go back to `base`, run
   `vsift setup remove whisper_model_small`. The install test runs whisper.cpp with it on a tone.
 - **Installed after the core.** `setup install` installs FFmpeg, whisper.cpp and the model first, then each
   optional component on its own. If an optional component cannot be installed (a proxy that blocks its download,

@@ -327,21 +327,21 @@ fn speaker_pins() -> Result<Vec<AcceptedManagedArtifact>, Box<dyn std::error::Er
 }
 
 /// The `speech_small` group as every catalogue pins it (ADR 0017 and ADR
-/// 0032, notes of 2026-12-03): the reviewed `small_q5_1` model, one raw file
+/// 0032, notes of 2026-12-03): the reviewed `small` model, one raw file
 /// at the pinned Hugging Face revision.
 fn speech_small_pin() -> Result<Vec<AcceptedManagedArtifact>, Box<dyn std::error::Error>> {
-    let sha = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
+    let sha = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b";
     let revision = "5359861c739e955e79d9a303bcbc70fb988958b1";
-    let mut model = file("ggml-small-q5_1.bin", 190_085_487, sha)?;
+    let mut model = file("ggml-small.bin", 487_601_967, sha)?;
     model.executable = false;
     Ok(vec![AcceptedManagedArtifact {
         component: ManagedComponent::WhisperModelSmall,
-        version: String::from("whisper-small-q5_1-multilingual-5359861"),
+        version: String::from("whisper-small-multilingual-5359861"),
         publisher: String::from("ggerganov whisper.cpp model repository"),
         source_url: format!(
-            "https://huggingface.co/ggerganov/whisper.cpp/resolve/{revision}/ggml-small-q5_1.bin"
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/{revision}/ggml-small.bin"
         ),
-        integrity: integrity(190_085_487, sha)?,
+        integrity: integrity(487_601_967, sha)?,
         format: ManagedArtifactFormat::RawFile,
         archive_limits: None,
         selected_files: Vec::new(),
@@ -408,7 +408,7 @@ fn assert_the_speech_small_offer(speech: &Value) -> TestResult {
         speech["installs"],
         serde_json::json!(["whisper_model_small"])
     );
-    assert_eq!(speech["download_bytes"], 190_085_487);
+    assert_eq!(speech["download_bytes"], 487_601_967);
     assert_eq!(
         speech["add_command"],
         serde_json::json!({
@@ -418,8 +418,8 @@ fn assert_the_speech_small_offer(speech: &Value) -> TestResult {
     );
     assert!(speech["terms_notice"].is_null());
     let speech_summary = speech["summary"].as_str().ok_or("no speech summary")?;
-    // 190,085,487 bytes, rounded up to a whole megabyte.
-    for needed in ["about 191 MB", "small model", "MIT"] {
+    // 487,601,967 bytes, rounded up to a whole megabyte.
+    for needed in ["about 488 MB", "small model", "MIT"] {
         assert!(
             speech_summary.contains(needed),
             "{needed}: {speech_summary}"

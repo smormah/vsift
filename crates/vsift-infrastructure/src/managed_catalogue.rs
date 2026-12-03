@@ -198,7 +198,7 @@ const REVIEWED_ROUTES: [(&str, PublisherOrigin); 18] = [
     (SHERPA_MACOS_URL, PublisherOrigin::GitHubRelease),
     (SPEAKER_SEGMENTATION_URL, PublisherOrigin::HuggingFaceModel),
     (SPEAKER_EMBEDDING_URL, PublisherOrigin::GitHubRelease),
-    (MODEL_SMALL_Q5_1_URL, PublisherOrigin::HuggingFaceModel),
+    (MODEL_SMALL_URL, PublisherOrigin::HuggingFaceModel),
 ];
 
 /// Reviewed source data is internally inconsistent and must not produce a plan.
@@ -2256,13 +2256,14 @@ fn model_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
 }
 
 /// The reviewed profile the optional `speech_small` group installs (ADR 0017
-/// and ADR 0032, notes of 2026-12-03): one of the two `small` pins, chosen by
-/// the qualification of 2026-12-03. The other stays a reviewed profile a user
-/// may register with `setup configure-model`.
-const SPEECH_SMALL_PROFILE: ReviewedAsrModel = ReviewedAsrModel::SmallQ5_1;
+/// and ADR 0032, notes of 2026-12-03): the full `small` model, the maintainer's
+/// choice of 2026-12-03 on the hosted measurement, where it was the more
+/// accurate of the two and, on x86, the faster. `small_q5_1` stays a reviewed
+/// profile a user may register with `setup configure-model`.
+const SPEECH_SMALL_PROFILE: ReviewedAsrModel = ReviewedAsrModel::Small;
 /// The managed version key of the `speech_small` group's model: the profile
 /// and the Hugging Face revision it is pinned at.
-const SPEECH_SMALL_VERSION: &str = "whisper-small-q5_1-multilingual-5359861";
+const SPEECH_SMALL_VERSION: &str = "whisper-small-multilingual-5359861";
 
 /// The `speech_small` group's one artifact: the reviewed `small` model file
 /// [`SPEECH_SMALL_PROFILE`] names, raw, at its pinned revision. The same on
@@ -2502,16 +2503,16 @@ mod tests {
     }
 
     /// Q2 (ADR 0017 and ADR 0032, notes of 2026-12-03): the `speech_small`
-    /// group installs one raw model file, the reviewed `small_q5_1` pin, the
+    /// group installs one raw model file, the reviewed `small` pin, the
     /// same artifact on every target, on a reviewed route, as a model (no
     /// executable), with notice and source pages at its pinned revision.
     #[test]
-    fn the_speech_small_group_is_the_reviewed_small_q5_1_model_on_every_target()
+    fn the_speech_small_group_is_the_reviewed_small_model_on_every_target()
     -> Result<(), Box<dyn std::error::Error>> {
         let reviewed = reviewed_whisper_models()?
             .into_iter()
-            .find(|model| model.profile == ReviewedAsrModel::SmallQ5_1)
-            .ok_or("no small_q5_1 pin")?;
+            .find(|model| model.profile == ReviewedAsrModel::Small)
+            .ok_or("no small pin")?;
         let mut artifacts = Vec::new();
         for catalogue in [
             accepted_ubuntu_catalogue()?,
@@ -2538,15 +2539,15 @@ mod tests {
         }
         let artifact = &artifacts[0];
         assert_eq!(artifact.integrity, reviewed.integrity);
-        assert_eq!(artifact.integrity.bytes(), 190_085_487);
+        assert_eq!(artifact.integrity.bytes(), 487_601_967);
         assert_eq!(artifact.source_url, reviewed.source_url);
-        assert_eq!(artifact.version, "whisper-small-q5_1-multilingual-5359861");
+        assert_eq!(artifact.version, "whisper-small-multilingual-5359861");
         assert_eq!(
             artifact.format,
             vsift_domain::ManagedArtifactFormat::RawFile
         );
         assert_eq!(artifact.files.len(), 1);
-        assert_eq!(artifact.files[0].name, "ggml-small-q5_1.bin");
+        assert_eq!(artifact.files[0].name, "ggml-small.bin");
         assert!(!artifact.files[0].executable);
         assert!(
             REVIEWED_ROUTES
@@ -2564,7 +2565,7 @@ mod tests {
         );
         assert_eq!(
             whisper_model_profile(artifact.integrity.bytes(), artifact.integrity.sha256()),
-            AsrModelProfile::SmallQ5_1
+            AsrModelProfile::Small
         );
         Ok(())
     }

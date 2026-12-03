@@ -973,7 +973,7 @@ the parity release (`0.4.0`) closes; size counts as well, because the install is
    managed tier the group's model comes before the core `base` model when it is installed and verifies; a version that does not verify
    is passed over like any managed version, and the core model is used. Removing the component (`setup remove whisper_model_small`)
    returns to `base`. `setup check` reports the model that would be used (`local_asr.model.profile`), so after the group it says
-   `small_q5_1`, and its first transcription runs the section 9 verification for that profile. The preference is visible
+   `small`, and its first transcription runs the section 9 verification for that profile. The preference is visible
    (the planner's condition, 2026-12-03): installing the group is the person's choice, `setup check` names the profile that
    would run, every revision's `model_profile` names the one that ran, and the verification fingerprint keeps binding the
    profile, so nothing verified under `base` is reused for it. Registering a `small` file by hand works too: both are on
@@ -1023,14 +1023,19 @@ half `base`'s word error rate on the noisy set at every level. On these x86 runn
 `small`, not faster (real-time factor 0.75 against 0.45 on Ubuntu, and above 1 on Windows and on real media), and it is less steady
 on real speech (RM01). It is the smaller download and uses about two thirds of the memory. `small` takes about three times as long
 as `base` on real media, so a recording of an hour takes about 50 minutes on a four-core CPU instead of about 16. macOS was not
-measured. Which profile the group installs, and whether the default changes, is the maintainer's decision on these numbers
-(decision 4); until then the group installs `small_q5_1`.
+measured.
+
+**The maintainer's decision (2026-12-03), on these numbers:** the `speech_small` group installs the full `small`
+(`ggml-small.bin`, 487,601,967 bytes, version key `whisper-small-multilingual-5359861`), the more accurate of the two and, on the
+measured x86 hosts, the faster; its cost is a 488 MB download and about 800 MiB of memory while it transcribes. **The default
+stays `base`** (decision 4): `small` would make every transcription about three times as long and the core download 340 MB
+larger. `small_q5_1` stays a reviewed profile a person may register with `setup configure-model`.
 
 ### The planner's review of 2026-12-03: limits that follow the model, macOS, and mixed revisions
 
 - **Time limits follow the model that runs.** Every limit set for `base`'s speed scales by the model's pace
   (`ReviewedAsrModel::pace`, the slowest host of the measurement above: `base` 268, `base_q5_1` 345, `small` 835,
-  `small_q5_1` 1,078 ms a media second): the chunk deadline (120 s with `base`, 483 s with `small_q5_1`), the `setup check`
+  `small_q5_1` 1,078 ms a media second): the chunk deadline (120 s with `base`, 374 s with `small`, 483 s with `small_q5_1`), the `setup check`
   speech test's budget, the install smoke's speech deadline and `job start`'s choice between quick and watched (ADR 0033's
   note of 2026-12-03). `base`'s own limits are unchanged. A limit is chosen by the file's size before a run (every reviewed
   pin has its own size); the run's identification by size and SHA-256 still decides whether it runs.
