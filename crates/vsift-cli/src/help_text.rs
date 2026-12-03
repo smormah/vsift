@@ -79,7 +79,7 @@ Advanced
   bundle      Check and search the recordings you kept
   handoff     Start or check a report that cites its evidence
   skill       Add the skill to your AI assistant, or print one of its files
-  mcp         Serve VSift's tools to an AI assistant's MCP client
+  mcp         Serve the evidence tools to an AI assistant's MCP client
 
 Options:
 {options}

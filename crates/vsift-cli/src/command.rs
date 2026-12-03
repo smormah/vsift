@@ -172,8 +172,10 @@ pub(crate) enum Command {
     /// Add the skill to your AI assistant, or print one of its files.
     #[command(after_help = help_text::SKILL)]
     Skill(SkillArguments),
-    /// Serve the evidence tools to an AI assistant over MCP (started by the
-    /// assistant's client from its configuration, not by a person).
+    /// Serve the evidence tools to an AI assistant's MCP client
+    ///
+    /// The assistant's client starts it from its configuration; a person never
+    /// runs it by hand. It speaks MCP on its standard input and output.
     #[command(after_help = help_text::MCP)]
     Mcp(McpArguments),
     /// Make a transcript, subtitles and screen changes beside a video.

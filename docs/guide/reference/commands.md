@@ -62,7 +62,7 @@
 - [vsift skill install](#vsift-skill-install): Copy this release's skill into the folder each named client reads (once per folder); a folder that holds something else is left as it is unless --replace is given
 - [vsift skill status](#vsift-skill-status): Show what is at each skill folder, read only, and the skill's files
 - [vsift skill show](#vsift-skill-show): Print one text file of this release's skill, by its name in the skill (for example SKILL.md or references/commands.md)
-- [vsift mcp](#vsift-mcp): Serve VSift's tools to an AI assistant's MCP client
+- [vsift mcp](#vsift-mcp): Serve the evidence tools to an AI assistant's MCP client
 
 ## vsift
 
@@ -98,7 +98,7 @@ Advanced
   bundle      Check and search the recordings you kept
   handoff     Start or check a report that cites its evidence
   skill       Add the skill to your AI assistant, or print one of its files
-  mcp         Serve VSift's tools to an AI assistant's MCP client
+  mcp         Serve the evidence tools to an AI assistant's MCP client
 
 Options:
       --json
@@ -3275,10 +3275,12 @@ Guide: https://github.com/smormah/vsift/blob/main/docs/guide/let-your-agent-inve
 
 ## vsift mcp
 
-Serve VSift's tools to an AI assistant's MCP client.
+Serve the evidence tools to an AI assistant's MCP client.
 
 ```text
-Serve the evidence tools to an AI assistant over MCP (started by the assistant's client from its configuration, not by a person)
+Serve the evidence tools to an AI assistant's MCP client
+
+The assistant's client starts it from its configuration; a person never runs it by hand. It speaks MCP on its standard input and output.
 
 Usage: vsift mcp [OPTIONS]
 
