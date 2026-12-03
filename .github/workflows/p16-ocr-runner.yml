@@ -24,7 +24,7 @@ name: P16 OCR runner
 #   at 1920x1080 and 2560x1440 whose text is known: the runner timed from outside
 #   (`describe`, one frame a run, every frame in one run), each step of a reading
 #   timed by the runner crate's `ocr_timing` example at 1, 2 and 4 threads (3 on
-#   macOS), a smaller detection input and same-width recognition batches held to
+#   macOS), a smaller detection input and lines read by parallel one-thread recognisers held to
 #   the shipped pipeline's lines and to the truth, and `vsift ocr` end to end on
 #   Linux and Windows (no FFmpeg is pinned for vsift on macOS here).
 #
@@ -480,11 +480,11 @@ jobs:
             --runner-folder "$RUNNER_TEMP/runner" --fixture "$RUNNER_TEMP/timing" --threads "${{ matrix.threads }}" \
             --platform "${{ matrix.platform }}" --report "$RUNNER_TEMP/report/example-threads.json"
 
-      - name: The variants, at the most threads
+      - name: The variants, at two threads (the default) and the most
         run: |
           python tools/p16_ocr_timing.py example --example "target/release/examples/${{ matrix.example }}" \
-            --runner-folder "$RUNNER_TEMP/runner" --fixture "$RUNNER_TEMP/timing" --threads "${{ matrix.most }}" \
-            --max-side 2000,1600,1280,960 --batching single,same-width \
+            --runner-folder "$RUNNER_TEMP/runner" --fixture "$RUNNER_TEMP/timing" --threads "2,${{ matrix.most }}" \
+            --max-side 2000,1280 --batching single,workers-2,workers-3,workers-4 \
             --platform "${{ matrix.platform }}" --report "$RUNNER_TEMP/report/example-variants.json"
 
       - name: Stage the pinned FFmpeg and FFprobe for vsift
