@@ -1650,6 +1650,7 @@ mod tests {
             );
         }
         assert!(!DIARIZER_FAILED_REMEDIATION.contains("need the speaker-diarization tool"));
+        assert!(DIARIZER_FAILED_REMEDIATION.starts_with("Nothing is missing:"));
         assert!(DIARIZER_FAILED_REMEDIATION.contains("setup check"));
     }
 

@@ -310,8 +310,8 @@ of a sentence) failed with `MISSING_CAPABILITY` and no `Fix:` line, although the
 range ending in a pause worked. The speaker tool times a voice that is still speaking at the end to a few hundredths
 of a second past it, and VSift refused that as a turn outside the audio. From `0.4.0` such a turn is cut at the end of
 the range. Nothing needs to be installed: in `0.3.0`, end the range with `--to` a second or two earlier, in a
-pause. From `0.4.0` every `MISSING_CAPABILITY` of `transcript speakers` has a `Fix:` line. One that says the speaker
-tool **ran but gave no usable speaker turns** means the tool is there but answered in a way VSift cannot use. Run
+pause. From `0.4.0` every `MISSING_CAPABILITY` of `transcript speakers` has a `Fix:` line. One that begins
+**Nothing is missing** means the speaker tool is there and ran, but its answer broke its own rules. Run
 `vsift setup check`: if it says the speaker tool or a model is not the reviewed one, install the reviewed ones. If
 the check passes, label a shorter part with `--from` and `--to` to find where it fails, and report it. One that says the
 tool **changed while it ran** means an update or a replaced file. Run the command again once the update has finished.

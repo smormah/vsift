@@ -336,12 +336,12 @@ pub(crate) fn with_unlabelled_warning(
 /// Fixed remediation when the diarization tool or a model is missing.
 pub const DIARIZER_REMEDIATION: &str = "Speaker labels need the speaker-diarization tool (sherpa-onnx-offline-speaker-diarization) and its two models: the pyannote segmentation 3.0 model and the NeMo TitaNet small embedding model. Ask the user first, then install them with setup plan --profile desktop --include speakers --json and accept that plan (a person can run vsift setup --include speaker-labels), or give their paths with --diarizer, --segmentation-model and --embedding-model. No need to search folders: ask the user where they are. Transcripts and search work without them.";
 
-/// Fixed remediation when the diarization tool ran but gave no usable turns: it failed,
-/// answered in another format, or placed a turn further outside the audio it heard than
-/// the reviewed build can (Q1, 2026-12-03: such a failure had no remediation, and its
-/// code, `MISSING_CAPABILITY`, read as a missing tool). The code stays, as a published
-/// code does; this says what it means and what to do.
-pub const DIARIZER_FAILED_REMEDIATION: &str = "The speaker-diarization tool ran but gave no usable speaker turns: it failed, answered in a format VSift does not read, or placed a turn outside the audio it was given further than the reviewed build can. Nothing was committed. Run vsift setup check --json: if the speaker tool or a model is not the reviewed one, ask the user first, then install the reviewed ones with setup plan --profile desktop --include speakers --json and accept that plan. If the check passes, label a shorter part with --from and --to (microseconds) to find where it fails, and report it. Transcripts and search work without speaker labels.";
+/// Fixed remediation when the diarization tool ran but broke its own output rules: it
+/// failed, answered in another format, or placed a turn further outside the audio it
+/// heard than the reviewed build's frame timing allows (Q1, 2026-12-03: such a failure
+/// had no remediation, and its code, `MISSING_CAPABILITY`, read as a missing tool). The
+/// code stays, as a published code does; this says first that nothing is missing.
+pub const DIARIZER_FAILED_REMEDIATION: &str = "Nothing is missing: the speaker-diarization tool is installed and ran, but its answer broke its own output rules, so no labels were made. It failed, answered in a format VSift does not read, or placed a speaker turn further outside the audio it was given than the reviewed build ever does. Nothing was committed. Run vsift setup check --json: if it says the speaker tool or a model is not the reviewed one, ask the user first, then install the reviewed ones with setup plan --profile desktop --include speakers --json and accept that plan. If the check passes, label a shorter part with --from and --to (microseconds) to find where it fails, and report it. Transcripts and search work without speaker labels.";
 
 /// Fixed remediation when the diarization tool or a model file changed while it ran,
 /// so its turns were not kept.

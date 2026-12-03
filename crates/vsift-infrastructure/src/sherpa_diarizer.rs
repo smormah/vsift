@@ -41,8 +41,8 @@ use vsift_domain::{
 };
 
 use crate::{
-    BoundSource, FfmpegMedia, HostIsolation, MediaError, ProcessCancellation, ProcessError,
-    ProcessRequest, ProcessRequestError, ProcessSupervisor, ProcessWorkingDirectory,
+    BoundSource, ExtractedAudio, FfmpegMedia, HostIsolation, MediaError, ProcessCancellation,
+    ProcessError, ProcessRequest, ProcessRequestError, ProcessSupervisor, ProcessWorkingDirectory,
     SupervisorPolicy, TerminationReason, TrustedExecutable, ffmpeg_media::MAX_SPEECH_PCM_MICROS,
     whisper_build::hash_file_bounded, whisper_build::hex, whisper_cli::ended_abnormally,
 };
@@ -568,6 +568,35 @@ impl DiarizationWav {
     }
 }
 
+/// Places one decoded window in the WAV; returns whether it held audio.
+///
+/// The rule is transcription's (`fresh_chunk` in `vsift-application`'s `asr`): a
+/// window in which the stream decoded no audio ([`MediaError::NoDecodedAudio`]) stays
+/// silent and the run continues, so the transcript segments there, if any, get no
+/// confident speaker and the answer's coverage reports them unlabelled. Any other
+/// decode failure fails the whole run, as it fails a transcription; nothing is
+/// committed. Whether such a window should instead be skipped and listed is the
+/// possible follow-up of L-262.
+///
+/// # Errors
+///
+/// Returns [`DiarizerError::Decode`] for any decode failure but
+/// [`MediaError::NoDecodedAudio`], and [`DiarizerError::Workspace`] when the file
+/// cannot be written.
+fn place_window(
+    wav: &mut DiarizationWav,
+    decoded: Result<ExtractedAudio, MediaError>,
+) -> Result<bool, DiarizerError> {
+    match decoded {
+        Ok(audio) => {
+            wav.place(audio.actual_start, &audio.pcm_s16le)?;
+            Ok(true)
+        }
+        Err(MediaError::NoDecodedAudio) => Ok(false),
+        Err(error) => Err(DiarizerError::Decode(error)),
+    }
+}
+
 fn samples_in(micros: u64) -> u64 {
     micros.saturating_mul(u64::from(SPEECH_SAMPLE_RATE)) / 1_000_000
 }
@@ -616,7 +645,7 @@ impl<'a> FfmpegSherpaDiarizer<'a> {
             let window =
                 TimeRange::new(MediaTime::from_micros(start), MediaTime::from_micros(stop))
                     .map_err(|_| DiarizerError::Decode(MediaError::InvalidAudioRange))?;
-            match self
+            let decoded = self
                 .media
                 .speech_pcm(
                     self.source,
@@ -625,16 +654,8 @@ impl<'a> FfmpegSherpaDiarizer<'a> {
                     window,
                     self.cancellation.clone(),
                 )
-                .await
-            {
-                Ok(audio) => {
-                    heard_audio = true;
-                    wav.place(audio.actual_start, &audio.pcm_s16le)?;
-                }
-                // A window with no decoded audio stays silent in the file.
-                Err(MediaError::NoDecodedAudio) => {}
-                Err(error) => return Err(DiarizerError::Decode(error)),
-            }
+                .await;
+            heard_audio |= place_window(&mut wav, decoded)?;
             start = stop;
         }
         if !heard_audio {
@@ -691,8 +712,11 @@ mod tests {
     use cap_std::fs::Dir;
     use vsift_domain::{MediaTime, TimeRange};
 
-    use super::{DiarizationWav, DiarizerOutputError, parse_diarizer_output};
+    use super::{
+        DiarizationWav, DiarizerError, DiarizerOutputError, parse_diarizer_output, place_window,
+    };
     use crate::test_folder::TestFolder;
+    use crate::{ExtractedAudio, MediaError};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -796,6 +820,56 @@ mod tests {
                 .map(|error| error.to_string()),
             Some("a stale diarization work file is in the work folder".to_owned())
         );
+        Ok(())
+    }
+
+    /// The planner's ruling of 2026-12-03 (Q1): a window that decodes no audio stays
+    /// silent and the run goes on, as transcription records a gap for it; any other
+    /// decode failure fails the run, as it fails a transcription.
+    #[test]
+    fn a_window_without_audio_stays_silent_and_any_other_decode_failure_fails_the_run() -> TestResult
+    {
+        let folder = TestFolder::new("vsift-diarization-window")?;
+        let directory = Dir::open_ambient_dir(&*folder, cap_std::ambient_authority())?;
+        // 2 ms: the first millisecond decodes, the second is a window with no audio.
+        let range = TimeRange::new(MediaTime::from_micros(0), MediaTime::from_micros(2_000))?;
+        let mut wav = DiarizationWav::create(&directory, "w.wav", range)?;
+        let audio = ExtractedAudio {
+            stream_index: 0,
+            requested: TimeRange::new(MediaTime::from_micros(0), MediaTime::from_micros(1_000))?,
+            actual_start: MediaTime::from_micros(0),
+            sample_rate: 16_000,
+            channels: 1,
+            pcm_s16le: pcm(&[3; 16]),
+        };
+        assert!(place_window(&mut wav, Ok(audio))?);
+        assert!(!place_window(&mut wav, Err(MediaError::NoDecodedAudio))?);
+        for failure in [
+            MediaError::InvalidDecodedOutput,
+            MediaError::ProviderRejected,
+            MediaError::UnsupportedCodec,
+            MediaError::OutputLimit,
+        ] {
+            let label = failure.to_string();
+            assert!(
+                matches!(
+                    place_window(&mut wav, Err(failure)),
+                    Err(DiarizerError::Decode(_))
+                ),
+                "{label}"
+            );
+        }
+        wav.finish()?;
+        let bytes = std::fs::read(folder.join("w.wav"))?;
+        let samples: Vec<i16> = bytes[44..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| i16::from_le_bytes(*pair))
+            .collect();
+        let mut expected = vec![3_i16; 16];
+        expected.extend([0; 16]);
+        assert_eq!(samples, expected);
         Ok(())
     }
 }

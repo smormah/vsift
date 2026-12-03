@@ -302,6 +302,10 @@ pub async fn label_speakers(
 /// never earlier than the first frame centre, so the same bound is generous there.
 /// The Q1 trial of 2026-12-03 found the 10 ms forgiven before refused every range
 /// whose speech ran to its end.
+///
+/// **Re-check on any sherpa-onnx or segmentation-model change:** the derivation holds
+/// for v1.13.8 and the pinned pyannote 3.0 export only. The managed catalogue's test
+/// `a_sherpa_onnx_bump_re_derives_the_turn_edge_tolerance` fails when either pin moves.
 const ENGINE_EDGE_TOLERANCE_MICROS: u64 = 33_000;
 
 /// Trims to `range` each turn whose edge lies outside it by at most

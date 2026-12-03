@@ -190,10 +190,20 @@ refused the rest as `DiarizationError::TurnOutsideAudio`.
   its reviewed behaviour reaches it, the same class as unparseable output, and a published code stays. What changes is
   the remediation: every `MISSING_CAPABILITY` of `transcript speakers` now carries one. A missing or unidentifiable
   engine gets the install advice (`DIARIZER_REMEDIATION`); an engine that failed, answered in another format or placed a
-  turn too far outside gets `DIARIZER_FAILED_REMEDIATION` (run `setup check`, install the reviewed engine if it names
-  one, otherwise narrow the range and report); an engine or model changed during the run gets
-  `DIARIZER_CHANGED_REMEDIATION`.
+  turn too far outside gets `DIARIZER_FAILED_REMEDIATION`, which begins "Nothing is missing" (the engine broke its own
+  frame timing; run `setup check`, install the reviewed engine if it names one, otherwise narrow the range and
+  report); an engine or model changed during the run gets `DIARIZER_CHANGED_REMEDIATION`. No new code: within v1 a
+  new failure code for one engine misbehaviour would cost every reader a branch for a case the remediation already
+  explains.
+- **Re-check on a bump.** The 33 ms holds for v1.13.8 and the pinned segmentation model only; the managed catalogue's
+  `a_sherpa_onnx_bump_re_derives_the_turn_edge_tolerance` fails when either pin moves.
+- **A window that decodes no audio (the planner's ruling).** It stays silent in what the engine hears and the run goes
+  on; its segments are reported with no confident speaker. Any other decode failure fails the run. This is
+  transcription's rule (`fresh_chunk` gaps only a window with no decoded audio). Listing such windows in the answer is
+  a possible follow-up, [L-262](../planning/known-limits.md#l-262).
 
 Tested in the use case (`a_turn_still_speaking_at_the_range_edge_is_trimmed_to_it`, failing on `0.3.0` with
 `TurnOutsideAudio`) and in the CLI (`every_missing_capability_of_transcript_speakers_has_its_own_remediation`, failing on
-`0.3.0` with no remediation).
+`0.3.0` with no remediation); the decode rule in the adapter
+(`a_window_without_audio_stays_silent_and_any_other_decode_failure_fails_the_run`) and the use case
+(`segments_in_a_window_heard_as_silence_are_reported_unlabelled`).

@@ -29,10 +29,15 @@ most two hours; for a longer recording, label a part at a time with `--from` and
 of two parts are not linked: `S1` in one part need not be `S1` in the other.
 
 Transcripts and search work without the tool: if it is missing, only `transcript speakers` fails, with
-`MISSING_CAPABILITY` and what to install. The same code with a `Fix:` line that says the tool **ran but gave no
-usable speaker turns** means the tool is there and answered in a way VSift cannot use; see
+`MISSING_CAPABILITY` and what to install. The same code with a `Fix:` line that begins **Nothing is missing**
+means the tool is there and ran, but its answer broke its own rules; see
 [Troubleshooting](troubleshooting.md#missing_capability-a-tool-or-model-is-missing). (In `0.3.0` a recording whose
 speech ran to the end of the range failed this way with no `Fix:` line; `0.4.0` labels it.)
+
+A stretch of the recording in which no audio can be decoded is heard as silence, and the run goes on: the segments
+there, if any, get no label, and the answer counts them as unlabelled. Any other failure to decode the audio fails
+the whole run, and nothing is committed. Transcription follows the same rule: such a stretch is a gap in the
+transcript, and any other decode failure fails the transcription.
 
 Label a transcript once it is finished. While a transcription is still running (`job start` in the background,
 or `vsift <video>`), `transcript speakers` answers `BUSY` and names the job: follow it with `job status` and run

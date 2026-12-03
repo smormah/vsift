@@ -342,6 +342,40 @@ async fn a_turn_still_speaking_at_the_range_edge_is_trimmed_to_it() -> TestResul
     Ok(())
 }
 
+/// The planner's ruling of 2026-12-03 (Q1): a window that decoded no audio stays silent
+/// in what the engine hears (the adapter's `place_window`), so it reports no turn there;
+/// the segments in it are reported with no confident speaker, never given a voice.
+#[tokio::test]
+async fn segments_in_a_window_heard_as_silence_are_reported_unlabelled() -> TestResult {
+    let revision = revision(&[(0, 4), (4, 8), (8, 12)])?;
+    let session = session()?;
+    let diarizer = FakeDiarizer::answering(vec![
+        turn(0, 4 * SECOND, 0)?,
+        turn(8 * SECOND, 12 * SECOND, 1)?,
+    ])?;
+    let record = label_speakers(
+        LabelSpeakersRequest {
+            session_id: &session,
+            revision: &revision,
+            source_duration: MediaTime::from_micros(20 * SECOND),
+            range: None,
+            count: SpeakerCount::Automatic,
+            number: NonZeroU32::MIN,
+        },
+        &diarizer,
+    )
+    .await?;
+    let coverage = record.coverage();
+    assert!(!coverage.is_complete());
+    assert_eq!(coverage.labelled_segments(), 2);
+    assert_eq!(coverage.unlabelled_segments(), 1);
+    assert_eq!(
+        coverage.no_confident_speaker(),
+        [span(4 * SECOND, 8 * SECOND)?]
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn naming_makes_the_next_record_of_the_same_turns() -> TestResult {
     let revision = revision(&[(0, 4), (4, 8)])?;
