@@ -1963,9 +1963,10 @@ the whole revision), `items`, `hits`, `next_cursor` and `transcript_coverage`. `
 are the matching segments as published transcript evidence records, exactly as
 `transcript get` returns them, in rank order; `hits` lists each item's `segment_id`
 and `match` (`phrase`, `all_terms` or, since `0.4.0`, `part`) in the same order. 20 hits per
-page by default, 1 to 100 with `--limit`. **`match` may gain values within v1** (`part` is the
-first, in `0.4.0`, here and in `ocr search`, `search`'s `screen_text` member and `bundle search`): a
-reader must not treat it as a closed list, and reads an unknown value as a hit it does not rank.
+page by default, 1 to 100 with `--limit`. **`match` may gain values within v1** (the maintainer's
+decision of 3 Dec 2026, beside D3 below; `part` is the first, in `0.4.0`, here and in `ocr search`,
+`search`'s `screen_text` member and `bundle search`): a reader must not treat it as a closed list, and
+treats an unknown value as a match it does not rank.
 
 **Coverage.** A search can only find words a transcript holds, so every result says
 what it could not see. `transcript_coverage` holds the `basis` (`supplied_transcript`:
@@ -4074,6 +4075,10 @@ full view names each segment's model in `alignment.local_asr.model_profile`, fro
   skipped, not an error. New components appear only behind `--include`: a plan, install or check that includes no
   optional component names none of them. Every other v1 rule is unchanged (no member is removed or reinterpreted,
   and a published failure code stays).
+- **A search hit's `match` may grow too (the maintainer's decision of 3 Dec 2026, beside D3).** `search`, `ocr
+  search`, `search`'s `screen_text` member and `bundle search` may gain tiers within v1; `0.4.0` adds `part` (ADR
+  0018's note of 2026-12-03). A reader treats an unknown value as a match it does not rank. Hits stay in rank
+  order, so the page order itself is never in doubt.
 
 ### `watch`: `vsift <video>` (0.3.0, ADR 0037, first pull request)
 
@@ -4766,7 +4771,8 @@ deeper than 64 containers (a P11 job request or batch line: 65,536 bytes and 16 
 Within major v1, readers must ignore additive response
 fields; producers must not reinterpret or remove existing fields without a new major. Since `0.3.0` the
 catalogue-content fields of the setup commands may also gain values, and readers must not treat them as closed
-lists ("Optional components and archive formats" above, ADR 0032).
+lists ("Optional components and archive formats" above, ADR 0032); since `0.4.0` so may a search hit's `match`
+(the maintainer's decision of 3 Dec 2026).
 Additive response fields so far: the `setup check` `local_asr` object (P07) and, in `0.2.3`, its `managed_updates` array, a
 transcript segment's `display_text` and its speaker's `display_label` (2026-09-29), and,
 in `0.2.1`, `transcript get`'s `transcript_coverage` (also in its stream's terminal

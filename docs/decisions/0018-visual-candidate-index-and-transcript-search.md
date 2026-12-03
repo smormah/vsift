@@ -365,9 +365,10 @@ the only new hits are tier 3, after every earlier hit, so a cursor issued before
 without repeating or losing a hit. The query digest is unchanged: the same query is the same search.
 
 **The contract.** `match` gains the value `part` (`search`, `ocr search`, on-screen hits inside `search`,
-and `bundle search`). It is the one new value of a member that was a closed list: `cli-v1.md` says so,
-and that `match` may gain values within v1 from 0.4.0, so a reader must treat an unknown value as a match
-it does not rank. The schemas' enums and the examples carry it; contract tests pin it.
+and `bundle search`). It is the one new value of a member that was a closed list. The maintainer decided
+on 3 Dec 2026 that `match` may gain values within v1 (as D3 lets the setup catalogue's values grow), and
+`cli-v1.md` says so: a reader treats an unknown value as a match it does not rank. The planner accepted
+this design in the review of #664. The schemas' enums and the examples carry it; contract tests pin it.
 
 **One implementation, every caller.** The tier is decided by `SearchQuery::classify` in the domain, which
 transcript search, on-screen search (`ocr search` and the `screen_text` member of `search`, ADR 0030) and
