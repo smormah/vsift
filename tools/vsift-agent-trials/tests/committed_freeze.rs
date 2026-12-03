@@ -60,7 +60,15 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// visible: changing this constant is the decision to cut another candidate and write a new freeze
 /// (`docs/operations/release.md` section 6.8), and it shows in the diff of a test, not only of a data file.
 ///
-/// **The `0.4.0` development freeze of `vsift mcp` (ADR 0039, story Q3, 2026-12-03):** `references/commands.md`
+/// **Q2's freeze (the larger speech model): `0.4.0` development freeze, written on #659's rebase onto #662's `main`
+/// (2026-12-04); the final freeze is recorded at the `0.4.0` cut.** The skill says a long recording, which `job start`
+/// runs in the background, is shorter with the larger speech model (`SKILL.md`, `references/resume.md` and
+/// `references/commands.md`), and `references/budgets.md` that a transcription with it takes three to four times as
+/// long (the planner's review of #659, condition 1; ADR 0033's note of 2026-12-03). Only the `skill` component moved,
+/// `d82b7c22...` to `c17255f1...`, and this digest `19cd83a5...` (Q3's) to the value below; the other six components
+/// are unchanged. `freeze write` with `--commit` `b504d89a766a989523dd95b63ed31b384ccbf7fc`; a further rebase writes it again.
+///
+/// The freeze before it, **the `0.4.0` development freeze of `vsift mcp` (ADR 0039, story Q3, 2026-12-03):** `references/commands.md`
 /// gains the row `vsift mcp` (never), so only the `skill` component moved, `7190955a...` to `d82b7c22...`, and this
 /// digest `47b87f56...` (the freeze of `0.3.0-rc.3` and the stable `0.3.0`) to the value below; the other six
 /// components are unchanged. `freeze write` with `--commit` naming the server's commit on `q3/mcp-server`
@@ -221,7 +229,7 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// in `batch-2-rc.3/` and `batch-3-rc.3/`); the first two candidates' was
 /// `1e89b5cc488e7245d1a6d63ec8809c1f8a5c137ee87f5ed05f9b692c2af6e392` (copies in `batch-2-rc.1/` and
 /// `batch-2-rc.2/`).
-const CUT_FREEZE_SHA256: &str = "19cd83a5eb13f79661a38d4b8205d545998c022af47b55f99a3afc9f08219904";
+const CUT_FREEZE_SHA256: &str = "99088d63ec8e74fc1bd411178c7fcca34b609712af4796ee1a962d914114f534";
 
 #[test]
 fn the_committed_freezes_are_the_ones_written_at_the_cut() -> TestResult {
