@@ -8,7 +8,13 @@
 //! default variant is exactly `read_frame`'s pipeline, so its lines are the
 //! runner's; the hosted job checks that against the runner's own `read`.
 //!
-//! Two variants answer what a faster pipeline would read:
+//! Since runner 0.1.1 a session opened with `--threads <n>` holds a detector
+//! of `n` threads and `n` one-thread recognisers (ADR 0030's note of
+//! 2026-12-04). The `single` and `same-width` variants read every line on the
+//! first recogniser, one after another, so they time a line's own cost;
+//! `runner` times the runner's own `read_frame`, lines on all `n` at once.
+//!
+//! The variants answer what a faster pipeline would read:
 //!
 //! - `--max-side <n>`: the detector's frame reduced so its longer side is at
 //!   most `n` (the shipped setting is 2,000);
@@ -46,7 +52,7 @@ use vsift_ocr_runner::{
     detection::{DetectionSettings, detected_boxes, detection_input},
     image::{RgbImage, ratio},
     onnx::{OnnxRuntime, OnnxSession},
-    pipeline::{Inference, MAX_LINE_CHARACTERS, MIN_CONFIDENCE, Model},
+    pipeline::{Inference, MAX_LINE_CHARACTERS, MIN_CONFIDENCE, Model, read_frame},
     png::decode_rgb8,
     recognition::{
         Dictionary, LINE_HEIGHT, MIN_LINE_WIDTH, batches, decode_batch, line_image,
@@ -66,6 +72,8 @@ enum Batching {
     SameWidth,
     /// One line a call, the lines shared among this many one-thread recognisers.
     Workers(usize),
+    /// The runner's own `read_frame`, timed whole.
+    Runner,
 }
 
 impl Batching {
@@ -74,13 +82,14 @@ impl Batching {
             Self::Single => "single".to_owned(),
             Self::SameWidth => "same-width".to_owned(),
             Self::Workers(count) => format!("workers-{count}"),
+            Self::Runner => "runner".to_owned(),
         }
     }
 
     const fn workers(self) -> usize {
         match self {
             Self::Workers(count) => count,
-            Self::Single | Self::SameWidth => 0,
+            Self::Single | Self::SameWidth | Self::Runner => 0,
         }
     }
 }
@@ -133,6 +142,8 @@ struct Stages {
     recognise_input: f64,
     recognise: f64,
     recognise_decode: f64,
+    /// The runner's whole `read_frame` (the `runner` variant only).
+    pipeline: f64,
 }
 
 #[derive(Serialize)]
@@ -204,6 +215,7 @@ fn parse(arguments: &[OsString]) -> Result<Arguments, Failure> {
                 batchings = list(value()?, |item| match item {
                     "single" => Some(Batching::Single),
                     "same-width" => Some(Batching::SameWidth),
+                    "runner" => Some(Batching::Runner),
                     other => other
                         .strip_prefix("workers-")
                         .and_then(|count| count.parse::<usize>().ok())
@@ -322,6 +334,10 @@ struct Variant {
 }
 
 /// `read_frame`'s pipeline with a clock around each step.
+#[allow(
+    clippy::too_many_lines,
+    reason = "The steps are timed in the order the runner takes them; keep them in one place"
+)]
 fn read_one(
     inference: &mut impl Inference,
     workers: &mut [OnnxSession],
@@ -345,6 +361,40 @@ fn read_one(
     lap(&mut stages.file);
     let frame = decode_rgb8(&bytes).map_err(|error| Failure::new(format!("{name}: {error}")))?;
     lap(&mut stages.decode);
+    if variant.batching == Batching::Runner {
+        let reading = read_frame(inference, &frame, dictionary, &variant.settings, MAX_LINES)
+            .map_err(|error| Failure::new(format!("{name}: {error}")))?;
+        lap(&mut stages.pipeline);
+        return Ok(FrameRecord {
+            record: "frame",
+            image: name,
+            width: frame.width(),
+            height: frame.height(),
+            threads: variant.threads.get(),
+            max_side: variant.settings.max_side,
+            batching: variant.batching.label(),
+            map_width: 0,
+            map_height: 0,
+            boxes: reading.lines.len(),
+            recogniser_calls: 0,
+            total_ms: milliseconds(whole.elapsed()),
+            stages_ms: stages,
+            lines: reading
+                .lines
+                .iter()
+                .map(|line| LineOut {
+                    x: line.line.rect.x,
+                    y: line.line.rect.y,
+                    width: line.line.rect.width,
+                    height: line.line.rect.height,
+                    text: line.line.text.clone(),
+                    confidence: (f64::from(line.line.confidence.clamp(0.0, 1.0)) * 10_000.0)
+                        .round()
+                        / 10_000.0,
+                })
+                .collect(),
+        });
+    }
     let (input, scale) = detection_input(&frame, &variant.settings)
         .map_err(|error| Failure::new(format!("{name}: {error}")))?;
     let (map_width, map_height) = (input.shape().get(3), input.shape().get(2));
@@ -363,7 +413,7 @@ fn read_one(
         .map_err(|error| Failure::new(format!("{name}: {error}")))?;
     lap(&mut stages.crops);
     let groups = match variant.batching {
-        Batching::Single | Batching::Workers(_) => batches(&images),
+        Batching::Single | Batching::Workers(_) | Batching::Runner => batches(&images),
         Batching::SameWidth => same_width_groups(&images),
     };
     let mut decoded: Vec<Option<(String, f32)>> = vec![None; images.len()];

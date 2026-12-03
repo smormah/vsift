@@ -15,6 +15,9 @@ use crate::{
     tensor::Tensor,
 };
 
+/// Most line inputs built and handed to the recogniser at once: a bound on the
+/// memory a frame of many lines holds (about 6 MiB of tensors at the narrowest width).
+pub const RECOGNITION_CHUNK: usize = 32;
 /// Lines below this confidence are dropped, as in the measured pipeline.
 pub const MIN_CONFIDENCE: f32 = 0.5;
 /// Most characters kept of one line; a longer line is cut and marked.
@@ -55,6 +58,23 @@ pub trait Inference {
     ///
     /// [`InferenceError`] when the runtime cannot run the model on this input.
     fn run(&mut self, model: Model, input: &Tensor) -> Result<Tensor, InferenceError>;
+
+    /// Runs the recogniser on each of `inputs`, one run each, and returns the
+    /// outputs in the order of the inputs. Each output must be exactly what
+    /// [`Self::run`] gives that input alone, so a backend may run them at once
+    /// (the ONNX Runtime backend shares them among one-thread recognisers,
+    /// ADR 0030's note of 2026-12-04) without changing what is read. The
+    /// default runs them one after another.
+    ///
+    /// # Errors
+    ///
+    /// [`InferenceError`] when any of them cannot run; no output is returned.
+    fn recognise_each(&mut self, inputs: &[Tensor]) -> Result<Vec<Tensor>, InferenceError> {
+        inputs
+            .iter()
+            .map(|input| self.run(Model::Recognizer, input))
+            .collect()
+    }
 }
 
 /// Why a frame could not be read.
@@ -121,21 +141,32 @@ pub fn read_frame(
         .collect::<Result<Vec<_>, _>>()
         .map_err(ReadError::Recognition)?;
     let mut decoded: Vec<Option<(String, f32)>> = vec![None; images.len()];
-    for batch in batches(&images) {
-        let members: Vec<&RgbImage> = batch
-            .iter()
-            .filter_map(|index| images.get(*index))
-            .collect();
-        let tensor = recognition_input(&members).map_err(ReadError::Recognition)?;
-        let output = inference
-            .run(Model::Recognizer, &tensor)
+    let order = batches(&images);
+    for chunk in order.chunks(RECOGNITION_CHUNK) {
+        let mut inputs = Vec::with_capacity(chunk.len());
+        let mut sizes = Vec::with_capacity(chunk.len());
+        for batch in chunk {
+            let members: Vec<&RgbImage> = batch
+                .iter()
+                .filter_map(|index| images.get(*index))
+                .collect();
+            inputs.push(recognition_input(&members).map_err(ReadError::Recognition)?);
+            sizes.push(members.len());
+        }
+        let outputs = inference
+            .recognise_each(&inputs)
             .map_err(ReadError::Inference)?;
-        for (index, read) in batch
-            .iter()
-            .zip(decode_batch(&output, members.len(), dictionary).map_err(ReadError::Recognition)?)
-        {
-            if let Some(slot) = decoded.get_mut(*index) {
-                *slot = Some(read);
+        if outputs.len() != chunk.len() {
+            return Err(ReadError::Inference(InferenceError {
+                model: Model::Recognizer,
+            }));
+        }
+        for ((batch, size), output) in chunk.iter().zip(sizes).zip(&outputs) {
+            let reads = decode_batch(output, size, dictionary).map_err(ReadError::Recognition)?;
+            for (index, read) in batch.iter().zip(reads) {
+                if let Some(slot) = decoded.get_mut(*index) {
+                    *slot = Some(read);
+                }
             }
         }
     }
@@ -305,6 +336,113 @@ pub(crate) mod tests {
         assert_eq!(reading.lines.len(), 1);
         assert!(reading.truncated);
         Ok(())
+    }
+
+    /// A recogniser that answers each line by its input's width, so an answer
+    /// put back in the wrong place would read differently, and that runs a
+    /// chunk's inputs last to first (as parallel recognisers may finish), or
+    /// loses one.
+    struct ByWidth {
+        detector: Scripted,
+        reversed: bool,
+        lose_one: bool,
+    }
+
+    impl Inference for ByWidth {
+        fn run(&mut self, model: Model, input: &Tensor) -> Result<Tensor, InferenceError> {
+            match model {
+                Model::Detector => self.detector.run(model, input),
+                Model::Recognizer => {
+                    let width = input.shape().get(3).copied().unwrap_or(0);
+                    let character = 1 + (width / 32) % 3;
+                    let mut data = Vec::new();
+                    for step in 0..4 {
+                        let mut row = vec![0.0; 5];
+                        if let Some(slot) = row.get_mut(if step == 0 { character } else { 0 }) {
+                            *slot = 0.9;
+                        }
+                        data.extend(row);
+                    }
+                    Tensor::new(vec![1, 4, 5], data).map_err(|_| InferenceError { model })
+                }
+            }
+        }
+
+        fn recognise_each(&mut self, inputs: &[Tensor]) -> Result<Vec<Tensor>, InferenceError> {
+            let mut outputs = Vec::new();
+            let order: Vec<&Tensor> = if self.reversed {
+                inputs.iter().rev().collect()
+            } else {
+                inputs.iter().collect()
+            };
+            for input in order {
+                outputs.push(self.run(Model::Recognizer, input)?);
+            }
+            if self.reversed {
+                outputs.reverse();
+            }
+            if self.lose_one {
+                outputs.pop();
+            }
+            Ok(outputs)
+        }
+    }
+
+    fn by_width(reversed: bool, lose_one: bool) -> ByWidth {
+        ByWidth {
+            detector: Scripted {
+                blocks: vec![
+                    (100, 100, 300, 120),
+                    (100, 200, 700, 230),
+                    (100, 300, 180, 320),
+                    (100, 400, 500, 440),
+                ],
+                lines: Vec::new(),
+                next: 0,
+                fail: None,
+            },
+            reversed,
+            lose_one,
+        }
+    }
+
+    fn read_by_width(inference: &mut ByWidth) -> Result<FrameReading, Box<dyn std::error::Error>> {
+        let dictionary = Dictionary::from_lines(
+            "a
+b
+c
+",
+        )?;
+        Ok(read_frame(
+            inference,
+            &frame()?,
+            &dictionary,
+            &DetectionSettings::PP_OCR_V5,
+            10,
+        )?)
+    }
+
+    /// ADR 0030's note of 2026-12-04: lines may be recognised at once and in
+    /// any order; each answer goes back to its own line, so the reading is the
+    /// one lines read one after another give.
+    #[test]
+    fn the_reading_does_not_depend_on_the_order_lines_are_recognised_in() -> TestResult {
+        let in_turn = read_by_width(&mut by_width(false, false))?;
+        let reversed = read_by_width(&mut by_width(true, false))?;
+        assert_eq!(in_turn, reversed);
+        assert_eq!(in_turn.lines.len(), 4);
+        let texts: std::collections::BTreeSet<&str> = in_turn
+            .lines
+            .iter()
+            .map(|line| line.line.text.as_str())
+            .collect();
+        assert!(texts.len() > 1, "the stand-in must tell the lines apart");
+        Ok(())
+    }
+
+    #[test]
+    fn a_recogniser_that_answers_fewer_lines_than_it_was_given_fails_the_frame() {
+        assert!(read_by_width(&mut by_width(false, true)).is_err());
     }
 
     #[test]

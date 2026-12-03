@@ -36,11 +36,20 @@ pub const DICTIONARY_KEY: &str = "character";
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OnnxRuntime;
 
-/// The two loaded models.
+/// The two loaded models: the detector, run with the run's threads inside each
+/// operator, and one recogniser a thread, each run with one.
+///
+/// Why several recognisers (ADR 0030's note of 2026-12-04): a frame's time is
+/// mostly its lines, each read alone (`BATCH_SIZE` is 1), and a line's tensor
+/// is too small for threads inside one operator to help (hosted runs
+/// 47216675113 and 47221649528). Reading different lines at once on
+/// one-thread recognisers uses the same threads for more of the work. A
+/// line's reading does not depend on the thread count (the same runs: equal
+/// lines, confidences and boxes at 1, 2 and 4 threads), so it is unchanged.
 #[derive(Debug)]
 pub struct OnnxSession {
     detector: Session,
-    recognizer: Session,
+    recognizers: Vec<Session>,
 }
 
 impl Backend for OnnxRuntime {
@@ -62,10 +71,12 @@ impl Backend for OnnxRuntime {
     ) -> Result<(OnnxSession, Dictionary), RunnerFailure> {
         load(layout)?;
         let detector = session(&layout.detector, threads)?;
-        let recognizer = session(&layout.recognizer, threads)?;
-        let listed = recognizer
-            .metadata()
-            .ok()
+        let recognizers = (0..threads.get())
+            .map(|_| session(&layout.recognizer, NonZeroU16::MIN))
+            .collect::<Result<Vec<Session>, RunnerFailure>>()?;
+        let listed = recognizers
+            .first()
+            .and_then(|recognizer| recognizer.metadata().ok())
             .and_then(|metadata| metadata.custom(DICTIONARY_KEY))
             .ok_or(RunnerFailure::ModelUnavailable)?;
         let dictionary =
@@ -73,7 +84,7 @@ impl Backend for OnnxRuntime {
         Ok((
             OnnxSession {
                 detector,
-                recognizer,
+                recognizers,
             },
             dictionary,
         ))
@@ -132,23 +143,85 @@ fn session(path: &Path, threads: NonZeroU16) -> Result<Session, RunnerFailure> {
 
 impl Inference for OnnxSession {
     fn run(&mut self, model: Model, input: &Tensor) -> Result<Tensor, InferenceError> {
-        let failed = || InferenceError { model };
         let session = match model {
-            Model::Detector => &mut self.detector,
-            Model::Recognizer => &mut self.recognizer,
+            Model::Detector => Some(&mut self.detector),
+            Model::Recognizer => self.recognizers.first_mut(),
         };
-        let value = OrtTensor::from_array((input.shape().to_vec(), input.data().to_vec()))
-            .map_err(|_| failed())?;
-        let outputs = session.run(ort::inputs![value]).map_err(|_| failed())?;
-        let output = outputs.values().next().ok_or_else(failed)?;
-        let (shape, data) = output.try_extract_tensor::<f32>().map_err(|_| failed())?;
-        let dimensions = shape
-            .iter()
-            .map(|dimension| usize::try_from(*dimension))
-            .collect::<Result<Vec<usize>, _>>()
-            .map_err(|_| failed())?;
-        Tensor::new(dimensions, data.to_vec()).map_err(|_| failed())
+        run_session(session.ok_or(InferenceError { model })?, model, input)
     }
+
+    /// The inputs dealt in turn to the recognisers, which run at once, each
+    /// through its share in order; the outputs are put back in input order.
+    fn recognise_each(&mut self, inputs: &[Tensor]) -> Result<Vec<Tensor>, InferenceError> {
+        let failed = InferenceError {
+            model: Model::Recognizer,
+        };
+        let count = self.recognizers.len();
+        if count <= 1 || inputs.len() <= 1 {
+            return inputs
+                .iter()
+                .map(|input| self.run(Model::Recognizer, input))
+                .collect();
+        }
+        let shares: Vec<Result<Vec<(usize, Tensor)>, InferenceError>> =
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = self
+                    .recognizers
+                    .iter_mut()
+                    .enumerate()
+                    .map(|(worker, session)| {
+                        scope.spawn(move || {
+                            inputs
+                                .iter()
+                                .enumerate()
+                                .skip(worker)
+                                .step_by(count)
+                                .map(|(index, input)| {
+                                    run_session(session, Model::Recognizer, input)
+                                        .map(|output| (index, output))
+                                })
+                                .collect::<Result<Vec<(usize, Tensor)>, InferenceError>>()
+                        })
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|handle| handle.join().unwrap_or(Err(failed)))
+                    .collect()
+            });
+        let mut outputs: Vec<Option<Tensor>> = vec![None; inputs.len()];
+        for share in shares {
+            for (index, output) in share? {
+                if let Some(slot) = outputs.get_mut(index) {
+                    *slot = Some(output);
+                }
+            }
+        }
+        outputs
+            .into_iter()
+            .map(|output| output.ok_or(failed))
+            .collect()
+    }
+}
+
+/// Runs one model session on `input` and returns its single output.
+fn run_session(
+    session: &mut Session,
+    model: Model,
+    input: &Tensor,
+) -> Result<Tensor, InferenceError> {
+    let failed = || InferenceError { model };
+    let value = OrtTensor::from_array((input.shape().to_vec(), input.data().to_vec()))
+        .map_err(|_| failed())?;
+    let outputs = session.run(ort::inputs![value]).map_err(|_| failed())?;
+    let output = outputs.values().next().ok_or_else(failed)?;
+    let (shape, data) = output.try_extract_tensor::<f32>().map_err(|_| failed())?;
+    let dimensions = shape
+        .iter()
+        .map(|dimension| usize::try_from(*dimension))
+        .collect::<Result<Vec<usize>, _>>()
+        .map_err(|_| failed())?;
+    Tensor::new(dimensions, data.to_vec()).map_err(|_| failed())
 }
 
 /// The ONNX Runtime libraries the runner is released with, by the SHA-256 of
