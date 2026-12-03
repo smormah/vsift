@@ -565,6 +565,10 @@ async fn transcript_speakers_refuses_an_open_revision_and_names_its_job() -> Tes
 /// answer is `partial`, names what is pending, and gives a since token on
 /// its last page; the token then reads only what was published after it.
 #[tokio::test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one journey: each read over MCP is compared with the CLI's answer"
+)]
 async fn over_mcp_an_open_revision_is_read_while_it_grows() -> TestResult {
     let root = OwnedRoot::new()?;
     let seeded = seed(&root).await?;
@@ -646,11 +650,44 @@ async fn over_mcp_an_open_revision_is_read_while_it_grows() -> TestResult {
         json!({"session": SESSION, "since": get_token}),
     )?;
     assert_eq!(ids(&since["data"])?, added);
+    assert_eq!(
+        since,
+        mcp_client::cli_envelope(
+            &root.sessions(),
+            &user,
+            &[
+                "transcript",
+                "get",
+                SESSION,
+                "--since",
+                &get_token,
+                "--view",
+                "brief"
+            ],
+        )?
+    );
     let since = client.envelope(
         "search",
         json!({"session": SESSION, "query": "signal", "since": search_token}),
     )?;
     assert_eq!(ids(&since["data"])?, added);
+    assert_eq!(
+        since,
+        mcp_client::cli_envelope(
+            &root.sessions(),
+            &user,
+            &[
+                "search",
+                SESSION,
+                "--query",
+                "signal",
+                "--since",
+                &search_token,
+                "--view",
+                "brief",
+            ],
+        )?
+    );
     assert!(client.close()?.success());
     Ok(())
 }

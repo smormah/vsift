@@ -7,9 +7,12 @@
 //!
 //! The runner test holds planner's condition 3: `start_transcription`
 //! answers within the runner handshake's bound while its background runner is
-//! still alive, on every system CI runs.
+//! still alive, on every system CI runs. On Unix, two more show that a
+//! closed connection and a cancelled call stop the running command cleanly
+//! (the review of #662, condition 2).
 
 mod mcp_client;
+mod provider_processes;
 
 use std::{
     env,
@@ -194,6 +197,23 @@ fn failures_are_tool_errors_and_only_an_unknown_tool_is_a_protocol_error() -> Te
     let answer = client.answer(id, mcp_client::ANSWER_BOUND)?;
     assert_eq!(answer["error"]["code"], -32602, "{answer}");
 
+    // `arguments` that are not an object never reach the server's tools: the
+    // protocol crate answers a protocol error (`-32601` in rmcp 3.12.1), and
+    // never repeats the value (the review of #662, condition 7).
+    for arguments in [json!("planted-text-41d2"), json!(["planted-text-41d2"])] {
+        let id = client.send_request(
+            "tools/call",
+            json!({"name": "session_status", "arguments": arguments}),
+        )?;
+        let answer = client.answer(id, mcp_client::ANSWER_BOUND)?;
+        assert!(answer["error"]["code"].is_i64(), "{answer}");
+        assert!(answer.get("result").is_none(), "{answer}");
+        assert!(
+            !answer.to_string().contains("planted-text-41d2"),
+            "{answer}"
+        );
+    }
+
     // Arguments outside the schema are a tool error the assistant can
     // correct (MCP 2025-11-25; the planner's ruling of 2026-12-03), never a
     // protocol error, and the answer never repeats the value.
@@ -376,5 +396,211 @@ fn start_transcription_answers_while_its_runner_is_still_alive() -> TestResult {
         std::thread::sleep(Duration::from_millis(100));
     }
     drop(owner);
+    Ok(())
+}
+
+/// The review of #662, condition 1: a network share is refused over MCP
+/// before any command runs (no SMB connection is ever opened for it), with a
+/// fixed remediation that never repeats the path; the CLI is unchanged.
+#[test]
+fn a_network_path_is_refused_before_any_command_runs() -> TestResult {
+    let root = OwnedRoot::new()?;
+    seed_session(&root)?;
+    let mut client = root.client()?;
+    let before = fs::read_dir(root.sessions())?.count();
+    for path in [
+        r"\\planted-host-9c1e\share\demo.mp4",
+        r"\\?\UNC\planted-host-9c1e\share\demo.mp4",
+        r"\\.\planted-host-9c1e",
+        "//planted-host-9c1e/share/demo.mp4",
+    ] {
+        let result = client.call("open_recording", json!({"path": path}))?;
+        assert_eq!(result["isError"], true, "{result}");
+        let envelope = &result["structuredContent"];
+        assert_eq!(envelope["command"], "ingest");
+        assert_eq!(envelope["error"]["code"], "INVALID_ARGUMENT", "{envelope}");
+        assert!(
+            envelope["error"]["remediation"][0]["summary"]
+                .as_str()
+                .is_some_and(|summary| summary.contains("local drive")),
+            "{envelope}"
+        );
+        assert!(
+            !result.to_string().contains("planted-host-9c1e"),
+            "the answer repeats the path: {result}"
+        );
+    }
+    assert_eq!(fs::read_dir(root.sessions())?.count(), before);
+    assert!(client.close()?.success());
+    Ok(())
+}
+
+/// ADR 0039 section 6 and the review of #662, condition 3: in the default
+/// `watched` mode, `start_transcription` answers within the same bound as the
+/// queued case, with a background runner (which, without whisper.cpp, then
+/// fails the job by itself).
+#[test]
+fn start_transcription_in_the_default_mode_answers_within_the_bound() -> TestResult {
+    let root = OwnedRoot::new()?;
+    seed_session(&root)?;
+    let mut client = root.client()?;
+    let started = Instant::now();
+    let id = client.send_request(
+        "tools/call",
+        json!({"name": "start_transcription", "arguments": {"session": SESSION}}),
+    )?;
+    let answer = client.answer(id, Duration::from_secs(60))?;
+    let elapsed = started.elapsed();
+    let result = answer.get("result").ok_or("no result")?;
+    let envelope = &result["structuredContent"];
+    assert_eq!(result["isError"], false, "{answer}");
+    assert_eq!(envelope["data"]["start"]["mode"], "watched", "{envelope}");
+    assert_eq!(
+        envelope["data"]["start"]["runner"], "background",
+        "{envelope}"
+    );
+    assert!(
+        elapsed < ANSWER_WHILE_RUNNER_LIVES,
+        "start_transcription answered after {elapsed:?}"
+    );
+    let job = envelope["data"]["job"]["job_id"]
+        .as_str()
+        .ok_or("no job")?
+        .to_owned();
+    let waited = Instant::now();
+    loop {
+        let status = client.envelope("job_status", json!({"job": job}))?;
+        if status["data"]["live_owner"] == false {
+            break;
+        }
+        if waited.elapsed() > Duration::from_secs(30) {
+            return Err(format!("the runner never settled: {status}").into());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(client.close()?.success());
+    Ok(())
+}
+
+/// A zero-filled source of 16 GiB, extended without writing: `ingest` copies
+/// it for long enough that a stop lands mid-copy. The copy stands in for a
+/// provider's long work: only the CLI's own clean cancellation (after
+/// SIGTERM) removes its partial private copy, which a kill would leave.
+#[cfg(unix)]
+const LONG_SOURCE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+
+/// The private copy `ingest` is writing, if it has begun.
+#[cfg(unix)]
+fn staged_copy(directory: &std::path::Path) -> Option<PathBuf> {
+    for entry in fs::read_dir(directory).ok()?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = staged_copy(&path) {
+                return Some(found);
+            }
+        } else if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("source-"))
+            && path
+                .extension()
+                .is_some_and(|extension| extension == "media")
+        {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Starts `open_recording` of a long source over MCP and waits until its
+/// copy has begun; returns the client, the request id and the server's
+/// children (the running `vsift ingest`).
+#[cfg(unix)]
+fn a_long_copy_over_mcp(
+    root: &OwnedRoot,
+) -> Built<(
+    McpClient,
+    u64,
+    std::collections::BTreeSet<provider_processes::ProcessIdentity>,
+)> {
+    let source = root.path("long.mp4");
+    fs::File::create(&source)?.set_len(LONG_SOURCE_BYTES)?;
+    let mut client = root.client()?;
+    let id = client.send_request(
+        "tools/call",
+        json!({"name": "open_recording", "arguments": {"path": source.to_str().ok_or("not UTF-8")?}}),
+    )?;
+    let started = Instant::now();
+    loop {
+        if let Some(copy) = staged_copy(&root.sessions())
+            && fs::metadata(&copy).is_ok_and(|metadata| metadata.len() > 0)
+        {
+            break;
+        }
+        if started.elapsed() > Duration::from_secs(60) {
+            return Err("the copy never began".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let table = provider_processes::ProcessTable::now()?;
+    let server = table
+        .identify(client.id())
+        .ok_or("the server is not listed")?;
+    let children = table.children_of(&server);
+    assert!(!children.is_empty(), "the server runs no command");
+    Ok((client, id, children))
+}
+
+/// Waits until none of `children` runs and the partial copy is gone.
+#[cfg(unix)]
+fn settled_without_trace(
+    root: &OwnedRoot,
+    children: &std::collections::BTreeSet<provider_processes::ProcessIdentity>,
+) -> TestResult {
+    let started = Instant::now();
+    loop {
+        let running = provider_processes::ProcessTable::still_running_now(children)?;
+        if running.is_empty() && staged_copy(&root.sessions()).is_none() {
+            return Ok(());
+        }
+        if started.elapsed() > Duration::from_secs(30) {
+            return Err(format!(
+                "still running: {}; partial copy: {:?}",
+                provider_processes::named(&running),
+                staged_copy(&root.sessions())
+            )
+            .into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The review of #662, condition 2 (ADR 0039 section 14): when the client
+/// closes the connection, the command still running is stopped cleanly (asked
+/// first, so it ends its own work), and the server exits only after that.
+#[cfg(unix)]
+#[test]
+fn closing_the_connection_stops_a_running_command_cleanly() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let (client, _, children) = a_long_copy_over_mcp(&root)?;
+    assert!(client.close()?.success());
+    settled_without_trace(&root, &children)
+}
+
+/// The review of #662, condition 2: a cancelled call's command is stopped
+/// cleanly, and the server goes on serving.
+#[cfg(unix)]
+#[test]
+fn a_cancelled_call_stops_its_command_cleanly() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let (mut client, id, children) = a_long_copy_over_mcp(&root)?;
+    client.notify(
+        "notifications/cancelled",
+        json!({"requestId": id, "reason": "test"}),
+    )?;
+    settled_without_trace(&root, &children)?;
+    let listed = client.request("tools/list", json!({}))?;
+    assert!(listed["tools"].is_array());
+    assert!(client.close()?.success());
     Ok(())
 }

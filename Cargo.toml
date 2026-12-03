@@ -72,17 +72,19 @@ proptest = { version = "1.11", default-features = false, features = ["std"] }
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["load-dynamic"] }
 # The 17 patterns of the skill-owned handoff schema (P13 PR 5, ADR 0023 note of
 # 2026-09-30). Without the Unicode tables: the patterns use explicit ranges only.
+regex = { version = "1.13", default-features = false, features = ["std"] }
 # The MCP server's protocol (ADR 0039 section 8): the protocol's own Rust SDK,
 # pinned exactly, with no default features: the server role and the
 # standard-stream transport only (no macros, HTTP, authentication, child-process
-# transport or network client). 3.12.1 (2026-12-02), not the newest release two
-# weeks old (3.11.0): 3.11.0 links chrono, which RUSTSEC-2026-0543 lists as
-# unmaintained and `cargo deny` refuses; 3.12.0 made it optional, and 3.12.1
-# adds two fixes to the stdio server (a client notification during start-up,
-# an oversized request answered). A bump is its own reviewed change: a new
-# exact pin, the same review, and the MCP contract tests.
+# transport or network client). The rule (ADR 0039, the planner's ruling (a)):
+# the newest release at least two weeks old that passes `cargo deny`; if none
+# passes, the oldest that passes, or a later one when it carries fixes the
+# server needs. 3.11.0 links chrono (RUSTSEC-2026-0543, unmaintained); 3.12.0
+# made it optional; 3.12.1 (2026-12-02) adds two fixes to the stdio server (a
+# client notification during start-up, an oversized request answered). A bump
+# is its own reviewed change: a new exact pin, the same review, and the MCP
+# contract tests.
 rmcp = { version = "=3.12.1", default-features = false, features = ["server", "transport-io"] }
-regex = { version = "1.13", default-features = false, features = ["std"] }
 rustix = { version = "1.1", default-features = false, features = ["fs", "process"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

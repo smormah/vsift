@@ -8,10 +8,11 @@ use std::{
     ffi::OsString,
     io::Write,
     path::PathBuf,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
-use super::{Finished, MAX_OUTPUT_BYTES, Runner};
+use super::{Finished, Runner};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -34,21 +35,19 @@ fn role_sleep() {
     }
 }
 
+/// Prints without end and never exits on its own.
 #[test]
 #[ignore = "a stand-in command the runner tests start; it does nothing on its own"]
 fn role_flood() {
     if started_as("role_flood") {
         let chunk = vec![b'x'; 64 * 1024];
         let mut output = std::io::stdout().lock();
-        for _ in 0..=(MAX_OUTPUT_BYTES / chunk.len()) + 1 {
-            if output.write_all(&chunk).is_err() {
-                break;
-            }
-        }
+        while output.write_all(&chunk).is_ok() {}
+        std::thread::sleep(Duration::from_secs(120));
     }
 }
 
-fn runner() -> Result<Runner, Box<dyn std::error::Error>> {
+fn runner() -> Result<Arc<Runner>, Box<dyn std::error::Error>> {
     Ok(Runner::new(std::env::current_exe()?, Vec::new()))
 }
 
@@ -118,16 +117,57 @@ fn a_cancelled_call_ends_its_command() -> TestResult {
     Ok(())
 }
 
+/// The review of #662, condition 4: at the output cap the command is ended
+/// at once, not read on until it exits or its deadline passes.
 #[test]
-fn a_command_that_prints_too_much_is_refused() -> TestResult {
+fn a_command_that_prints_too_much_is_ended_at_once() -> TestResult {
     let runner = runner()?;
+    let started = Instant::now();
     let finished = block_on(runner.run(
         role("role_flood"),
         None,
-        Duration::from_secs(120),
+        Duration::from_secs(600),
         std::future::pending(),
     ))?;
     assert!(matches!(finished, Finished::OutputTooLarge), "{finished:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(60),
+        "{:?}",
+        started.elapsed()
+    );
+    Ok(())
+}
+
+/// The review of #662, condition 2: when the server ends, a command still
+/// running is stopped, and the shutdown waits until it has been.
+#[test]
+fn shutting_down_stops_a_running_command() -> TestResult {
+    let runner = runner()?;
+    let started = Instant::now();
+    let finished = block_on(async {
+        let call = {
+            let runner = Arc::clone(&runner);
+            tokio::spawn(async move {
+                runner
+                    .run(
+                        role("role_sleep"),
+                        None,
+                        Duration::from_secs(600),
+                        std::future::pending(),
+                    )
+                    .await
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        runner.shut_down().await;
+        call.await
+    })??;
+    assert!(matches!(finished, Finished::Cancelled), "{finished:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(60),
+        "{:?}",
+        started.elapsed()
+    );
     Ok(())
 }
 

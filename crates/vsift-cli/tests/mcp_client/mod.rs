@@ -102,6 +102,11 @@ impl McpClient {
         Ok(())
     }
 
+    /// The server's process id.
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
     /// Sends a notification (no answer).
     pub fn notify(&mut self, method: &str, params: Value) -> Built<()> {
         let mut message = json!({"jsonrpc": "2.0", "method": method});

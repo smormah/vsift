@@ -509,7 +509,8 @@ Relayed in a message to the Q3 session. The accepted text above stays; these not
 
 **(a) `rmcp` is pinned to `=3.12.1`: accepted.** A RUSTSEC advisory outranks the age rule. **The rule as
 it now stands:** pin exactly the newest release at least two weeks old that passes `cargo deny check`; if
-none does, the oldest release that passes. The newest release two weeks old, 3.11.0 (2026-11-17), links
+none passes, the oldest release that passes, or a later one when it carries fixes the server needs, named
+in this record (amended by the planner's review of #662, condition 7). The newest release two weeks old, 3.11.0 (2026-11-17), links
 `chrono`, which RUSTSEC-2026-0543 lists as unmaintained, and `cargo deny check` on the workspace refused it
 (2026-12-03). 3.12.0 (2026-11-26) is the oldest release that makes `chrono` optional; 3.12.1 (2026-12-02)
 is chosen over it for two fixes to the standard-stream server this layer uses: a client notification
@@ -548,6 +549,47 @@ asserts both, and that a planted value is absent from the answer.
 the "thin" of section 1. `FailureCode` lives in `vsift-domain`, and `vsift-contract` already takes it in
 its public signatures (`ErrorResponse::from_code`, `OperationResponse::failure`) without re-exporting it,
 a gap in the contract crate. `vsift-contract` now re-exports `FailureCode`, with rustdoc saying why, and
-`vsift-mcp` depends on `vsift-contract` and `rmcp` only, as section 1 says; it never depends on
-`vsift-domain` directly. No other domain type is needed by the failure API it uses.
+`vsift-mcp` depends, of VSift's crates, on `vsift-contract` alone, as section 1 says, and never on
+`vsift-domain` directly. Its other dependencies are `rmcp` and crates the workspace already uses: `base64`,
+`serde`, `serde_json`, `sha2`, `tokio`, and `rustix` on Unix (the review of #662, condition 7). No other domain type is needed by the failure API it uses.
 
+## The planner's review of #662, 2026-12-03: conditions before merge
+
+The review (`review-662-mcp-server.md` in the story hand-offs, outside the repository) accepted the
+server with conditions. The accepted text above stays; these notes amend it.
+
+1. **Network, verbatim and device paths are refused over MCP (sections 2 and 14).** On Windows
+   `\host\share\x.mp4` and `\?\UNC\...` count as absolute, so an injected `open_recording` could have
+   opened an SMB connection, which can hand the person's credentials to that host. The server now refuses,
+   before any command runs, every `path` and `transcript` that starts with two separators (`\host\`,
+   `\?\UNC\`, `\?\C:\`, `\.\`, `//host/`), on every system, with `INVALID_ARGUMENT` and a fixed
+   remediation (copy the recording to a local drive, or have the person run the CLI) that never repeats the
+   path. The CLI is unchanged: there the person typed the path. A drive letter that Windows maps to a
+   network share is not detected ([L-272](../planning/known-limits.md#l-272) says so).
+2. **Commands end with the server (section 14).** Each command is supervised by a task of its own. When the
+   client cancels a call, when the handler is dropped, and when the client closes the connection (after
+   `rmcp`'s bounded drain of in-flight replies), the command is stopped properly: on Unix `SIGTERM` first,
+   which the CLI turns into a clean cancellation that ends its own providers and removes its partial work,
+   then a kill after 5 s; on Windows it is ended at once, and the CLI's kill-on-close job ends its
+   providers. The server exits only after that (it waits at most 15 s). A *hard* kill of the server, which
+   no code can catch, can leave a command running until it ends by itself (L-272).
+   `start_transcription`'s background runner still outlives the server, by design.
+3. **The start bound is 10 + 10 s:** the runner handshake's 10 s, plus 10 s for a loaded CI runner to
+   start two processes. The default `watched` mode is tested beside `queued`.
+4. **At the output cap the command is ended at once,** not read on until it exits or its deadline passes.
+5. **VS Code:** its documentation was read on 2026-12-03. Its portable format, which it recommends for new
+   configurations, is a top-level `mcpServers` object (a workspace `.mcp.json`, or the Copilot user
+   `mcp-config.json`); the editor-managed `.vscode/mcp.json`, which it calls deprecated for new
+   configurations, uses `servers`. `docs/agents/mcp.md` gives both.
+6. **More tests over MCP:** `frame_get`'s image block, and the `since` answers compared with the CLI's.
+7. **Wording:** the `rmcp` rule and the list of crates (in the ruling's notes above); `mcp-v1.md` names
+   3.12.1. `arguments` that are not an object never reach a tool: `rmcp` 3.12.1 answers the protocol error
+   `-32601` (the review expected `-32600`) and never repeats the value. Accepted, and tested.
+
+**Tests added:** `network_verbatim_and_device_paths_are_refused` and `shutting_down_stops_a_running_command`
+(unit), and the endless-output case of `a_command_that_prints_too_much_is_ended_at_once`; in
+`mcp_cli_contract.rs` `a_network_path_is_refused_before_any_command_runs`,
+`start_transcription_in_the_default_mode_answers_within_the_bound`, and on Unix
+`closing_the_connection_stops_a_running_command_cleanly` and `a_cancelled_call_stops_its_command_cleanly`
+(a long `ingest` copy stands in for a provider's work: only a clean cancellation removes its partial copy,
+which a kill leaves); and `over_mcp_frame_get_attaches_the_frame_it_names` in `evidence_cli_contract.rs`.

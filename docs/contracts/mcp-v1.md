@@ -14,7 +14,12 @@ their arguments, what they run and what they answer. How to add it to a client i
   part of the contract.
 - **`initialize`:** `serverInfo.name` is `vsift`, `serverInfo.version` is VSift's version, the
   capabilities offer `tools`, and `instructions` give the method in a few lines. The protocol versions
-  are those the pinned `rmcp` negotiates (2024-11-05 to 2026-07-28 in 3.11.0).
+  are those the pinned `rmcp` negotiates (2024-11-05 to 2026-07-28 in 3.12.1).
+- **When the client closes the connection,** every command still running is stopped (on Unix asked
+  with `SIGTERM` first, so the CLI ends its own providers and removes its partial work, then killed
+  after 5 s), and the server exits once they have ended. A background transcription that
+  `start_transcription` started keeps running. A hard kill of the server can leave a command running
+  until it ends by itself (L-272).
 - **A failure before the server serves** (for example `--host-isolation strict-linux` on a host that
   cannot attest it) is the v1 failure envelope of command `mcp` on standard output, as for any command.
 
@@ -67,14 +72,18 @@ on-screen text.
   | --- | --- |
   | Arguments that do not match the tool's input schema (an unknown member, a wrong type, a missing required member, half a first window) | `INVALID_ARGUMENT` |
   | A relative `path` or `transcript` | `INVALID_ARGUMENT` |
+  | A `path` or `transcript` that starts with two separators: a network share (`\\host\share\...`, `//host/...`), a verbatim path (`\\?\UNC\...`, `\\?\C:\...`) or a device (`\\.\...`); refused on every system so that no tool opens a network connection. The CLI accepts what a person types | `INVALID_ARGUMENT` |
   | A value holding a NUL character | `INVALID_ARGUMENT` |
   | A `draft` larger than 128 KiB serialised | `INVALID_ARGUMENT` |
   | The executable could not be started | `MISSING_CAPABILITY` |
   | The command ran past the tool's deadline (it is ended) | `DEADLINE_EXCEEDED` |
-  | The client cancelled the call (the command is ended) | `CANCELLED` |
-  | The command printed no valid v1 envelope, or more than 8 MiB | `INTERNAL` |
+  | The client cancelled the call (the command is stopped as at the connection's end) | `CANCELLED` |
+  | The command printed no valid v1 envelope | `INTERNAL` |
+  | The command printed more than 8 MiB (it is ended at once) | `INTERNAL` |
 
-- **Protocol errors** only for a tool name the catalogue does not have (`-32602`).
+- **Protocol errors** only for a tool name the catalogue does not have (`-32602`), and for `arguments`
+  that are not a JSON object, which the protocol crate refuses before any tool sees them (`-32601` in
+  `rmcp` 3.12.1). Neither repeats the value.
 - **Deadlines:** `start_transcription` 30 s (its runner handshake is bounded at 10 s); `open_recording`
   1 hour; `ocr` 30 minutes; `frame_get` 5 minutes; every other tool 2 minutes.
 - **At most two commands run at once;** further calls wait their turn.

@@ -160,6 +160,35 @@ fn paths_must_be_absolute_and_keep_spaces_and_non_ascii_characters() -> TestResu
     Ok(())
 }
 
+/// The review of #662, condition 1: network shares, verbatim and device
+/// paths are refused before any command runs, on every system, for the
+/// recording and for a subtitle file.
+#[test]
+fn network_verbatim_and_device_paths_are_refused() {
+    for path in [
+        r"\\host\share\demo.mp4",
+        r"\\?\UNC\host\share\demo.mp4",
+        r"\\.\pipe\demo",
+        r"\\?\C:\Videos\demo.mp4",
+        "//host/share/demo.mp4",
+        r"/\host\share\demo.mp4",
+    ] {
+        assert_eq!(
+            line(ToolName::OpenRecording, json!({"path": path})),
+            Err(Refusal::NotLocalPath),
+            "{path}"
+        );
+        assert_eq!(
+            line(
+                ToolName::OpenRecording,
+                json!({"path": absolute_video(), "transcript": path})
+            ),
+            Err(Refusal::NotLocalPath),
+            "{path}"
+        );
+    }
+}
+
 #[test]
 fn unknown_members_wrong_types_and_nul_characters_are_refused() {
     assert_eq!(

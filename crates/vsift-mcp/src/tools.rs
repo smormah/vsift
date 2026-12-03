@@ -398,6 +398,9 @@ pub(crate) enum Refusal {
     Schema,
     /// A path is not absolute.
     RelativePath,
+    /// A path starts with two separators: a network share, a device or a
+    /// verbatim path.
+    NotLocalPath,
     /// A value holds a NUL character, which no command argument can carry.
     NulCharacter,
     /// The draft is larger than the CLI accepts.
@@ -415,6 +418,11 @@ impl Refusal {
             Self::RelativePath => {
                 "Give the absolute path of the file the person named. The server's working folder is \
                  chosen by the client, so a relative path is refused rather than resolved."
+            }
+            Self::NotLocalPath => {
+                "This server opens only files on a local drive: a network share, a device path or a \
+                 path that starts with two slashes or backslashes is refused. Copy the recording to a \
+                 local drive and give that path, or have the person run the VSift CLI on it."
             }
             Self::NulCharacter => "A value holds a NUL character, which no argument can carry.",
             Self::DraftTooLarge => {
@@ -517,8 +525,23 @@ fn refuse_nul(value: &str) -> Result<(), Refusal> {
     }
 }
 
+/// A path the server passes on: absolute, and local. A path that starts with
+/// two separators (`\\host\share`, `\\?\UNC\...`, `\\.\device`, `\\?\C:\...`,
+/// `//host/share`) is refused on every system: on Windows the first forms
+/// reach the network (an SMB connection, which can hand the person's
+/// credentials to that host) or a device, and none is a recording a person
+/// names from a local folder. The CLI itself is unchanged, since there the
+/// person typed the path (the planner's review of #662, condition 1).
 fn absolute(value: &str) -> Result<(), Refusal> {
     refuse_nul(value)?;
+    let separators = value
+        .chars()
+        .take(2)
+        .filter(|character| matches!(character, '/' | '\\'))
+        .count();
+    if separators == 2 {
+        return Err(Refusal::NotLocalPath);
+    }
     if Path::new(value).is_absolute() {
         Ok(())
     } else {

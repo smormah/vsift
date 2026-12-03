@@ -81,18 +81,19 @@ impl std::error::Error for McpServeError {}
 /// [`McpServeError`] when the client never initializes or the service ends
 /// abnormally.
 pub async fn serve(host: McpHost) -> Result<(), McpServeError> {
+    let runner = Runner::new(host.executable, host.operator);
     let server = Server {
-        runner: Arc::new(Runner::new(host.executable, host.operator)),
+        runner: Arc::clone(&runner),
     };
     let service = server
         .serve(rmcp::transport::stdio())
         .await
         .map_err(|_| McpServeError::Initialize)?;
-    service
-        .waiting()
-        .await
-        .map(|_| ())
-        .map_err(|_| McpServeError::Service)
+    let ended = service.waiting().await;
+    // The client has gone: stop every command still running, so that none
+    // outlives the server (ADR 0039 section 14).
+    runner.shut_down().await;
+    ended.map(|_| ()).map_err(|_| McpServeError::Service)
 }
 
 #[derive(Clone)]

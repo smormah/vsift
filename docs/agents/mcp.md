@@ -11,7 +11,9 @@ works alongside it.
 - It runs on your machine, started by your assistant's client. It talks to that client over standard
   input and output, and opens no network connection of its own.
 - It reads only the local files the assistant names by absolute path (the recording and, optionally, a
-  subtitle file you supplied), and writes only VSift's own disposable sessions. It never deletes
+  subtitle file you supplied), and writes only VSift's own disposable sessions. It refuses a network
+  share or device path (one that starts with two slashes or backslashes): copy such a recording to a
+  local drive first, or run the VSift CLI on it yourself. It never deletes
   anything but a session the assistant opened, and never your recording.
 - It cannot install or download anything, change your setup, or write files beside your video
   (`vsift <video>` is for you to run).
@@ -66,9 +68,14 @@ args = ["mcp"]
 
 ### VS Code (GitHub Copilot)
 
-Checked on 2026-12-03 against <https://code.visualstudio.com/docs/copilot/customization/mcp-servers>:
-run **MCP: Add Server** from the Command Palette, choose a command (stdio) server, and give the command
-`vsift mcp`. By hand, a stdio entry names its type:
+Checked on 2026-12-03 against <https://code.visualstudio.com/docs/copilot/customization/mcp-servers> and
+its configuration reference, <https://code.visualstudio.com/docs/agents/reference/mcp-configuration>.
+The simplest way is **MCP: Add Server** from the Command Palette: choose a command (stdio) server and give
+the command `vsift mcp`.
+
+By hand, VS Code's recommended ("portable") format is a top-level `mcpServers` object, in `.mcp.json` at
+a workspace's root (to share it with the project) or in your Copilot `mcp-config.json` (for every
+workspace; VS Code's reference names its folder):
 
 ```json
 {
@@ -78,8 +85,8 @@ run **MCP: Add Server** from the Command Palette, choose a command (stdio) serve
 }
 ```
 
-VS Code's documentation says where it reads this file for a user and for a workspace; follow it, since
-those places have changed between releases.
+The older editor-managed file, `.vscode/mcp.json`, uses `servers` instead of `mcpServers`; VS Code's
+reference calls that format deprecated for new configurations.
 
 ### Cursor
 
@@ -116,6 +123,8 @@ transcription, read and search while it runs, look at the frames it cites, start
 ## Limits
 
 - No progress notifications: the assistant asks `job_status` (L-267).
+- If the server is killed outright (rather than closed by its client), a command it was running can
+  finish on its own before it stops (L-272).
 - A frame larger than 4 MiB is not attached as an image; the answer names it (L-266).
 - Only these twelve tools; everything else stays in the CLI and the skill (L-268).
 - A client may cut a very large answer; reads use the brief view and pages of 20 by default (L-269).
