@@ -6155,13 +6155,13 @@ arrived.**
 
 **On-screen text reads about one frame in 1 to 2.5 s on hosted runners at 1920x1080, and more slowly on a slower machine or a screen with more text (`0.4.0` story Q4, 2026-12-04).**
 
-- **What:** `vsift ocr` read a dense synthetic 1920x1080 screen (94 lines) in 1.24 s a frame end to end on a hosted Windows runner, and in 2.3 s on another run of the same runner type; 2560x1440 (169 lines) took 1.9 to 3.7 s. About three quarters of a frame's time is the recogniser reading each line, one at a time, so the time grows with the text on screen. Starting the runner and loading its models costs about 0.2 s a run of eight frames. In the maintainer's trial a laptop read about one frame in 5 s.
+- **What:** `vsift ocr` read a dense synthetic 1920x1080 screen (94 lines) in 1.24 s a frame end to end on a hosted Windows runner, and in 2.3 s on another run of the same runner type; 2560x1440 (169 lines) took 1.9 to 3.7 s. About three quarters of a frame's time is the recogniser reading each line, one at a time, so **the cost grows with the number of lines on screen**. Starting the runner and loading its models costs about 0.2 s a run of eight frames. **Hosted timings vary about 2x between runs** (the same configuration took 1.24 s and 2.3 s a frame), so only comparisons within one run hold. In the maintainer's trial a laptop read about one frame in 5 s.
 - **What a user sees:** a call that reads its 40-frame default budget of a text-heavy recording takes one to several minutes, and a long recording needs several calls (each bounded to 300 s).
 - **Evidence:** [ADR 0030](../decisions/0030-on-screen-text.md)'s note of 2026-12-04; `P16 OCR runner` timing runs 47216675113 and 47221649528 (`tools/p16_ocr_timing.py`).
 - **Impact: medium by the rubric:** nothing is lost or wrong, and every call stops within its bounds and says what is left, but it is the cost a user notices first.
 - **Why:** more threads, same-width batches and parallel one-thread recognisers did not give the 25% the planner set for a runner release in `0.4.0` on the two-core hosted runners (7 to 20%; 29% on macOS); a smaller detection input changes what is read and needs a real 1080p check.
 - **Mitigation:** read a range (`--from`, `--to`) or fewer frames (`--max-frames`, `--period-us`) first; `ocr search` and `search` use what is read so far.
-- **Next step:** parallel recognisers (branch `q4/parallel-recognisers`) for a later runner release, and the detection cap after a real 1080p check (an issue drafted for after `0.4.0`).
+- **Next step:** parallel recognisers (branch `q4/parallel-recognisers`, `0.4.1` candidate), measured within one run on a machine with at least four physical cores before deciding; and the detection cap after a real 1080p check (both issues drafted for the maintainer).
 - **Owner:** unscheduled. **Issue:** none yet. **Status:** open. **Review:** pending.
 
 ## Review workflow

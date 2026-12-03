@@ -320,9 +320,11 @@ text; it is not a defect of the call's shape.
   two; macOS (three cores) gains about 20% from two to three. The default stays two, which leaves admission room for
   a frame extraction.
 - **Recognising lines of the same width together.** No faster: the recogniser's work grows with the width it reads.
-- **Several one-thread recognisers reading different lines at once.** Readings identical, but within one run only 9%
-  faster on Windows and 7% on Linux at two threads (29% on macOS), short of the 25% the planner set for a runner
-  release in `0.4.0`. It is kept on a branch for a later release.
+- **Several one-thread recognisers reading different lines at once.** Readings identical, but within run 47221649528,
+  at two threads, the runner alone was only 9% faster on Windows and 7% on Linux, and 29% on macOS: short of the 25%
+  the planner set for a runner release in `0.4.0`. The hosted Linux and Windows runners have two physical cores, the
+  wrong machine to judge parallelism, so it is kept on branch `q4/parallel-recognisers` for `0.4.1`, to be measured
+  on a machine with at least four physical cores first.
 
 **Not taken in `0.4.0`: a smaller detection input.** Capping the detector's longer side at 1280 saves about 0.11 s at
 1080p and found every synthetic line (376 of 376, against 375 of 376 today), but it changes what is read on 3 of 4
@@ -332,8 +334,9 @@ text; it is not a defect of the call's shape.
 **What is read is unchanged.** Across 1, 2 and 4 threads every line, confidence and box was identical on all three
 systems, and a frame read alone and in a run of eight gave the same lines.
 
-**Hosted runners vary.** The same configuration measured 1.08 s a frame in one run and 2.12 s in the next, so a
-comparison holds only within one run; the numbers above are each from one run.
+**Hosted runners vary.** The same configuration (the runner alone, Windows, 1080p, two threads) measured 1.08 s a
+frame in run 47216675113 and 2.12 s in run 47221649528, so a comparison holds only within one run; the numbers above
+are each from one run.
 
 ## Consequences
 
