@@ -13,7 +13,10 @@
 //! - `--max-side <n>`: the detector's frame reduced so its longer side is at
 //!   most `n` (the shipped setting is 2,000);
 //! - `--batching same-width`: lines whose recogniser input is the same width
-//!   read together, so each line's input tensor is the one it gets alone.
+//!   read together, so each line's input tensor is the one it gets alone;
+//! - `--batching workers-<n>`: each line read alone, as the runner reads it,
+//!   but the lines shared among `n` recognisers of one thread each, run at
+//!   once (the detector keeps `--threads`).
 //!
 //! ```console
 //! ocr_timing <runner-folder> --threads 1,2,4 --max-side 2000,1280 \
@@ -42,7 +45,7 @@ use vsift_ocr_runner::{
     cli::{Backend, BuildDigests, Layout, MAX_LINES},
     detection::{DetectionSettings, detected_boxes, detection_input},
     image::{RgbImage, ratio},
-    onnx::OnnxRuntime,
+    onnx::{OnnxRuntime, OnnxSession},
     pipeline::{Inference, MAX_LINE_CHARACTERS, MIN_CONFIDENCE, Model},
     png::decode_rgb8,
     recognition::{
@@ -55,14 +58,35 @@ use vsift_ocr_runner::{
 const SAME_WIDTH_BATCH: usize = 16;
 
 /// How lines go to the recogniser.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Batching {
     /// One line a call, as the runner reads.
     Single,
     /// Lines of the same input width together, at most [`SAME_WIDTH_BATCH`].
     SameWidth,
+    /// One line a call, the lines shared among this many one-thread recognisers.
+    Workers(usize),
 }
+
+impl Batching {
+    fn label(self) -> String {
+        match self {
+            Self::Single => "single".to_owned(),
+            Self::SameWidth => "same-width".to_owned(),
+            Self::Workers(count) => format!("workers-{count}"),
+        }
+    }
+
+    const fn workers(self) -> usize {
+        match self {
+            Self::Workers(count) => count,
+            Self::Single | Self::SameWidth => 0,
+        }
+    }
+}
+
+/// Most recognisers `workers-<n>` may run at once.
+const MAX_WORKERS: usize = 8;
 
 struct Arguments {
     folder: PathBuf,
@@ -119,7 +143,7 @@ struct FrameRecord {
     height: usize,
     threads: u16,
     max_side: usize,
-    batching: Batching,
+    batching: String,
     map_width: usize,
     map_height: usize,
     boxes: usize,
@@ -180,7 +204,11 @@ fn parse(arguments: &[OsString]) -> Result<Arguments, Failure> {
                 batchings = list(value()?, |item| match item {
                     "single" => Some(Batching::Single),
                     "same-width" => Some(Batching::SameWidth),
-                    _ => None,
+                    other => other
+                        .strip_prefix("workers-")
+                        .and_then(|count| count.parse::<usize>().ok())
+                        .filter(|count| (2..=MAX_WORKERS).contains(count))
+                        .map(Batching::Workers),
                 })?;
             }
             _ if folder.is_none() => folder = Some(PathBuf::from(argument)),
@@ -237,6 +265,19 @@ fn measure(arguments: &Arguments) -> Result<(), Failure> {
         runtime_load_ms: milliseconds(started.elapsed()),
         runtime_version,
     })?;
+    let most_workers = arguments
+        .batchings
+        .iter()
+        .map(|batching| batching.workers())
+        .max()
+        .unwrap_or(0);
+    let mut workers = Vec::with_capacity(most_workers);
+    for _ in 0..most_workers {
+        let (worker, _) = OnnxRuntime
+            .open(&layout, NonZeroU16::MIN)
+            .map_err(|failure| Failure::new(format!("open failed: {}", failure.code())))?;
+        workers.push(worker);
+    }
     for threads in &arguments.threads {
         let started = Instant::now();
         let (mut session, dictionary) = OnnxRuntime
@@ -259,7 +300,13 @@ fn measure(arguments: &Arguments) -> Result<(), Failure> {
                         settings,
                         batching: *batching,
                     };
-                    emit(&read_one(&mut session, &dictionary, image, variant)?)?;
+                    emit(&read_one(
+                        &mut session,
+                        &mut workers,
+                        &dictionary,
+                        image,
+                        variant,
+                    )?)?;
                 }
             }
         }
@@ -277,6 +324,7 @@ struct Variant {
 /// `read_frame`'s pipeline with a clock around each step.
 fn read_one(
     inference: &mut impl Inference,
+    workers: &mut [OnnxSession],
     dictionary: &Dictionary,
     path: &Path,
     variant: Variant,
@@ -315,11 +363,22 @@ fn read_one(
         .map_err(|error| Failure::new(format!("{name}: {error}")))?;
     lap(&mut stages.crops);
     let groups = match variant.batching {
-        Batching::Single => batches(&images),
+        Batching::Single | Batching::Workers(_) => batches(&images),
         Batching::SameWidth => same_width_groups(&images),
     };
     let mut decoded: Vec<Option<(String, f32)>> = vec![None; images.len()];
-    for group in &groups {
+    if let Batching::Workers(count) = variant.batching {
+        let used = workers.get_mut(..count).unwrap_or_default();
+        for (index, read) in read_in_parallel(used, &images, &groups, dictionary)
+            .map_err(|message| Failure::new(format!("{name}: {message}")))?
+        {
+            if let Some(slot) = decoded.get_mut(index) {
+                *slot = Some(read);
+            }
+        }
+        lap(&mut stages.recognise);
+    }
+    for group in groups.iter().filter(|_| variant.batching.workers() == 0) {
         let members: Vec<&RgbImage> = group
             .iter()
             .filter_map(|index| images.get(*index))
@@ -348,7 +407,7 @@ fn read_one(
         height: frame.height(),
         threads: variant.threads.get(),
         max_side: variant.settings.max_side,
-        batching: variant.batching,
+        batching: variant.batching.label(),
         map_width: map_width.copied().unwrap_or(0),
         map_height: map_height.copied().unwrap_or(0),
         boxes: boxes.len(),
@@ -356,6 +415,57 @@ fn read_one(
         total_ms,
         stages_ms: stages,
         lines: kept_lines(&boxes, decoded),
+    })
+}
+
+/// A line's index and its text and confidence.
+type IndexedRead = (usize, (String, f32));
+
+/// Each line alone, as the runner reads it, the groups dealt round-robin to the
+/// `workers`, which run at once; the time includes building each input and
+/// decoding each output.
+fn read_in_parallel(
+    workers: &mut [OnnxSession],
+    images: &[RgbImage],
+    groups: &[Vec<usize>],
+    dictionary: &Dictionary,
+) -> Result<Vec<IndexedRead>, String> {
+    let count = workers.len().max(1);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = workers
+            .iter_mut()
+            .enumerate()
+            .map(|(worker, session)| {
+                let mine: Vec<&Vec<usize>> = groups.iter().skip(worker).step_by(count).collect();
+                scope.spawn(move || -> Result<Vec<IndexedRead>, String> {
+                    let mut reads = Vec::new();
+                    for group in mine {
+                        let members: Vec<&RgbImage> = group
+                            .iter()
+                            .filter_map(|index| images.get(*index))
+                            .collect();
+                        let tensor =
+                            recognition_input(&members).map_err(|error| error.to_string())?;
+                        let output = session
+                            .run(Model::Recognizer, &tensor)
+                            .map_err(|error| error.to_string())?;
+                        let decoded = decode_batch(&output, members.len(), dictionary)
+                            .map_err(|error| error.to_string())?;
+                        reads.extend(group.iter().copied().zip(decoded));
+                    }
+                    Ok(reads)
+                })
+            })
+            .collect();
+        let mut all = Vec::new();
+        for handle in handles {
+            all.extend(
+                handle
+                    .join()
+                    .map_err(|_| "a recogniser thread stopped".to_owned())??,
+            );
+        }
+        Ok(all)
     })
 }
 
