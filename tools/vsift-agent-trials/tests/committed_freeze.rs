@@ -64,7 +64,7 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// gains the row `vsift mcp` (never), so only the `skill` component moved, `7190955a...` to `d82b7c22...`, and this
 /// digest `47b87f56...` (the freeze of `0.3.0-rc.3` and the stable `0.3.0`) to the value below; the other six
 /// components are unchanged. `freeze write` with `--commit` naming the server's commit on `q3/mcp-server`
-/// (`a288402dabc5e6773ea3d69cedd6537afab3391d`); a merge rebase rewrites it, and the cut of `0.4.0` writes its own.
+/// (`a0b35f201f9cc7b2fc2ffad434e2a387473c3b7e`); a merge rebase rewrites it, and the cut of `0.4.0` writes its own.
 ///
 /// **The freeze of `0.3.0-rc.3` (#628, 2026-11-27):** after `handoff finish` the skill's reply is the checked report,
 /// whole and unchanged (REPORT and `CLOSE_OR_RETAIN` in `SKILL.md`, `references/handoff.md`, `references/commands.md`
