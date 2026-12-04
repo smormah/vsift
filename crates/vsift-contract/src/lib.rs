@@ -1,7 +1,8 @@
 //! Versioned v1 JSON wire contract shared by every `VSift` host.
 //!
-//! The CLI is the first host, but ADR 0016 commits `VSift` to further hosts (an
-//! optional MCP adapter, a worker, a desktop application). Each of them must emit
+//! The CLI is the first host, but ADR 0016 commits `VSift` to further hosts (the
+//! MCP server of ADR 0039, `vsift-mcp`, which passes the CLI's envelopes on; later
+//! a worker and a desktop application). Each of them must emit
 //! byte-for-byte the same JSON for the same outcome, so the wire types and the
 //! mapping from domain and application values into them live here once, instead
 //! of being re-implemented in every host.
@@ -359,6 +360,13 @@ pub use transcript::{
 };
 pub use verification::media_tool_verification_summary;
 pub use view::{BRIEF_VIEW_STREAM_REMEDIATION, ResultView};
+/// The typed failure codes this crate's own public signatures take
+/// ([`OperationResponse::failure`], [`OperationResponse::failure_with_remediation`],
+/// [`ErrorResponse::from_code`]). Re-exported so that a host can build a v1
+/// failure envelope from the contract alone, without depending on the engine
+/// or the domain crate for one enum (ADR 0039, the planner's ruling of
+/// 2026-12-03 for `vsift-mcp`).
+pub use vsift_domain::FailureCode;
 pub use watch::{
     WATCH_BEYOND_BOUND_REASON, WATCH_FOLDER_EXISTS_REMEDIATION, WATCH_FRAME_MISMATCH_REMEDIATION,
     WATCH_FRAMES_SKIPPED_REASON, WATCH_FRAMES_STOPPED_REASON, WATCH_KEEP_FOLDER_REMEDIATION,

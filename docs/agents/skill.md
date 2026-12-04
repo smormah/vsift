@@ -859,3 +859,11 @@ met it, 93% and 100%), the maintainer's review of the flagged strong-tier runs, 
 command that validates a handoff draft (`vsift handoff check`, P13 PR 5, #213).
 
 How to run the trials is in the [trial runbook](trials.md).
+
+## The change for 0.4.0: `vsift mcp` is never the skill's (ADR 0039, 2026-12-03)
+
+`references/commands.md` gains one row: `vsift mcp` is `never`. It is the MCP server, which an MCP
+client starts from its configuration ([`mcp.md`](mcp.md)); an agent never starts it. Nothing else in the
+skill changes, and the skill's method stays the fuller one: an assistant with both the skill and the MCP
+server may use either, since every MCP tool answers the same JSON as its command. The trial freeze moves
+for the `skill` component only.

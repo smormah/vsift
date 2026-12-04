@@ -8,6 +8,11 @@
 //! from a run recognised in memory by stand-ins, so the journey runs
 //! everywhere without `FFmpeg`: the binary then reads the open revision
 //! exactly as it reads one a running job publishes.
+//!
+//! The last test reads the same open revision over MCP (`vsift mcp`,
+//! ADR 0039 sections 6 and 15) and checks that each answer is the CLI's.
+
+mod mcp_client;
 
 use std::{
     collections::BTreeSet,
@@ -26,7 +31,7 @@ use std::{
 };
 
 use assert_cmd::Command;
-use serde_json::Value;
+use serde_json::{Value, json};
 use vsift_application::{
     AsrCancellation, AsrFailure, AsrRevisionRequest, AsrTranscription, CheckpointScope,
     InitializeSessionStorage, InitializeSessionStorageRequest, NoCheckpoints, NoProgress,
@@ -552,5 +557,137 @@ async fn transcript_speakers_refuses_an_open_revision_and_names_its_job() -> Tes
         ],
     )?;
     assert!(read.get("speakers").is_none());
+    Ok(())
+}
+
+/// ADR 0039 sections 6 and 15: over MCP, `transcript_get` and `search` read
+/// a revision that is still being transcribed exactly as the CLI does. The
+/// answer is `partial`, names what is pending, and gives a since token on
+/// its last page; the token then reads only what was published after it.
+#[tokio::test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one journey: each read over MCP is compared with the CLI's answer"
+)]
+async fn over_mcp_an_open_revision_is_read_while_it_grows() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let seeded = seed(&root).await?;
+    let first = &seeded.open[1];
+    let later = &seeded.open[3];
+    seeded.publish(1, first, 1, 0)?;
+    let added: Vec<String> = later
+        .segments()
+        .get(first.segments().len()..)
+        .ok_or("the later cut is shorter")?
+        .iter()
+        .map(|segment| segment.id().as_str().to_owned())
+        .collect();
+    let user = root.path("user");
+    let mut client = mcp_client::McpClient::start(&root.sessions(), &user)?;
+    let to = SOURCE_SECONDS * SECOND;
+    let to_text = to.to_string();
+
+    let read = client.envelope(
+        "transcript_get",
+        json!({"session": SESSION, "from_us": 0, "to_us": to, "limit": 100}),
+    )?;
+    assert_eq!(read["status"], "partial", "{read}");
+    assert_eq!(read["data"]["revision"]["state"], "open");
+    assert!(
+        read["data"]["transcript_coverage"]["pending_ranges"]
+            .as_array()
+            .is_some_and(|ranges| !ranges.is_empty()),
+        "{read}"
+    );
+    assert_eq!(
+        read,
+        mcp_client::cli_envelope(
+            &root.sessions(),
+            &user,
+            &[
+                "transcript",
+                "get",
+                SESSION,
+                "--from",
+                "0",
+                "--to",
+                &to_text,
+                "--limit",
+                "100",
+                "--view",
+                "brief",
+            ],
+        )?
+    );
+    let get_token = read["data"]["since"]["since_token"]
+        .as_str()
+        .ok_or("no since token")?
+        .to_owned();
+
+    let hits = client.envelope(
+        "search",
+        json!({"session": SESSION, "query": "signal", "limit": 100}),
+    )?;
+    assert_eq!(hits["status"], "partial", "{hits}");
+    assert_eq!(
+        hits,
+        mcp_client::cli_envelope(
+            &root.sessions(),
+            &user,
+            &[
+                "search", SESSION, "--query", "signal", "--limit", "100", "--view", "brief"
+            ],
+        )?
+    );
+    let search_token = hits["data"]["since"]["since_token"]
+        .as_str()
+        .ok_or("no since token")?
+        .to_owned();
+
+    seeded.publish(2, later, 2, first.segments().len())?;
+    let since = client.envelope(
+        "transcript_get",
+        json!({"session": SESSION, "since": get_token}),
+    )?;
+    assert_eq!(ids(&since["data"])?, added);
+    assert_eq!(
+        since,
+        mcp_client::cli_envelope(
+            &root.sessions(),
+            &user,
+            &[
+                "transcript",
+                "get",
+                SESSION,
+                "--since",
+                &get_token,
+                "--view",
+                "brief"
+            ],
+        )?
+    );
+    let since = client.envelope(
+        "search",
+        json!({"session": SESSION, "query": "signal", "since": search_token}),
+    )?;
+    assert_eq!(ids(&since["data"])?, added);
+    assert_eq!(
+        since,
+        mcp_client::cli_envelope(
+            &root.sessions(),
+            &user,
+            &[
+                "search",
+                SESSION,
+                "--query",
+                "signal",
+                "--since",
+                &search_token,
+                "--view",
+                "brief",
+            ],
+        )?
+    );
+    assert!(client.close()?.success());
     Ok(())
 }

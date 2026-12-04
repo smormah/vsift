@@ -697,3 +697,9 @@ Built as section 5 says, in one pull request after the read-through pull request
   at the cut.
 - **Register:** [L-242](../planning/known-limits.md#l-242). **The trial freeze** is written on this pull request's
   final head and also covers #548 and #549, which merged without their freeze being rewritten.
+
+## Note, 2026-12-03: MCP comes in `0.4.0` (ADR 0039)
+
+Recorded by the planner's acceptance of [ADR 0039](0039-a-thin-mcp-server.md) on 2026-12-03, after the maintainer's decision of that day that a thin MCP layer comes before the launch. This record stays as accepted for the integrations it built; its title's "without
+MCP" describes `0.3.0`. Its plugin rule stands: the Claude Code plugin ships no `.mcp.json`, and the
+governance test refusing one stays (ADR 0039 decision D8). The skill classes `vsift mcp` itself `never`.

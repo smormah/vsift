@@ -26,9 +26,12 @@ time.workspace = true
 tokio.workspace = true
 vsift.workspace = true
 vsift-contract.workspace = true
+vsift-mcp.workspace = true
 
 [dev-dependencies]
 assert_cmd.workspace = true
+# Already in the lock; the MCP contract test decodes frame_get's image block.
+base64.workspace = true
 getrandom.workspace = true
 jsonschema.workspace = true
 predicates.workspace = true

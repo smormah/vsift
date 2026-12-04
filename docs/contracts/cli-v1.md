@@ -103,6 +103,7 @@ stopped between two provider calls answers `CANCELLED`, never that a tool could 
 | `skill install` | Copy the skill this binary was built with into the folders the named AI coding clients read, never replacing anything without `--replace` | Implemented in 0.3.0 (ADR 0038) |
 | `skill status` | Report what is at each skill folder, read without following a link, and the skill's files | Implemented in 0.3.0 (ADR 0038) |
 | `skill show` | Print one text file of the embedded skill, by its manifest name | Implemented in 0.3.0 (ADR 0038) |
+| `mcp` | A local MCP server for one client over standard input and output: twelve tools, each running one command of this table with `--json` and returning its envelope; its own contract is [`mcp-v1.md`](mcp-v1.md). Its answers are MCP messages; the envelope of command `mcp` names only a failure before it serves | `0.4.0` (ADR 0039) |
 | `watch` (also `vsift <video>`) | A person's action: a readable transcript, subtitles and the screen changes with their frames, written beside the video or into `--output`, never replacing a file; every output names the video's SHA-256, and the frame list every frame's | 0.3.0 (ADR 0037); first pull request: files written once at the end, ADR 0033's live line as progress |
 
 ### P05 disposable sessions and bundles

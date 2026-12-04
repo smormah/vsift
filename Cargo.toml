@@ -6,6 +6,7 @@ members = [
   "crates/vsift-contract",
   "crates/vsift-domain",
   "crates/vsift-infrastructure",
+  "crates/vsift-mcp",
   "crates/vsift-ocr-runner",
   "crates/vsift-windows-security",
   "tools/p10-crash-campaign",
@@ -34,6 +35,9 @@ readme = "README.md"
 # terminal sequences (ADR 0036 section 8).
 anstyle-query = "1.1.5"
 assert_cmd = "2.1"
+# Already in the lock through rmcp and reqwest; the MCP server sends a frame
+# as base64 image content (ADR 0039 section 5). No new crate.
+base64 = "0.23"
 # sherpa-onnx publishes every prebuilt archive as .tar.bz2 (ADR 0031, ADR 0032).
 # The default back end is libbz2-rs-sys, a Rust port of libbzip2 (no C build),
 # maintained by the Trifecta Tech Foundation with bzip2 itself. Its licence is
@@ -69,6 +73,18 @@ ort = { version = "=2.0.0-rc.13", default-features = false, features = ["load-dy
 # The 17 patterns of the skill-owned handoff schema (P13 PR 5, ADR 0023 note of
 # 2026-09-30). Without the Unicode tables: the patterns use explicit ranges only.
 regex = { version = "1.13", default-features = false, features = ["std"] }
+# The MCP server's protocol (ADR 0039 section 8): the protocol's own Rust SDK,
+# pinned exactly, with no default features: the server role and the
+# standard-stream transport only (no macros, HTTP, authentication, child-process
+# transport or network client). The rule (ADR 0039, the planner's ruling (a)):
+# the newest release at least two weeks old that passes `cargo deny`; if none
+# passes, the oldest that passes, or a later one when it carries fixes the
+# server needs. 3.11.0 links chrono (RUSTSEC-2026-0543, unmaintained); 3.12.0
+# made it optional; 3.12.1 (2026-12-02) adds two fixes to the stdio server (a
+# client notification during start-up, an oversized request answered). A bump
+# is its own reviewed change: a new exact pin, the same review, and the MCP
+# contract tests.
+rmcp = { version = "=3.12.1", default-features = false, features = ["server", "transport-io"] }
 rustix = { version = "1.1", default-features = false, features = ["fs", "process"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -81,6 +97,7 @@ vsift-application = { version = "0.3.0", path = "crates/vsift-application" }
 vsift-contract = { version = "0.3.0", path = "crates/vsift-contract" }
 vsift-domain = { version = "0.3.0", path = "crates/vsift-domain" }
 vsift-infrastructure = { version = "0.3.0", path = "crates/vsift-infrastructure" }
+vsift-mcp = { version = "0.3.0", path = "crates/vsift-mcp" }
 vsift-windows-security = { version = "0.3.0", path = "crates/vsift-windows-security" }
 windows-acl = "=0.3.0"
 # Windows only, in the one crate allowed `unsafe` (ADR 0026): CreateDirectoryW

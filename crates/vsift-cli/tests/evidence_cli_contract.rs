@@ -13,6 +13,8 @@
 //! the verified absolute paths of their files. The opt-in `p09_evidence_e2e`
 //! checkpoint runs the commands against real `FFmpeg` instead.
 
+mod mcp_client;
+
 use std::{
     collections::BTreeSet,
     env,
@@ -640,6 +642,46 @@ async fn an_identical_frame_request_is_reused_with_its_verified_file() -> TestRe
     let other = json(&harness.run(&frame_get(&harness.session, "2000000", &["--json"]))?)?;
     assert!(other["error"]["code"].is_string());
     assert_eq!(harness.artifact_count()?, before);
+    Ok(())
+}
+
+/// ADR 0039 section 5 over MCP (the review of #662, condition 6): `frame_get`
+/// answers the same envelope as `frame get`, then the frame itself as an
+/// image block holding exactly the committed PNG bytes.
+#[tokio::test]
+async fn over_mcp_frame_get_attaches_the_frame_it_names() -> TestResult {
+    use base64::Engine as _;
+
+    let harness = Harness::open()?;
+    harness.trust_tools()?;
+    let seeded = harness.seeded_frame(1_025_000).await?;
+    harness.seed(&seeded, 0)?;
+    let mut client =
+        mcp_client::McpClient::start(&harness.root.sessions(), &harness.root.user_base())?;
+    let result = client.call(
+        "frame_get",
+        serde_json::json!({"session": harness.session, "at_us": 1_025_000}),
+    )?;
+    mcp_client::check_text_copy(&result)?;
+    assert_eq!(result["isError"], false, "{result}");
+    let envelope = &result["structuredContent"];
+    assert_eq!(envelope["status"], "complete");
+    assert_eq!(
+        *envelope,
+        mcp_client::cli_envelope(
+            &harness.root.sessions(),
+            &harness.root.user_base(),
+            &frame_get(&harness.session, "1025000", &[]),
+        )?
+    );
+    let image = &result["content"][1];
+    assert_eq!(image["type"], "image", "{result}");
+    assert_eq!(image["mimeType"], "image/png");
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(image["data"].as_str().ok_or("no image data")?)?;
+    assert_eq!(bytes, seeded.media.first().ok_or("no image")?.bytes);
+    assert_eq!(result["content"].as_array().map(Vec::len), Some(2));
+    assert!(client.close()?.success());
     Ok(())
 }
 

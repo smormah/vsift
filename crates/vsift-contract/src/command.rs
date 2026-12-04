@@ -120,6 +120,10 @@ pub enum CommandName {
     /// `transcript name-speaker` (ADR 0031): record or clear the user's verified name
     /// for a speaker label.
     TranscriptNameSpeaker,
+    /// `mcp` (ADR 0039): serve one MCP client over the standard streams. Its
+    /// own answers are MCP messages; the identifier names a failure that
+    /// stops it before it serves (an isolation the host cannot attest).
+    Mcp,
 }
 
 impl CommandName {
@@ -128,7 +132,7 @@ impl CommandName {
     /// Contract tests iterate this list to prove each identifier satisfies the
     /// published schemas. An exhaustive private `ordinal` match and a
     /// compile-time assertion keep it in step with the variants.
-    pub const ALL: [Self; 49] = [
+    pub const ALL: [Self; 50] = [
         Self::Parse,
         Self::SetupCheck,
         Self::SetupPlan,
@@ -178,6 +182,7 @@ impl CommandName {
         Self::HandoffFinish,
         Self::TranscriptSpeakers,
         Self::TranscriptNameSpeaker,
+        Self::Mcp,
     ];
 
     /// Returns the stable identifier written to the envelope's `command` field.
@@ -233,6 +238,7 @@ impl CommandName {
             Self::Watch => "watch",
             Self::TranscriptSpeakers => "transcript.speakers",
             Self::TranscriptNameSpeaker => "transcript.name-speaker",
+            Self::Mcp => "mcp",
         }
     }
 
@@ -295,6 +301,7 @@ impl CommandName {
             Self::HandoffFinish => 46,
             Self::TranscriptSpeakers => 47,
             Self::TranscriptNameSpeaker => 48,
+            Self::Mcp => 49,
         }
     }
 }

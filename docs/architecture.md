@@ -41,13 +41,19 @@ VSift is a local-first Rust application that converts technical video into evide
   `vsift-contract` types, exit codes and the output byte budget. Its normal dependencies
   are `vsift` and `vsift-contract` only; the opt-in P06 checkpoint test still reaches
   `vsift-application` and `vsift-infrastructure` as development dependencies.
+- `vsift-mcp` is the host behind `vsift mcp` ([ADR 0039](decisions/0039-a-thin-mcp-server.md)): a
+  local MCP server over standard input and output. Each tool runs one CLI command (this same
+  executable, by its own path, with `--json`) in a process of its own and returns its v1 envelope
+  unchanged, so it holds no engine state between calls. Of VSift's crates it depends on
+  `vsift-contract` alone (its other dependencies are the protocol crate `rmcp` and crates the workspace
+  already uses); `vsift-cli` composes it for its `mcp` command.
 
 Arrows show the only permitted dependency directions; every path ends at
 `vsift-domain`, and a crate may also use any crate further down its path (the engine
 names domain types directly, for example). Cross-crate access uses each crate's public
-root exports; implementation modules remain private. Future hosts (an MCP adapter, a
-worker, an indexing service, a desktop application) sit beside `vsift-cli` and use only
-`vsift` and `vsift-contract`.
+root exports; implementation modules remain private. Hosts sit beside `vsift-cli` and use
+only `vsift` and `vsift-contract`: `vsift-mcp` today (ADR 0039), and later a worker, an
+indexing service and a desktop application.
 
 ## Runtime boundary
 

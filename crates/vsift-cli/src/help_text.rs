@@ -79,6 +79,7 @@ Advanced
   bundle      Check and search the recordings you kept
   handoff     Start or check a report that cites its evidence
   skill       Add the skill to your AI assistant, or print one of its files
+  mcp         Serve the evidence tools to an AI assistant's MCP client
 
 Options:
 {options}
@@ -517,6 +518,13 @@ pub(crate) const SKILL_SHOW: &str = command_help!(
     "guide/let-your-agent-investigate.md",
     "vsift skill show SKILL.md",
     "  Prints the skill's main file",
+);
+
+pub(crate) const MCP: &str = command_help!(
+    "agents/mcp.md",
+    "vsift mcp",
+    "  Is what an MCP client's configuration starts; it speaks MCP on its",
+    "  standard input and output, so a person never runs it by hand",
 );
 
 pub(crate) const WATCH: &str = command_help!(
