@@ -286,6 +286,58 @@ Decision 2's "until the managed install exists a user registers a runner" is the
 remains one ([ADR 0032](0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md), its note of the
 same date).
 
+## Note of 2026-12-04: where a reading's time goes, measured (0.4.0, story Q4; L-271)
+
+Why: in the maintainer's work-machine trial of 3 Dec 2026, `vsift ocr` read about one frame in 5 s on an ordinary
+Windows laptop (40 frames in 199 s). Before changing anything, story Q4 measured where one reading's time goes.
+
+**How.** `P16 OCR runner` gained dispatch-only timing jobs (`-f checks=timing`, `tools/p16_ocr_timing.py`): dense
+synthetic screens of known text (a 20 px caption, then columns of interface-like lines at 11 to 20 px: 94 lines at
+1920x1080, 169 at 2560x1440, one dark screen in four), on hosted Ubuntu, Windows and macOS. The runner is timed from
+outside as VSift runs it, each step of a reading is timed inside one process by the runner crate's `ocr_timing`
+example (which runs the runner's own steps), and `vsift ocr` is timed end to end on Linux and Windows. Runs
+47216675113 and 47221649528.
+
+**Where the time goes** (Windows, 1920x1080, two threads, the default; run 47216675113; per frame):
+
+| Step | Time |
+| --- | --- |
+| Reading the lines (94 recogniser runs, one line each) | 0.79 s |
+| Finding the lines (the detector on a 1920x1088 copy) | 0.22 s |
+| PNG decode, the detector's input and its boxes | 0.05 s |
+| Starting the runner, hashing the build and loading the models | 0.025 s (about 0.2 s a run of 8 frames) |
+| VSift's own listing, extraction, PNG write and commit | about 0.15 s |
+| `vsift ocr`, end to end | 1.24 s |
+
+So **a frame's time is mostly its lines, and grows with the text on screen**: 2560x1440 with 169 lines took 1.9 s on
+the same runner. Starting the runner and loading the models is not the cost, so keeping one runner process for a
+whole call would save about 0.02 s a frame. The trial's 5 s a frame fits a slower laptop reading a screen with more
+text; it is not a defect of the call's shape.
+
+**What did not help, measured:**
+
+- **More threads.** On the 4-vCPU Linux and Windows runners (two physical cores) four threads read no faster than
+  two; macOS (three cores) gains about 20% from two to three. The default stays two, which leaves admission room for
+  a frame extraction.
+- **Recognising lines of the same width together.** No faster: the recogniser's work grows with the width it reads.
+- **Several one-thread recognisers reading different lines at once.** Readings identical, but within run 47221649528,
+  at two threads, the runner alone was only 9% faster on Windows and 7% on Linux, and 29% on macOS: short of the 25%
+  the planner set for a runner release in `0.4.0`. The hosted Linux and Windows runners have two physical cores, the
+  wrong machine to judge parallelism, so it is kept on branch `q4/parallel-recognisers` for `0.4.1`, to be measured
+  on a machine with at least four physical cores first.
+
+**Not taken in `0.4.0`: a smaller detection input.** Capping the detector's longer side at 1280 saves about 0.11 s at
+1080p and found every synthetic line (376 of 376, against 375 of 376 today), but it changes what is read on 3 of 4
+1080p frames, and the real recordings of the test set are 720p, so nothing real shows its effect. It needs a real
+1080p check first (an issue for after `0.4.0`).
+
+**What is read is unchanged.** Across 1, 2 and 4 threads every line, confidence and box was identical on all three
+systems, and a frame read alone and in a run of eight gave the same lines.
+
+**Hosted runners vary.** The same configuration (the runner alone, Windows, 1080p, two threads) measured 1.08 s a
+frame in run 47216675113 and 2.12 s in run 47221649528, so a comparison holds only within one run; the numbers above
+are each from one run.
+
 ## Consequences
 
 - An agent can find what was shown as it finds what was said, and cite the exact frame, time and
