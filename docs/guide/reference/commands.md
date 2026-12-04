@@ -962,7 +962,7 @@ Read timestamped text from a bounded range.
 ```text
 Read timestamped text from a bounded range.
 
-A page holds 20 segments unless --limit asks for up to 100. When more follow, the answer's next_cursor is set: pass it back as --cursor, with the same session and range, for the next page. A short page keeps an assistant's context small, so read on rather than asking for the most.
+A page holds 20 segments unless --limit asks for up to 100. When more follow, the answer's `next_cursor` is set: pass it back as --cursor, with the same session and range, for the next page. A short page keeps an assistant's context small, so read on rather than asking for the most.
 
 Over a part of the range that was not transcribed the answer is partial and names the part: an empty page there is a gap, not a silence.
 
@@ -995,7 +995,7 @@ Options:
           For operators who run a worker host; an agent leaves it out. Explicit private disposable-session root; defaults to the per-user cache
 
       --cursor <CURSOR>
-          The previous page's next_cursor, to read the page after it (the same session and range)
+          The previous page's `next_cursor`, to read the page after it (the same session and range)
 
       --host-isolation <HOST_ISOLATION>
           For operators who run a worker host; an agent leaves it out. Isolation to run under; strict-linux is attested before any work
