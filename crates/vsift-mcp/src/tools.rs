@@ -198,8 +198,9 @@ impl ToolName {
             }
             Self::Search => {
                 "Search the transcript for literal words (at most 256 bytes; never a pattern). Whole \
-                 tokens match; it is not a substring search. Pages of 20 by default and 100 at most \
-                 (limit), followed by cursor; an optional from_us and to_us range; since follows a \
+                 words match first; part of a hyphenated name or code is found too, after them (ZX \
+                 finds ZX-5, match part); it is never a substring search. Pages of 20 by default and \
+                 100 at most (limit), followed by cursor; an optional from_us and to_us range; since follows a \
                  transcription that is still running (the answer is then partial). view defaults to \
                  brief. Read the hits' surroundings with transcript_get before citing them."
             }
@@ -220,8 +221,9 @@ impl ToolName {
                  not installed; relay that to the person."
             }
             Self::OcrSearch => {
-                "Search the on-screen text that ocr has read, for literal words. Each hit cites its \
-                 frame, time and region. The answer is partial, and says how much was read, until ocr \
+                "Search the on-screen text that ocr has read, for literal words, matched as search \
+                 matches the transcript: whole words first, then part of a hyphenated name or code \
+                 (match part); never a substring. Each hit cites its frame, time and region. The answer is partial, and says how much was read, until ocr \
                  has read every planned frame: text on a frame not read cannot be found. Pages with \
                  limit and cursor. Read-only."
             }

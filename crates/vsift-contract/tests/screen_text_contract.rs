@@ -796,6 +796,38 @@ fn ocr_search_pages_every_on_screen_hit_without_a_transcript() -> TestResult {
     Ok(())
 }
 
+/// 0.4.0 (ADR 0018's note of 2026-12-03): on-screen text is matched by the
+/// transcript's rule, so part of a hyphenated identifier (`17` of `R-17`) is a
+/// `part` hit in `ocr search` and in `search`'s member, and its cursor (tier 3)
+/// continues the page.
+#[test]
+fn part_of_a_hyphenated_identifier_on_screen_is_a_part_hit() -> TestResult {
+    let index = index(10)?;
+    let first = ocr_search("17", Some(&index), 1, None)?;
+    validate("operation-response.schema.json", &first)?;
+    validate("ocr-search-data.schema.json", &first["data"])?;
+    assert_eq!(first["data"]["total_hits"], 2);
+    assert_eq!(first["data"]["hits"][0]["text"], "Dialog R-17");
+    assert_eq!(first["data"]["hits"][0]["match"], "part");
+    let cursor = first["data"]["next_cursor"]
+        .as_str()
+        .ok_or("no cursor")?
+        .to_owned();
+    let second = ocr_search("17", Some(&index), 1, Some(cursor))?;
+    validate("ocr-search-data.schema.json", &second["data"])?;
+    assert_eq!(second["data"]["hits"][0]["text"], "Close R-17");
+    assert_eq!(second["data"]["hits"][0]["match"], "part");
+    assert_eq!(second["data"]["next_cursor"], Value::Null);
+
+    let page = search("17", Some(&index), 20)?;
+    validate("search-data.schema.json", &page.json["data"])?;
+    let member = &page.json["data"]["screen_text"];
+    assert_eq!(member["total_hits"], 2);
+    assert_eq!(member["hits"][0]["match"], "part");
+    assert_eq!(member["hits"][1]["match"], "part");
+    Ok(())
+}
+
 #[test]
 fn ocr_search_before_ocr_is_partial_and_says_not_run() -> TestResult {
     let response = ocr_search("R-17", None, 20, None)?;

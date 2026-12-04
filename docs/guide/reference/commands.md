@@ -962,6 +962,8 @@ Read timestamped text from a bounded range.
 ```text
 Read timestamped text from a bounded range.
 
+A page holds 20 segments unless --limit asks for up to 100. When more follow, the answer's `next_cursor` is set: pass it back as --cursor, with the same session and range, for the next page. A short page keeps an assistant's context small, so read on rather than asking for the most.
+
 Over a part of the range that was not transcribed the answer is partial and names the part: an empty page there is a gap, not a silence.
 
 Usage: vsift transcript get [OPTIONS] <SESSION>
@@ -993,7 +995,7 @@ Options:
           For operators who run a worker host; an agent leaves it out. Explicit private disposable-session root; defaults to the per-user cache
 
       --cursor <CURSOR>
-          Opaque continuation token returned by the previous page of the same query
+          The previous page's `next_cursor`, to read the page after it (the same session and range)
 
       --host-isolation <HOST_ISOLATION>
           For operators who run a worker host; an agent leaves it out. Isolation to run under; strict-linux is attested before any work
@@ -1025,6 +1027,10 @@ Options:
 Examples:
   vsift transcript get <session> --from 60000000 --to 120000000
     What was said from 1:00 to 2:00 (times are microseconds)
+  vsift transcript get <session> --from 0 --to 600000000 --limit 100
+    Up to 100 segments a page (20 by default)
+  vsift transcript get <session> --from 0 --to 600000000 --cursor <next_cursor>
+    The page after the one whose answer gave that next_cursor
 
 Guide: https://github.com/smormah/vsift/blob/main/docs/guide/investigate-a-recording.md
 ```

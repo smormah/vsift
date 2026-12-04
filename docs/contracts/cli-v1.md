@@ -1943,8 +1943,14 @@ written in notation, such as `<U+202E>`, is the words `u` and `202e` and never
 matches a hidden character. A segment matches as a `phrase` when the query words
 joined without spaces equal consecutive segment words joined without spaces (`AB 731`
 finds `AB-731`, `dialog r 17` finds `Dialog R-17`, `407` never finds `4407`), or by
-`all_terms` when every query word is one of its words. A phrase that continues into the
-next segment is not found. Hits are ranked phrase first, then by segment start. A query
+`all_terms` when every query word is one of its words. **Since `0.4.0`** a segment that matches
+neither matches as `part` when one of them would hold once every hyphen-joined word is also read as
+its parts, the words on either side of each joining hyphen: `zx` and `5` find `ZX-5`, `409` finds
+`E-409`, `deploy eu` finds `deploy-eu-west`. A part is a whole hyphen-delimited piece, so `407` still
+never finds `4407`, and a run written without a hyphen (`ZX5`) has no parts (known limit
+[L-270](../planning/known-limits.md#l-270); ADR 0018's note of 2026-12-03). A phrase that continues
+into the next segment is not found. Hits are ranked `phrase`, then `all_terms`, then `part`, then by
+segment start. A query
 is at most 256 bytes and 1 to 16 words; an empty query, a longer one, more words or a
 control character (tab and newline included) is `INVALID_ARGUMENT` with one fixed
 remediation `The search query was rejected (<reason>). ...`, where `<reason>` is `empty`,
@@ -1956,8 +1962,11 @@ searched `revision` summary, `query.terms` (the normalised words), `range` (null
 the whole revision), `items`, `hits`, `next_cursor` and `transcript_coverage`. `items`
 are the matching segments as published transcript evidence records, exactly as
 `transcript get` returns them, in rank order; `hits` lists each item's `segment_id`
-and `match` (`phrase` or `all_terms`) in the same order. 20 hits per page by default,
-1 to 100 with `--limit`.
+and `match` (`phrase`, `all_terms` or, since `0.4.0`, `part`) in the same order. 20 hits per
+page by default, 1 to 100 with `--limit`. **`match` may gain values within v1** (the maintainer's
+decision of 3 Dec 2026, beside D3 below; `part` is the first, in `0.4.0`, here and in `ocr search`,
+`search`'s `screen_text` member and `bundle search`): a reader must not treat it as a closed list, and
+treats an unknown value as a match it does not rank.
 
 **Coverage.** A search can only find words a transcript holds, so every result says
 what it could not see. `transcript_coverage` holds the `basis` (`supplied_transcript`:
@@ -2058,7 +2067,8 @@ depend on how busy the machine is. A bundle left out is in `not_searched` (at mo
 counted) with `bundle_limit` or `read_budget`. To search those, name them in another call. A
 Ctrl-C or `SIGTERM` is honoured between bundles and between records and ends `CANCELLED` (exit 6).
 
-**Ranking.** Literal and deterministic, with no scoring: `phrase` before `all_terms`, then by
+**Ranking.** Literal and deterministic, with no scoring: `phrase`, then `all_terms`, then `part`
+(`0.4.0`), then by
 bundle, then by time within the bundle, a transcript segment before on-screen text at the same
 time. Matching and on-screen grouping are `search`'s and `ocr search`'s. The same bundle found
 twice (the same manifest) is searched once and counted in `duplicates`; two different bundles of
@@ -2439,7 +2449,7 @@ its `gaps` are the candidate gaps that can still be filled, as `"<from_us>-<to_u
 ([`search.screen-text.json`](../../schemas/v1/examples/search.screen-text.json); the definition is
 `screen-text-data.schema.json#/$defs/search_part`) in the full, brief and stream views alike. It
 lists the query's occurrences in the newest screen-text index within the searched range, matched by
-the transcript's rule (`phrase`, then `all_terms`, each by time), at most `--limit`, with
+the transcript's rule (`phrase`, then `all_terms`, then `part`, each by time), at most `--limit`, with
 `total_hits` counting them all. A line read on consecutive read frames with the same words in the
 same place (at least half of the smaller region overlapping) is one hit: its first `frame` (stream,
 time base, `pts`, `time_us`, size), its `region` in that frame's displayed pixels, its `text` and
@@ -2462,7 +2472,7 @@ a value.
 --to <us>] [--limit 1..100] [--cursor <token>]` pages every occurrence of the query in the session's
 screen-text index, **with or without a transcript**: a silent recording is searched like any other.
 Matching, grouping and ranking are those of `search`'s `screen_text` member (phrase, then
-`all_terms`, each by first appearance; a line held in one place over consecutive read frames is one
+`all_terms`, then `part`, each by first appearance; a line held in one place over consecutive read frames is one
 hit). `data` ([`ocr-search-data.schema.json`](../../schemas/v1/ocr-search-data.schema.json), examples
 [`ocr-search.json`](../../schemas/v1/examples/ocr-search.json) and
 [`ocr-search.not-run.json`](../../schemas/v1/examples/ocr-search.not-run.json)) holds `session_id`,
@@ -4065,6 +4075,10 @@ full view names each segment's model in `alignment.local_asr.model_profile`, fro
   skipped, not an error. New components appear only behind `--include`: a plan, install or check that includes no
   optional component names none of them. Every other v1 rule is unchanged (no member is removed or reinterpreted,
   and a published failure code stays).
+- **A search hit's `match` may grow too (the maintainer's decision of 3 Dec 2026, beside D3).** `search`, `ocr
+  search`, `search`'s `screen_text` member and `bundle search` may gain tiers within v1; `0.4.0` adds `part` (ADR
+  0018's note of 2026-12-03). A reader treats an unknown value as a match it does not rank. Hits stay in rank
+  order, so the page order itself is never in doubt.
 
 ### `watch`: `vsift <video>` (0.3.0, ADR 0037, first pull request)
 
@@ -4757,7 +4771,8 @@ deeper than 64 containers (a P11 job request or batch line: 65,536 bytes and 16 
 Within major v1, readers must ignore additive response
 fields; producers must not reinterpret or remove existing fields without a new major. Since `0.3.0` the
 catalogue-content fields of the setup commands may also gain values, and readers must not treat them as closed
-lists ("Optional components and archive formats" above, ADR 0032).
+lists ("Optional components and archive formats" above, ADR 0032); since `0.4.0` so may a search hit's `match`
+(the maintainer's decision of 3 Dec 2026).
 Additive response fields so far: the `setup check` `local_asr` object (P07) and, in `0.2.3`, its `managed_updates` array, a
 transcript segment's `display_text` and its speaker's `display_label` (2026-09-29), and,
 in `0.2.1`, `transcript get`'s `transcript_coverage` (also in its stream's terminal

@@ -62,6 +62,9 @@ on-screen text.
   [`operation-response.schema.json`](../../schemas/v1/operation-response.schema.json)): the command's
   own, byte for byte as the CLI prints it for the same arguments, or one the server builds for a failure
   it finds itself.
+- **Envelope members follow `cli-v1.md`'s rules**, including the values that may grow within v1, such as a
+  search hit's `match` (the maintainer's decision of 3 Dec 2026; `0.4.0` adds `part`): a client treats an
+  unknown value as a match it does not rank.
 - **`structuredContent`** is the envelope, and the first content block is the same JSON as text.
 - **`isError`** is `false` when `status` is `complete` or `partial`, and `true` when it is `failed` or
   `cancelled`.

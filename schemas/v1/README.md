@@ -177,7 +177,7 @@ These files are the machine-readable public v1 boundary:
   page's `transcript_coverage`;
 - `search-data.schema.json` â the `data` member of a complete or partial `search`
   result (P08): the matching segments as `items` (transcript segment records, in rank
-  order), the parallel `hits` (`segment_id` and `match`: `phrase` or `all_terms`), the
+  order), the parallel `hits` (`segment_id` and `match`: `phrase`, `all_terms` or, from `0.4.0`, `part`), the
   normalised `query.terms`, the requested `range`, the continuation cursor and
   `transcript_coverage` (basis, scope `transcript_text`, searched, transcribed,
   untranscribed and no-speech ranges). Its envelope `coverage` is `truncated`, and its

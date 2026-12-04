@@ -98,8 +98,8 @@
       "properties": {
         "segment_id": { "type": "string", "pattern": "^tsg_[a-z0-9]{16,64}$" },
         "match": {
-          "description": "phrase: the query words joined without spaces equal consecutive segment words joined without spaces. all_terms: every query word is a segment word, in any order.",
-          "enum": ["phrase", "all_terms"]
+          "description": "phrase: the query words joined without spaces equal consecutive segment words joined without spaces. all_terms: every query word is a segment word, in any order. part (0.4.0): neither, but one of them holds once every hyphen-joined word is also read as its parts (zx finds ZX-5, 409 finds E-409); ranked after all_terms. match may gain values within v1: read an unknown one as a hit you do not rank.",
+          "enum": ["phrase", "all_terms", "part"]
         }
       }
     },

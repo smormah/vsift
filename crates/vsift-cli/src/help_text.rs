@@ -314,6 +314,10 @@ pub(crate) const TRANSCRIPT_GET: &str = command_help!(
     "guide/investigate-a-recording.md",
     "vsift transcript get <session> --from 60000000 --to 120000000",
     "  What was said from 1:00 to 2:00 (times are microseconds)",
+    "vsift transcript get <session> --from 0 --to 600000000 --limit 100",
+    "  Up to 100 segments a page (20 by default)",
+    "vsift transcript get <session> --from 0 --to 600000000 --cursor <next_cursor>",
+    "  The page after the one whose answer gave that next_cursor",
 );
 pub(crate) const TRANSCRIPT_SPEAKERS: &str = command_help!(
     "guide/speaker-labels.md",

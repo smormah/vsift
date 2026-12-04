@@ -40,7 +40,7 @@ use vsift_domain::{
     TranscriptRevisionId, TranscriptSegmentId, VISUAL_FRAME_BYTES, VisualCandidate,
     VisualCandidateId, VisualChangePolicy, VisualHash, VisualIndexId, VisualIndexWindow,
     VisualSample, VisualWindow, VisualWindowOutcome, analyse_window, is_canonical_managed_key,
-    normalise_search_text, validate_chunk_output,
+    normalise_search_parts, normalise_search_text, validate_chunk_output,
 };
 use vsift_infrastructure::{
     ArchiveEntry, ArchiveEntryKind, ArchiveInventoryBounds, BatchFileError, BatchLine as FileLine,
@@ -1088,12 +1088,27 @@ fn check_search_query(data: &[u8]) -> Result<(), Violation> {
     {
         return Err(Violation::SearchWordsOutOfBounds);
     }
+    // The third tier reads every hyphen-joined word as its parts (ADR 0018's
+    // note of 2026-12-03); a part is one of them, never a prefix or substring.
+    let parts = normalise_search_parts(text);
+    let phrase = terms.concat();
+    let in_parts = (0..parts.len()).any(|start| {
+        let mut joined = String::new();
+        parts.iter().skip(start).any(|part| {
+            joined.push_str(part);
+            joined == phrase
+        })
+    });
+    let every_part = terms
+        .iter()
+        .all(|term| words.contains(term) || parts.contains(term));
     let consistent = match query.classify(text) {
         // A phrase is a run of consecutive words, so it lies within them joined.
-        Some(SearchMatch::Phrase) => words.concat().contains(&terms.concat()),
+        Some(SearchMatch::Phrase) => words.concat().contains(&phrase),
         Some(SearchMatch::AllTerms) => terms.iter().all(|term| words.contains(term)),
-        // Every query word being a text word is at least an all-terms match.
-        None => !terms.iter().all(|term| words.contains(term)),
+        Some(SearchMatch::Part) => in_parts || every_part,
+        // Every query word being a text word or part is at least a part match.
+        None => !every_part && !in_parts,
     };
     if consistent {
         Ok(())

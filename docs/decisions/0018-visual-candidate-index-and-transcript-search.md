@@ -323,3 +323,60 @@ that its run is still publishing: the answer is `partial` and lists what is pend
 pages within the revision as it grows (a later page may miss a hit published after the first; known
 limit L-219). `--since` searches only what was published after an earlier answer
 ([ADR 0033](0033-progress-during-long-transcriptions.md) section 3).
+
+## Note, 2026-12-03 (0.4.0): a third tier, `part`, finds part of a hyphenated identifier
+
+Why: in the maintainer's trial of 3 Dec 2026, `search ZX` did not find `ZX-5`. Decision 2 joins a hyphen
+between two letters or digits, so `ZX-5` is the one word `zx5`, and decision 3 never matches a word in
+part. Identifiers and error codes are what people search for most, and they are written with hyphens
+(`ZX-5`, `E-409`, `deploy-eu-west`).
+
+**Which query finds which identifier.** A text matches in tier 3, **part**, when it matches neither tier 1
+nor tier 2 but would match one of them if every hyphen-joined word were also read as its parts: the words
+on either side of each joining hyphen, each normalised as decision 2 says (a number word is its digits, a
+decimal its value). So:
+
+| Query | Text | Tier |
+| --- | --- | --- |
+| `ZX-5`, `zx5`, `ZX 5` | `error ZX-5` | phrase (unchanged) |
+| `zx`, `5` | `error ZX-5` | part |
+| `409` | `HTTP E-409` | part |
+| `deploy eu`, `west deploy` | `stage deploy-eu-west` | part |
+| `zx-5`, `zx 5` | `ZX-5-B` | part (the parts `zx` `5` `b` hold the run `zx` `5`) |
+| `error zx` | `error ZX-5` | part (`error` a word, `zx` a part) |
+| `407`, `440` | `invoice 4407` | none (unchanged: a part is only ever a whole hyphen-delimited piece) |
+| `zx` | `ZX5`, `ZX_5` | none for `ZX5` (no hyphen, so no parts); `ZX_5` is two words already, phrase |
+
+Considered and not chosen:
+
+- **Prefix matching of a query word against a joined word** (`zx` a prefix of `zx5`). It finds `ZX-5` but
+  also `zxq` and `zx9` with no boundary between, cannot find a later part (`5`, `eu`, `west`) and makes
+  `440` find `4407`, which decision 3 refuses.
+- **The parts as extra words in tiers 1 and 2.** It would make `5` an exact hit of every `ZX-5`, `E-5` and
+  `v1-5` on the same footing as a spoken "five". A part is weaker evidence than a whole word, so it ranks
+  below one.
+- **Substring matching**, as some tools do. Decision 3's rule that a word is never matched in part (`407`
+  never finds `4407`) is what keeps a number search honest; it stays.
+
+**Ranking and the reported tier.** Hits rank by tier (`phrase`, `all_terms`, `part`), then as before. A
+hit's `match` member is `part` in tier 3; a cursor's key is `3-<ordinal>` (decision 5's `<tier>-<ordinal>`).
+Tiers 1 and 2 are exactly what they were: a query that found a text before finds it in the same tier, and
+the only new hits are tier 3, after every earlier hit, so a cursor issued before the change continues
+without repeating or losing a hit. The query digest is unchanged: the same query is the same search.
+
+**The contract.** `match` gains the value `part` (`search`, `ocr search`, on-screen hits inside `search`,
+and `bundle search`). It is the one new value of a member that was a closed list. The maintainer decided
+on 3 Dec 2026 that `match` may gain values within v1 (as D3 lets the setup catalogue's values grow), and
+`cli-v1.md` says so: a reader treats an unknown value as a match it does not rank. The planner accepted
+this design in the review of #664. The schemas' enums and the examples carry it; contract tests pin it.
+
+**One implementation, every caller.** The tier is decided by `SearchQuery::classify` in the domain, which
+transcript search, on-screen search (`ocr search` and the `screen_text` member of `search`, ADR 0030) and
+search across kept sessions (ADR 0035) all call, so the three cannot disagree. The fuzz harness
+(`search_query`) checks the new tier against an independent statement of it: a part hit's query words
+joined lie within the text's parts joined, or every query word is a word or a part; a text that is no hit
+has a query word that is neither. Bundle ranking (ADR 0035 section 5) orders `part` after `all_terms`,
+unchanged otherwise.
+
+Known limit [L-270](../planning/known-limits.md#l-270): a letter-digit run written without a hyphen
+(`ZX5`, `E409`) is one word with no parts, so `zx` does not find it.

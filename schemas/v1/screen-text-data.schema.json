@@ -239,8 +239,8 @@
       "properties": {
         "line_id": { "type": "string", "pattern": "^stl_[a-z0-9]{16,64}$" },
         "match": {
-          "description": "phrase or all_terms, by the rule search applies to transcript segments.",
-          "enum": ["phrase", "all_terms"]
+          "description": "phrase, all_terms or part (0.4.0), by the rule search applies to transcript segments.",
+          "enum": ["phrase", "all_terms", "part"]
         },
         "text": {
           "description": "The line as the engine read it on the first frame. Hidden characters are kept raw; quote display_text instead.",

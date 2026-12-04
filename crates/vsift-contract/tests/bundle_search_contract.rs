@@ -282,6 +282,20 @@ fn a_page_matches_the_schema_and_the_frozen_example() -> TestResult {
     Ok(())
 }
 
+/// 0.4.0 (ADR 0018's note of 2026-12-03): a `part` hit across bundles is
+/// written as `part` and accepted by the schema.
+#[test]
+fn a_part_hit_is_written_as_part() -> TestResult {
+    let mut outcome = outcome()?;
+    let hit = outcome.hits.first_mut().ok_or("no hit")?;
+    hit.position = BundleHitPosition::new(SearchMatch::Part, 0, 1);
+    let response = bundle_search_response(&query()?, &outcome, ResultView::Full)?;
+    let value = serde_json::to_value(&response)?;
+    validate("bundle-search-data.schema.json", &value["data"])?;
+    assert_eq!(value["data"]["hits"][0]["match"], "part");
+    Ok(())
+}
+
 #[test]
 fn the_brief_view_changes_only_the_segments() -> TestResult {
     let full = serde_json::to_value(bundle_search_response(
