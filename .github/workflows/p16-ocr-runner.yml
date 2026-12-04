@@ -26,7 +26,10 @@ name: P16 OCR runner
 #   timed by the runner crate's `ocr_timing` example at 1, 2 and 4 threads (3 on
 #   macOS), a smaller detection input and lines read by parallel one-thread recognisers held to
 #   the shipped pipeline's lines and to the truth, and `vsift ocr` end to end on
-#   Linux and Windows (no FFmpeg is pinned for vsift on macOS here).
+#   Linux and Windows (no FFmpeg is pinned for vsift on macOS here). On Windows
+#   `timing` also uploads its build (the staged runner folder, `ocr_timing.exe`,
+#   `vsift.exe` and the pinned FFmpeg and FFprobe, kept 7 days), so the same
+#   timings can run on a machine with more cores that has no toolchain (#668).
 #
 # Advisory: a pull request that changes the runner, the OCR adapter or these
 # checks runs them, so that the pull request carries its own evidence; a manual
@@ -490,6 +493,22 @@ jobs:
       - name: Stage the pinned FFmpeg and FFprobe for vsift
         if: matrix.vsift != ''
         run: python tools/p16_ocr_timing.py stage-ffmpeg --out "$RUNNER_TEMP/vsift-tools"
+
+      # Before `vsift ocr` writes its work folder, so only the build is uploaded. The paths'
+      # common folder is the runner's work folder, so the artifact holds `_temp/runner`,
+      # `_temp/vsift-tools/ffmpeg` and `<repository>/<repository>/target/release/...`.
+      - name: Upload the Windows build for timing on another machine
+        if: matrix.platform == 'win-x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p16-ocr-timing-build-win-x64
+          path: |
+            ${{ runner.temp }}/runner
+            ${{ runner.temp }}/vsift-tools/ffmpeg
+            target/release/examples/ocr_timing.exe
+            target/release/vsift.exe
+          if-no-files-found: error
+          retention-days: 7
 
       - name: vsift ocr end to end
         if: matrix.vsift != ''
