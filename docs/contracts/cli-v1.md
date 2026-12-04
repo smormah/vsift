@@ -821,7 +821,10 @@ pinned profile runs, and its identity decides the profile (no configuration fiel
 does): `base`, the multilingual whisper.cpp base model (`ggml-base.bin`, 147,951,465
 bytes, the default), or `base_q5_1`, its 5-bit quantization (`ggml-base-q5_1.bin`,
 59,707,625 bytes, SHA-256 `422f1ae4…a8898`, from the same Hugging Face repository at
-revision `5359861`, a pin the maintainer accepted on 2026-09-25). Any other file is refused before any work with
+revision `5359861`, a pin the maintainer accepted on 2026-09-25), and, **since `0.4.0`**, `small`
+(`ggml-small.bin`, 487,601,967 bytes, SHA-256 `1be3a9b2…fea987b`) and `small_q5_1` (`ggml-small-q5_1.bin`,
+190,085,487 bytes, SHA-256 `ae85e4a9…20411bb`), whisper.cpp's larger multilingual model and its 5-bit quantization,
+pinned at the same revision ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-03). Any other file is refused before any work with
 `MISSING_CAPABILITY`. The profile is recorded in every revision's `local_asr`
 provenance (`model_profile`). The order is part of the contract: the range is checked, the
 tools and model are resolved and identified, the session is checked (it must be open
@@ -1361,10 +1364,11 @@ vsift job status job_0123456789abcdef0123456789abcdef --json
 ([ADR 0033](../decisions/0033-progress-during-long-transcriptions.md) sections 5 and 6).**
 `job start <session>` records the session's `prepare` job and runs it in one of two modes:
 
-- **quick** (the default for a recording under 10 minutes): in the foreground, as
-  `transcript retranscribe` does; the call answers when the job is done and the revision
-  is sealed in one generation;
-- **watched** (the default from 10 minutes on, and when the session holds no transcript
+- **quick** (the default for a recording expected to be recognised within about 161 s: under
+  10 minutes with the default `base` model, under about 3 minutes 13 s with `small` and about
+  2 minutes 29 s with `small_q5_1`): in the foreground, as `transcript retranscribe` does; the
+  call answers when the job is done and the revision is sealed in one generation;
+- **watched** (the default for a longer one, and when the session holds no transcript
   yet, so its length is not known): a runner in the background, which publishes the
   revision as it goes ("Transcripts published as they go") and leaves one unit of the
   root's admission capacity free, so `frame get`, crops and audio clips are admitted while
@@ -1433,7 +1437,8 @@ same share and continues the same job.
 **The answer** ([`job-start-data.schema.json`](../../schemas/v1/job-start-data.schema.json),
 example [`job-start.watched.json`](../../schemas/v1/examples/job-start.watched.json)):
 `job` (the `prepare` job, `job-data`, with `request.first` when one was named), `start` (`state`, `mode`, `mode_basis`: `requested`,
-`short_recording`, `long_recording` or `length_unknown`; `runner`: `foreground`,
+`short_recording`, `long_recording` or `length_unknown`, where since `0.4.0` short and long mean expected to be recognised
+within about 161 s or not, with the model that will run (ADR 0033's note of 2026-12-03); `runner`: `foreground`,
 `background` or `none`; and for a background runner its `detachment`) and `outcome`, for a
 quick job the retranscription it committed, exactly as `transcript retranscribe` reports
 it (with its operation id, lifecycle and warnings in the envelope), and `null` otherwise.
@@ -3107,8 +3112,10 @@ response carries a `local_asr` object:
 
 - `model.status` is `not_selected` (nothing registered with `setup configure-model`),
   `unreadable`, `unrecognised` (readable but not a reviewed pin) or `known_pinned`,
-  with `profile` `base` or `base_q5_1` (null otherwise). The file is identified by
-  size and SHA-256 on every check; its path is never shown.
+  with `profile` `base` or `base_q5_1` (null otherwise), and since `0.4.0` also `small`
+  or `small_q5_1`. The file is identified by size and SHA-256 on every check; its path
+  is never shown. With no registered model it is the managed model a transcription
+  would use: the `speech_small` group's when that is installed, else the core one.
 - `verification.status` is `verified`, `failed` or `not_run`. Every detail field is
   present and null unless it applies. `verified` has `source` `recorded` (a
   still-valid pass for exactly this setup is on record; nothing ran) or `ran_now`.
@@ -3925,7 +3932,8 @@ components**: named groups of managed components that a plan installs only when 
 runner with its ONNX Runtime library, the two text models and their licence files, one component, `ocr_runner`,
 offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64) and `speakers` (sherpa-onnx's speaker-diarization
 tool with its ONNX Runtime library, the pyannote segmentation 3.0 model and the `NeMo` `TitaNet` small model, three
-components, offered on the same three systems).
+components, offered on the same three systems). `0.4.0` adds a fourth, `speech_small` (a larger reviewed whisper.cpp
+model, one component, `whisper_model_small`, offered on the same three systems; below).
 
 **Each extra, its names (the planner's ruling on the Fable 0.3.0 review, P-3).** An extra has a person-facing
 name on the setup door ([ADR 0036](../decisions/0036-the-setup-door.md)) and the catalogue's name everywhere else,
@@ -3944,6 +3952,9 @@ on-screen text (`ocr`) is the second and speaker labels (`speakers`) the third, 
 | The setup door for speaker labels: plain `vsift setup` and `vsift setup --unattended`, and the `setup` result's `parts[].part` | `speaker_labels` | `--include speaker-labels` |
 | The catalogue's group for speaker labels: `setup plan`, `setup install`, `setup check` (`optional_components[].name`) | `speakers` | `--include speakers` |
 | The three managed components inside that group (plan actions `install-speaker_diarizer` and so on, the group's `installs`, `components[].component`, `setup list`, `setup remove`, `setup rollback`) | `speaker_diarizer`, `speaker_segmentation_model`, `speaker_embedding_model` | `transcript speakers --diarizer`, `--segmentation-model`, `--embedding-model` for a tool or model of the user's own |
+| The setup door for the larger speech model (since `0.4.0`): plain `vsift setup` and `vsift setup --unattended`, and the `setup` result's `parts[].part` | `larger_speech_model` | `--include larger-speech-model` |
+| The catalogue's group for the larger speech model: `setup plan`, `setup install`, `setup check` (`optional_components[].name`) | `speech_small` | `--include speech_small` |
+| The managed model inside that group (plan action `install-whisper_model_small`, the group's `installs`, `components[].component`, `setup list`, `setup remove`, `setup rollback`) | `whisper_model_small` | `setup configure-model --file` for a reviewed model file of the user's own |
 
 A reader that maps the `setup` result's `web_videos` to `setup check`'s `optional_components` takes the rows above:
 `web_videos` is the group `online_links`, which installs `yt_dlp` and `js_runtime_deno`, and `on_screen_text` is the
@@ -3963,6 +3974,34 @@ decision 2); no licence file is installed beside the pieces ([L-226](../planning
 `vsift transcript speakers` takes each piece from its flag when given, otherwise from the managed install, and the
 tool, last, from the filtered `PATH`; the models are never looked up there. `speaker_labels`, `speakers` and the
 three component names are additive (ADR 0032 decision G).
+
+**The larger speech model, `speech_small` (since `0.4.0`, [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md) and
+[ADR 0032](../decisions/0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md), notes of 2026-12-03).** The
+fourth group is one component, `whisper_model_small`: the reviewed whisper.cpp `small` profile (`small`, `ggml-small.bin`,
+487,601,967 bytes, about 800 MiB of memory while it transcribes; the maintainer's choice of 2026-12-03 over `small_q5_1`), one raw file from the same Hugging Face repository and revision as the `base_q5_1` pin, offered on all three
+systems. It installs after the core, and its smoke runs the selected whisper.cpp with it on the reviewed tone. **When it is
+installed, a transcription with no model of the user's own uses it in place of the core `base` model;** a model registered with
+`setup configure-model` still comes first, a managed version that does not verify is passed over for the core model, and
+`setup remove whisper_model_small` returns to `base`. `setup check`'s `local_asr.model.profile` names the model that would be
+used, and the first transcription with it runs the local-ASR preflight for that profile (a pass recorded for `base` never stands
+in for it). `speech_small`, `larger_speech_model` and `whisper_model_small` are additive (decision G); a revision transcribed with a
+`small` profile records it in `model_profile`, which an earlier release reads as damage
+([L-264](../planning/known-limits.md#l-264)).
+
+**These values may grow, like decision G's names.** The model profile (`model_profile` in a revision's `local_asr` block and in
+each local-ASR segment's `alignment.local_asr`, and `local_asr.model.profile` in `setup check`) and the `setup` result's
+`parts[].part` are open sets: a reader skips or shows a value it does not know and never treats it as an error. `0.4.0` adds
+`small`, `small_q5_1` and `larger_speech_model`, as `base_q5_1` was added to the profiles (ADR 0017, D6) and `web_videos`,
+`on_screen_text` and `speaker_labels` to the parts in `0.3.0`. Only VSift's own stored records are strict: an earlier release
+that reads a revision with a newer profile reports damage (L-264).
+
+**Which model a revision used, segment by segment.** A revision's own run used one model, named in its `local_asr` block. A
+spliced revision (a range retranscription, or the transcript after a `--first` window) also carries segments from the revision
+it supersedes, and those may have been heard by another model, for example `base` before the larger model was installed: the
+full view names each segment's model in `alignment.local_asr.model_profile`, from the revision that produced it, and marks it
+`carried_from`. The brief view, `search` and the readable text show `carried_from` but not the model
+([L-274](../planning/known-limits.md#l-274)). To have the whole transcript from the larger model, transcribe it again
+(`transcript retranscribe` without a range, or `job start` on a new session).
 
 - **`setup plan --include <name>`** (repeatable; an older release answers it as an unknown argument) adds the
   group's actions to the plan. The plan's additive `optional_components` array lists every optional component of

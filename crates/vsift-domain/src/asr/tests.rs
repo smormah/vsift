@@ -15,7 +15,7 @@ use super::{
     AsrProviderBuild, AsrRun, AsrRunParts, ChunkPlan, ChunkPlanError, ChunkSegments, ChunkTime,
     EarlierTextRule, MIN_RECOGNITION_MICROS, MIN_RECOGNITION_SAMPLES,
     MIN_SEGMENTS_FOR_REJECTION_RATIO, PlannedChunk, ProviderChunkOutput, ProviderOutputError,
-    ProviderSegment, ProviderToken, ProviderTokenKind, ReviewedAsrModel,
+    ProviderSegment, ProviderToken, ProviderTokenKind, RecognitionPace, ReviewedAsrModel,
     SEAM_COVERAGE_TOLERANCE_MICROS, SPEECH_SAMPLE_RATE, Sha256Hex,
     UNUSABLE_CHUNK_SHARE_DENOMINATOR, decoded_audio_range, is_below_recognition_floor,
     is_silent_pcm, merge_chunks, plan_chunks, rounds_to_no_pcm_sample, unusable_chunks_end_the_run,
@@ -4364,16 +4364,60 @@ fn the_rule_keeps_text_that_reaches_into_a_gap_unless_the_runs_own_text_overlaps
     Ok(())
 }
 
+/// ADR 0017's note of 2026-12-03: each reviewed model's pace is the slowest
+/// hosted measurement, `base` is the fastest, and a limit set for `base`
+/// scales to every model, rounded up, with `base`'s own limit unchanged.
+#[test]
+fn a_limit_set_for_base_scales_with_each_models_pace() {
+    let base = ReviewedAsrModel::Base.pace();
+    let paces: Vec<u32> = ReviewedAsrModel::ALL
+        .into_iter()
+        .map(|model| model.pace().millis_per_media_second())
+        .collect();
+    assert_eq!(paces, [268, 345, 1_078, 835]);
+    for model in ReviewedAsrModel::ALL {
+        assert!(model.pace() >= base, "{model:?}");
+        assert_eq!(model.pace().scale(0, base), 0);
+    }
+    assert_eq!(base.scale(120, base), 120);
+    assert_eq!(base.scale(60_000, base), 60_000);
+    assert_eq!(ReviewedAsrModel::BaseQ5_1.pace().scale(120, base), 155);
+    assert_eq!(ReviewedAsrModel::Small.pace().scale(120, base), 374);
+    assert_eq!(ReviewedAsrModel::SmallQ5_1.pace().scale(120, base), 483);
+    assert_eq!(ReviewedAsrModel::Small.pace().scale(180, base), 561);
+    assert_eq!(base.wall_micros(600_000_000), 160_800_000);
+    assert_eq!(
+        ReviewedAsrModel::Small.pace().wall_micros(3_600_000_000),
+        3_006_000_000
+    );
+    let slow = RecognitionPace::from_millis_per_media_second(u32::MAX);
+    assert_eq!(slow.wall_micros(u64::MAX), u64::MAX);
+    assert_eq!(slow.scale(u64::MAX, base), u64::MAX);
+    assert_eq!(
+        RecognitionPace::from_millis_per_media_second(0).millis_per_media_second(),
+        1
+    );
+}
+
 /// D6: exactly the reviewed profiles are pinned, and each keeps one stable
 /// identifier on the wire and in records.
 #[test]
 fn only_reviewed_model_profiles_are_pinned() {
     assert_eq!(AsrModelProfile::Base.identifier(), "base");
     assert_eq!(AsrModelProfile::BaseQ5_1.identifier(), "base_q5_1");
+    assert_eq!(AsrModelProfile::Small.identifier(), "small");
+    assert_eq!(AsrModelProfile::SmallQ5_1.identifier(), "small_q5_1");
     assert_eq!(AsrModelProfile::Unreviewed.reviewed(), None);
     for reviewed in ReviewedAsrModel::ALL {
         assert_eq!(reviewed.profile().reviewed(), Some(reviewed));
         assert_eq!(reviewed.identifier(), reviewed.profile().identifier());
     }
     assert_eq!(ReviewedAsrModel::ALL[0], ReviewedAsrModel::Base);
+    let mut identifiers: Vec<&str> = ReviewedAsrModel::ALL
+        .into_iter()
+        .map(ReviewedAsrModel::identifier)
+        .collect();
+    identifiers.sort_unstable();
+    identifiers.dedup();
+    assert_eq!(identifiers.len(), ReviewedAsrModel::ALL.len());
 }

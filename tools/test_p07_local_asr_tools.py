@@ -25,7 +25,7 @@ CATALOGUE = Path(__file__).resolve().parents[1] / (
 def rust_constant(name: str) -> str:
     """Read one reviewed model literal from the Rust catalogue source."""
     source = CATALOGUE.read_text(encoding="utf-8")
-    match = re.search(rf"const {name}: [^=]+= \"?([^\";]+)\"?;", source)
+    match = re.search(rf"const {name}: [^=]+=\s*\"?([^\";]+)\"?;", source)
     if match is None:
         raise AssertionError(f"{name} missing from the catalogue")
     return match.group(1)
@@ -33,8 +33,10 @@ def rust_constant(name: str) -> str:
 
 class PinTests(unittest.TestCase):
     def test_model_pins_equal_the_rust_catalogue(self) -> None:
-        for profile, prefix in [("base", "MODEL"), ("base_q5_1", "MODEL_Q5_1")]:
-            url, size, digest, name = tools.MODELS[profile]
+        reviewed = {**tools.MODELS, **tools.LARGER_MODELS}
+        for profile, prefix in [("base", "MODEL"), ("base_q5_1", "MODEL_Q5_1"),
+                                ("small_q5_1", "MODEL_SMALL_Q5_1"), ("small", "MODEL_SMALL")]:
+            url, size, digest, name = reviewed[profile]
             self.assertEqual(url, rust_constant(f"{prefix}_URL"))
             self.assertEqual(size, int(rust_constant(f"{prefix}_BYTES").replace("_", "")))
             self.assertEqual(digest, rust_constant(f"{prefix}_SHA256"))
@@ -42,9 +44,11 @@ class PinTests(unittest.TestCase):
             self.assertTrue(url.endswith("/" + name))
 
     def test_models_are_distinct_and_pinned_by_revision(self) -> None:
-        digests = {digest for _, _, digest, _ in tools.MODELS.values()}
-        self.assertEqual(len(digests), 2)
-        for url, _, _, _ in tools.MODELS.values():
+        reviewed = {**tools.MODELS, **tools.LARGER_MODELS}
+        digests = {digest for _, _, digest, _ in reviewed.values()}
+        self.assertEqual(len(digests), 4)
+        self.assertEqual(set(tools.MODEL_VARIABLES), set(reviewed))
+        for url, _, _, _ in reviewed.values():
             revision = url.split("/resolve/")[1].split("/")[0]
             self.assertRegex(revision, r"^[0-9a-f]{40}$")
 
@@ -67,6 +71,47 @@ class RunnerGuardTests(unittest.TestCase):
             root = Path(temporary)
             with self.assertRaises(CandidateRejected):
                 tools.export(root / "bin", root / "whisper-cli", {"base": root / "m.bin"})
+
+    def test_export_names_each_staged_model_and_needs_both_base_models(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ["bin", "whisper-cli", "base.bin", "q.bin", "small.bin"]:
+                (root / name).touch()
+            staged = {"base": root / "base.bin", "base_q5_1": root / "q.bin",
+                      "small": root / "small.bin"}
+            env_file, path_file = root / "env", root / "path"
+            with mock.patch.dict(os.environ, {"GITHUB_ENV": str(env_file),
+                                              "GITHUB_PATH": str(path_file)}):
+                tools.export(root / "bin", root / "whisper-cli", staged)
+                written = env_file.read_text(encoding="utf-8")
+                self.assertIn(f"VSIFT_TEST_WHISPER_MODEL_SMALL={root / 'small.bin'}\n", written)
+                self.assertIn(f"VSIFT_TEST_WHISPER_MODEL_Q5_1={root / 'q.bin'}\n", written)
+                self.assertNotIn("SMALL_Q5_1", written)
+                with self.assertRaises(CandidateRejected):
+                    tools.export(root / "bin", root / "whisper-cli", {"base": root / "base.bin",
+                                                                     "small": root / "small.bin"})
+
+
+class LargerModelTests(unittest.TestCase):
+    def test_only_reviewed_larger_profiles_are_staged(self) -> None:
+        self.assertEqual(tools.requested_larger_models(""), [])
+        self.assertEqual(tools.requested_larger_models(" small  small_q5_1 small"),
+                         ["small", "small_q5_1"])
+        for refused in ["base", "large-v3-turbo", "small;rm", "../small"]:
+            with self.assertRaises(CandidateRejected, msg=refused):
+                tools.requested_larger_models(refused)
+
+    def test_an_unreviewed_request_is_refused_before_anything_is_staged(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true",
+                                         "VSIFT_STAGE_LARGER_MODELS": "medium"}),
+            mock.patch("platform.machine", return_value="x86_64"),
+        ):
+            work = Path(temporary) / "work"
+            with self.assertRaises(CandidateRejected):
+                tools.main([str(work)])
+            self.assertFalse(work.exists())
 
 
 TAG = "whisper-cli-windows-v1.9.5-r1"

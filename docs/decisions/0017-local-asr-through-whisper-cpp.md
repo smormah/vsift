@@ -1,6 +1,6 @@
 # ADR 0017: Local speech recognition through whisper.cpp
 
-- Status: Accepted (maintainer, 2026-09-25); decision 4 (Ctrl-C) superseded by [ADR 0020](0020-recoverable-jobs-and-durable-publication.md) in P10 PR 3 (2026-09-27)
+- Status: Accepted (maintainer, 2026-09-25); decision 4 (Ctrl-C) superseded by [ADR 0020](0020-recoverable-jobs-and-durable-publication.md) in P10 PR 3 (2026-09-27); two `small` profiles and the `speech_small` group added (note of 2026-12-03)
 - Date: 2026-09-25
 - Tracking: [P07 / issue #10](https://github.com/smormah/vsift/issues/10), increment 3b
 - Refines: [ADR 0005](0005-r0-scope-and-qualification-profiles.md) (the CPU speech
@@ -935,3 +935,118 @@ after it was registered, and a record an older release wrote for an unreviewed f
 managed catalogue's `reviewed_whisper_models()`, so a profile added there (the `small` profiles of story Q2) is
 accepted at registration with no other change. The two remediations name every file on that list; a test fails
 if one is left out.
+
+
+## 2026-12-03 note: two reviewed `small` profiles, and a larger model that setup installs on request (Q2)
+
+### Why
+
+In the maintainer's trial of 3 December 2026 VSift transcribed a 116-second narrated screen recording with `base` and heard
+the domain term "POP Reader" as "POP" alone, where a tool that defaults to whisper.cpp's `small` model caught it. Registering
+`small` by hand was refused, as section 4 requires of an unreviewed file. Accuracy on names and technical terms is the main gap
+the parity release (`0.4.0`) closes; size counts as well, because the install is already larger than the maintainer likes.
+
+### The decisions
+
+1. **Two more reviewed profiles, `small` and `small_q5_1`,** pinned like `base_q5_1` (2026-09-25 note, D6): in the same Hugging Face
+   repository, `ggerganov/whisper.cpp`, at the same revision `5359861c739e955e79d9a303bcbc70fb988958b1`, which on 2026-12-03 was still
+   the repository's newest. The sizes and SHA-256 digests are the Hub's own Git LFS records of the files at that revision, read from its
+   file metadata with a client that sends no identifying header; no model was downloaded to a development machine, and the hosted
+   staging tool checks both against the bytes it fetches. The repository's model card labels MIT.
+
+   | Profile | File | Bytes | SHA-256 |
+   | --- | --- | --- | --- |
+   | `small_q5_1` | `ggml-small-q5_1.bin` | 190,085,487 | `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb` |
+   | `small` | `ggml-small.bin` | 487,601,967 | `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b` |
+
+   Section 4 is unchanged and applies to all four: a file is its profile only by exact size and digest, `model_profile` records it in
+   every revision, and the verification fingerprint of section 9 binds the profile and the model's digest, so a pass recorded for one
+   profile never stands in for another (`a_quantized_profile_run_round_trips_as_base_q5_1` now covers both `small` profiles). The
+   decoding profile (`r0-v1`), the chunk plan and the merge rules are the same for every profile.
+2. **Setup installs a larger model only when asked,** as an optional group of ADR 0032 section C, the smallest change the contract
+   already allows (ADR 0032 decision G, D3): the group `speech_small` (`setup plan --include speech_small`; `--include larger-speech-model`
+   at the setup door, whose part is `larger_speech_model`) installs one managed component, `whisper_model_small`, a raw model file of the
+   reviewed profile the catalogue names. It is offered on all three catalogues (Ubuntu `…-2026-12-03-r10`, Windows `…-r8`, macOS
+   `…-r5`); the core and every other group are unchanged. It installs after the core like every group, and its smoke runs the
+   selected whisper.cpp with it on the reviewed tone.
+3. **Which model a transcription uses.** A model the user registered with `setup configure-model` comes first, as before. In the
+   managed tier the group's model comes before the core `base` model when it is installed and verifies; a version that does not verify
+   is passed over like any managed version, and the core model is used. Removing the component (`setup remove whisper_model_small`)
+   returns to `base`. `setup check` reports the model that would be used (`local_asr.model.profile`), so after the group it says
+   `small`, and its first transcription runs the section 9 verification for that profile. The preference is visible
+   (the planner's condition, 2026-12-03): installing the group is the person's choice, `setup check` names the profile that
+   would run, every revision's `model_profile` names the one that ran, and the verification fingerprint keeps binding the
+   profile, so nothing verified under `base` is reused for it. Registering a `small` file by hand works too: both are on
+   `reviewed_whisper_models()`, so `setup configure-model` accepts them (Q1's note above), and the two remediations name them
+   with their sizes (`every_reviewed_model_is_named_in_the_remediations`).
+4. **The default stays `base`** until the maintainer decides otherwise on the measurement below. If they choose a `small` profile as
+   the default, the core `whisper_model` component is re-pinned to it (a new catalogue revision, with `base` listed as replaced) and
+   the group is withdrawn; `base` and `base_q5_1` stay reviewed for a model registered by hand.
+5. **`large-v3-turbo` (1,624,555,275 bytes at the same revision) is not reviewed.** What would justify it later: a measured accuracy
+   gap on real speech that `small` does not close (names, accents, noisy rooms), with a real-time factor on a four-core CPU that a
+   person would accept for a recording of an hour, or an accelerated backend that makes it so; and a maintainer's decision that a
+   1.6 GB download (574 MB quantized) is acceptable as an optional group.
+
+### The measurement (hosted runners, 2026-12-03, head `02a55124`)
+
+The T-04 qualification (`P07 local ASR` run 47177092040 with `larger_profiles`; Ubuntu 24.04 on an Intel Xeon 6975P-C and Windows
+2025 on an AMD EPYC 7763, 4 logical CPUs each) ran every profile on the committed synthetic corpus (123 clean words, 35 spoken
+critical terms, a 188.7-second timing clip) and the noisy-speech set of issue #150 (469 words, English and Spanish, four levels).
+Where the two hosts differ, Ubuntu is given first.
+
+| Profile | Download | Clean WER | Critical terms | Noisy set WER, clean / 20 / 10 / 5 dB | Real-time factor | Peak memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| `base` (default) | 147,951,465 B | 4.06% / 3.25% | 33 of 35 | 4.90 / 5.33 / 4.47 / 7.24% | 0.154 / 0.268 | 312 / 334 MiB |
+| `base_q5_1` | 59,707,625 B | 4.06% | 34 / 33 of 35 | 5.54 / 4.90 / 5.11 / 7.67% (Ubuntu) | 0.225 / 0.345 | 230 / 250 MiB |
+| `small_q5_1` | 190,085,487 B | 0.81% | 34 of 35 | 2.77 / 2.13 / 2.34 / 2.13% (Ubuntu) | 0.749 / 1.078 | 498 / 515 MiB |
+| `small` | 487,601,967 B | 0.00% | 35 of 35 | 2.34 / 2.98 / 2.34 / 1.91% | 0.450 / 0.835 | 776 / 802 MiB |
+
+The real-media campaign (`P14 real media` run 47177100484, Ubuntu 24.04 on an AMD EPYC 7763, 4 logical CPUs, one campaign per
+profile) transcribed RM01, RM07 and RM10. Every item passed under every profile. The real-time factors were 0.26 / 0.27 / 0.24
+with `base`, 1.06 / 1.03 / 0.95 with `small_q5_1` and 0.86 / 0.83 / 0.75 with `small`. The word error rate below is scored from
+the campaign's kept segments against the Wikimedia Commons human captions of two stretches (RM01 0–120 s, 314 words,
+`TimedText:Editing_basics_-_watchlists.webm.en.srt` oldid 86586167; RM07 120–240 s, 367 words,
+`TimedText:Introduction_to_Wikidata_Lexeme_Forms_-_Lucas_Werkmeister_-_Lexicodays_2024.webm.en.srt` oldid 889277753). One
+normalisation was used for every model (lowercase, NFKC, hyphens and slashes split words, other punctuation dropped), and the
+alignment leaves hypothesis words before and after the stretch free. Captions are not always word-for-word, and the kept segments
+still carry the text repeated at chunk seams, so these figures compare the models; they are not absolute accuracy. The domain terms
+are counted in the exact spelling of the captions, so "watch list" for "watchlist" is a miss.
+
+| Profile | RM01 WER | RM07 WER | RM01 terms (watchlist, Wikipedia, preferences) | RM07 terms (Lexeme Forms, lexemes, Wikidata) |
+| --- | --- | --- | --- | --- |
+| `base` | 13.69% | 14.99% | 7 of 18 | 1 of 5 |
+| `small_q5_1` | 17.20% | 9.54% | 6 of 18 | 3 of 5 |
+| `small` | 11.15% | 10.63% | 16 of 18 | 3 of 5 |
+
+What it shows. Both `small` profiles hear more than `base`: no clean-corpus error with `small`, every critical term, and about
+half `base`'s word error rate on the noisy set at every level. On these x86 runners the quantized `small_q5_1` is **slower** than
+`small`, not faster (real-time factor 0.75 against 0.45 on Ubuntu, and above 1 on Windows and on real media), and it is less steady
+on real speech (RM01). It is the smaller download and uses about two thirds of the memory. `small` takes about three times as long
+as `base` on real media, so a recording of an hour takes about 50 minutes on a four-core CPU instead of about 16. macOS was not
+measured.
+
+**The maintainer's decision (2026-12-03), on these numbers:** the `speech_small` group installs the full `small`
+(`ggml-small.bin`, 487,601,967 bytes, version key `whisper-small-multilingual-5359861`), the more accurate of the two and, on the
+measured x86 hosts, the faster; its cost is a 488 MB download and about 800 MiB of memory while it transcribes. **The default
+stays `base`** (decision 4): `small` would make every transcription about three times as long and the core download 340 MB
+larger. `small_q5_1` stays a reviewed profile a person may register with `setup configure-model`.
+
+### The planner's review of 2026-12-03: limits that follow the model, macOS, and mixed revisions
+
+- **Time limits follow the model that runs.** Every limit set for `base`'s speed scales by the model's pace
+  (`ReviewedAsrModel::pace`, the slowest host of the measurement above: `base` 268, `base_q5_1` 345, `small` 835,
+  `small_q5_1` 1,078 ms a media second): the chunk deadline (120 s with `base`, 374 s with `small`, 483 s with `small_q5_1`), the `setup check`
+  speech test's budget, the install smoke's speech deadline and `job start`'s choice between quick and watched (ADR 0033's
+  note of 2026-12-03). `base`'s own limits are unchanged. A limit is chosen by the file's size before a run (every reviewed
+  pin has its own size); the run's identification by size and SHA-256 still decides whether it runs.
+- **macOS was not measured.** Hosted macOS runs whisper.cpp about eleven times slower than Ubuntu (L-230). The managed smoke
+  of the final head runs the `speech_small` group on macOS; if it cannot meet the scaled limits there, the group is not
+  offered on macOS in `0.4.0` and the register says why (L-273).
+- **One revision, one model, or a visible mix.** A revision's own run uses one model. A range retranscription, or the
+  transcript after a `--first` window, carries the superseded revision's segments outside what it heard, and those may have
+  been heard by another model. Each carried segment keeps its originating revision's provenance (`segment_provenance`), so the
+  full JSON names its model in `alignment.local_asr.model_profile` and marks it `carried_from`; the brief view, `search` and
+  the readable text show only `carried_from` ([L-274](../planning/known-limits.md#l-274)). The engine is not changed to keep
+  a revision's model: transcribing the whole recording again gives one model throughout.
+- **Downloads.** Each file's transfer may take as long as it needs at 2 Mbit/s, and never less than the 600 s every file
+  had; a transfer that receives nothing for 30 s still stops (`publisher_artifact_transfer.rs`).

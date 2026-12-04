@@ -272,6 +272,10 @@ pub(crate) enum DoorExtra {
     /// Who speaks when, labelled by voice: `speakers` in the JSON results.
     #[value(name = "speaker-labels")]
     SpeakerLabels,
+    /// The larger speech model, whisper.cpp's reviewed `small`
+    /// model: `speech_small` in the JSON results.
+    #[value(name = "larger-speech-model")]
+    LargerSpeechModel,
 }
 
 /// Setup lifecycle operations.
@@ -383,6 +387,9 @@ pub(crate) enum OptionalComponentArgument {
     /// Speaker labels: the diarization tool with its runtime and models.
     #[value(name = "speakers")]
     Speakers,
+    /// The larger speech model: a reviewed whisper.cpp `small` model.
+    #[value(name = "speech_small")]
+    SpeechSmall,
 }
 
 impl OptionalComponentArgument {
@@ -394,6 +401,7 @@ impl OptionalComponentArgument {
                 Self::OnlineLinks => set.with(OptionalComponent::OnlineLinks),
                 Self::Ocr => set.with(OptionalComponent::Ocr),
                 Self::Speakers => set.with(OptionalComponent::Speakers),
+                Self::SpeechSmall => set.with(OptionalComponent::SpeechSmall),
             },
         )
     }
@@ -479,6 +487,9 @@ pub(crate) enum ManagedComponentArgument {
     /// The optional `TitaNet` small embedding model.
     #[value(name = "speaker_embedding_model")]
     SpeakerEmbeddingModel,
+    /// The optional larger speech model of the `speech_small` group.
+    #[value(name = "whisper_model_small")]
+    WhisperModelSmall,
 }
 
 impl From<ManagedComponentArgument> for ManagedComponent {
@@ -493,6 +504,7 @@ impl From<ManagedComponentArgument> for ManagedComponent {
             ManagedComponentArgument::SpeakerDiarizer => Self::SpeakerDiarizer,
             ManagedComponentArgument::SpeakerSegmentationModel => Self::SpeakerSegmentationModel,
             ManagedComponentArgument::SpeakerEmbeddingModel => Self::SpeakerEmbeddingModel,
+            ManagedComponentArgument::WhisperModelSmall => Self::WhisperModelSmall,
         }
     }
 }
@@ -1682,7 +1694,8 @@ pub(crate) enum JobCommand {
     Cancel(JobIdentityArguments),
     /// Prepare a session as one job and follow it with job status: index its
     /// video for candidates, then transcribe it; in the background for a
-    /// recording of ten minutes or more, in the foreground for a shorter one.
+    /// recording of ten minutes or more (about two and a half with the larger
+    /// speech model), in the foreground for a shorter one.
     ///
     /// A background job publishes the transcript as it goes: search and
     /// transcript get answer over the finished part, marked partial, while it
@@ -1771,8 +1784,9 @@ pub(crate) struct JobStartArguments {
     pub session: SessionId,
     /// quick runs in the foreground and answers when done; watched runs in
     /// the background and answers at once; queued waits its turn in the
-    /// root's queue in the background. Defaults by the recording's length:
-    /// quick under ten minutes, watched from ten minutes on.
+    /// root's queue in the background. Defaults by the recording's expected
+    /// transcription time: quick under ten minutes with the default model
+    /// (about two and a half with the larger speech model), watched beyond.
     #[arg(long, value_enum)]
     pub mode: Option<JobModeArgument>,
     /// The window to transcribe first: its start and end in microseconds of
@@ -1854,10 +1868,39 @@ mod tests {
     use clap::{CommandFactory, Parser};
     use vsift_contract::CommandName;
 
-    use super::{Cli, parser};
+    use super::{Cli, ManagedComponentArgument, parser};
     use crate::config::{DEFAULT_PROBE_TIMEOUT_SECONDS, MAX_PROBE_TIMEOUT_SECONDS};
     use crate::help_text::{BARE_HELP, ROOT_HELP_TEMPLATE, TYPICAL_INVESTIGATION_HELP};
     use crate::watch::route_bare_video;
+
+    /// Every managed component can be named to `setup rollback` and `setup
+    /// remove` by the identifier the JSON results give it. The larger speech
+    /// model's `whisper_model_small` was missing in Q2's first pull request,
+    /// so `setup remove whisper_model_small` was refused as an unknown value
+    /// (exit 2) on every system: the P13 managed smoke found it.
+    #[test]
+    fn every_managed_component_can_be_named_to_rollback_and_remove() {
+        for component in vsift_domain::ManagedComponent::ALL {
+            let parsed = <ManagedComponentArgument as clap::ValueEnum>::from_str(
+                component.identifier(),
+                false,
+            );
+            assert_eq!(
+                parsed.map(vsift_domain::ManagedComponent::from),
+                Ok(component),
+                "{}",
+                component.identifier()
+            );
+            for command in ["rollback", "remove"] {
+                assert!(
+                    Cli::try_parse_from(["vsift", "setup", command, component.identifier()])
+                        .is_ok(),
+                    "setup {command} {}",
+                    component.identifier()
+                );
+            }
+        }
+    }
 
     /// Every operation identifier the parser can produce: the command path of
     /// each leaf subcommand joined with `.`, as `CommandName` documents it.

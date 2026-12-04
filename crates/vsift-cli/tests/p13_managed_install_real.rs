@@ -996,6 +996,163 @@ fn real_managed_install_with_speakers_installs_and_labels_a_sentence() -> TestRe
     assert_the_managed_group_labels_a_sentence(&base, &pinned)
 }
 
+/// The `local_asr.model` that `setup check` reports: which reviewed profile a
+/// transcription with no registered model would use.
+fn checked_model_profile(base: &Base) -> Result<Value, Box<dyn Error>> {
+    let check = base.vsift()?.args(["setup", "check", "--json"]).output()?;
+    assert_eq!(check.status.code(), Some(0));
+    let check: Value = serde_json::from_slice(&check.stdout)?;
+    Ok(check["local_asr"]["model"].clone())
+}
+
+/// Plans and installs the core with the optional `speech_small` group.
+fn install_the_speech_small_group(base: &Base, pinned_bytes: u64) -> TestResult {
+    let plan = base
+        .vsift()?
+        .args(["setup", "plan", "--profile", "desktop"])
+        .args(["--include", "speech_small", "--json"])
+        .output()?;
+    assert!(plan.status.success(), "setup plan failed");
+    let plan_value: Value = serde_json::from_slice(&plan.stdout)?;
+    let digest = plan_value["data"]["plan_digest"]
+        .as_str()
+        .ok_or("the plan has no digest")?
+        .to_owned();
+    let group = plan_value["data"]["optional_components"]
+        .as_array()
+        .and_then(|groups| groups.iter().find(|group| group["name"] == "speech_small"))
+        .ok_or("the plan lists no speech_small group")?;
+    assert_eq!(group["status"], "included", "{group}");
+    assert_eq!(
+        group["installs"],
+        serde_json::json!(["whisper_model_small"])
+    );
+    assert_eq!(group["download_bytes"], pinned_bytes, "{group}");
+    let plan_path = base.0.join("plan.json");
+    fs::write(&plan_path, &plan.stdout)?;
+
+    let started = Instant::now();
+    let install = base
+        .vsift()?
+        .args(["setup", "install", "--plan", path_text(&plan_path)?])
+        .args(["--accept-plan", &digest, "--json"])
+        .output()?;
+    println!(
+        "install: exit {:?} in {:.1} s",
+        install.status.code(),
+        started.elapsed().as_secs_f64()
+    );
+    let installed: Value = serde_json::from_slice(&install.stdout)?;
+    println!("{}", serde_json::to_string_pretty(&installed["data"])?);
+    assert_eq!(install.status.code(), Some(0), "{}", installed["error"]);
+    assert_eq!(installed["status"], "complete", "no partial result");
+    assert_eq!(installed["data"]["core"], "ready");
+    let optional = installed["data"]["optional_components"]
+        .as_array()
+        .ok_or("no optional components")?;
+    assert_eq!(optional.len(), 1);
+    assert_eq!(optional[0]["component"], "whisper_model_small");
+    assert_eq!(optional[0]["status"], "activated", "{}", optional[0]);
+    Ok(())
+}
+
+/// A transcription of F05 with the managed tools alone records the profile it
+/// ran with and hears the clip's words.
+fn assert_transcribed_with(base: &Base, profile: &str) -> TestResult {
+    let data = |arguments: &[&str]| -> Result<Value, Box<dyn Error>> {
+        let output = base.vsift()?.args(arguments).arg("--json").output()?;
+        let value: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{arguments:?}: {}",
+            value["error"]
+        );
+        Ok(value["data"].clone())
+    };
+    let video = fs::canonicalize(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/corpus/generated/F05-speech.mp4"),
+    )?;
+    let opened = data(&["ingest", path_text(&video)?])?;
+    let session = opened["session_id"]
+        .as_str()
+        .ok_or("ingest returned no session")?
+        .to_owned();
+    let started = Instant::now();
+    let retranscribed = data(&["transcript", "retranscribe", &session])?;
+    let local_asr = &retranscribed["revision"]["local_asr"];
+    println!(
+        "transcription with {profile}: {:.1} s, {}",
+        started.elapsed().as_secs_f64(),
+        serde_json::to_string_pretty(local_asr)?
+    );
+    assert_eq!(local_asr["model_profile"], profile, "{local_asr}");
+    let page = data(&[
+        "transcript",
+        "get",
+        &session,
+        "--from",
+        "0",
+        "--to",
+        "20000000",
+        "--limit",
+        "100",
+    ])?;
+    let heard = page["items"]
+        .as_array()
+        .ok_or("no transcript items")?
+        .iter()
+        .filter_map(|item| item["text"].as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    println!("heard: {heard}");
+    assert!(
+        heard.contains("submit"),
+        "the transcript lacks \"submit\": {heard}"
+    );
+    Ok(())
+}
+
+/// The checkpoint with the optional `speech_small` group (ADR 0017 and ADR
+/// 0032, notes of 2026-12-03), on every system with a catalogue: a real
+/// install of the core and the group; `setup check` names `small`; a
+/// transcription uses it; removing the group goes back to `base`.
+#[test]
+#[ignore = "opt-in real managed installation with speech_small; set VSIFT_P13_REAL_INSTALL=1 on a host with a managed catalogue and run --release"]
+fn real_managed_install_with_speech_small_transcribes_with_the_larger_model() -> TestResult {
+    if env::var_os(OPT_IN).is_none() {
+        return Err(format!("set {OPT_IN}=1 to run the real managed installation").into());
+    }
+    let catalogue =
+        accepted_host_catalogue()?.ok_or("the host has no managed catalogue to install from")?;
+    let pinned = catalogue
+        .optional_artifacts
+        .iter()
+        .find(|artifact| artifact.component == ManagedComponent::WhisperModelSmall)
+        .ok_or("the catalogue offers no speech_small model")?;
+    println!("binary under test: {}", published_binary::report()?);
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let base = Base(env::temp_dir().join(format!("vsift-p13-real-speech-small-{stamp}")));
+    fs::create_dir(&base.0)?;
+
+    install_the_speech_small_group(&base, pinned.integrity.bytes())?;
+    let model = checked_model_profile(&base)?;
+    assert_eq!(model["status"], "known_pinned", "{model}");
+    assert_eq!(model["profile"], "small", "{model}");
+    assert_transcribed_with(&base, "small")?;
+
+    let removed = base
+        .vsift()?
+        .args(["setup", "remove", "whisper_model_small", "--json"])
+        .output()?;
+    assert_eq!(removed.status.code(), Some(0));
+    let model = checked_model_profile(&base)?;
+    assert_eq!(model["profile"], "base", "{model}");
+    assert_transcribed_with(&base, "base")
+}
+
 /// The pinned publisher file for this system (ADR 0028 section 4.1): its
 /// name, size and SHA-256, from the release's signed sums.
 #[cfg(windows)]

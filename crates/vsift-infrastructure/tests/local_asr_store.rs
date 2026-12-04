@@ -44,6 +44,9 @@ const F01_SPEECH_SOURCE: &str =
 const WHISPER_SHA256: &str = "95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d";
 const BASE_MODEL_SHA256: &str = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
 const Q5_1_MODEL_SHA256: &str = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
+const SMALL_MODEL_SHA256: &str = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b";
+const SMALL_Q5_1_MODEL_SHA256: &str =
+    "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
 
 static NEXT_ROOT: AtomicU64 = AtomicU64::new(0);
 
@@ -233,9 +236,30 @@ fn the_frozen_local_asr_record_example_is_the_encoded_spliced_revision() -> Test
 }
 
 /// D6: a run with the quantized profile is recorded as `base_q5_1`, conforms
-/// to the published record schema and decodes to the same revision.
+/// to the published record schema and decodes to the same revision. The two
+/// `small` profiles (ADR 0017, note of 2026-12-03) do the same under their
+/// own identifiers.
 #[test]
 fn a_quantized_profile_run_round_trips_as_base_q5_1() -> TestResult {
+    for (profile, sha256, identifier) in [
+        (AsrModelProfile::BaseQ5_1, Q5_1_MODEL_SHA256, "base_q5_1"),
+        (AsrModelProfile::Small, SMALL_MODEL_SHA256, "small"),
+        (
+            AsrModelProfile::SmallQ5_1,
+            SMALL_Q5_1_MODEL_SHA256,
+            "small_q5_1",
+        ),
+    ] {
+        a_profile_run_round_trips(profile, sha256, identifier)?;
+    }
+    Ok(())
+}
+
+fn a_profile_run_round_trips(
+    profile: AsrModelProfile,
+    sha256: &str,
+    identifier: &str,
+) -> TestResult {
     let session = SessionId::parse(EXAMPLE_SESSION)?;
     let source_id = SourceId::parse(F01_SPEECH_SOURCE)?;
     let source = whole_file_source_segment(&source_id, MediaTime::from_micros(6 * SECOND))?;
@@ -249,10 +273,7 @@ fn a_quantized_profile_run_round_trips_as_base_q5_1() -> TestResult {
         number: NonZeroU32::MIN,
         transcription: AsrTranscription {
             run: run_as(
-                AsrModel::new(
-                    AsrModelProfile::BaseQ5_1,
-                    Sha256Hex::parse(Q5_1_MODEL_SHA256)?,
-                ),
+                AsrModel::new(profile, Sha256Hex::parse(sha256)?),
                 &source,
                 source.range(),
                 silent,
@@ -266,7 +287,7 @@ fn a_quantized_profile_run_round_trips_as_base_q5_1() -> TestResult {
     })?;
     let encoded = encode_transcript_record(&revision)?;
     let value: serde_json::Value = serde_json::from_slice(&encoded)?;
-    assert_eq!(value["run"]["model_profile"], "base_q5_1");
+    assert_eq!(value["run"]["model_profile"], identifier);
     assert!(conforms_to_record_schema(&value)?);
     assert_eq!(decode_transcript_record(&encoded)?, revision);
     Ok(())

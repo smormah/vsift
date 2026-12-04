@@ -527,3 +527,33 @@ the description `n<major>.<minor>[.<patch>]-<count>`, where an absent patch is 0
   `a6ddd2ab3040a7d58400221ba2704c935c81e1cb7d33bd60b2618516e967db49`, six entries, and the archive limits of its own inventory, as
   for every engine. It lists `n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64` as superseded for security fixes.
   `main` takes the same pin in its forward-port (#649's counterpart).
+
+## Implementation note, 2026-12-03 (Q2: the `speech_small` group)
+
+The fourth optional group, `speech_small`, offers a larger reviewed speech model on all three systems ([ADR 0017](0017-local-asr-through-whisper-cpp.md),
+note of 2026-12-03, which has the pins, the measurement and the rule for which model a transcription uses). It changes the
+contract only by values decision G already lets grow.
+
+- **One component, one raw file.** `whisper_model_small` is the reviewed `small` model (`ggml-small.bin`, 487,601,967 bytes; the
+  maintainer's choice of 2026-12-03 on ADR 0017's measurement, over `small_q5_1`) from the Hugging Face repository and revision the `base_q5_1` pin already uses, anchored by Hugging Face's LFS SHA-256 and
+  read as metadata, not downloaded to a development machine. Its version key is `whisper-small-multilingual-5359861`, its
+  route is a reviewed Hugging Face route like the core model's, and it is the same file on every target. The catalogue names the
+  profile in one constant (`SPEECH_SMALL_PROFILE`), but switching it from `small_q5_1` to `small` changed more than that: the
+  route in `REVIEWED_ROUTES`, the offer's words (no longer "5-bit quantized"; the size and the memory), the version key, and
+  the tests, examples and snapshots that pin them. The catalogue revisions, not yet released, stayed.
+- **A group, not a choice of core model.** A plan's core stays exactly as before (the `base` model, its version key and the digest
+  of a plan that includes nothing), so `setup check`'s `managed_updates` and every `current` comparison are unchanged; the larger
+  model sits beside `base`, which stays as the fallback. The cost is the 148 MB `base` download as well, on a machine that wants
+  only the larger model. If the maintainer makes a `small` profile the default (ADR 0017's note, decision 4), the core model is
+  re-pinned instead and the group is withdrawn.
+- **Which model runs.** The managed tier prefers the group's model to the core model when it is installed and verifies (the
+  engine's `ManagedLookup::model`, one place for transcription, `setup check`, `watch` and the install smoke's companions); a model
+  registered with `setup configure-model` still comes first. `the_small_group_model_is_preferred_and_a_changed_one_is_passed_over`
+  holds the order and that a changed version is passed over for `base`.
+- **The smoke.** The group installs as its own part after the core; its staged model is smoked like the core model, by the
+  selected whisper.cpp on the reviewed tone (`managed_smoke.rs` takes the group's model when the part stages no core model).
+- **Revisions:** Ubuntu 24.04 x86-64 `ubuntu-24.04-x86_64-2026-12-03-r10`, Windows x86-64 `windows-x86_64-2026-12-03-r8`, macOS arm64
+  `macos-arm64-2026-12-03-r5`; no core entry changed.
+- **Names:** `--include speech_small` on `setup plan`, the component `whisper_model_small` in `setup install`, `setup list`,
+  `setup remove` and `setup rollback`, and at the setup door (ADR 0036) the extra `larger-speech-model`, part `larger_speech_model`, shown
+  as "Larger speech model" (`small model`, "a larger, slower speech model (optional)"); the planner ruled on 2026-12-03 that the name claims no accuracy before the measurement does. All additive (decision G).

@@ -35,7 +35,8 @@ use vsift_application::{
 use vsift_domain::{
     ADMISSION_RETRY_AFTER, AdmissionWait, AttemptFailure, ChunkPlan, JobId, JobMode, JobState,
     MAX_FIRST_WINDOW_MICROS, MediaProgress, PrepareStream, ProgressStage, ProgressUpdate,
-    RevisionState, SessionId, TimeRange, VISUAL_WINDOW_MICROS, align_to_chunk_grid,
+    ReviewedAsrModel, RevisionState, SessionId, TimeRange, VISUAL_WINDOW_MICROS,
+    align_to_chunk_grid,
 };
 use vsift_infrastructure::{FilesystemSessionStore, MonotonicStopwatch, QueuedEntry};
 
@@ -83,9 +84,11 @@ pub struct JobStartRequest {
 pub enum ModeBasis {
     /// The caller asked for it.
     Requested,
-    /// The recording is shorter than [`JobMode::QUICK_LIMIT_MICROS`].
+    /// The recording is expected to be recognised within
+    /// [`JobMode::quick_wall_bound_micros`] with the model that will run:
+    /// under ten minutes with `base`.
     ShortRecording,
-    /// The recording is at least that long.
+    /// The recording is expected to take longer.
     LongRecording,
     /// The session holds no transcript yet, so its length is not known: a
     /// long recording must never keep its caller waiting, so it is watched.
@@ -183,6 +186,31 @@ impl JobStartPlan {
 }
 
 impl Engine {
+    /// The mode a `prepare` job runs in and why: the one asked for, else by
+    /// the recording's `length` (ADR 0033 section 6 and its note of
+    /// 2026-12-03). Which model will run decides only for a length one
+    /// reviewed model would run quick and another watched; only then is it
+    /// looked up, which may verify the managed model.
+    fn job_mode(&self, requested: Option<JobMode>, length: Option<u64>) -> (JobMode, ModeBasis) {
+        let model = if requested.is_none() && JobMode::depends_on_model(length) {
+            self.expected_recognition_model()
+        } else {
+            ReviewedAsrModel::Base
+        };
+        match (requested, length) {
+            (Some(mode), _) => (mode, ModeBasis::Requested),
+            (None, Some(length))
+                if JobMode::for_duration(Some(length), model) == JobMode::Quick =>
+            {
+                (JobMode::Quick, ModeBasis::ShortRecording)
+            }
+            (None, Some(_)) => (JobMode::Watched, ModeBasis::LongRecording),
+            (None, None) => (JobMode::for_duration(None, model), ModeBasis::LengthUnknown),
+        }
+    }
+}
+
+impl Engine {
     /// Records the `prepare` job of a session and chooses its mode (the
     /// `StartJob` use case, ADR 0033): asked for, or quick for a recording
     /// shorter than ten minutes and watched otherwise. Nothing runs here: the
@@ -219,14 +247,7 @@ impl Engine {
         let length = newest
             .as_ref()
             .map(|revision| revision.source_segment().range().end().as_micros());
-        let (mode, basis) = match (request.mode, length) {
-            (Some(mode), _) => (mode, ModeBasis::Requested),
-            (None, Some(length)) if JobMode::for_duration(Some(length)) == JobMode::Quick => {
-                (JobMode::Quick, ModeBasis::ShortRecording)
-            }
-            (None, Some(_)) => (JobMode::Watched, ModeBasis::LongRecording),
-            (None, None) => (JobMode::for_duration(None), ModeBasis::LengthUnknown),
-        };
+        let (mode, basis) = self.job_mode(request.mode, length);
         // The newest revision is the commit of a `prepare` job that succeeded:
         // the session is prepared, and asking again answers with that job
         // instead of transcribing it all again.

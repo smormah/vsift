@@ -23,7 +23,7 @@ use vsift::{
     OptionalComponentSet, PieceProgress, PieceStage, ProbeTimeout, ProbeTimeoutKind,
     ProgressObserver, ReviewedAsrModel, RuntimeDependency, RuntimeDiagnosis, RuntimeReadiness,
 };
-use vsift_contract::DependencyLookup;
+use vsift_contract::{DependencyLookup, SetupPartName};
 
 use super::{
     Answer, CheckedSetup, Console, DoorOptions, DoorRun, InstallResults, QuestionLine, Reply,
@@ -1583,6 +1583,182 @@ async fn a_failed_speaker_labels_test_never_points_to_the_visual_cpp_runtime() -
     assert!(!stdout.contains("Visual C++"), "{stdout}");
     assert!(stdout.contains("troubleshooting guide"), "{stdout}");
     Ok(())
+}
+
+/// `checked` with the larger-speech-model extra (Q2) standing as `capability`.
+fn with_larger_speech_model(
+    mut checked: CheckedSetup,
+    capability: OptionalCapability,
+) -> CheckedSetup {
+    checked
+        .optional
+        .push((OptionalComponent::SpeechSmall, capability));
+    checked
+}
+
+/// Q2: the larger speech model is the door's fourth extra. Asked for on a
+/// complete setup, the offer covers it alone, with its own words, and names
+/// the one piece it downloads.
+#[tokio::test]
+async fn an_included_larger_speech_model_extra_is_offered_with_its_own_words() -> TestResult {
+    let mut plan = plan(Vec::new())?;
+    plan["data"]["optional_components"] = json!([{
+        "name": "speech_small",
+        "status": "included",
+        "summary": "whisper.cpp's multilingual small model (MIT), a larger model than the base model, transcribes speech on this machine, more slowly.",
+        "add_command": null,
+        "actions": [action(
+            "whisper_model_small",
+            "whisper-small-multilingual-5359861",
+            "ggerganov whisper.cpp (Hugging Face)",
+            487_601_967
+        )],
+        "next_step": "Ask the operator before accepting."
+    }]);
+    let steps = ScriptedSteps::new(vec![with_larger_speech_model(
+        all_ready(),
+        OptionalCapability::NotInstalled,
+    )])
+    .with_plan(plan);
+    let mut console = ScriptedConsole::person(Answer::No);
+
+    let (_, stdout, _) = converse(&mut console, &steps, vec![DoorExtra::LargerSpeechModel]).await?;
+
+    assert_eq!(steps.planned.get(), 1);
+    assert!(
+        stdout.contains("VSift can add the larger speech model for you:"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("small model"), "{stdout}");
+    assert!(
+        stdout.contains("Add the larger speech model now? [y/N] "),
+        "{stdout}"
+    );
+    assert_eq!(steps.installed.get(), 0);
+    Ok(())
+}
+
+/// Q2: with all four extras offered, the table has a row for each, and the
+/// extras line names every one with its flag.
+#[tokio::test]
+async fn the_table_and_the_extras_line_name_all_four_extras() -> TestResult {
+    let all = with_larger_speech_model(
+        with_speaker_labels(
+            with_on_screen_text(all_ready(), OptionalCapability::NotInstalled),
+            OptionalCapability::NotInstalled,
+        ),
+        OptionalCapability::NotInstalled,
+    );
+    let steps = ScriptedSteps::new(vec![all]);
+    let mut console = ScriptedConsole::person(Answer::No);
+    let (_, stdout, _) = converse(&mut console, &steps, Vec::new()).await?;
+    check_snapshot("setup-door-complete-four-extras", &stdout)?;
+    for row in [
+        "Web videos",
+        "On-screen text",
+        "Speaker labels",
+        "Larger speech model",
+    ] {
+        assert!(stdout.contains(row), "{row}: {stdout}");
+    }
+    assert!(
+        stdout.contains(
+            "Optional extras: web videos, on-screen text, speaker labels, the larger speech model. Add one with: vsift setup --include web-videos, --include on-screen-text, --include speaker-labels, or --include larger-speech-model\n"
+        ),
+        "{stdout}"
+    );
+    Ok(())
+}
+
+/// Q2: the unattended door refuses the larger speech model where it cannot
+/// be added, by name, and reports an installed group by its own part name.
+#[tokio::test]
+async fn unattended_larger_speech_model_is_refused_by_name_and_reported_by_part() -> TestResult {
+    let steps = ScriptedSteps::new(vec![with_larger_speech_model(
+        all_ready(),
+        OptionalCapability::Unavailable,
+    )]);
+    let (exit, stdout, _) = unattended_including(
+        &steps,
+        CorePartSet::EMPTY,
+        OptionalComponentSet::EMPTY.with(OptionalComponent::SpeechSmall),
+        None,
+        OutputMode::Json,
+    )
+    .await?;
+    let failure: Value = serde_json::from_str(&stdout)?;
+    assert_eq!(failure["error"]["code"], "MISSING_CAPABILITY", "{stdout}");
+    assert!(
+        stdout.contains(
+            "VSift can't add the larger speech model on this computer yet, so nothing was installed."
+        ),
+        "{stdout}"
+    );
+    assert_eq!(
+        exit,
+        ProcessExit::from(FailureCode::MissingCapability.class())
+    );
+    assert_eq!((steps.planned.get(), steps.installed.get()), (0, 0));
+
+    let installed = OptionalCapability::Installed(vec![(
+        ManagedComponent::WhisperModelSmall,
+        String::from("whisper-small-multilingual-5359861"),
+    )]);
+    let steps = ScriptedSteps::new(vec![with_larger_speech_model(all_ready(), installed)]);
+    let (exit, stdout, _) = unattended_including(
+        &steps,
+        CorePartSet::EMPTY,
+        OptionalComponentSet::EMPTY.with(OptionalComponent::SpeechSmall),
+        None,
+        OutputMode::Json,
+    )
+    .await?;
+    let result: Value = serde_json::from_str(&stdout)?;
+    let part = result["data"]["parts"]
+        .as_array()
+        .and_then(|parts| {
+            parts
+                .iter()
+                .find(|part| part["part"] == "larger_speech_model")
+        })
+        .ok_or("no larger_speech_model part")?;
+    assert_eq!(part["status"], "added", "{result}");
+    assert_eq!(part["requested"], true);
+    assert_eq!(exit, ProcessExit::Success);
+    assert_eq!((steps.planned.get(), steps.installed.get()), (0, 0));
+    Ok(())
+}
+
+/// Q2: an extra that is not added and was not asked for points to its own
+/// `--include` flag, the larger speech model's like every other extra's,
+/// and a core part to the unattended install.
+#[test]
+fn each_part_names_the_command_that_adds_it() {
+    for (part, next) in [
+        (
+            SetupPartName::Video,
+            "vsift setup --unattended --install video",
+        ),
+        (
+            SetupPartName::Speech,
+            "vsift setup --unattended --install speech",
+        ),
+        (SetupPartName::WebVideos, "vsift setup --include web-videos"),
+        (
+            SetupPartName::OnScreenText,
+            "vsift setup --include on-screen-text",
+        ),
+        (
+            SetupPartName::SpeakerLabels,
+            "vsift setup --include speaker-labels",
+        ),
+        (
+            SetupPartName::LargerSpeechModel,
+            "vsift setup --include larger-speech-model",
+        ),
+    ] {
+        assert_eq!(vsift_contract::setup_next_install(part), next);
+    }
 }
 
 /// The bars name each piece, fill with its bytes and end with its stage.

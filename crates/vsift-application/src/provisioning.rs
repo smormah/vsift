@@ -60,7 +60,8 @@ impl SetupProfile {
 /// planned unless included and never needed for local investigation. Each
 /// group installs as a part of its own after the core, so a failure of one
 /// never fails the core or another group. Each feature story adds its group
-/// (ADR 0032: `ocr`, `speakers`, `online_links`).
+/// (ADR 0032: `ocr`, `speakers`, `online_links`, and `speech_small` from
+/// ADR 0017's note of 2026-12-03).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OptionalComponent {
     /// Online links (ADR 0028 section 4): yt-dlp, which fetches a video from
@@ -77,11 +78,21 @@ pub enum OptionalComponent {
     /// the `NeMo` `TitaNet` small embedding model, each from its publisher's
     /// own release. Offered on every target with a catalogue.
     Speakers,
+    /// The larger speech model (ADR 0017, note of 2026-12-03): a
+    /// reviewed whisper.cpp `small` model, which a transcription uses in place
+    /// of the core `base` model when no model of the user's own is
+    /// registered. Offered on every target with a catalogue.
+    SpeechSmall,
 }
 
 impl OptionalComponent {
     /// Every optional component, in plan order.
-    pub const ALL: [Self; 3] = [Self::OnlineLinks, Self::Ocr, Self::Speakers];
+    pub const ALL: [Self; 4] = [
+        Self::OnlineLinks,
+        Self::Ocr,
+        Self::Speakers,
+        Self::SpeechSmall,
+    ];
 
     /// The name `setup plan --include` takes and the plan shows.
     #[must_use]
@@ -90,6 +101,7 @@ impl OptionalComponent {
             Self::OnlineLinks => "online_links",
             Self::Ocr => "ocr",
             Self::Speakers => "speakers",
+            Self::SpeechSmall => "speech_small",
         }
     }
 
@@ -113,6 +125,7 @@ impl OptionalComponent {
                 ManagedComponent::SpeakerSegmentationModel,
                 ManagedComponent::SpeakerEmbeddingModel,
             ],
+            Self::SpeechSmall => &[ManagedComponent::WhisperModelSmall],
         }
     }
 
@@ -130,6 +143,7 @@ impl OptionalComponent {
             Self::OnlineLinks => 1,
             Self::Ocr => 2,
             Self::Speakers => 4,
+            Self::SpeechSmall => 8,
         }
     }
 }
@@ -193,7 +207,8 @@ impl CorePart {
             | ManagedComponent::OcrRunner
             | ManagedComponent::SpeakerDiarizer
             | ManagedComponent::SpeakerSegmentationModel
-            | ManagedComponent::SpeakerEmbeddingModel => None,
+            | ManagedComponent::SpeakerEmbeddingModel
+            | ManagedComponent::WhisperModelSmall => None,
         }
     }
 

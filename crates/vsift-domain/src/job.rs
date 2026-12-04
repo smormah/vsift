@@ -21,6 +21,8 @@
 
 use std::{error::Error, fmt};
 
+use crate::ReviewedAsrModel;
+
 /// Durable lifecycle state of one job.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum JobState {
@@ -184,13 +186,17 @@ impl JobMode {
     /// Every mode.
     pub const ALL: [Self; 3] = [Self::Quick, Self::Watched, Self::Queued];
 
-    /// The recordings shorter than this are quick by default; longer ones are
-    /// watched (ADR 0033 section 6): ten minutes of media.
+    /// With `base`, the recordings shorter than this are quick by default;
+    /// longer ones are watched (ADR 0033 section 6): ten minutes of media.
     ///
     /// Why ten minutes: a quick run answers in one call, and on the reference
     /// machines a ten-minute recording is recognised in about one to four
     /// minutes, which is as long as a caller should be kept waiting without
     /// a status. The figure is checked on the hosted real-media workflow.
+    /// Since `0.4.0` the rule is the expected wall time this length gives
+    /// with `base` ([`Self::quick_wall_bound_micros`]), so a slower model is
+    /// quick only for proportionally shorter recordings (ADR 0033's note of
+    /// 2026-12-03).
     pub const QUICK_LIMIT_MICROS: u64 = 600_000_000;
 
     /// Stable lowercase identifier used in stored records and contracts.
@@ -211,17 +217,46 @@ impl JobMode {
             .find(|mode| mode.identifier() == identifier)
     }
 
-    /// The mode a request that names none runs in, for a recording of
-    /// `duration_micros` (`None` when its length is not known yet): quick
-    /// under [`Self::QUICK_LIMIT_MICROS`], watched from it on and when the
-    /// length is unknown, so a long recording never keeps a caller waiting.
-    /// Queued is never chosen: it is asked for.
+    /// The longest expected recognition, in microseconds of wall time, that a
+    /// quick run keeps its caller waiting for: what [`Self::QUICK_LIMIT_MICROS`]
+    /// of media takes with `base`, about 161 seconds.
     #[must_use]
-    pub const fn for_duration(duration_micros: Option<u64>) -> Self {
+    pub fn quick_wall_bound_micros() -> u64 {
+        ReviewedAsrModel::Base
+            .pace()
+            .wall_micros(Self::QUICK_LIMIT_MICROS)
+    }
+
+    /// The mode a request that names none runs in, for a recording of
+    /// `duration_micros` (`None` when its length is not known yet) recognised
+    /// with `model`: quick while its expected wall time is under
+    /// [`Self::quick_wall_bound_micros`], so under ten minutes with `base`
+    /// and about three minutes with `small`; watched from there on and when
+    /// the length is unknown, so a long recognition never keeps a caller
+    /// waiting. Queued is never chosen: it is asked for.
+    #[must_use]
+    pub fn for_duration(duration_micros: Option<u64>, model: ReviewedAsrModel) -> Self {
         match duration_micros {
-            Some(duration) if duration < Self::QUICK_LIMIT_MICROS => Self::Quick,
+            Some(duration)
+                if model.pace().wall_micros(duration) < Self::quick_wall_bound_micros() =>
+            {
+                Self::Quick
+            }
             _ => Self::Watched,
         }
+    }
+
+    /// Whether the model changes the mode [`Self::for_duration`] chooses for
+    /// `duration_micros`: only for a length one reviewed model would run
+    /// quick and another watched. Elsewhere the caller need not find out
+    /// which model will run.
+    #[must_use]
+    pub fn depends_on_model(duration_micros: Option<u64>) -> bool {
+        let mut modes = ReviewedAsrModel::ALL
+            .into_iter()
+            .map(|model| Self::for_duration(duration_micros, model));
+        let first = modes.next();
+        modes.any(|mode| Some(mode) != first)
     }
 }
 
@@ -312,20 +347,58 @@ impl Error for JobTransitionError {}
 #[cfg(test)]
 mod tests {
     use super::{JobKind, JobMode, JobState, PrepareStream};
+    use crate::ReviewedAsrModel;
+
+    /// ADR 0033's note of 2026-12-03: the rule is the expected wall time, so
+    /// `base` keeps its ten minutes exactly and each slower reviewed model is
+    /// quick only while it is expected to answer within the same bound: the
+    /// longest quick recording, per model, from its measured pace.
+    #[test]
+    fn the_quick_limit_follows_each_models_expected_wall_time() {
+        let bound = JobMode::quick_wall_bound_micros();
+        assert_eq!(bound, 160_800_000);
+        for (model, longest_quick_micros) in [
+            (ReviewedAsrModel::Base, 599_999_999),
+            (ReviewedAsrModel::BaseQ5_1, 466_086_956),
+            (ReviewedAsrModel::Small, 192_574_850),
+            (ReviewedAsrModel::SmallQ5_1, 149_165_120),
+        ] {
+            assert_eq!(
+                JobMode::for_duration(Some(longest_quick_micros), model),
+                JobMode::Quick,
+                "{model:?}"
+            );
+            assert_eq!(
+                JobMode::for_duration(Some(longest_quick_micros + 1), model),
+                JobMode::Watched,
+                "{model:?}"
+            );
+            assert!(model.pace().wall_micros(longest_quick_micros) < bound);
+        }
+        assert!(!JobMode::depends_on_model(Some(60_000_000)));
+        assert!(JobMode::depends_on_model(Some(300_000_000)));
+        assert!(!JobMode::depends_on_model(Some(
+            JobMode::QUICK_LIMIT_MICROS
+        )));
+        assert!(!JobMode::depends_on_model(None));
+    }
 
     /// ADR 0033 section 6: under ten minutes is quick, from ten minutes on and
     /// with no known length is watched; identifiers round-trip.
     #[test]
     fn the_mode_follows_the_recordings_length() {
         let limit = JobMode::QUICK_LIMIT_MICROS;
-        assert_eq!(JobMode::for_duration(Some(0)), JobMode::Quick);
-        assert_eq!(JobMode::for_duration(Some(limit - 1)), JobMode::Quick);
-        assert_eq!(JobMode::for_duration(Some(limit)), JobMode::Watched);
+        let base = ReviewedAsrModel::Base;
+        assert_eq!(JobMode::for_duration(Some(0), base), JobMode::Quick);
+        assert_eq!(JobMode::for_duration(Some(limit - 1), base), JobMode::Quick);
+        assert_eq!(JobMode::for_duration(Some(limit), base), JobMode::Watched);
         assert_eq!(
-            JobMode::for_duration(Some(4 * 3_600_000_000)),
+            JobMode::for_duration(Some(4 * 3_600_000_000), base),
             JobMode::Watched
         );
-        assert_eq!(JobMode::for_duration(None), JobMode::Watched);
+        for model in ReviewedAsrModel::ALL {
+            assert_eq!(JobMode::for_duration(None, model), JobMode::Watched);
+        }
         for mode in JobMode::ALL {
             assert_eq!(JobMode::parse(mode.identifier()), Some(mode));
         }

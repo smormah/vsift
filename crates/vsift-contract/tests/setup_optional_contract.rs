@@ -100,6 +100,7 @@ fn catalogue() -> Result<AcceptedManagedCatalogue, Box<dyn std::error::Error>> {
             .into_iter()
             .chain(ocr_pin()?)
             .chain(speaker_pins()?)
+            .chain(speech_small_pin()?)
             .collect(),
         compatibility: ReviewedCompatibilityPolicy {
             fixture: integrity(10, &"f".repeat(64))?,
@@ -325,6 +326,37 @@ fn speaker_pins() -> Result<Vec<AcceptedManagedArtifact>, Box<dyn std::error::Er
     ])
 }
 
+/// The `speech_small` group as every catalogue pins it (ADR 0017 and ADR
+/// 0032, notes of 2026-12-03): the reviewed `small` model, one raw file
+/// at the pinned Hugging Face revision.
+fn speech_small_pin() -> Result<Vec<AcceptedManagedArtifact>, Box<dyn std::error::Error>> {
+    let sha = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b";
+    let revision = "5359861c739e955e79d9a303bcbc70fb988958b1";
+    let mut model = file("ggml-small.bin", 487_601_967, sha)?;
+    model.executable = false;
+    Ok(vec![AcceptedManagedArtifact {
+        component: ManagedComponent::WhisperModelSmall,
+        version: String::from("whisper-small-multilingual-5359861"),
+        publisher: String::from("ggerganov whisper.cpp model repository"),
+        source_url: format!(
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/{revision}/ggml-small.bin"
+        ),
+        integrity: integrity(487_601_967, sha)?,
+        format: ManagedArtifactFormat::RawFile,
+        archive_limits: None,
+        selected_files: Vec::new(),
+        archive_links: Vec::new(),
+        runtime_copies: Vec::new(),
+        licence: String::from("MIT (repository model-card disclosure)"),
+        notice_url: format!(
+            "https://huggingface.co/ggerganov/whisper.cpp/blob/{revision}/README.md"
+        ),
+        source_code_url: format!("https://huggingface.co/ggerganov/whisper.cpp/tree/{revision}"),
+        trust_limit: String::from("Pinned model bytes."),
+        files: vec![model],
+    }])
+}
+
 fn every_tool_available() -> RuntimeDiagnosis {
     RuntimeDiagnosis {
         readiness: RuntimeReadiness::Ready,
@@ -364,6 +396,36 @@ fn present(plan: &ManagedSetupPlan) -> Result<Value, Box<dyn std::error::Error>>
         CommandName::SetupPlan.identifier(),
         &data,
     )?)?)
+}
+
+/// The fourth group of the default desktop plan: the larger speech model
+/// (Q2, ADR 0017 and ADR 0032, notes of 2026-12-03), one model file, left
+/// out until it is asked for.
+fn assert_the_speech_small_offer(speech: &Value) -> TestResult {
+    assert_eq!(speech["name"], "speech_small");
+    assert_eq!(speech["status"], "not_included");
+    assert_eq!(
+        speech["installs"],
+        serde_json::json!(["whisper_model_small"])
+    );
+    assert_eq!(speech["download_bytes"], 487_601_967);
+    assert_eq!(
+        speech["add_command"],
+        serde_json::json!({
+            "executable": "vsift",
+            "arguments": ["setup", "plan", "--profile", "desktop", "--include", "speech_small", "--json"]
+        })
+    );
+    assert!(speech["terms_notice"].is_null());
+    let speech_summary = speech["summary"].as_str().ok_or("no speech summary")?;
+    // 487,601,967 bytes, rounded up to a whole megabyte.
+    for needed in ["about 488 MB", "small model", "MIT"] {
+        assert!(
+            speech_summary.contains(needed),
+            "{needed}: {speech_summary}"
+        );
+    }
+    Ok(())
 }
 
 /// The default desktop plan installs nothing optional, offers online links
@@ -468,6 +530,7 @@ fn the_default_desktop_plan_offers_online_links_and_asks_for_the_operator() -> T
             "{needed}: {speaker_summary}"
         );
     }
+    assert_the_speech_small_offer(&data["optional_components"][3])?;
     matches_example(&response, "examples/setup-plan.optional-offered.json")
 }
 

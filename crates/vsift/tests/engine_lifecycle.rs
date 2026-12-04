@@ -617,7 +617,7 @@ fn a_refused_model_registration_keeps_the_previous_one() -> TestResult {
     let recorded = store.read_model()?;
     assert!(recorded.is_some());
 
-    let unreviewed = harness.root.path("ggml-small.bin");
+    let unreviewed = harness.root.path("ggml-medium.bin");
     fs::write(&unreviewed, b"a model VSift has not reviewed")?;
     let empty = harness.root.path("empty.bin");
     fs::write(&empty, b"")?;

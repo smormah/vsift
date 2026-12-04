@@ -13,7 +13,7 @@ that in the handoff (`budget.overrides`).
 | Page size | 20 | 50 | The `--limit` of `transcript get`, `search` and `candidates`: 50 only with `--view brief` (below). |
 | Tool calls | 30 | 80 | Every command and every image you open. |
 | Refinement depth | 2 | 4 | Refinements (neighbours, burst, crop, a new search term, a narrower window) in a row for one claim. |
-| Wall time | 15 min | 30 min | From your first command; a transcription counts too. The host measures and enforces it, not you (below). |
+| Wall time | 15 min | 30 min | From your first command; a transcription counts too, and takes three to four times as long with the larger speech model (`local_asr.model.profile` `small` or `small_q5_1` in setup check), so cut `--first` to fit. The host measures and enforces it, not you (below). |
 | Burst frames | 4 | 12 | The `--max-frames` of one `frame burst`. |
 
 In the handoff, the limits are written as `images_per_step`, `images_total`,

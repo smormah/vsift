@@ -54,7 +54,7 @@ pub use asr::{
     MERGE_RULES_VERSION, MIN_RECOGNITION_MICROS, MIN_RECOGNITION_SAMPLES,
     MIN_SEGMENTS_FOR_REJECTION_RATIO, MergedSegment, MergedTranscript,
     PROVIDER_END_TOLERANCE_MICROS, PlannedChunk, ProviderChunkOutput, ProviderOutputError,
-    ProviderSegment, ProviderToken, ProviderTokenKind, ReviewedAsrModel,
+    ProviderSegment, ProviderToken, ProviderTokenKind, RecognitionPace, ReviewedAsrModel,
     SEAM_COVERAGE_TOLERANCE_MICROS, SPEECH_SAMPLE_RATE, SettledTranscript, Sha256Hex,
     UNUSABLE_CHUNK_SHARE_DENOMINATOR, ValidatedChunk, align_to_chunk_grid, decoded_audio_range,
     is_below_recognition_floor, is_silent_pcm, merge_chunks, plan_chunks, rounds_to_no_pcm_sample,

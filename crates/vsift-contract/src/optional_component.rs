@@ -70,6 +70,14 @@ pub const fn optional_component_text(component: OptionalComponent) -> OptionalCo
             installed: "Speaker labels can be made: the speaker-diarization tool, ONNX Runtime and the two speaker models are installed, so transcript speakers labels a finished transcript by voice and search --speaker filters by the label.",
             name_in_prose: "speaker labels",
         },
+        OptionalComponent::SpeechSmall => OptionalComponentText {
+            purpose: "Transcribes speech with whisper.cpp's larger small model in place of the base model: a bigger download, about 800 MiB of memory while it transcribes (the base model needs about 330 MiB), and a transcription takes about three times as long. It runs on this machine; nothing is sent anywhere.",
+            subject: "whisper.cpp's multilingual small model (MIT), a larger model than the base model, transcribes speech on this machine, more slowly.",
+            terms_notice: None,
+            unavailable: "The larger speech model is offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64; elsewhere, register a reviewed small model file you have with vsift setup configure-model --file <absolute-path>. Transcription works without it, with the base model.",
+            installed: "The larger speech model is installed: transcriptions use whisper.cpp's small model in place of the base model, unless a model of your own is registered with setup configure-model.",
+            name_in_prose: "larger speech model",
+        },
     }
 }
 

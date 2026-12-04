@@ -122,8 +122,9 @@ A typical investigation (every command takes --json):
        Without a transcript file, speech is found only when local speech
        recognition is set up (setup check says); then run:
          vsift job start <session> --json
-       A recording under 10 minutes is transcribed before it answers. A longer
-       one is transcribed in the background: follow it with
+       A recording under 10 minutes (about 2.5 with the larger speech model) is
+       transcribed before it answers. A longer one is transcribed in the
+       background: follow it with
          vsift job status <job> --json
        and search and read the part already done meanwhile (answers say
        partial). If recognition is not set up there is no speech evidence: say

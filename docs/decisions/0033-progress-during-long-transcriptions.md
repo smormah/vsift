@@ -775,3 +775,30 @@ The planner accepted these on 2026-11-11 (`story-handoffs/H5-design-rulings.md`)
 - **Records (C-8, C-9).** L-220 says which clock a run checks expiry with; L-223's mitigation says a chunk
   can take minutes with a large model on a slow processor; the progress record's comment says its contents
   are synchronised and only its directory is not.
+
+## Note, 2026-12-03: the quick rule follows the expected wall time (`0.4.0`, Q2)
+
+Section 6 chose ten minutes of media because `base` recognises a ten-minute recording in about one to four minutes, which
+is as long as a caller should wait without a status (the measurement of 2026-11-11: about 16 s plus 0.275 s a media second).
+From `0.4.0` a person can install a larger reviewed model ([ADR 0017](0017-local-asr-through-whisper-cpp.md), note of
+2026-12-03), which takes about three to four times as long, so ten minutes of media would keep a caller waiting for ten
+minutes or more. The proposal (c) of that measurement, a rule by expected wall time, is what changes, without needing the
+machine's speed before the first run, because the speed that matters is the model's:
+
+- **The rule.** Each reviewed model has a pace in the domain (`ReviewedAsrModel::pace`, milliseconds of wall time a media
+  second), the slowest host of the hosted T-04 qualification (`P07 local ASR` run 47177092040): `base` 268, `base_q5_1` 345,
+  `small` 835, `small_q5_1` 1,078. A request that names no mode is quick when its length times the pace of the model that will
+  run is under the wall bound that ten minutes give with `base` (`JobMode::quick_wall_bound_micros`, 160.8 s): under ten minutes
+  with `base`, exactly as before, about 7:46 with `base_q5_1`, 3:12 with `small` and 2:29 with `small_q5_1`. Watched otherwise,
+  and when the length is unknown, as before. `mode_basis` keeps its values; `short_recording` now means expected to answer
+  within the bound. Unit test: `the_quick_limit_follows_each_models_expected_wall_time`.
+- **Which model.** `job start` looks the model up only when the length lies where the models disagree (2:29 to 10:00), so
+  most calls cost nothing more: a registered model first, then the managed one (which verifies it), judged by its size; `base`
+  when a host supplies the recogniser or the file has no reviewed size. The run itself still identifies the file by size and
+  SHA-256.
+- **The other limits scale the same way.** Each chunk's deadline (120 s with `base`) becomes 155 s with `base_q5_1`, 374 s
+  with `small` and 483 s with `small_q5_1`, keeping `base`'s margin of about fifteen times its measured speed; the
+  `setup check` speech test's budget (60 s) and the install smoke's speech deadline (180 s) scale by the same pace.
+- **What a caller sees.** With the larger model a recording of three to ten minutes now runs watched: `job start` answers at
+  once and the transcript is published as it goes, where it used to keep the caller waiting several minutes. The help text,
+  the contract and the skill say so; the skill's change moves the agent-trial freeze for the skill.

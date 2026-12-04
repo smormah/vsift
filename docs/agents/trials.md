@@ -1141,6 +1141,12 @@ waived RQ-15 and RQ-16 for it on 2026-12-01 ("Yes, still waive"), citing batches
 `47b87f56...` are the last that read this skill, and the waivers of RQ-15 and RQ-16 for `0.3.0-rc.4` cover the stable cut from it ([`release.md`](../operations/release.md) 6.28;
 [`release-0.3.0.md`](../planning/release-0.3.0.md), "The evidence on 0.3.0"). The next cut sets both items back to `planned`.
 
+**A `0.4.0` development freeze, Q2's (#659, 2026-12-03).** The skill says that a long recording, which `job start` runs in the
+background, is shorter with the larger speech model, and that a transcription with it takes three to four times as long
+(`SKILL.md`, `references/resume.md`, `references/commands.md`, `references/budgets.md`; ADR 0033's note of 2026-12-03). Only the
+`skill` component moved, on top of Q3's freeze (`vsift mcp`, #662): `d82b7c22...` to `c17255f1...`, and the whole-freeze digest
+`19cd83a5...` to `99088d63...`; `freeze write` on #659's rebase onto #662's `main`. No batch runs for it: the `0.4.0` cut's batches measure the shipped skill.
+
 ## Usage capture (P14)
 
 P12 recorded no tokens. Each record now carries `reported_usage`: input, output, cached and cache-write tokens,

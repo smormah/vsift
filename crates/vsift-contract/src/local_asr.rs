@@ -25,7 +25,7 @@ pub const LOCAL_ASR_MODEL_REMEDIATION: &str = "Local speech recognition needs a 
 /// to the catalogue's reviewed list, so a new reviewed profile fails until it is named.
 macro_rules! reviewed_model_files {
     () => {
-        "ggml-base.bin (147,951,465 bytes, the default) or its quantization ggml-base-q5_1.bin (59,707,625 bytes)"
+        "ggml-base.bin (147,951,465 bytes, the default), its quantization ggml-base-q5_1.bin (59,707,625 bytes), the larger ggml-small.bin (487,601,967 bytes) or its quantization ggml-small-q5_1.bin (190,085,487 bytes)"
     };
 }
 

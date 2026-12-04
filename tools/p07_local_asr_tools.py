@@ -4,7 +4,8 @@ Only a disposable GitHub Actions runner may run this. It downloads, over HTTPS
 with bounded sizes, the reviewed FFmpeg/FFprobe build and the reviewed
 whisper.cpp v1.9.5 CPU build for the runner's platform (the P06 candidate
 pins in p06_ubuntu_candidate_smoke.py and p06_windows_candidate_smoke.py)
-and both pinned whisper.cpp models. Every download is checked against its
+and both pinned whisper.cpp base models (and, when a run names them in
+VSIFT_STAGE_LARGER_MODELS, the pinned small models). Every download is checked against its
 pinned size and SHA-256 before use, and fails closed. Only the reviewed files
 are extracted, each checked again. The selected paths are then written to
 GITHUB_PATH and GITHUB_ENV for the opt-in tests. Nothing is installed on the
@@ -53,6 +54,44 @@ MODELS = {
         "ggml-base-q5_1.bin",
     ),
 }
+
+# The two reviewed small profiles (ADR 0017, note of 2026-12-03), at the same
+# revision as base_q5_1; identical to reviewed_whisper_models() as well. They
+# are staged only when a run names them in VSIFT_STAGE_LARGER_MODELS (space
+# separated), because they are 190 and 488 MB and slower to run.
+LARGER_MODELS = {
+    "small_q5_1": (
+        "https://huggingface.co/ggerganov/whisper.cpp/resolve/"
+        "5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
+        190_085_487,
+        "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+        "ggml-small-q5_1.bin",
+    ),
+    "small": (
+        "https://huggingface.co/ggerganov/whisper.cpp/resolve/"
+        "5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin",
+        487_601_967,
+        "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+        "ggml-small.bin",
+    ),
+}
+
+# The variable each staged model's path is exported as.
+MODEL_VARIABLES = {
+    "base": "VSIFT_TEST_WHISPER_MODEL",
+    "base_q5_1": "VSIFT_TEST_WHISPER_MODEL_Q5_1",
+    "small_q5_1": "VSIFT_TEST_WHISPER_MODEL_SMALL_Q5_1",
+    "small": "VSIFT_TEST_WHISPER_MODEL_SMALL",
+}
+
+
+def requested_larger_models(value: str) -> list[str]:
+    """The larger profiles a run asks for, refusing any name not reviewed."""
+    names = value.split()
+    for name in names:
+        if name not in LARGER_MODELS:
+            raise CandidateRejected("VSIFT_STAGE_LARGER_MODELS names an unreviewed profile")
+    return list(dict.fromkeys(names))
 
 
 # The engine VSift builds itself for Windows (ADR 0032 decision D2). When a run
@@ -233,12 +272,13 @@ def stage_windows(work: Path) -> tuple[Path, Path]:
     return ffmpeg_dir / "bin", whisper
 
 
-def stage_models(work: Path) -> dict[str, Path]:
-    """Download both pinned models, each verified by size and SHA-256."""
+def stage_models(work: Path, larger: list[str]) -> dict[str, Path]:
+    """Download both base models and the larger ones asked for, each verified by size and SHA-256."""
     models = work / "models"
     models.mkdir(mode=0o700)
     staged = {}
-    for profile, (url, size, digest, name) in MODELS.items():
+    chosen = {**MODELS, **{profile: LARGER_MODELS[profile] for profile in larger}}
+    for profile, (url, size, digest, name) in chosen.items():
         staged[profile] = models / name
         verified_download(url, staged[profile], size, digest)
         print(f"model {profile}: size and SHA-256 verified")
@@ -254,8 +294,11 @@ def export(ffmpeg_bin: Path, whisper: Path, models: dict[str, Path]) -> None:
         path_file.write(f"{ffmpeg_bin}\n")
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
         env_file.write(f"VSIFT_TEST_WHISPER_CLI={whisper}\n")
-        env_file.write(f"VSIFT_TEST_WHISPER_MODEL={models['base']}\n")
-        env_file.write(f"VSIFT_TEST_WHISPER_MODEL_Q5_1={models['base_q5_1']}\n")
+        for profile in MODELS:
+            if profile not in models:
+                raise CandidateRejected("a base model was not staged")
+        for profile, model in models.items():
+            env_file.write(f"{MODEL_VARIABLES[profile]}={model}\n")
 
 
 def main(arguments: list[str]) -> None:
@@ -263,6 +306,7 @@ def main(arguments: list[str]) -> None:
         raise CandidateRejected("pinned binaries may be staged only on an x64 Actions runner")
     if len(arguments) != 1:
         raise CandidateRejected("usage: p07_local_asr_tools.py <empty staging directory>")
+    larger = requested_larger_models(os.environ.get("VSIFT_STAGE_LARGER_MODELS", ""))
     work = Path(arguments[0])
     work.mkdir(mode=0o700, parents=True, exist_ok=False)
     if sys.platform == "linux":
@@ -271,7 +315,7 @@ def main(arguments: list[str]) -> None:
         ffmpeg_bin, whisper = stage_windows(work)
     else:
         raise CandidateRejected("no reviewed whisper.cpp build is pinned for this platform")
-    export(ffmpeg_bin, whisper, stage_models(work))
+    export(ffmpeg_bin, whisper, stage_models(work, larger))
     print("pinned local-ASR toolchain staged")
 
 

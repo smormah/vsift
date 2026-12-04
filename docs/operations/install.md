@@ -496,8 +496,8 @@ vsift setup install --plan plan.json --accept-plan <the plan digest>
 
 `--include` is repeatable and takes the group's name below. A person at a terminal adds the same groups with the
 setup door instead, by their plain names: `vsift setup --include web-videos`,
-`vsift setup --include on-screen-text` or `vsift setup --include speaker-labels` (the door's table lists each one as
-added, not added or not available).
+`vsift setup --include on-screen-text`, `vsift setup --include speaker-labels` or, since `0.4.0`,
+`vsift setup --include larger-speech-model` (the door's table lists each one as added, not added or not available).
 
 - **`online_links`** is what fetching a video from a public web page (YouTube and other sites) needs: yt-dlp and
   the Deno runtime it runs, so `ingest --url` can read a public video page, about 83 MB in two downloads, on Ubuntu 24.04 x64 only. yt-dlp's build is GPL-3.0-or-later,
@@ -528,6 +528,17 @@ added, not added or not available).
   archives hold no licence file, so none is installed beside them ([L-226](../planning/known-limits.md#l-226)). The
   install test starts the tool on a three-second tone with both models; `vsift transcript speakers` then uses them
   with no setting, unless you give `--diarizer`, `--segmentation-model` or `--embedding-model`.
+- **`speech_small`** (since `0.4.0`; `larger-speech-model` at the setup door) is a larger speech model: whisper.cpp's multilingual `small` model
+  (`ggml-small.bin`), **one download of 488 MB**, from the same pinned Hugging Face revision as the reviewed
+  `base` models, MIT. It is offered on all three systems. Once it is installed, transcriptions use it in place of the
+  148 MB `base` model, unless you registered a model of your own with `setup configure-model`. It needs about 800 MiB of
+  memory while it transcribes (about 330 MiB with `base`), and a transcription takes about three times as long: a
+  recording of an hour about 50 minutes on a four-core computer, against about 16 minutes (hosted runners; ADR 0017's note of
+  2026-12-03 has the measurement). Its time limits grow with it: each 30-second piece of audio may take up to 374 s
+  instead of 120 s, and `job start` answers in the foreground only for a recording under about three minutes instead
+  of ten. The maintainer chose the full `small` over its 5-bit quantization (190 MB, about 500 MiB) on 2026-12-03: on the
+  measured x86 computers it was both more accurate and faster. To go back to `base`, run
+  `vsift setup remove whisper_model_small`. The install test runs whisper.cpp with it on a tone.
 - **Installed after the core.** `setup install` installs FFmpeg, whisper.cpp and the model first, then each
   optional component on its own. If an optional component cannot be installed (a proxy that blocks its download,
   say), the core stays installed, the result is `partial` (exit 0) with a warning, and its line says what failed and
@@ -576,12 +587,17 @@ vsift setup configure-model --file /absolute/path/to/ggml-base.bin
 vsift setup check
 ```
 
-On Windows use paths such as `"C:\tools\ffmpeg\bin\ffmpeg.exe"`. The reviewed model is the
+On Windows use paths such as `"C:\tools\ffmpeg\bin\ffmpeg.exe"`. The default reviewed model is the
 multilingual `base` model, `ggml-base.bin`, 147,951,465 bytes, SHA-256
 `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`; `setup check` reports
 a file with that size and hash as the pinned model, and a different model as a different
-model. From `0.4.0`, `setup configure-model` registers only a reviewed model: it reads the file once
-(a few seconds for the largest) and refuses any other, such as a `small` or `medium` file VSift has
+model. Three more files are reviewed, all from the Hugging Face repository `ggerganov/whisper.cpp` at revision
+`5359861c739e955e79d9a303bcbc70fb988958b1`: `ggml-base-q5_1.bin` (59,707,625 bytes, `base`'s 5-bit quantization),
+and since `0.4.0` `ggml-small-q5_1.bin` (190,085,487 bytes, SHA-256
+`ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb`) and `ggml-small.bin` (487,601,967 bytes, SHA-256
+`1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b`), the larger `small` model, which is
+slower. From `0.4.0`, `setup configure-model` registers only a reviewed model: it reads the file once
+(a few seconds for the largest) and refuses any other, such as a `medium` file VSift has
 not reviewed, with `INVALID_ARGUMENT` and the list of reviewed files. The model registered
 before stays in use. Up to `0.3.0` any file was registered, and speech recognition then
 refused it at use until a reviewed model was registered again. `setup check` says speech is `ready` only when whisper.cpp answers, the model is a
@@ -699,7 +715,8 @@ deleting them left no trace; the evidence bundle, the registered tools and the s
    remove whisper_model`, then, if you added web videos, `vsift setup remove yt_dlp` and
    `vsift setup remove js_runtime_deno`, then, if you added on-screen text, `vsift setup remove ocr_runner`,
    if you added speaker labels, `vsift setup remove speaker_diarizer`, `vsift setup remove speaker_segmentation_model`
-   and `vsift setup remove speaker_embedding_model`,
+   and `vsift setup remove speaker_embedding_model`, if you added the larger speech model,
+   `vsift setup remove whisper_model_small`,
    then `vsift setup remove --stale-stages`. Content VSift cannot
    prove is its own (a link, an unknown file) is kept and `vsift setup repair` names it; delete
    the managed folder by hand in that case ([L-090](../planning/known-limits.md#l-090)).
@@ -756,6 +773,11 @@ the message:
 | `proxy_auth` | The proxy asked for credentials (`407`) | Give the proxy its credentials in the proxy address your environment uses, or `--artifact-dir` |
 | `offline` | No connection, a dropped or stalled transfer, or the deadline | Check the network and run the same command again (it restarts that download) |
 | `size` | The declared or received size is not the reviewed size | The file is not the reviewed file: do not retry blindly; use section 5.2 or report it |
+
+**The time a download is given.** Connecting may take 15 s, and a transfer that receives nothing for 30 s stops as
+`offline`. Each file's whole transfer may take 600 s, or since `0.4.0` longer for a large file: as long as the file takes
+at 2 Mbit/s (250,000 bytes a second). So the 488 MB `small` model may take about 33 minutes, and a file of 150 MB or less
+keeps the 600 s it had before. A connection of 5 Mbit/s finishes every reviewed file in about half its time.
 
 Bytes of the reviewed size with the wrong SHA-256 are a different failure,
 `INTEGRITY_FAILURE` (also exit 7): the file is discarded and never used. The reviewed

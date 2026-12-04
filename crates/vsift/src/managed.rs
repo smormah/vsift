@@ -5,7 +5,9 @@
 //! this call (only `setup check` takes one), the path the user configured,
 //! the version `setup install` selected in the private managed root, then a
 //! search of the filtered `PATH`. The model follows the same order without
-//! the `PATH` tier.
+//! the `PATH` tier; in the managed tier the optional `speech_small` group's
+//! model, when it is installed and verifies, comes before the core `base`
+//! model (ADR 0017, note of 2026-12-03).
 //!
 //! A managed version is opened through the store: its selection pointer must
 //! name the exact manifest SHA-256, and every file's size and SHA-256 must
@@ -54,7 +56,7 @@ pub(crate) struct ManagedModel {
 /// opened, verified and held at most once, on first use.
 pub(crate) struct ManagedLookup<'engine> {
     engine: &'engine Engine,
-    opened: [Opened; 9],
+    opened: [Opened; 10],
 }
 
 /// What one lookup found for one component.
@@ -79,6 +81,7 @@ const fn slot(component: ManagedComponent) -> usize {
         ManagedComponent::SpeakerDiarizer => 6,
         ManagedComponent::SpeakerSegmentationModel => 7,
         ManagedComponent::SpeakerEmbeddingModel => 8,
+        ManagedComponent::WhisperModelSmall => 9,
     }
 }
 
@@ -171,9 +174,20 @@ impl ManagedLookup<'_> {
             .collect()
     }
 
-    /// The managed model file, with its version's hold.
+    /// The managed model file, with its version's hold: the optional
+    /// `speech_small` group's model when it is installed and verifies, else
+    /// the core model. The group's model is the one a person who installed
+    /// it asked for; a version that cannot be verified is passed over, as
+    /// every managed version is, and the core model is used instead.
     pub(crate) fn model(&mut self) -> Option<ManagedModel> {
-        let hold = self.hold(ManagedComponent::WhisperModel)?;
+        self.model_of(ManagedComponent::WhisperModelSmall)
+            .or_else(|| self.model_of(ManagedComponent::WhisperModel))
+    }
+
+    /// The one model file of the selected version of `component`, a
+    /// whisper.cpp model component, with its version's hold.
+    fn model_of(&mut self, component: ManagedComponent) -> Option<ManagedModel> {
+        let hold = self.hold(component)?;
         let path = {
             let runtime = hold.runtime();
             let names = runtime.reviewed_names();
@@ -210,6 +224,7 @@ impl Engine {
                 Opened::NotYet,
                 Opened::NotYet,
                 Opened::NotYet,
+                Opened::NotYet,
             ],
         }
     }
@@ -222,5 +237,150 @@ impl Engine {
             .ok()
             .flatten()
             .map(ManagedRuntimeHold::new)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! ADR 0017's note of 2026-12-03: the managed tier's model is the
+    //! optional `speech_small` group's when it is installed and verifies, and
+    //! the core model's otherwise.
+
+    use std::{
+        env,
+        error::Error,
+        fmt::Write as _,
+        fs,
+        path::{Path, PathBuf},
+        sync::atomic::{AtomicU64, Ordering},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    use sha2::{Digest, Sha256};
+    use vsift_domain::{ArtifactIntegrity, ManagedComponent};
+    use vsift_infrastructure::{
+        ManagedArtifactStore, ManagedRuntimeIdentity, ManagedRuntimeRole, StagedManagedCandidate,
+    };
+
+    use crate::engine::{
+        Engine, EngineConfig, EnginePorts, HostIsolation, ManagedRootLocation, SessionRootLocation,
+        UserConfigurationLocation,
+    };
+
+    type TestResult = Result<(), Box<dyn Error>>;
+
+    const OWNED_PREFIX: &str = "vsift-managed-model-preference-test-";
+    static NEXT_ROOT: AtomicU64 = AtomicU64::new(0);
+
+    /// A temporary folder this test made, removed when dropped.
+    struct OwnedRoot(PathBuf);
+
+    impl OwnedRoot {
+        fn new() -> Result<Self, Box<dyn Error>> {
+            let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+            let sequence = NEXT_ROOT.fetch_add(1, Ordering::Relaxed);
+            let path = env::temp_dir().join(format!(
+                "{OWNED_PREFIX}{}-{stamp}-{sequence}",
+                std::process::id()
+            ));
+            fs::create_dir(&path)?;
+            Ok(Self(path))
+        }
+
+        fn engine(&self) -> Engine {
+            Engine::new(
+                EngineConfig {
+                    session_root: SessionRootLocation::Explicit(self.0.join("sessions")),
+                    user_configuration: UserConfigurationLocation::Explicit(self.0.join("config")),
+                    managed_root: ManagedRootLocation::Explicit(self.0.join("managed")),
+                    host_isolation: HostIsolation::ProcessOnly,
+                },
+                EnginePorts::system(),
+            )
+        }
+    }
+
+    impl Drop for OwnedRoot {
+        fn drop(&mut self) {
+            if self
+                .0
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(OWNED_PREFIX))
+            {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+    }
+
+    fn integrity_of(bytes: &[u8]) -> Result<ArtifactIntegrity, Box<dyn Error>> {
+        let mut hex = String::with_capacity(64);
+        for byte in Sha256::digest(bytes) {
+            write!(hex, "{byte:02x}")?;
+        }
+        Ok(ArtifactIntegrity::from_sha256_hex(
+            u64::try_from(bytes.len())?,
+            &hex,
+        )?)
+    }
+
+    /// Publishes and selects a stand-in model file named `name` as
+    /// `component` (the stand-in never runs: lookup is under test).
+    fn publish_model(root: &Path, component: ManagedComponent, name: &str) -> TestResult {
+        let store = ManagedArtifactStore::at(root.to_path_buf())?;
+        let bytes = format!("stand-in {name}").into_bytes();
+        let staged = store.import_verified(&bytes[..], integrity_of(&bytes)?)?;
+        let candidate = StagedManagedCandidate::prepare_raw_file(
+            staged,
+            component,
+            &[(ManagedRuntimeRole::SpeechModel, name)],
+            name,
+        )?;
+        let guard = store.try_install_guard()?;
+        let identity = ManagedRuntimeIdentity::new(component.identifier(), "fixture-1")?;
+        let (published, _) = candidate.publish_and_select(&guard, &identity);
+        published?;
+        Ok(())
+    }
+
+    fn chosen_model(engine: &Engine) -> Option<String> {
+        engine.managed_lookup().model().and_then(|model| {
+            model
+                .path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .map(String::from)
+        })
+    }
+
+    #[test]
+    fn the_small_group_model_is_preferred_and_a_changed_one_is_passed_over() -> TestResult {
+        let root = OwnedRoot::new()?;
+        let managed = root.0.join("managed");
+        let engine = root.engine();
+        assert_eq!(chosen_model(&engine), None);
+
+        publish_model(&managed, ManagedComponent::WhisperModel, "ggml-base.bin")?;
+        assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-base.bin"));
+
+        publish_model(
+            &managed,
+            ManagedComponent::WhisperModelSmall,
+            "ggml-small.bin",
+        )?;
+        assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-small.bin"));
+
+        // A group model whose bytes changed is never used: the core model is.
+        let version = managed
+            .join("versions-v1")
+            .join("whisper_model_small--fixture-1")
+            .join("ggml-small.bin");
+        let mut altered = fs::read(&version)?;
+        if let Some(byte) = altered.first_mut() {
+            *byte ^= 0xff;
+        }
+        fs::write(&version, &altered)?;
+        assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-base.bin"));
+        Ok(())
     }
 }

@@ -58,6 +58,8 @@ pub(crate) enum Part {
     OnScreenText,
     /// The optional speaker-labels extra.
     SpeakerLabels,
+    /// The optional larger-speech-model extra: the larger speech model.
+    LargerSpeechModel,
 }
 
 impl Part {
@@ -72,6 +74,7 @@ impl Part {
             OptionalComponent::OnlineLinks => Self::WebVideos,
             OptionalComponent::Ocr => Self::OnScreenText,
             OptionalComponent::Speakers => Self::SpeakerLabels,
+            OptionalComponent::SpeechSmall => Self::LargerSpeechModel,
         }
     }
 
@@ -82,6 +85,7 @@ impl Part {
             Self::WebVideos => extra_words(OptionalComponent::OnlineLinks).part,
             Self::OnScreenText => extra_words(OptionalComponent::Ocr).part,
             Self::SpeakerLabels => extra_words(OptionalComponent::Speakers).part,
+            Self::LargerSpeechModel => extra_words(OptionalComponent::SpeechSmall).part,
         }
     }
 
@@ -92,6 +96,7 @@ impl Part {
             Self::WebVideos => extra_words(OptionalComponent::OnlineLinks).sentence,
             Self::OnScreenText => extra_words(OptionalComponent::Ocr).sentence,
             Self::SpeakerLabels => extra_words(OptionalComponent::Speakers).sentence,
+            Self::LargerSpeechModel => extra_words(OptionalComponent::SpeechSmall).sentence,
         }
     }
 
@@ -114,6 +119,7 @@ fn piece(component: &str) -> Option<(Part, &'static str)> {
         "speaker_diarizer" => (Part::SpeakerLabels, "speaker tool"),
         "speaker_segmentation_model" => (Part::SpeakerLabels, "segmentation model"),
         "speaker_embedding_model" => (Part::SpeakerLabels, "voice model"),
+        "whisper_model_small" => (Part::LargerSpeechModel, "small model"),
         _ => return None,
     })
 }
@@ -720,6 +726,7 @@ pub(crate) fn door_unattended_result(
                     SetupPartName::WebVideos => "web videos",
                     SetupPartName::OnScreenText => "on-screen text",
                     SetupPartName::SpeakerLabels => "speaker labels",
+                    SetupPartName::LargerSpeechModel => "larger speech model",
                 })
                 .push_fixed(": ")
                 .push_value(next)

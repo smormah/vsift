@@ -546,6 +546,8 @@ fn normalise_setup_check(text: &str) -> String {
             lines.push(String::from("<ON-SCREEN TEXT ROW>"));
         } else if line.starts_with("  Speaker labels") {
             lines.push(String::from("<SPEAKER LABELS ROW>"));
+        } else if line.starts_with("  Larger speech model") {
+            lines.push(String::from("<LARGER SPEECH MODEL ROW>"));
         } else if line.starts_with("Next: ") {
             lines.push(String::from("Next: <NEXT STEP>"));
         } else if line.starts_with("  ") && line.trim_start().contains("  ") {
@@ -586,15 +588,21 @@ fn setup_commands_render_readable_text() -> TestResult {
     // does whether the optional web-video extra is offered (#409). The
     // snapshot records what both hosts share: the table with its cells
     // joined by single spaces (the column widths follow the longest cell),
-    // the optional rows (web videos, on-screen text, speaker labels) and the step as
-    // placeholders. Whether a group is offered at all (`none added` against
-    // `not available`) is decided by the host's managed catalogue, which
-    // carries the on-screen text and speaker groups together on every
-    // system, so the two rows must agree whatever the host says.
+    // the optional rows (web videos, on-screen text, speaker labels, the larger
+    // speech model) and the step as placeholders. Whether a group is offered at
+    // all (`none added` against `not available`) is decided by the host's
+    // managed catalogue, which carries the on-screen text, speaker and larger
+    // speech model groups together on every system, so their rows must agree
+    // whatever the host says.
     assert_eq!(
         optional_row_status(&text, "Speaker labels")?,
         optional_row_status(&text, "On-screen text")?,
         "the speaker and on-screen text groups are offered together: {text}"
+    );
+    assert_eq!(
+        optional_row_status(&text, "Larger speech model")?,
+        optional_row_status(&text, "Speaker labels")?,
+        "the larger speech model and speaker groups are offered together: {text}"
     );
     let text = normalise_setup_check(&text);
     check_snapshot("setup-check-blocked", &text)?;
