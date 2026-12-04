@@ -587,6 +587,7 @@ Arguments:
           - speaker_diarizer:           The optional speaker-diarization tool with its runtime library
           - speaker_segmentation_model: The optional pyannote segmentation 3.0 model
           - speaker_embedding_model:    The optional `TitaNet` small embedding model
+          - whisper_model_small:        The optional larger speech model of the `speech_small` group
 
 Options:
       --json
@@ -651,6 +652,7 @@ Arguments:
           - speaker_diarizer:           The optional speaker-diarization tool with its runtime library
           - speaker_segmentation_model: The optional pyannote segmentation 3.0 model
           - speaker_embedding_model:    The optional `TitaNet` small embedding model
+          - whisper_model_small:        The optional larger speech model of the `speech_small` group
 
 Options:
       --json

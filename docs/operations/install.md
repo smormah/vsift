@@ -715,7 +715,8 @@ deleting them left no trace; the evidence bundle, the registered tools and the s
    remove whisper_model`, then, if you added web videos, `vsift setup remove yt_dlp` and
    `vsift setup remove js_runtime_deno`, then, if you added on-screen text, `vsift setup remove ocr_runner`,
    if you added speaker labels, `vsift setup remove speaker_diarizer`, `vsift setup remove speaker_segmentation_model`
-   and `vsift setup remove speaker_embedding_model`,
+   and `vsift setup remove speaker_embedding_model`, if you added the larger speech model,
+   `vsift setup remove whisper_model_small`,
    then `vsift setup remove --stale-stages`. Content VSift cannot
    prove is its own (a link, an unknown file) is kept and `vsift setup repair` names it; delete
    the managed folder by hand in that case ([L-090](../planning/known-limits.md#l-090)).

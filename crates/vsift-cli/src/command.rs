@@ -487,6 +487,9 @@ pub(crate) enum ManagedComponentArgument {
     /// The optional `TitaNet` small embedding model.
     #[value(name = "speaker_embedding_model")]
     SpeakerEmbeddingModel,
+    /// The optional larger speech model of the `speech_small` group.
+    #[value(name = "whisper_model_small")]
+    WhisperModelSmall,
 }
 
 impl From<ManagedComponentArgument> for ManagedComponent {
@@ -501,6 +504,7 @@ impl From<ManagedComponentArgument> for ManagedComponent {
             ManagedComponentArgument::SpeakerDiarizer => Self::SpeakerDiarizer,
             ManagedComponentArgument::SpeakerSegmentationModel => Self::SpeakerSegmentationModel,
             ManagedComponentArgument::SpeakerEmbeddingModel => Self::SpeakerEmbeddingModel,
+            ManagedComponentArgument::WhisperModelSmall => Self::WhisperModelSmall,
         }
     }
 }
@@ -1864,10 +1868,39 @@ mod tests {
     use clap::{CommandFactory, Parser};
     use vsift_contract::CommandName;
 
-    use super::{Cli, parser};
+    use super::{Cli, ManagedComponentArgument, parser};
     use crate::config::{DEFAULT_PROBE_TIMEOUT_SECONDS, MAX_PROBE_TIMEOUT_SECONDS};
     use crate::help_text::{BARE_HELP, ROOT_HELP_TEMPLATE, TYPICAL_INVESTIGATION_HELP};
     use crate::watch::route_bare_video;
+
+    /// Every managed component can be named to `setup rollback` and `setup
+    /// remove` by the identifier the JSON results give it. The larger speech
+    /// model's `whisper_model_small` was missing in Q2's first pull request,
+    /// so `setup remove whisper_model_small` was refused as an unknown value
+    /// (exit 2) on every system: the P13 managed smoke found it.
+    #[test]
+    fn every_managed_component_can_be_named_to_rollback_and_remove() {
+        for component in vsift_domain::ManagedComponent::ALL {
+            let parsed = <ManagedComponentArgument as clap::ValueEnum>::from_str(
+                component.identifier(),
+                false,
+            );
+            assert_eq!(
+                parsed.map(vsift_domain::ManagedComponent::from),
+                Ok(component),
+                "{}",
+                component.identifier()
+            );
+            for command in ["rollback", "remove"] {
+                assert!(
+                    Cli::try_parse_from(["vsift", "setup", command, component.identifier()])
+                        .is_ok(),
+                    "setup {command} {}",
+                    component.identifier()
+                );
+            }
+        }
+    }
 
     /// Every operation identifier the parser can produce: the command path of
     /// each leaf subcommand joined with `.`, as `CommandName` documents it.
