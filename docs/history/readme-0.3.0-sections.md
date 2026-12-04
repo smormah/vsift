@@ -1,5 +1,7 @@
 # The README's prepared 0.3.0 sections
 
+**Retired on 2026-12-04 (history only).** Every section below is now on the README, rewritten from what shipped: "The three commands" on 2026-12-02, and "With your AI assistant", "Optional extras" and "Speakers" by story Q5 of `0.4.0`, which also added the MCP server and the 0.4.0 extras. The page moved here from `docs/planning/` because the changelog points at it.
+
 Status: prepared on 2026-10-30, **not public text yet**, except "The three commands", pasted on 2026-12-02 after `0.3.0` was published; the other sections, the demo's new recording and the walk-through wait for their own change (the conditions below). The README shows what the published release has, so
 each section below waits for its condition. Nothing here claims a feature: it is the text to paste once the
 feature is merged, qualified and published. The change that pastes a section checks it against the claims
