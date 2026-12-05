@@ -23,8 +23,19 @@ class PlanTests(unittest.TestCase):
             repeats.period_times(0)
 
     def test_candidates_come_first_then_the_periodic_times(self) -> None:
-        requests = repeats.plan_requests([{"candidate_id": "vca_1"}], [0, 10 * repeats.SECOND])
-        self.assertEqual(requests, [["--candidate", "vca_1"], ["--at", "0"], ["--at", "10000000"]])
+        requests = repeats.plan_requests([{"candidate_id": "vca_1", "representative_us": 1_500_000}],
+                                         [0, 10 * repeats.SECOND])
+        self.assertEqual(requests, [("candidate", 1_500_000), ("period", 0), ("period", 10_000_000)])
+
+    def test_no_session_is_asked_for_more_frames_than_its_evidence_slots_answer(self) -> None:
+        # Run 47571206491: RM03's 193rd `frame get` in one session was RESOURCE_LIMIT.
+        requests = [("period", number) for number in range(400)]
+        groups = repeats.sessions_of(requests)
+        self.assertEqual([len(group) for group in groups], [180, 180, 40])
+        self.assertTrue(all(len(group) < 192 for group in groups))
+        self.assertEqual([request for group in groups for request in group], requests)
+        with self.assertRaises(RepeatsError):
+            repeats.sessions_of(requests, 0)
 
     def test_reads_of_one_frame_are_one_read_in_time_order(self) -> None:
         frames = [{"pts": 30, "time_us": 1_000_000, "source": "a"},

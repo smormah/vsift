@@ -33,6 +33,9 @@ import p16_ocr_evaluation as evaluation
 SECOND = 1_000_000
 DEFAULT_PERIOD_US = 10 * SECOND
 BATCH = 8
+# A session answers 384 evidence slots and a frame takes two, so at most 192
+# `frame get`s a session (`session_evidence_budget`); a fresh session every 180.
+FRAMES_PER_SESSION = 180
 EXAMPLE_TIMEOUT_S = 3600
 
 
@@ -47,11 +50,22 @@ def period_times(duration_us: int, period_us: int = DEFAULT_PERIOD_US) -> list[i
     return list(range(0, duration_us, period_us))
 
 
-def plan_requests(candidates: Sequence[dict], times_us: Sequence[int]) -> list[list[str]]:
-    """The `frame get` selectors of a plan: each candidate's frame, then each periodic time."""
-    requests = [["--candidate", candidate["candidate_id"]] for candidate in candidates]
-    requests += [["--at", str(time_us)] for time_us in times_us]
+def plan_requests(candidates: Sequence[dict], times_us: Sequence[int]) -> list[tuple[str, int]]:
+    """The reads of a plan as (kind, time): each candidate's representative frame, then each periodic time.
+
+    A candidate is read at its representative frame's own time, which resolves to
+    that frame, so the reads do not depend on the session that found the candidates.
+    """
+    requests = [("candidate", int(candidate["representative_us"])) for candidate in candidates]
+    requests += [("period", time_us) for time_us in times_us]
     return requests
+
+
+def sessions_of(requests: Sequence[tuple[str, int]], size: int = FRAMES_PER_SESSION) -> list[list[tuple[str, int]]]:
+    """The reads split so that no session is asked for more frames than its evidence slots answer."""
+    if size <= 0:
+        raise RepeatsError("a session reads at least one frame")
+    return [list(requests[start:start + size]) for start in range(0, len(requests), size)]
 
 
 def unique_in_time_order(frames: Sequence[dict]) -> list[dict]:
@@ -94,29 +108,33 @@ def measure(vsift: evaluation.Vsift, item: str, video: Path, duration_us: int, e
             runner_folder: Path, threads: int, scratch: Path) -> dict:
     session = vsift("ingest", ["ingest", str(video)])["data"]["session_id"]
     candidates, _gaps = evaluation.all_candidates(vsift, session, duration_us, ())
+    vsift("session close", ["session", "close", session])
     requests = plan_requests(candidates, period_times(duration_us))
     scratch.mkdir(mode=0o700, parents=True, exist_ok=False)
     try:
         resolved = []
         unresolved = 0
-        for number, selector in enumerate(requests):
-            try:
-                data = vsift(f"frame get {number}", ["frame", "get", session, *selector])["data"]
-            except evaluation.EvaluationError:
-                # A periodic time past the last displayed frame: `ocr` counts it unresolved.
-                if selector[0] != "--at":
-                    raise
-                unresolved += 1
-                continue
-            frame = data["items"][0]["frame"]
-            resolved.append({"pts": frame["pts"], "time_us": frame["time_us"], "source": data["files"][0]["path"]})
+        number = 0
+        for group in sessions_of(requests):
+            session = vsift("ingest", ["ingest", str(video)])["data"]["session_id"]
+            for kind, time_us in group:
+                number += 1
+                try:
+                    data = vsift(f"frame get {number}", ["frame", "get", session, "--at", str(time_us)])["data"]
+                except evaluation.EvaluationError:
+                    # A periodic time past the last displayed frame: `ocr` counts it unresolved.
+                    if kind != "period":
+                        raise
+                    unresolved += 1
+                    continue
+                frame = data["items"][0]["frame"]
+                target = scratch / f"pts-{frame['pts']}.png"
+                if not target.exists():
+                    shutil.copyfile(data["files"][0]["path"], target)
+                resolved.append({"pts": frame["pts"], "time_us": frame["time_us"], "source": str(target)})
+            vsift("session close", ["session", "close", session])
         frames = unique_in_time_order(resolved)
-        paths = []
-        for number, frame in enumerate(frames):
-            target = scratch / f"frame-{number:05d}.png"
-            shutil.copyfile(frame["source"], target)
-            paths.append(str(target))
-        vsift("session close", ["session", "close", session])
+        paths = [frame["source"] for frame in frames]
         result = subprocess.run([str(example), str(runner_folder), "--threads", str(threads), "--batch", str(BATCH),
                                  *paths], capture_output=True, text=True, timeout=EXAMPLE_TIMEOUT_S, check=False)
         if result.returncode != 0:
