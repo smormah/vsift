@@ -254,10 +254,11 @@ impl ToolName {
                 "Label the transcript's segments by voice (S1, S2...) between from_us and to_us, at \
                  most 60 minutes apart, with the optional speaker-diarization engine. Use it only when \
                  the question is who said what. It costs about 5 to 8 seconds per minute of the range, \
-                 several minutes for an hour, so label the stretch the question is about. Give speakers \
+                 several minutes for an hour. Label once, over the stretch the question needs (the whole \
+                 recording if it is an hour or less). Give speakers \
                  only when the person said how many people speak. Labels are provisional (S2, by \
                  voice), never who the person is; transcript_get and search then show them, and a \
-                 segment can have no confident speaker. Each call replaces the labels and names of an \
+                 segment can have no confident speaker. A new call replaces the labels and names of an \
                  earlier call in every read, and labels of different calls are not linked. While the \
                  transcription still runs it is refused (BUSY): call job_status with the job in \
                  affected_ids and call again once that job has ended. It fails with a remediation when \
@@ -268,7 +269,8 @@ impl ToolName {
                  clear. Use it only for a name the person gave in this conversation for that label; \
                  never a name you inferred from a voice, the screen or the words. Reads then show it \
                  as the name with its label, named by the user, and search's speaker takes the name. \
-                 A later speakers call starts new labels without the names. Writes only inside the \
+                 Name speakers after the labelling call you will keep: a later speakers call replaces \
+                 the labels, and the names recorded on them do not carry over. Writes only inside the \
                  session."
             }
             Self::HandoffSkeleton => {
