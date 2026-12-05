@@ -541,7 +541,10 @@ impl Engine {
     /// [`EngineError::JobNotFound`], [`EngineError::JobBusy`] for a live job,
     /// [`EngineError::JobNotResumable`] for a succeeded, failed or cancelled
     /// one, [`EngineError::JobSessionNotOpen`] for a closed or expired
-    /// session, and every error of [`Engine::retranscribe`].
+    /// session, [`EngineError::JobRecordedWithAnotherRecognizer`] when the
+    /// recogniser changed since the job was recorded (nothing is recognised;
+    /// `job cancel` and the original command start afresh), and every error
+    /// of [`Engine::retranscribe`].
     pub async fn job_resume(
         &self,
         request: JobResumeRequest,
@@ -567,8 +570,12 @@ impl Engine {
             .await;
         }
         drop(store);
+        let job = request.job.clone();
         let outcome = self
-            .retranscribe(resumed_retranscription(session, &record, request))
+            .retranscribe_resuming(
+                resumed_retranscription(session, &record, request),
+                Some(&job),
+            )
             .await?;
         let status = self.job_status(outcome.job().job_id())?;
         Ok(JobResumeReport { outcome, status })

@@ -163,6 +163,7 @@ fn words(chunk: &PlannedChunk) -> Result<ProviderChunkOutput, SpeechRecognitionE
 struct Recognizer {
     recognitions: Arc<AtomicUsize>,
     fail_once_at: Arc<AtomicU64>,
+    decoding: AsrDecodingProfile,
 }
 
 impl Default for Recognizer {
@@ -178,7 +179,14 @@ impl Recognizer {
         Self {
             recognitions: Arc::new(AtomicUsize::new(0)),
             fail_once_at: Arc::new(AtomicU64::new(chunk)),
+            decoding: AsrDecodingProfile::R0V1,
         }
+    }
+
+    /// The same recogniser, saying it decodes with `decoding`.
+    const fn decoding_with(mut self, decoding: AsrDecodingProfile) -> Self {
+        self.decoding = decoding;
+        self
     }
 
     fn calls(&self) -> usize {
@@ -190,7 +198,10 @@ impl SpeechRecognizer for Recognizer {
     fn identity(
         &self,
     ) -> impl Future<Output = Result<RecognizerIdentity, SpeechRecognitionError>> + Send {
-        std::future::ready(identity())
+        std::future::ready(identity().map(|identity| RecognizerIdentity {
+            decoding: self.decoding,
+            ..identity
+        }))
     }
 
     fn recognize(
@@ -253,6 +264,12 @@ impl Harness {
     }
 
     fn engine(&self) -> Engine {
+        self.engine_with(self.recognizer.clone())
+    }
+
+    /// An engine over the same root with another recogniser, as after an
+    /// upgrade that changed what the recogniser is.
+    fn engine_with(&self, recognizer: Recognizer) -> Engine {
         Engine::new(
             EngineConfig {
                 session_root: SessionRootLocation::Explicit(self.root.path("sessions")),
@@ -262,7 +279,7 @@ impl Harness {
             },
             EnginePorts::new(Wall, FixedIdentifiers(AtomicU64::new(1)))
                 .with_media_tool_verifier(PassingMediaTools)
-                .with_speech_recognizer(self.recognizer.clone(), self.verifier.clone()),
+                .with_speech_recognizer(recognizer, self.verifier.clone()),
         )
     }
 
@@ -1388,5 +1405,95 @@ async fn a_real_whisper_run_interrupted_after_its_first_checkpoint_resumes() -> 
         control.revision().id(),
         "the same identities give the same revision"
     );
+    Ok(())
+}
+
+/// `0.4.1` (story Q7, #678): a job interrupted under one recogniser (here
+/// `r0-v1`, as before the upgrade) is not continued by another (`r0-v2`):
+/// `job resume` refuses it with `INVALID_ARGUMENT` before anything is
+/// recognised, whether or not the job published part of its revision. The
+/// remediation then works end to end: `job cancel` ends the job and seals
+/// what it published as stopped, and the original command runs afresh under
+/// the new recogniser without `BUSY`. Before, the resume silently ran a fresh
+/// job beside the one asked for (nothing published), or answered `BUSY` as if
+/// the interrupted job were running (part published).
+#[tokio::test]
+#[ignore = "requires FFmpeg and FFprobe on PATH"]
+async fn a_job_of_another_recogniser_is_refused_and_cancelling_it_lets_the_command_run()
+-> TestResult {
+    for (publication, published) in [
+        (vsift::RetranscribePublication::AtTheSeal, false),
+        (
+            vsift::RetranscribePublication::AsItGoes {
+                interval: std::time::Duration::ZERO,
+            },
+            true,
+        ),
+    ] {
+        let harness = Harness::new(Recognizer::failing_once_at(1))?;
+        let engine = harness.engine();
+        let clip = looped_clip(&harness.root, "F05-speech.mp4", 3)?;
+        let session = harness.session(&engine, clip).await?;
+        let mut first = request(&session, None, None);
+        first.publication = publication;
+        assert!(engine.retranscribe(first).await.is_err());
+        let store = harness.store()?;
+        let jobs = vsift_application::JobStore::session_jobs(&store, &session)?;
+        let job = match jobs.as_slice() {
+            [view] => view.record.job_id.clone(),
+            _ => return Err(format!("expected one job, found {}", jobs.len()).into()),
+        };
+        assert_eq!(engine.job_status(&job)?.state(), JobState::Interrupted);
+
+        let upgraded = Recognizer::default().decoding_with(AsrDecodingProfile::R0V2);
+        let engine = harness.engine_with(upgraded.clone());
+        let refused = engine
+            .job_resume(JobResumeRequest {
+                job: job.clone(),
+                cancellation: Cancellation::new(),
+                progress: ProgressObserver::none(),
+                admission: vsift::AdmissionWait::Immediate,
+                publication,
+            })
+            .await
+            .err()
+            .ok_or("the job of another recogniser was resumed")?;
+        assert_eq!(
+            refused,
+            EngineError::JobRecordedWithAnotherRecognizer {
+                session: session.clone(),
+                job: job.clone(),
+            }
+        );
+        assert_eq!(refused.failure_code(), FailureCode::InvalidArgument);
+        assert_eq!(refused.retry_after_ms(), None);
+        assert_eq!(upgraded.calls(), 0, "nothing is recognised");
+        assert_eq!(engine.job_status(&job)?.state(), JobState::Interrupted);
+        assert_eq!(
+            vsift_application::JobStore::session_jobs(&store, &session)?.len(),
+            1,
+            "no fresh job was started beside it"
+        );
+
+        let cancelled = engine.job_cancel(&job)?;
+        assert_eq!(cancelled.outcome(), JobCancelOutcome::Cancelled);
+        assert!(!cancelled.revision_left_open());
+        let mut again = request(&session, None, None);
+        again.publication = publication;
+        let rerun = engine.retranscribe(again).await?;
+        assert!(!rerun.job().resumed());
+        assert_ne!(rerun.job().job_id(), &job);
+        let run = match rerun.revision().provenance() {
+            vsift::TranscriptProvenance::LocalAsr(run) => run.clone(),
+            vsift::TranscriptProvenance::Imported { .. } => {
+                return Err("the rerun recorded an import".into());
+            }
+        };
+        assert_eq!(run.decoding(), AsrDecodingProfile::R0V2);
+        // What the cancelled job published was sealed as stopped and kept:
+        // the rerun's revision comes after it.
+        let expected_number = if published { 2 } else { 1 };
+        assert_eq!(rerun.revision().number(), expected_number);
+    }
     Ok(())
 }

@@ -1317,6 +1317,7 @@ member of the status is unchanged; `session list`, `renew` and `close` do not li
 | No session of the root holds the job (also a missing root) | `INVALID_ARGUMENT` (fixed remediation) |
 | `job resume` of a succeeded, failed or cancelled job | `INVALID_ARGUMENT` (the job in `affected_ids`) |
 | `job resume` of a job whose session is closed or expired | `INVALID_ARGUMENT` (the session and job in `affected_ids`; a closed or expired session cannot be renewed, so open a new session with `ingest` and run the request there) |
+| `job resume` of a job recorded with another recogniser: the whisper.cpp build, the model, the decoding profile or the threads changed since it was recorded, as after the upgrade to `0.4.1` (`r0-v2`) (`0.4.1`) | `INVALID_ARGUMENT` (exit 2; the session and job in `affected_ids`; nothing is recognised or changed; the suggested command is the job's `job cancel`, which seals what it published as stopped, then the original command starts afresh). Before `0.4.1` such a resume started a fresh job beside it, or answered `BUSY` as if the job were running |
 | `job resume` of a job a process owns now | `BUSY` (the job in `affected_ids`, `retry_after_ms` 2000) |
 | `job resume` interrupted by Ctrl-C/`SIGTERM` | `CANCELLED` (exit 6; the session and job named, `job resume` suggested again) |
 | `job cancel` while an owner appeared meanwhile, or the state lock stayed busy | `BUSY` |

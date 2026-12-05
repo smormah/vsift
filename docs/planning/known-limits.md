@@ -273,6 +273,7 @@ Each entry has these fields:
 | [L-274](#l-274) | A spliced revision can mix segments heard by two models (the larger one and `base`); the full JSON names each segment's model, but the brief view, `search` and the readable text show only that a segment was carried | correctness | low | `0.4.0` (Q2) | none | open |
 | [L-275](#l-275) | Over MCP, one `speakers` call labels at most 60 minutes, and a later call replaces the earlier labels and their names in every read; labelling a longer stretch as one record needs the CLI | contract/UX | low | `0.4.1` | [#676](https://github.com/smormah/vsift/issues/676) | accepted residual |
 | [L-276](#l-276) | Recogniser loops are flagged when a transcript is read, not prevented: on noisy audio the recogniser still writes invented sentences, and only three or more consecutive copies, or a segment looping on its own words, are flagged; other loop shapes are not, and a real chant is | accuracy/ASR | medium | `0.4.1` (prevention) | [#678](https://github.com/smormah/vsift/issues/678) | open |
+| [L-277](#l-277) | A transcription blocked by an interrupted job's open revision is told `BUSY`, "a transcription of the session is running", although the job is not running; the remediation says how to tell and what to do | contract/UX | low | after the launch (`1.0`) | none yet | open |
 | [L-242](#l-242) | The six workflows, the Claude Code plugin, `vsift skill install` and the help's ready-made outcomes are untried by agents until the 0.3.0 cut: the text ships and its commands are held to the CLI by tests, but how agents follow it is unmeasured; C-04, the cold scenario that asks for a bug report, first runs in batch 3 at the cut and has no baseline | process/CI | low | 0.3.0 cut | none | open |
 | [L-205](#l-205) | One diarization hears at most two hours (it holds the whole stretch in memory, about 1 GiB an hour); a longer recording is labelled a part at a time, and labels of two parts are not linked | performance | medium | `0.3.0` (speaker labels) | [#108](https://github.com/smormah/vsift/issues/108) | open |
 | [L-206](#l-206) | Speaker-label accuracy rests on synthetic voices and two real recordings, both NASA space-to-ground links | accuracy/ASR | medium | `0.3.0` (speaker labels) | [#108](https://github.com/smormah/vsift/issues/108) | open |
@@ -6131,6 +6132,18 @@ arrived.**
   hides speech as silence) is recorded for `1.0` beside L-188; a lower no-speech threshold was rejected because a pass it
   drops is recorded as neither text nor a gap. The hosted measurement on the real-media campaign is in
   [`real-media-set.md`](real-media-set.md).
+
+### L-277
+
+**A transcription refused because an interrupted job holds the session's open revision is told that a transcription is running (`0.4.1` story Q7, 2026-12-05).**
+
+- **What:** since `0.3.0` a long transcription publishes its revision as it goes, and an interrupted one keeps that revision open until it is resumed or cancelled. When the open revision belongs to a job that another request cannot continue (the recogniser changed since it was recorded: a whisper.cpp build, model, decoding profile or thread count, as for every job interrupted before `0.4.1`), `transcript retranscribe` answers `BUSY` (`TranscriptionRunning`), "a transcription of the session is running", naming the interrupted job. Nothing is running, and waiting never helps.
+- **Evidence:** the engine test `a_job_of_another_recogniser_is_refused_and_cancelling_it_lets_the_command_run` (`engine_jobs`) and the probe behind it (2026-12-05): before Q7, `job resume` of such a job gave the same `BUSY`, or, when the job had published nothing, silently ran a fresh job. Q7 fixed `job resume` (`INVALID_ARGUMENT`, `job cancel` suggested); `transcript retranscribe` still gives `BUSY`.
+- **Impact: low by the rubric:** it needs a job interrupted with part of its revision published, then an upgrade or a changed recogniser before it is resumed; the answer names the job, and its remediation now says what to do.
+- **Why:** the refusal comes from the open-revision check, which reports any holder that has not ended as running. Telling an interrupted holder apart changes which published condition a code answers, which is not additive within v1 ([L-127](#l-127)), and was kept out of the launch release by the planner (2026-12-05).
+- **Mitigation:** the `BUSY` remediation's last sentence (since `0.4.1`): if `job status` reports the job interrupted, nothing is running; continue it with `vsift job resume <job>` (which, for a job of another recogniser, refuses and suggests `job cancel`) or end it with `vsift job cancel <job>`, which seals what it published as stopped.
+- **Next step:** after the launch, answer an interrupted holder with its own remediation (the issue the coordinator files).
+- **Owner:** after the launch (`1.0`). **Issue:** none yet. **Status:** open. **Review:** pending.
 
 ### L-205
 
