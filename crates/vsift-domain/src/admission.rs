@@ -40,52 +40,32 @@ const UNKNOWN_PARALLELISM_THREADS: NonZeroU16 = match NonZeroU16::new(4) {
     None => NonZeroU16::MIN,
 };
 
-/// Inference threads of an OCR reading on a machine of fewer than
-/// [`SCREEN_TEXT_THREADS_WIDE`] threads, or of unknown parallelism: two, so a
-/// reading and a frame extraction fit a desktop root together.
-pub const SCREEN_TEXT_THREADS_NARROW: NonZeroU16 = match NonZeroU16::new(2) {
-    Some(threads) => threads,
-    None => NonZeroU16::MIN,
-};
-
-/// Inference threads of an OCR reading on a machine of at least this many
-/// threads, where the root leaves room: four. `vsift ocr` measured 21 to 24%
-/// faster at four threads than at two on a six-core machine, and no slower on
-/// four threads over two physical cores (ADR 0030, the 0.4.1 note). More than
-/// four is not measured, so it is never the default.
-pub const SCREEN_TEXT_THREADS_WIDE: NonZeroU16 = match NonZeroU16::new(4) {
+/// Inference threads of an OCR reading that names none: two, so a reading
+/// and a frame extraction fit a desktop root together.
+///
+/// Q8 (0.4.1) measured more and kept two. Three and four threads were slower
+/// than two on hosted four-thread runners of two physical cores, and four was
+/// 21 to 24% faster only on a six-core machine. A machine's physical cores are
+/// not known without platform code, so the default does not follow the machine
+/// (ADR 0030, the 0.4.1 note; known limit L-271).
+pub const SCREEN_TEXT_THREADS: NonZeroU16 = match NonZeroU16::new(2) {
     Some(threads) => threads,
     None => NonZeroU16::MIN,
 };
 
 /// The default inference threads, and so the admission weight of every
-/// read, of an `ocr` or `clocks` call on a root of `capacity` (0.4.1, Q8):
-/// [`SCREEN_TEXT_THREADS_WIDE`] when the machine has at least that many
-/// threads, else [`SCREEN_TEXT_THREADS_NARROW`]. On a root of three units or
-/// more it leaves one unit free ([`leaving_one_free`]), so an evidence call
-/// (`frame get`, a crop, a clip) running beside the reading is admitted, as it
-/// was beside the two-thread default before; a smaller root gets at most its
-/// whole capacity, so the default always fits the root it runs in. A caller
-/// who wants every unit for the reading asks for it with `--threads`.
+/// read, of an `ocr` or `clocks` call on a root of `capacity`:
+/// [`SCREEN_TEXT_THREADS`], or the root's whole capacity when it is smaller,
+/// so the default always fits the root it runs in. Before 0.4.1 a root of one
+/// unit refused every `ocr` call that named no threads.
 ///
 /// Unlike a recognizer's threads the count is not part of what is read:
 /// the OCR engine build is the runner's and models' digests, and readings
-/// were byte-identical at one, two and four threads on every system measured.
+/// were byte-identical at one, two, three and four threads on every system
+/// measured.
 #[must_use]
-pub fn screen_text_threads(parallelism: Option<NonZeroUsize>, capacity: NonZeroU16) -> NonZeroU16 {
-    let wide = parallelism
-        .is_some_and(|threads| threads.get() >= usize::from(SCREEN_TEXT_THREADS_WIDE.get()));
-    let threads = if wide {
-        SCREEN_TEXT_THREADS_WIDE
-    } else {
-        SCREEN_TEXT_THREADS_NARROW
-    };
-    let room = if capacity.get() >= 3 {
-        leaving_one_free(capacity)
-    } else {
-        capacity
-    };
-    threads.min(room)
+pub fn screen_text_threads(capacity: NonZeroU16) -> NonZeroU16 {
+    SCREEN_TEXT_THREADS.min(capacity)
 }
 
 /// The recognizer threads, and so the admission weight, of one whisper.cpp
@@ -359,36 +339,14 @@ mod tests {
         Ok(())
     }
 
-    /// Q8 (0.4.1): four threads where the machine has four or more, else
-    /// two; one unit left free on a root of three units or more, and never
-    /// more than the root's capacity.
+    /// Q8 (0.4.1): two threads, and never more than the root's capacity.
     #[test]
-    fn screen_text_threads_follow_the_machine_and_leave_a_unit_free() -> Result<(), &'static str> {
+    fn screen_text_threads_are_two_and_fit_the_root() -> Result<(), &'static str> {
         let capacity = |value| NonZeroU16::new(value).ok_or("zero");
-        let cores = |value| NonZeroUsize::new(value).ok_or("zero");
-        for (parallelism, root, expected) in [
-            // A desktop root: one unit stays free for evidence calls.
-            (Some(cores(6)?), capacity(4)?, 3),
-            (Some(cores(4)?), capacity(4)?, 3),
-            (Some(cores(3)?), capacity(4)?, 2),
-            (Some(cores(1)?), capacity(4)?, 2),
-            (None, capacity(4)?, 2),
-            // A wide worker root: four, the most measured.
-            (Some(cores(32)?), capacity(64)?, 4),
-            (Some(cores(8)?), capacity(5)?, 4),
-            (Some(cores(2)?), capacity(64)?, 2),
-            // Small roots: never more than the capacity.
-            (Some(cores(8)?), capacity(3)?, 2),
-            (Some(cores(8)?), capacity(2)?, 2),
-            (Some(cores(8)?), capacity(1)?, 1),
-            (None, capacity(1)?, 1),
-        ] {
-            let threads = screen_text_threads(parallelism, root);
-            assert_eq!(threads.get(), expected, "{parallelism:?} {root}");
+        for (root, expected) in [(capacity(64)?, 2), (capacity(4)?, 2), (capacity(2)?, 2), (capacity(1)?, 1)] {
+            let threads = screen_text_threads(root);
+            assert_eq!(threads.get(), expected, "{root}");
             assert!(threads <= root);
-            if root.get() >= 3 {
-                assert!(threads < root, "no unit left free on {root}");
-            }
         }
         Ok(())
     }

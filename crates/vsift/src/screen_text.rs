@@ -44,8 +44,8 @@ use vsift_domain::{
     CandidateOmission, CursorError, DEFAULT_READ_PERIOD_MICROS, FailureCode,
     MAX_READ_PERIOD_MICROS, MIN_READ_PERIOD_MICROS, MediaTime, ReadTarget, ScreenTextCoverage,
     ScreenTextError, ScreenTextIndex, ScreenTextProfile, ScreenTextProvider, SessionArtifactKind,
-    SessionId, TimeRange, VisualCandidateId, VisualCoverageGap, VisualStreamError, plan_reads,
-    screen_text_threads,
+    SCREEN_TEXT_THREADS, SessionId, TimeRange, VisualCandidateId, VisualCoverageGap, VisualStreamError,
+    plan_reads, screen_text_threads,
 };
 use vsift_infrastructure::{
     BoundSource, ExecutableResolutionError, ExecutableResolver, FfmpegFrameExtractor, FfmpegMedia,
@@ -69,6 +69,10 @@ use crate::{
 const CALL_DEADLINE: Duration = Duration::from_secs(300);
 /// How often a commit that lost a race with another writer is merged and retried.
 const MAX_COMMIT_ATTEMPTS: usize = 3;
+/// Inference threads unless the caller chooses: two
+/// ([`vsift_domain::SCREEN_TEXT_THREADS`]), or the root's whole capacity when
+/// it is smaller.
+pub const DEFAULT_OCR_THREADS: u16 = SCREEN_TEXT_THREADS.get();
 /// The runner's name on `PATH`.
 pub const OCR_RUNNER_NAME: &str = "vsift-ocr-runner";
 /// The longest range one call plans: four hours, the longest source.
@@ -115,10 +119,8 @@ pub struct ScreenTextRequest {
     pub max_frames: Option<u16>,
     /// The runner executable for this call only; `None` resolves it.
     pub runner: Option<PathBuf>,
-    /// Inference threads, 1 to the root's admission capacity; `None` for the
-    /// machine's default ([`vsift_domain::screen_text_threads`]: four on a
-    /// machine of four threads or more, else two, leaving a unit of the root
-    /// free).
+    /// Inference threads, 1 to the root's admission capacity; `None` for
+    /// [`DEFAULT_OCR_THREADS`], or the root's whole capacity when it is smaller.
     pub threads: Option<NonZeroU16>,
     /// Whether the call may analyse visual windows itself.
     pub windows: ScreenTextWindows,
@@ -271,14 +273,12 @@ const fn read_failure_code(error: ScreenTextReadError) -> FailureCode {
     }
 }
 
-/// The inference threads of an `ocr` or `clocks` call that names none: four
-/// on a machine of four threads or more, else two, leaving one unit of the
-/// root's capacity free on a root of three units or more
-/// ([`screen_text_threads`]). The machine's parallelism is read here, at the
-/// call, because the domain rule is pure.
+/// The inference threads of an `ocr` or `clocks` call that names none:
+/// [`DEFAULT_OCR_THREADS`], or the root's whole capacity when it is smaller
+/// ([`screen_text_threads`]).
 pub(crate) fn default_screen_text_threads(store: &FilesystemSessionStore) -> NonZeroU16 {
     let capacity = NonZeroU16::new(store.admission_capacity()).unwrap_or(NonZeroU16::MIN);
-    screen_text_threads(std::thread::available_parallelism().ok(), capacity)
+    screen_text_threads(capacity)
 }
 
 const fn stop_failure_code(stop: ScreenTextStop) -> FailureCode {

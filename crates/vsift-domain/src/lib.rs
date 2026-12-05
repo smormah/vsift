@@ -38,8 +38,7 @@ use std::time::Duration;
 pub use admission::{
     ADMISSION_RETRY_AFTER, AdmissionBudget, AdmissionBudgetError, AdmissionDecision, AdmissionWait,
     MAX_ADMISSION_WAIT, MAX_RECOGNIZER_THREADS, QUEUED_ADMISSION_POLL, QUEUED_YIELD_POLL,
-    QUEUED_YIELD_WAIT, RecognitionShare, SCREEN_TEXT_THREADS_NARROW, SCREEN_TEXT_THREADS_WIDE,
-    SINGLE_STAGE_WEIGHT, VISUAL_WINDOW_WEIGHT, leaving_one_free, recognizer_threads,
+    QUEUED_YIELD_WAIT, RecognitionShare, SCREEN_TEXT_THREADS, SINGLE_STAGE_WEIGHT, VISUAL_WINDOW_WEIGHT, leaving_one_free, recognizer_threads,
     screen_text_threads,
 };
 pub use agent_skill::{

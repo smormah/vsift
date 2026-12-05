@@ -2453,12 +2453,13 @@ frame): a call that fills it stops as `index_full`, and a call with no room, or 
 already holds 64 index revisions, reads nothing and fails with `RESOURCE_LIMIT` before the runner
 reads a frame. A session's index so holds at most 64 calls' frames (L-202). `--threads` is the runner's inference threads,
 taken from the session root's admission capacity like a transcription's, a batch of frames at a time.
-**The default (since `0.4.1`; 2 before):** 4 on a machine with 4 or more threads, else 2, and never more than the
-root's capacity less one unit on a root of 3 units or more (all of it on a smaller root). On a desktop root of 4 units
-that is 3 threads, so a `frame get`, crop or clip runs beside the reading as it did beside the old default. When
-nothing else runs on the root, `--threads 4` reads faster (21 to 24% at 1080p and 1440p on a six-core machine). The
-count is not part of the engine build and does not change what is read: readings were byte-identical at 1, 2 and 4
-threads (ADR 0030, the note of 0.4.1). `clocks` uses the same default. **A later batch the root cannot admit** (other
+**The default** is 2, or the root's whole capacity when that is smaller (since `0.4.1`; before, a root of 1 unit
+refused every call that named no threads with `RESOURCE_LIMIT`). On a desktop root of 4 units a `frame get`, crop or
+clip runs beside a default reading. **More threads are not always faster:** `--threads 4` read 21 to 24% faster on
+a six-core machine, but 3 and 4 threads were up to 19% slower than 2 on machines with 2 physical cores and 4 hardware
+threads, a shape many laptops have. Try it on the machine at hand. The count is not part of the engine build and does
+not change what is read: readings were byte-identical at 1 to 4 threads (ADR 0030, the note of 0.4.1). `clocks` uses
+the same default. **A later batch the root cannot admit** (other
 calls took the room between two batches) ends the call as an engine stop: what was read is committed, the batch's
 frames stay pending, and the result is `partial` with `stopped` `engine_failed`, though the runner did not fail
 ([L-278](../planning/known-limits.md#l-278)); running `ocr` again continues from the pending frames. Only

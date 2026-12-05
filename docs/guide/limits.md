@@ -163,9 +163,10 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   in a compressed recording, a frame taken while the screen moves can turn a digit into a different one, and
   enlarging the picture does not bring it back. Read numbers from a frame where the screen has settled, and check them
   against a neighbouring frame (`frame neighbours`) or the transcript.
-- **`ocr` shares the machine with your other calls** (new in 0.4.1). It reads with 3 threads on a computer with 4 or
-  more (2 on a smaller one), so one unit stays free and `frame get`, a crop or a clip still runs beside it. When nothing
-  else is running, `--threads 4` reads faster. If other calls take the room between two batches of frames, the call ends
+- **`ocr` shares the machine with your other calls.** It reads with 2 threads, so `frame get`, a crop or a clip
+  still runs beside it. `--threads 4` can read faster on a computer with 4 or more physical cores, and slower on one
+  with 2 cores and 4 hardware threads, which many laptops have: try it on yours. If other calls take the room
+  between two batches of frames, the call ends
   early with `stopped` `engine_failed` and keeps what it read, though nothing failed
   ([L-278](../planning/known-limits.md#l-278)). Run `ocr` again: it carries on from the frames it hadn't
   read.

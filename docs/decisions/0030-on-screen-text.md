@@ -338,29 +338,46 @@ systems, and a frame read alone and in a run of eight gave the same lines.
 frame in run 47216675113 and 2.12 s in run 47221649528, so a comparison holds only within one run; the numbers above
 are each from one run.
 
-## Note of 2026-12-05: the default threads follow the machine (0.4.1, story Q8; L-271)
+## Note of 2026-12-05: the default threads stay two and fit the root (0.4.1, story Q8; L-271)
 
-Why: a reading's time is the cost a user notices first ([L-271](../planning/known-limits.md#l-271)). On a six-core
-machine (LOKI, 5 Dec 2026, one session, three rounds a build), `vsift ocr` read 21 to 24% faster at four threads than at
-two (2.69 to 2.12 s a frame at 1920x1080, 4.00 to 3.06 s at 2560x1440). The note of 2026-12-04 found four threads no
-faster on the two-core hosted runners, and no slower.
+Why: a reading's time is the cost a user notices first ([L-271](../planning/known-limits.md#l-271)), and story Q8
+aimed at 30% faster with the same output. On a six-core machine (LOKI, 5 Dec 2026, one session, three rounds a build),
+`vsift ocr` read 21 to 24% faster at four threads than at two (2.69 to 2.12 s a frame at 1920x1080, 4.00 to 3.06 s at
+2560x1440). So Q8 first made the default follow the machine: four threads on a machine of four or more, less a unit
+left free on the root, which is three on a desktop root.
 
-**The decision.** When a call names no `--threads`, `ocr` and `clocks` read with four threads on a machine with four or
-more, else two, never more than the root's capacity less one unit on a root of three units or more, and never more than
-the whole capacity on a smaller root (`vsift_domain::screen_text_threads`). On a desktop root of four units that is three.
+**The gate refused it.** `P16 OCR runner`, `checks=timing`, run 47576446389 at `846a7458`: `vsift ocr` end to end, one
+call of 12 frames at each setting on hosted runners of four hardware threads, seconds a frame:
 
-- **Why not four on a desktop root:** admission is taken a batch of eight frames at a time. A reading that held every
-  unit would answer `BUSY` to a `frame get`, crop or clip for a whole batch, 15 to 25 s, longer than the CLI's two
-  automatic retries. An assistant often runs those beside `ocr`. The free unit keeps them working, as they did beside
-  the old default of two.
+| System | Size | 2 threads | 3 threads | 4 threads | 3 against 2 |
+| --- | --- | --- | --- | --- | --- |
+| Linux x64 | 1920x1080 | 1.939 | 2.301 | 2.042 | 19% slower |
+| Linux x64 | 2560x1440 | 3.116 | 3.669 | 3.515 | 18% slower |
+| Windows x64 | 1920x1080 | 1.935 | 2.163 | 2.022 | 12% slower |
+| Windows x64 | 2560x1440 | 3.134 | 3.467 | 3.203 | 11% slower |
+
+The runner timed on its own in the same run (medians of several runs) agrees, and on macOS (three cores) three
+threads was slower than two as well. Such a runner is probably two physical cores with two hardware threads each; the
+gain on LOKI came from six physical cores.
+
+**The decision (the planner, 5 Dec 2026).** When a call names no `--threads`, `ocr` and `clocks` read with two
+threads, or the root's whole capacity when that is smaller (`vsift_domain::screen_text_threads`).
+
+- **Why not a rule on the machine:** the standard library counts hardware threads, not physical cores. A rule on
+  hardware threads would slow the many machines of two cores and four threads, and a rule at eight or more would miss
+  six-core machines like LOKI and still catch four-core, eight-thread ones. Counting physical cores needs platform code
+  or a new dependency, so it is the open lever for thread count (L-271), not part of `0.4.1`.
+- **A later rule should leave a unit free on a desktop root:** admission is taken a batch of eight frames at a time. A
+  reading that held every unit would answer `BUSY` to a `frame get`, crop or clip for a whole batch, 15 to 25 s, longer
+  than the CLI's two automatic retries. An assistant often runs those beside `ocr`.
 - **What is read is unchanged.** The thread count is not part of the engine build (the runner's and models' digests).
-  Readings were byte-identical at one, two and four threads on all three hosted systems and on LOKI.
+  Readings were byte-identical at one to four threads on the hosted systems and on LOKI.
 - **A later batch the root cannot admit** (other calls took the room between two batches) ends the call as any engine
   stop does: what was read is committed and the batch's frames stay pending (`partial`, `stopped` `engine_failed`).
-  This was the answer before, at any thread count, and a test now pins it. Only a first batch not admitted fails with
-  `BUSY`.
+  This was the answer before, at any thread count, and a test now pins it (L-278). Only a first batch not admitted
+  fails with `BUSY`.
 - **Before 0.4.1** a root of one unit refused an `ocr` call that named no threads (`RESOURCE_LIMIT`), because the fixed
-  default of two exceeded it.
+  default of two exceeded it. The default now fits the root.
 
 **Not taken: reading each identical line once.** A line image byte-identical to one already read in the same runner
 run (eight frames) would reuse that reading, unchanged by construction, but only in a new runner release. Before
