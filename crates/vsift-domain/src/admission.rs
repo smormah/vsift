@@ -343,7 +343,12 @@ mod tests {
     #[test]
     fn screen_text_threads_are_two_and_fit_the_root() -> Result<(), &'static str> {
         let capacity = |value| NonZeroU16::new(value).ok_or("zero");
-        for (root, expected) in [(capacity(64)?, 2), (capacity(4)?, 2), (capacity(2)?, 2), (capacity(1)?, 1)] {
+        for (root, expected) in [
+            (capacity(64)?, 2),
+            (capacity(4)?, 2),
+            (capacity(2)?, 2),
+            (capacity(1)?, 1),
+        ] {
             let threads = screen_text_threads(root);
             assert_eq!(threads.get(), expected, "{root}");
             assert!(threads <= root);

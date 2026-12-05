@@ -42,10 +42,10 @@ use vsift_application::{
 };
 use vsift_domain::{
     CandidateOmission, CursorError, DEFAULT_READ_PERIOD_MICROS, FailureCode,
-    MAX_READ_PERIOD_MICROS, MIN_READ_PERIOD_MICROS, MediaTime, ReadTarget, ScreenTextCoverage,
-    ScreenTextError, ScreenTextIndex, ScreenTextProfile, ScreenTextProvider, SessionArtifactKind,
-    SCREEN_TEXT_THREADS, SessionId, TimeRange, VisualCandidateId, VisualCoverageGap, VisualStreamError,
-    plan_reads, screen_text_threads,
+    MAX_READ_PERIOD_MICROS, MIN_READ_PERIOD_MICROS, MediaTime, ReadTarget, SCREEN_TEXT_THREADS,
+    ScreenTextCoverage, ScreenTextError, ScreenTextIndex, ScreenTextProfile, ScreenTextProvider,
+    SessionArtifactKind, SessionId, TimeRange, VisualCandidateId, VisualCoverageGap,
+    VisualStreamError, plan_reads, screen_text_threads,
 };
 use vsift_infrastructure::{
     BoundSource, ExecutableResolutionError, ExecutableResolver, FfmpegFrameExtractor, FfmpegMedia,
