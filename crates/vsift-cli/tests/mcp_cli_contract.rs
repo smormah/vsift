@@ -162,6 +162,8 @@ fn initialize_and_the_tool_list_are_the_published_contract() -> TestResult {
         "pixels_inspected",
         "handoff_check",
         "session_close",
+        "speakers",
+        "name_speaker",
     ] {
         assert!(instructions.contains(needed), "instructions lack {needed}");
     }
@@ -250,6 +252,91 @@ fn failures_are_tool_errors_and_only_an_unknown_tool_is_a_protocol_error() -> Te
         fs::read_dir(root.sessions())?.count(),
         before,
         "the refusal wrote something"
+    );
+    assert!(client.close()?.success());
+    Ok(())
+}
+
+/// The Q3b amendment of ADR 0039: `speakers` labels at most 60 minutes in one
+/// call, refused before any command runs, without repeating the values; within
+/// the bound it answers what `transcript speakers` answers for the same range;
+/// and `name_speaker` takes a name or `clear`, never both.
+#[test]
+fn speakers_is_bounded_and_name_speaker_takes_a_name_or_clear() -> TestResult {
+    let root = OwnedRoot::new()?;
+    seed_session(&root)?;
+    let mut client = root.client()?;
+
+    let result = client.call(
+        "speakers",
+        json!({"session": SESSION, "from_us": 7, "to_us": 3_600_000_008_u64}),
+    )?;
+    assert_eq!(result["isError"], true, "{result}");
+    let envelope = &result["structuredContent"];
+    assert_eq!(envelope["command"], "transcript.speakers");
+    assert_eq!(envelope["error"]["code"], "INVALID_ARGUMENT");
+    assert!(
+        envelope["error"]["remediation"][0]["summary"]
+            .as_str()
+            .is_some_and(|summary| summary.contains("at most 60 minutes")),
+        "{envelope}"
+    );
+    assert!(!result.to_string().contains("3600000008"), "{result}");
+
+    // Within the bound the CLI answers, here that the session has no
+    // transcript to label, exactly as for a person.
+    let within = client.envelope(
+        "speakers",
+        json!({"session": SESSION, "from_us": 0, "to_us": 3_600_000_000_u64, "speakers": 2}),
+    )?;
+    assert_eq!(within["status"], "failed", "{within}");
+    assert_eq!(
+        within,
+        root.cli(&[
+            "transcript",
+            "speakers",
+            SESSION,
+            "--from",
+            "0",
+            "--to",
+            "3600000000",
+            "--speakers",
+            "2",
+        ])?
+    );
+
+    let planted = "planted-name-5c1e";
+    let both = client.call(
+        "name_speaker",
+        json!({"session": SESSION, "label": "S2", "name": planted, "clear": true}),
+    )?;
+    assert_eq!(both["isError"], true, "{both}");
+    assert_eq!(
+        both["structuredContent"]["command"],
+        "transcript.name-speaker"
+    );
+    assert_eq!(
+        both["structuredContent"]["error"]["code"],
+        "INVALID_ARGUMENT"
+    );
+    assert!(!both.to_string().contains(planted), "{both}");
+
+    let unlabelled = client.envelope(
+        "name_speaker",
+        json!({"session": SESSION, "label": "S2", "name": "Alice Example"}),
+    )?;
+    assert_eq!(unlabelled["status"], "failed", "{unlabelled}");
+    assert_eq!(
+        unlabelled,
+        root.cli(&[
+            "transcript",
+            "name-speaker",
+            SESSION,
+            "--label",
+            "S2",
+            "--name",
+            "Alice Example",
+        ])?
     );
     assert!(client.close()?.success());
     Ok(())

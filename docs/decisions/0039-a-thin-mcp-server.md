@@ -14,6 +14,7 @@
   [L-043](../planning/known-limits.md#l-043). Refines [ADR 0022](0022-agent-skill-and-named-client-qualification.md)
   (the skill's command policy, which the server follows) and meets [ADR 0033](0033-progress-during-long-transcriptions.md)
   (`job start`, its modes, and reads of an open revision).
+- Amended 2026-12-05 by story Q3b (speaker labels and names over MCP; [below](#amendment-2026-12-05-speaker-labels-and-names-over-mcp-q3b)).
 - Tracking: story Q3 of `0.4.0` (cut target 2026-12-11). Register entries L-266 to L-269 are proposed in
   section 13; each is added by the pull request that builds what it limits.
 
@@ -137,6 +138,8 @@ server's name in front (Claude Code shows `mcp__vsift__search`).
 | `session_status` | `session status <session>` | free | The first call after a context reset. |
 | `session_close` | `session close <session>` | free | Ends the investigation's own disposable session. |
 
+*(Note, 2026-12-05: two tools are added, `speakers` and `name_speaker`; [the Q3b amendment](#amendment-2026-12-05-speaker-labels-and-names-over-mcp-q3b).)*
+
 That is the brief's seven operations, plus `job_status` (the progress half of the transcription),
 `handoff_skeleton`, and the two session calls that keep the disposable lifecycle in the agent's hands
 (decision D4). Every other command stays reachable from the CLI and the skill only (section 11).
@@ -227,7 +230,8 @@ The server follows the skill's policy (ADR 0022 and ADR 0038):
   on-screen text in this conversation"), as the skill's own gate is its text, and the client's approval
   of each call. Without `ocr`, `ocr_search` would find nothing in a session the agent opened. Every other
   `explicit` command (`session renew`, `session retain`, `transcript name-speaker`, `clocks`) stays in the
-  CLI (L-268).
+  CLI (L-268). *(Note, 2026-12-05: `transcript name-speaker` is admitted as `name_speaker` under the same
+  exception, its description the gate; [the Q3b amendment](#amendment-2026-12-05-speaker-labels-and-names-over-mcp-q3b).)*
 - **Paths and every other value from the client are untrusted input** under the same rules as CLI
   arguments: the child validates them exactly as it validates a person's, plus the absolute-path rule.
 
@@ -310,7 +314,8 @@ Both are follow-ups.
 - **`outputSchema`** for each tool.
 - **More commands:** `candidates`, `changes`, `frame neighbours`, `frame burst`, `crop`, `audio`,
   `transcript speakers`, `bundle search`, `setup check`, `setup plan`, `transcript retranscribe` with a
-  range; `ingest --url` and `--recorded-at`; the other `explicit` commands (L-268).
+  range; `ingest --url` and `--recorded-at`; the other `explicit` commands (L-268). *(Note, 2026-12-05:
+  `transcript speakers` and `transcript name-speaker` leave this list; [the Q3b amendment](#amendment-2026-12-05-speaker-labels-and-names-over-mcp-q3b).)*
 - **Writing client configuration:** `vsift skill install` or a printed snippet, and a plugin `.mcp.json`.
 - **Any network transport.**
 
@@ -593,3 +598,68 @@ server with conditions. The accepted text above stays; these notes amend it.
 `closing_the_connection_stops_a_running_command_cleanly` and `a_cancelled_call_stops_its_command_cleanly`
 (a long `ingest` copy stands in for a provider's work: only a clean cancellation removes its partial copy,
 which a kill leaves); and `over_mcp_frame_get_attaches_the_frame_it_names` in `evidence_cli_contract.rs`.
+
+## Amendment, 2026-12-05: speaker labels and names over MCP (Q3b)
+
+**Why.** The maintainer asked on 2026-12-04 for speaker naming in `0.4.0`. The CLI has labelled speakers
+(`transcript speakers`) and recorded the person's names for them (`transcript name-speaker`) since `0.3.0`
+(ADR 0031), but this server exposed neither (L-268), so an assistant using `vsift mcp` could not label or
+name speakers, which other video tools offer over MCP. The planner ruled on the design note on
+2026-12-05. The accepted text above stays; this amendment adds to sections 3, 7 and 11.
+
+**Section 3, two more tools:**
+
+| Tool | Runs | Class | Notes |
+| --- | --- | --- | --- |
+| `speakers` | `transcript speakers <session> --from --to` | free | `from_us` and `to_us` **required, at most 60 minutes apart**; optional `speakers` (1 to 16) and `revision`. No engine or model path: the managed install only, as for `ocr`. |
+| `name_speaker` | `transcript name-speaker <session> --label (--name \| --clear)` | **explicit** | `label`, then exactly one of `name` and `clear` `true`; optional `revision`. Writes only inside the session. |
+
+**The blocking question (section 6).** An MCP call holds the assistant until it ends, and diarization is not
+instant: about a twelfth of the range on a hosted Linux runner (4.7 minutes for an hour, 9.2 for two hours)
+and up to about a seventh on Windows and macOS (`docs/planning/speaker-labels-evaluation.md` sections 6.3
+and 6.4, runs 39567789710 and 39527538316). Three shapes were weighed:
+
+- **(a) A bounded range per call: chosen,** with the bound at 60 minutes, so that most meetings and demos are
+  labelled as one record in one call of about 5 to 8 minutes. The server refuses a longer range before any
+  command runs (`INVALID_ARGUMENT`, a fixed remediation that names the CLI's two-hour cap and repeats no
+  value). The deadline is the CLI's own diarization deadline for 60 minutes (130 minutes) plus a margin:
+  135 minutes. The cost is [L-275](../planning/known-limits.md#l-275): a later call's record replaces the
+  earlier one in every read, names included, and labels of different calls are not linked (L-205). Both
+  descriptions say so.
+- **(b) Labelling inside the transcription job:** not in `0.4.0`. It needs a new job stage, a `job start`
+  option, new `job status` fields and amendments to ADR 0033 and ADR 0031, which is an engine and contract
+  change rather than a thin-layer one. It is the follow-up proposed for `0.4.1`, so that a whole recording
+  is labelled without a long call.
+- **(c) The CLI's own two-hour cap with no server bound:** not chosen, because one call could hold the
+  assistant for 10 to 20 minutes or more.
+
+**While a transcription runs,** `speakers` answers the CLI's own refusal: `BUSY` for a revision that is
+still open, with the publishing job in `affected_ids`, before any engine is looked for, and nothing
+committed (ADR 0031's note of 2026-11-18). Labels over a growing transcript would go stale, so there is no
+partial labelling. The description says to call `job_status` on that job and call again once it has ended.
+A stopped revision is labelled, with its existing warning.
+
+**Section 7, the command policy.** `name_speaker` is the second `explicit` tool, admitted under the same
+exception as `ocr` (decision D3): MCP gives the server no proof of what the person said, so the gate is its
+description ("use it only for a name the person gave in this conversation for that label; never a name you
+inferred from a voice, the screen or the words", the skill's own rule) and the client's approval of each
+call. The test of the catalogue against the policy keeps an allow list with each admitted tool's reason
+and the words of its description that gate it. `search`'s `speaker` description now says it takes a label
+or a recorded name. The server's instructions add when to run `speakers` and `name_speaker`.
+
+**Section 11.** `transcript speakers` and `transcript name-speaker` leave the list of commands reachable only
+from the CLI (L-268, narrowed). **Not in `0.4.0`:** name candidates read from on-screen text, which the
+person would confirm one by one with the OCR citation shown (an inference feature with a design of its own,
+proposed for `0.4.1`); names stay the person's own word, with no evidence attached.
+
+**Contract.** Additive under MCP contract 1 (section 9): two tools, and new description text. The frozen
+catalogue `schemas/mcp-v1/tools.json` and [`mcp-v1.md`](../contracts/mcp-v1.md) change with them.
+
+**Tests:** `crates/vsift-mcp` unit tests (`speakers_takes_at_most_sixty_minutes_and_no_engine_path`,
+`name_speaker_takes_a_name_or_clear_but_never_both`,
+`speakers_ends_after_the_cli_s_own_deadline_for_its_longest_range`); `mcp_cli_contract.rs`
+(`speakers_is_bounded_and_name_speaker_takes_a_name_or_clear`, and the frozen catalogue);
+`speakers_cli_contract.rs` (`over_mcp_speakers_and_name_speaker_answer_what_their_commands_answer`:
+naming, a search by the name and clearing it, and the missing engine, each equal to the CLI);
+`growing_read_cli_contract.rs` (`over_mcp_speakers_refuses_an_open_revision_as_the_cli_does`); and
+`skill_contract.rs` (`the_mcp_tools_follow_the_command_policy`, with the allow list).

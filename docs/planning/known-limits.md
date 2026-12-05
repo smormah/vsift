@@ -265,12 +265,13 @@ Each entry has these fields:
 | [L-260](#l-260) | After `handoff finish --retain` or `session retain`, the result's `lifecycle` (`retained`, no expiry) describes the retained bundle, not the session, which still expires; agents read it as the session's and "correct" a right report | contract/UX | low | the release after `0.3.0` | #646 | open |
 | [L-266](#l-266) | Over MCP, `frame_get` attaches a frame as an image only up to 4 MiB; a larger frame is named by its evidence id, not shown | contract/UX | low | after `0.4.0` | none | accepted residual |
 | [L-267](#l-267) | Over MCP there are no progress notifications: the assistant follows a transcription with `job_status` and reads with `since` | contract/UX | low | after `0.4.0` | none | accepted residual |
-| [L-268](#l-268) | The MCP server has twelve tools; every other command, `ingest --url` and every `explicit` command but `ocr` are reachable only from the CLI and the skill | contract/UX | low | after `0.4.0` | none | accepted residual |
+| [L-268](#l-268) | The MCP server has fourteen tools; every other command, `ingest --url` and every `explicit` command but `ocr` and `transcript name-speaker` are reachable only from the CLI and the skill | contract/UX | low | after `0.4.0` | none | accepted residual |
 | [L-269](#l-269) | A client's own limit on a tool's output can cut a large MCP answer, which carries its JSON twice (structured and as text) | contract/UX | low | after `0.4.0` | none | accepted residual |
 | [L-272](#l-272) | A hard kill of `vsift mcp` can leave the command it was running going until it ends by itself; a drive letter mapped to a network share is not recognised as one | integrity/durability | low | after `0.4.0` | none | accepted residual |
 | [L-264](#l-264) | A revision transcribed with a `small` profile records `small` or `small_q5_1` in `model_profile`, which `0.3.0` and earlier read as damage (`INTEGRITY_FAILURE`) after a downgrade | contract/UX | low | accepted with the profiles (Q2) | none | open |
 | [L-265](#l-265) | The `small` profiles are slower than `base` on a CPU, the `speech_small` group downloads 488 MB beside the 148 MB `base` it falls back to, and their accuracy was measured on hosted runners, synthetic speech and a few real recordings only | performance | low | `0.4.0` (Q2) | none | open |
 | [L-274](#l-274) | A spliced revision can mix segments heard by two models (the larger one and `base`); the full JSON names each segment's model, but the brief view, `search` and the readable text show only that a segment was carried | correctness | low | `0.4.0` (Q2) | none | open |
+| [L-275](#l-275) | Over MCP, one `speakers` call labels at most 60 minutes, and a later call replaces the earlier labels and their names in every read; labelling a longer stretch as one record needs the CLI | contract/UX | low | `0.4.1` | none | accepted residual |
 | [L-242](#l-242) | The six workflows, the Claude Code plugin, `vsift skill install` and the help's ready-made outcomes are untried by agents until the 0.3.0 cut: the text ships and its commands are held to the CLI by tests, but how agents follow it is unmeasured; C-04, the cold scenario that asks for a bug report, first runs in batch 3 at the cut and has no baseline | process/CI | low | 0.3.0 cut | none | open |
 | [L-205](#l-205) | One diarization hears at most two hours (it holds the whole stretch in memory, about 1 GiB an hour); a longer recording is labelled a part at a time, and labels of two parts are not linked | performance | medium | `0.3.0` (speaker labels) | [#108](https://github.com/smormah/vsift/issues/108) | open |
 | [L-206](#l-206) | Speaker-label accuracy rests on synthetic voices and two real recordings, both NASA space-to-ground links | accuracy/ASR | medium | `0.3.0` (speaker labels) | [#108](https://github.com/smormah/vsift/issues/108) | open |
@@ -5993,9 +5994,9 @@ arrived.**
 
 **The MCP server's tool set is thin (`0.4.0`, ADR 0039 sections 3, 7 and 11).**
 
-- **What:** `vsift mcp` has twelve tools. `candidates`, `changes`, `frame neighbours`, `frame burst`, `crop`, `audio`, `transcript speakers`, `bundle search`, `setup check`, `setup plan`, a ranged `transcript retranscribe`, `ingest --url` and `--recorded-at`, and every `explicit` command but `ocr` (`session renew`, `session retain`, `transcript name-speaker`, `clocks`) are reachable only from the CLI and the skill. MCP gives the server no proof that the person asked for an `explicit` action; `ocr` is the one exception, gated by its description and the client's approval (decision D3). MCP resources, prompts and sampling are not offered.
+- **What:** `vsift mcp` has fourteen tools. `candidates`, `changes`, `frame neighbours`, `frame burst`, `crop`, `audio`, `bundle search`, `setup check`, `setup plan`, a ranged `transcript retranscribe`, `ingest --url` and `--recorded-at`, and every `explicit` command but `ocr` and `transcript name-speaker` (`session renew`, `session retain`, `clocks`) are reachable only from the CLI and the skill. MCP gives the server no proof that the person asked for an `explicit` action; `ocr` (decision D3) and `name_speaker` (ADR 0039's Q3b amendment, 2026-12-05) are the exceptions, each gated by its description and the client's approval. MCP resources, prompts and sampling are not offered. *(Narrowed 2026-12-05: `transcript speakers` and `transcript name-speaker` are now the tools `speakers` and `name_speaker`; L-275 is their bound.)*
 - **Evidence:** `crates/vsift-mcp/src/tools.rs`; the frozen catalogue `schemas/mcp-v1/tools.json`.
-- **Impact:** low: an MCP-only assistant answers from speech, single frames and on-screen text; screen changes and speakers need the CLI.
+- **Impact:** low: an MCP-only assistant answers from speech, speaker labels, single frames and on-screen text; screen changes need the CLI.
 - **Mitigation:** the skill and the CLI keep every command; the instructions name what the server offers.
 - **Next step:** add tools additively (MCP contract 1) as agent trials over MCP show which are needed.
 - **Owner:** after `0.4.0`. **Issue:** none. **Status:** accepted residual. **Review:** pending.
@@ -6075,6 +6076,27 @@ arrived.**
 - **Next step:** showing the model of a carried segment in the brief view and the readable text, if a user needs it; no issue
   is filed without the maintainer's yes.
 - **Owner:** `0.4.0` (Q2). **Issue:** none. **Status:** open. **Review:** pending.
+
+### L-275
+
+**Over MCP, speaker labels cover at most 60 minutes a call (`0.4.0`, ADR 0039's Q3b amendment, 2026-12-05).**
+
+- **What:** the MCP tool `speakers` requires `from_us` and `to_us` at most 60 minutes apart, and refuses a longer range
+  before any command runs (`INVALID_ARGUMENT`). Reads show a transcript revision's newest speaker record, and a `speakers`
+  call makes a new one without names, so a later call replaces the earlier labels and the names `name_speaker` recorded
+  on them. Labels of different calls are not linked ([L-205](#l-205)). The CLI labels up to two hours in one record.
+- **Why:** an MCP call holds the assistant until it ends. Diarization takes about a twelfth of the range on a hosted Linux
+  runner and up to about a seventh on Windows and macOS (`speaker-labels-evaluation.md` section 6.4; runs 39567789710 and
+  39527538316), so 60 minutes is about 5 to 8 minutes: most meetings and demos as one record, without an open-ended wait
+  (the planner's ruling, 2026-12-05).
+- **Evidence:** `crates/vsift-mcp/src/tools.rs` (`MAX_SPEAKER_RANGE_MICROS`); the tests
+  `speakers_takes_at_most_sixty_minutes_and_no_engine_path` and `speakers_is_bounded_and_name_speaker_takes_a_name_or_clear`.
+- **Impact:** low: an assistant labels the hour the question is about; a person labels a longer recording with the CLI.
+- **Mitigation:** the descriptions of `speakers` and `name_speaker` state the bound and the replacement; the refusal's
+  remediation names the CLI.
+- **Next step:** labelling inside the transcription job, so that a whole recording is labelled without a long call
+  (proposed for `0.4.1`).
+- **Owner:** `0.4.1`. **Issue:** none yet. **Status:** accepted residual. **Review:** pending.
 
 ### L-205
 

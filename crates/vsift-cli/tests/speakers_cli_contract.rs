@@ -5,7 +5,11 @@
 //! transcript stream contract seeds its session, so `transcript get`, `search
 //! --speaker` and `transcript name-speaker` are tested without the diarization engine;
 //! `transcript speakers` itself is tested for its refusal when the engine is absent
-//! (the opt-in `p16_speakers_e2e` runs it with the real engine).
+//! (the opt-in `p16_speakers_e2e` runs it with the real engine). Over MCP
+//! (ADR 0039, its Q3b amendment), `speakers` and `name_speaker` answer what
+//! these commands answer.
+
+mod mcp_client;
 
 use std::{
     collections::BTreeMap,
@@ -21,7 +25,7 @@ use std::{
 
 use assert_cmd::Command;
 use jsonschema::{Retrieve, Uri};
-use serde_json::Value;
+use serde_json::{Value, json};
 use vsift::{
     DurabilityRequirement, MediaTime, OperationId, SessionId, StorageGeneration, TranscriptOffset,
 };
@@ -524,5 +528,98 @@ fn the_named_paths_must_exist() -> TestResult {
         ),
         "{failure}"
     );
+    Ok(())
+}
+
+/// ADR 0039, its Q3b amendment: over MCP, `name_speaker` records and clears the
+/// person's name as `transcript name-speaker` does, `search`'s `speaker` takes
+/// that name, and `speakers` without the engine answers the CLI's own
+/// `MISSING_CAPABILITY` with its remediation for the assistant to relay.
+#[tokio::test]
+async fn over_mcp_speakers_and_name_speaker_answer_what_their_commands_answer() -> TestResult {
+    let root = OwnedRoot::new()?;
+    seed(&root, true).await?;
+    let user = root.path("user");
+    let mut client = mcp_client::McpClient::start(&root.sessions(), &user)?;
+
+    let missing = client.call(
+        "speakers",
+        json!({"session": SESSION, "from_us": 0, "to_us": 12_000_000}),
+    )?;
+    assert_eq!(missing["isError"], true, "{missing}");
+    let missing = &missing["structuredContent"];
+    assert_eq!(missing["error"]["code"], "MISSING_CAPABILITY", "{missing}");
+    assert_eq!(
+        *missing,
+        mcp_client::cli_envelope(
+            &root.sessions(),
+            &user,
+            &[
+                "transcript",
+                "speakers",
+                SESSION,
+                "--from",
+                "0",
+                "--to",
+                "12000000"
+            ],
+        )?
+    );
+
+    let named = client.envelope(
+        "name_speaker",
+        json!({"session": SESSION, "label": "S2", "name": "Alice Example"}),
+    )?;
+    validate("operation-response.schema.json", &named)?;
+    validate("transcript-speakers-data.schema.json", &named["data"])?;
+    assert_eq!(named["command"], "transcript.name-speaker");
+    assert_eq!(named["status"], "partial");
+    assert_eq!(named["data"]["records_in_session"], 2);
+    assert_eq!(
+        named["data"]["speakers"]["labels"][1]["verified_name"],
+        "Alice Example"
+    );
+
+    let found = client.envelope(
+        "search",
+        json!({"session": SESSION, "query": "displayed", "speaker": "Alice Example"}),
+    )?;
+    assert_eq!(found["data"]["query"]["speaker"], "S2", "{found}");
+    assert_eq!(found["data"]["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        found,
+        mcp_client::cli_envelope(
+            &root.sessions(),
+            &user,
+            &[
+                "search",
+                SESSION,
+                "--query",
+                "displayed",
+                "--speaker",
+                "Alice Example",
+                "--view",
+                "brief",
+            ],
+        )?
+    );
+
+    let cleared = client.envelope(
+        "name_speaker",
+        json!({"session": SESSION, "label": "S2", "clear": true}),
+    )?;
+    assert_eq!(cleared["data"]["records_in_session"], 3, "{cleared}");
+    assert!(
+        cleared["data"]["speakers"]["labels"][1]
+            .get("verified_name")
+            .is_none_or(Value::is_null),
+        "{cleared}"
+    );
+    let unknown = client.envelope(
+        "name_speaker",
+        json!({"session": SESSION, "label": "S9", "name": "Bob Example"}),
+    )?;
+    assert_eq!(unknown["error"]["code"], "INVALID_ARGUMENT", "{unknown}");
+    assert!(client.close()?.success());
     Ok(())
 }
