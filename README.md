@@ -346,11 +346,11 @@ The roadmap comes from the [delivery ledger](docs/planning/delivery-ledger.json)
 
 What the engine gains next, in no fixed order and with no dates. Each item has an issue where you can follow it or say what you need.
 
-- **A richer MCP layer:** more of the CLI's commands as tools, progress notifications, and the transcript and frames as MCP resources (#TBD).
-- **A smaller install:** VSift's own minimal FFmpeg build on Windows and Linux, as macOS already has: about 20 MB to download instead of 59 MB on Linux and 178 MB on Windows (#TBD).
-- **Web-page and YouTube links on Windows and macOS,** installed for you as on Ubuntu, instead of a yt-dlp you supply (#TBD).
-- **Flags on low-confidence transcription:** the stretches the speech model was unsure of, marked in the transcript and carried into search and citations (#TBD).
-- **Published accuracy figures on real recordings:** word error rate, speaker labelling, time and failures on the public real-recording set, with the method (#TBD).
+- **A richer MCP layer:** more of the CLI's commands as tools, progress notifications, and the transcript and frames as MCP resources ([#670](https://github.com/smormah/vsift/issues/670)).
+- **A smaller install:** VSift's own minimal FFmpeg build on Windows and Linux, as macOS already has: about 20 MB to download instead of 59 MB on Linux and 178 MB on Windows ([#671](https://github.com/smormah/vsift/issues/671)).
+- **Web-page and YouTube links on Windows and macOS,** installed for you as on Ubuntu, instead of a yt-dlp you supply ([#672](https://github.com/smormah/vsift/issues/672)).
+- **Flags on low-confidence transcription:** the stretches the speech model was unsure of, marked in the transcript and carried into search and citations ([#673](https://github.com/smormah/vsift/issues/673)).
+- **Published accuracy figures on real recordings:** word error rate, speaker labelling, time and failures on the public real-recording set, with the method ([#674](https://github.com/smormah/vsift/issues/674)).
 - **Live sources:** streaming input, so you can ask about what has happened so far in a live screen share, with the same cited evidence and every gap shown ([#107](https://github.com/smormah/vsift/issues/107)).
 - **1.0:** a promise of stability for the command line, its versioned JSON contract and the library API ([#176](https://github.com/smormah/vsift/issues/176), [ADR 0027](docs/decisions/0027-the-road-to-1-0.md)), with the containment evidence for the worker it requires ([#188](https://github.com/smormah/vsift/issues/188)).
 
