@@ -338,6 +338,30 @@ systems, and a frame read alone and in a run of eight gave the same lines.
 frame in run 47216675113 and 2.12 s in run 47221649528, so a comparison holds only within one run; the numbers above
 are each from one run.
 
+## Note of 2026-12-05: the default threads follow the machine (0.4.1, story Q8; L-271)
+
+Why: a reading's time is the cost a user notices first ([L-271](../planning/known-limits.md#l-271)). On a six-core
+machine (LOKI, 5 Dec 2026, one session, three rounds a build), `vsift ocr` read 21 to 24% faster at four threads than at
+two (2.69 to 2.12 s a frame at 1920x1080, 4.00 to 3.06 s at 2560x1440). The note of 2026-12-04 found four threads no
+faster on the two-core hosted runners, and no slower.
+
+**The decision.** When a call names no `--threads`, `ocr` and `clocks` read with four threads on a machine with four or
+more, else two, never more than the root's capacity less one unit on a root of three units or more, and never more than
+the whole capacity on a smaller root (`vsift_domain::screen_text_threads`). On a desktop root of four units that is three.
+
+- **Why not four on a desktop root:** admission is taken a batch of eight frames at a time. A reading that held every
+  unit would answer `BUSY` to a `frame get`, crop or clip for a whole batch, 15 to 25 s, longer than the CLI's two
+  automatic retries. An assistant often runs those beside `ocr`. The free unit keeps them working, as they did beside
+  the old default of two.
+- **What is read is unchanged.** The thread count is not part of the engine build (the runner's and models' digests).
+  Readings were byte-identical at one, two and four threads on all three hosted systems and on LOKI.
+- **A later batch the root cannot admit** (other calls took the room between two batches) ends the call as any engine
+  stop does: what was read is committed and the batch's frames stay pending (`partial`, `stopped` `engine_failed`).
+  This was the answer before, at any thread count, and a test now pins it. Only a first batch not admitted fails with
+  `BUSY`.
+- **Before 0.4.1** a root of one unit refused an `ocr` call that named no threads (`RESOURCE_LIMIT`), because the fixed
+  default of two exceeded it.
+
 ## Consequences
 
 - An agent can find what was shown as it finds what was said, and cite the exact frame, time and
