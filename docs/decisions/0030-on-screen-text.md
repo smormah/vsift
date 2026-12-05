@@ -362,6 +362,28 @@ the whole capacity on a smaller root (`vsift_domain::screen_text_threads`). On a
 - **Before 0.4.1** a root of one unit refused an `ocr` call that named no threads (`RESOURCE_LIMIT`), because the fixed
   default of two exceeded it.
 
+**Not taken: reading each identical line once.** A line image byte-identical to one already read in the same runner
+run (eight frames) would reuse that reading, unchanged by construction, but only in a new runner release. Before
+building it, story Q8 counted how often that happens on real recordings. `P16 OCR runner` gained a dispatch-only
+`repeats` job beside the timing jobs (`-f checks=repeats`, `tools/p16_ocr_repeats.py`, the runner crate's
+`ocr_repeats` example). It rebuilds the frames a default `vsift ocr` reads (every candidate and one frame every
+10 s), runs the runner's own detection and line crops on them eight at a time, and reports counts only. Run
+47573842272:
+
+| Recording | Planned reads | Lines | Lines repeated within a batch | Recogniser width repeated | Frames repeated |
+| --- | --- | --- | --- | --- | --- |
+| RM01 | 40 | 2,280 | 13.0% | 11.5% | 2.9% |
+| RM04 | 169 | 4,439 | 4.3% | 3.3% | 0.6% |
+| RM10 | 128 | 8,970 | 34.9% | 33.1% | 0% |
+| RM03 | 706 | 16,810 | 5.4% | 4.6% | 0.15% |
+
+- The bar was at least 30% on RM03 and on one screen recording, and only RM10 cleared it. RM03's 706 planned reads
+  equal the frames A1's comparison read, so the plan is VSift's.
+- The runner stays `0.1.0`.
+- Reusing a whole frame's reading when the frame is byte-identical to one already read needs no release, but decoded
+  video almost never repeats a frame byte for byte, so that falls away too.
+- A later design starts from [L-271](../planning/known-limits.md#l-271)'s note.
+
 ## Consequences
 
 - An agent can find what was shown as it finds what was said, and cite the exact frame, time and
