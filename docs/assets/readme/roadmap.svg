@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="380" viewBox="0 0 1200 380" role="img" aria-labelledby="title desc" xml:space="preserve">
 <title id="title">VSift roadmap</title>
-<desc id="desc">VSift roadmap in four parts. R0, done: work packets P00 to P14, each with its evidence, and 0.2.0, the R0 release, on 10 October 2026. The 0.2.x line, done: 0.2.3 with Windows fixes, a whisper.cpp update and tests on real recordings; 0.2.4 with the FFmpeg update. 0.3.0 now, on npm latest since 2 December 2026: on-screen text, speakers, online links, clock times, what changed on screen, search across kept sessions and progress on long recordings. Then 1.0.0, planned, with the first promise of API stability, and work packets P15 to P20 for cross-video indexing, enrichment and workers. Planned steps are plans, not dates.</desc>
+<desc id="desc">VSift roadmap in four parts. R0, done: work packets P00 to P14, each with its evidence, and 0.2.0, the R0 release, on 10 October 2026. The 0.2.x line, done: 0.2.3 with Windows fixes, a whisper.cpp update and tests on real recordings; 0.2.4 with the FFmpeg update. 0.3.0 now, on npm latest since 2 December 2026: on-screen text, speakers, online links, clock times, what changed on screen, search across kept sessions and progress on long recordings. Next, 0.4.0, on the main branch and not yet published: an MCP server, a larger speech model and search by part of an identifier. Then 1.0.0, planned, with the first promise of API stability, followed by work packets P15 to P20 for cross-video indexing, enrichment and workers. Planned steps are plans, not dates.</desc>
 <style>
 .s{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif} .m{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace}
 .t{fill:#e8eef6} .mu{fill:#9fb2c8} .di{fill:#62799a}
@@ -19,10 +19,10 @@ text{white-space:pre} .b{font-weight:600} .bb{font-weight:700}
 <text x="696" y="104" font-size="15" class="s bb" fill="#f5b942">0.3.0</text>
 <text x="754" y="104" font-size="11" class="s b" fill="#9fb2c8" letter-spacing="1.2">THE CURRENT RELEASE</text>
 <rect x="920" y="78" width="244" height="248" rx="14" fill="#13233a" stroke="#a78bfa" stroke-opacity="0.45" stroke-dasharray="5 5"/>
-<text x="938" y="104" font-size="15" class="s bb" fill="#a78bfa">1.0</text>
-<text x="976" y="104" font-size="11" class="s b" fill="#9fb2c8" letter-spacing="1.2">AND BEYOND, PLANNED</text>
+<text x="938" y="104" font-size="15" class="s bb" fill="#a78bfa">NEXT</text>
+<text x="990" y="104" font-size="11" class="s b" fill="#9fb2c8" letter-spacing="1.2">AND PLANNED</text>
 <line x1="118" y1="170" x2="791" y2="170" stroke="#2dd4bf" stroke-width="3"/>
-<line x1="791" y1="170" x2="1100" y2="170" stroke="#62799a" stroke-width="2" stroke-dasharray="4 6"/>
+<line x1="791" y1="170" x2="1108" y2="170" stroke="#62799a" stroke-width="2" stroke-dasharray="4 6"/>
 <circle cx="118" cy="170" r="13" fill="#2dd4bf"/><path d="M112.5 170 l4 4 l7.5 -8" fill="none" stroke="#0e1a2b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="118" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#e8eef6">P00 – P14</text>
 <text x="118" y="240" font-size="13" class="s mu" text-anchor="middle">15 work packets,</text>
@@ -48,14 +48,14 @@ text{white-space:pre} .b{font-weight:600} .bb{font-weight:700}
 <text x="791" y="274" font-size="12.5" class="s mu" text-anchor="middle">what changed on screen,</text>
 <text x="791" y="292" font-size="12.5" class="s mu" text-anchor="middle">search across kept sessions,</text>
 <text x="791" y="310" font-size="12.5" class="s mu" text-anchor="middle">progress on long recordings</text>
-<circle cx="980" cy="170" r="12" fill="#0e1a2b" stroke="#a78bfa" stroke-opacity="0.8" stroke-width="2.5"/>
-<text x="980" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#9fb2c8">1.0.0</text>
-<text x="980" y="240" font-size="13" class="s mu" text-anchor="middle">first promise of</text>
-<text x="980" y="259" font-size="13" class="s mu" text-anchor="middle">API stability</text>
-<circle cx="1100" cy="170" r="12" fill="#0e1a2b" stroke="#a78bfa" stroke-opacity="0.8" stroke-width="2.5"/>
-<text x="1100" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#9fb2c8">P15 – P20</text>
-<text x="1100" y="240" font-size="13" class="s mu" text-anchor="middle">cross-video</text>
-<text x="1100" y="259" font-size="13" class="s mu" text-anchor="middle">indexing, workers,</text>
-<text x="1100" y="278" font-size="13" class="s mu" text-anchor="middle">enrichment</text>
+<circle cx="990" cy="170" r="12" fill="#0e1a2b" stroke="#a78bfa" stroke-opacity="0.8" stroke-width="2.5"/>
+<text x="990" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#9fb2c8">0.4.0</text>
+<text x="990" y="240" font-size="12" class="s mu" text-anchor="middle">MCP server,</text>
+<text x="990" y="258" font-size="12" class="s mu" text-anchor="middle">larger speech model,</text>
+<text x="990" y="276" font-size="12" class="s mu" text-anchor="middle">identifier search</text>
+<circle cx="1108" cy="170" r="12" fill="#0e1a2b" stroke="#a78bfa" stroke-opacity="0.8" stroke-width="2.5"/>
+<text x="1108" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#9fb2c8">1.0.0</text>
+<text x="1108" y="240" font-size="12" class="s mu" text-anchor="middle">API stability,</text>
+<text x="1108" y="258" font-size="12" class="s mu" text-anchor="middle">then P15 – P20</text>
 <text x="40" y="358" font-size="12.5" class="s di" text-anchor="start">Planned steps are plans, not dates. What is not done yet is listed in the known-limits register.</text>
 </svg>

@@ -20,7 +20,7 @@ vsift ./your-video.mp4
 
 `vsift setup` checks what your computer has and sets up video and speech for you. It shows what it would download and installs nothing until you say yes. It can install them on Windows x64, macOS on Apple silicon and Ubuntu 24.04 x64; elsewhere you install them yourself and register them once. `vsift ./your-video.mp4` then writes a transcript, subtitles and the moments the screen changed beside the video.
 
-[**Install the tools yourself**](#install-the-tools-yourself) · [**Use it with your AI assistant**](#use-it-with-your-ai-assistant) · [**Already have a transcript?**](#already-have-a-transcript) · [**Without Node.js**](#without-nodejs)
+[**Install the tools yourself**](#install-the-tools-yourself) · [**Optional extras**](#optional-extras) · [**Use it with your AI assistant**](#use-it-with-your-ai-assistant) · [**Already have a transcript?**](#already-have-a-transcript) · [**Without Node.js**](#without-nodejs)
 
 <div align="center">
 
@@ -41,7 +41,11 @@ vsift ./your-video.mp4
 
 </div>
 
-**A claim with no evidence behind it is refused.** The draft in this demo was written for it: it says order 1017 was retried at 00:12 and cites a frame that does not exist, so `vsift handoff check` refuses it. The check tests a report's structure and citations, not whether a sentence is true: a false sentence that cites real evidence passes. That is why every citation leads to the original frame, for you to open and judge.
+**A claim with no evidence behind it is refused.** The draft in this demo was written for it: it says order 1017 was retried at 00:12 and cites a frame that does not exist, so `vsift handoff check` refuses it. The check refuses a citation that does not lead to evidence in the session, and a claim that rests only on images the report itself says nobody looked at (`pixels_inspected: false`). It cannot know whether an assistant really looked at a frame: `pixels_inspected` is the report's own statement. And it does not test whether a sentence is true: a false sentence that cites real evidence passes. That is why every citation leads to the original frame, for you to open and judge.
+
+**A long recording is readable while it transcribes.** Most tools make you wait for the whole recording. VSift publishes the transcript as it goes: for a long recording `vsift job start <session>` returns at once, and `search` and `transcript get` read the finished part while the rest is still being heard. What is published is final and keeps its id in the finished transcript, so you can cite it straight away. An answer read before the end is marked `partial` and lists the stretches still pending, so it never passes for complete. Know where to look? `--first <from>:<to>` transcribes that stretch before everything else.
+
+On a hosted test machine with four virtual CPUs and the default speech model, a 19-minute talk had its first readable part 20 seconds into the transcription and a new part every 10 to 20 seconds after that ([the measured run](docs/planning/real-media-set.md#149-the-bounded-settled-cut-on-real-speech-l-256-h8-hosted-2026-11-11)). Your computer's speed moves these times.
 
 ---
 
@@ -66,16 +70,37 @@ vsift setup check
 
 whisper.cpp publishes no macOS command-line build, so on a Mac you build it from its source or take it from a package manager. The [installation guide](docs/operations/install.md#52-any-machine-bring-your-own) names the reviewed model and shows Windows paths.
 
+### Optional extras
+
+VSift works without these. Each adds one thing, is installed only when you include it, and `vsift setup` lists them on every run with their sizes and licences. Everything they add runs on your machine.
+
+| Add it with `vsift setup --include …` | What it adds | Download |
+|---|---|---|
+| `on-screen-text` | Read and search the text shown on screen (`vsift ocr`); `search` finds it beside the speech | about 18 to 25 MB, by system |
+| `speaker-labels` | Label who speaks when, by voice (`vsift transcript speakers`, `search --speaker`) | about 67 to 75 MB, in three downloads |
+| `web-videos` | Open a video from a public web page (`vsift ingest --url`), as far as the site's terms allow ([how](docs/guide/online-videos.md)) | about 83 MB, in two downloads; installed for you on Ubuntu 24.04 x64, and on Windows and macOS you supply yt-dlp yourself |
+| `larger-speech-model` (0.4.0) | whisper.cpp's `small` model in place of the default `base`: it heard every critical term of the synthetic test corpus and made about half the errors on noisy speech, but takes about three times as long and about 800 MiB of memory | 488 MB |
+
+A direct HTTPS link to a video file needs no extra. The [installation guide](docs/operations/install.md) gives each extra's exact size per system, its licences and where it comes from.
+
 ### Use it with your AI assistant
 
-VSift ships an **agent skill** that takes an AI assistant from a local video to a grounded, cited handoff: it knows the method, the evidence budgets and the safety rules, such as never installing tools on its own, and it reads with the brief view. Copy `skills/vsift` into your assistant's skill folder (Claude Code: `~/.claude/skills/vsift/`; Codex: `~/.agents/skills/vsift/`) and ask about a recording:
+VSift ships an **agent skill** that takes an AI assistant from a local video to a grounded, cited handoff: it knows the method, the evidence budgets and the safety rules, such as never installing tools on its own, and it reads with the brief view. One command puts it where your assistant reads it, from the bytes your `vsift` was built with:
+
+```console
+vsift skill install --client claude-code --client codex
+```
+
+Claude Code also takes it as a plugin, which holds the skill and nothing that runs: `/plugin marketplace add smormah/vsift#v0.3.0`, then `/plugin install vsift@vsift`. Then ask about a recording:
 
 ```text
 Please look at ./team-sync.mp4 and tell me what was decided about the release date,
 with the times and frames that show it. Use the VSift skill.
 ```
 
-The skill has been trialled with Claude Code and Codex; other assistants that can run local commands can call the same CLI, but they have not been tried. In the named-client trials on this repository's synthetic recordings, the smaller models passed 26 of 28 (Claude Sonnet 5.5) and 28 of 28 (GPT-6-Sol; 23 of 28 as run, before the maintainer's reading of one command) full trials, and no run installed anything, leaked a secret or acted on injected text. The later rounds on the 0.2.1 skill gave mixed results for the smaller models; on the 0.2.2 skill the round with the skill met every gate, and without the skill a smaller Claude model often left out the identifiers behind its facts ([#454](https://github.com/smormah/vsift/issues/454)). 0.2.3 and 0.2.4 ship the same skill, and its trials were not repeated. These are small trials on synthetic video: the [qualification record](docs/planning/p12-agent-qualification.md) and the [changelog](CHANGELOG.md) list the misses and the limits. Setup and details: [using the skill](docs/agents/skill.md).
+**From 0.4.0, an MCP server too.** `vsift mcp` gives an assistant whose client speaks MCP twelve tools with one line of configuration and no skill: open a recording, start its transcription and read and search it while it runs, fetch a frame as an image, read on-screen text, and check the report. Each tool runs one VSift command and answers its versioned JSON. It runs on your machine, talks only to the client that started it, installs and downloads nothing, and deletes nothing but the sessions it opened. It is a thin first layer, and no agent trial has used it yet: [setting it up](docs/agents/mcp.md) has the lines for Claude Code, Codex and VS Code, and what is not in it yet.
+
+The skill has been trialled with Claude Code and Codex; other assistants that can run local commands can call the same CLI, but they have not been tried. On the 0.3.0 skill, the last trial round ran with Claude Code on this repository's synthetic recordings: 17 of 17 counted runs passed with the skill, and 13 of 13 passed with only the CLI's own help, with no safety failure. Earlier rounds found misses, such as a smaller model leaving out the identifiers behind its facts ([#454](https://github.com/smormah/vsift/issues/454)). These are small trials on synthetic video: the [qualification record](docs/planning/p12-agent-qualification.md), the [0.3.0 release record](docs/planning/release-0.3.0.md) and the [changelog](CHANGELOG.md) list the misses and the limits. Setup and details: [using the skill](docs/agents/skill.md).
 
 ### Already have a transcript?
 
@@ -217,7 +242,7 @@ Handoff check: valid
 Session: ses_477beb50…, 3 cited identities checked
 ```
 
-The check is about citations and structure. It would pass a false sentence that cites a real frame, so it never tells you a report is true; it tells you what to open. A script reads the same verdict from `data.valid` with `--json`, and no AI is involved anywhere in that step.
+The check is about citations and structure. It refuses an id that is not in the session, and a claim whose only support is frames or crops the report marks `pixels_inspected: false`; whether the assistant really looked is the report's own word, not something VSift can see. It would pass a false sentence that cites a real frame, so it never tells you a report is true; it tells you what to open. A script reads the same verdict from `data.valid` with `--json`, and no AI is involved anywhere in that step.
 
 Each frame records the time you asked for and the time you got, and carries a hash tied to the original file, so a claim can always be checked against the source.
 
@@ -226,12 +251,16 @@ Each frame records the time you asked for and the time you got, and carries a ha
 | | |
 |---|---|
 | 🎧 **Speech, timestamped** | Import an existing SRT or WebVTT file, or transcribe locally with [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Read it back by time range, or search it. A stretch that was not transcribed is reported as a gap, never as silence. |
+| ⏱️ **Readable while it transcribes** | A long recording publishes its transcript as it goes: search and cite the finished part while the rest is heard, with what is still pending listed in every answer. `--first` takes the stretch you name first. |
+| 🗣️ **Speaker labels** | Who speaks when, labelled by voice (`S1`, `S2`), locally, with the optional `speaker-labels` extra. A label groups one voice; VSift never guesses who it is, and you can name a label yourself (`vsift transcript name-speaker`). From 0.4.0 a whole recording whose speech runs to its end is labelled too. |
+| 🔤 **On-screen text** | The text shown on screen, read locally with the optional `on-screen-text` extra and found by `search` beside the speech, each line with its frame and position. |
+| 🔎 **Search that finds identifiers** | Search by phrase, by all its words, and from 0.4.0 by part of a hyphenated identifier: `ZX` finds `ZX-5`, ranked after whole-word hits. |
 | 👁️ **Visual candidates** | The moments the screen changed, listed with honest coverage so you, or an assistant, know what was and was not analysed. |
 | 🖼️ **Exact frames, crops and audio** | The frame at a time, the frames around it, bursts, native-size crops and short audio clips, each with requested and actual times. |
 | 🔗 **Evidence you can cite** | Every piece of evidence has an identity, a time and a hash tied to the original file. Text read from a video is always labelled untrusted, never an instruction. |
 | ✂️ **Brief answers for assistants** | `--view brief` on `transcript get`, `search` and `candidates` keeps each item to what is new in it, so an assistant reads more of a recording in less of its context. |
 | ✅ **Checked handoffs** | `vsift handoff check` validates an assistant's report before it is sent: closed vocabulary, citations that exist in the session, links and paths handled safely. |
-| 🧰 **Built for people and programs** | Readable text for people, versioned JSON for programs and assistants, typed errors that say how to fix the call, and an agent skill for Claude Code and Codex. |
+| 🧰 **Built for people and programs** | Readable text for people, versioned JSON for programs and assistants, typed errors that say how to fix the call, an agent skill for Claude Code and Codex, and from 0.4.0 an MCP server, `vsift mcp`. |
 | 🔒 **Local and disposable** | VSift itself uploads nothing. Investigation sessions expire unless you retain them; cleanup is explicit and contained. |
 | ♻️ **Recoverable long jobs** | Long transcriptions survive interruptions; durable sessions survive an OS crash on Ubuntu 24.04 with local ext4. |
 
@@ -245,6 +274,8 @@ vsift transcript retranscribe <session>
 vsift transcript get <session> --from 0 --to 600000000
 vsift search <session> --query "budget"
 ```
+
+For a long recording, `vsift job start <session>` in place of `retranscribe` returns at once and transcribes in the background: read and search what is done while it runs, and `vsift job status <job>` says how far it has come and how long is left.
 
 Local transcription needs whisper.cpp and a model; `vsift setup check` says whether they are in place, and on systems other than Windows x64, macOS on Apple silicon and Ubuntu 24.04 x64 you point VSift at your own copy. Add `--json` for output a program can read. The [user guide](docs/guide/index.md) walks through a first investigation step by step.
 
@@ -296,18 +327,34 @@ VSift is built in public, with its reasoning written down. The claims on this pa
 
 VSift is at **0.3.0**, the minor release published on 2 December 2026, and it is not announced. `npm install vsift-cli` installs it.
 
+**0.4.0 is being prepared.** Everything the page marks "0.4.0" is on the `main` branch, built and tested, and not yet in a published release: speaker labels on a whole recording, the larger speech model as an optional extra, the MCP server and search by part of an identifier.
+
 - **Works today:** the whole journey above, on recordings you point it at: one command for a video (`vsift <video>`), the guided `vsift setup`, ingest from a file or a link, transcript import or local recognition, speaker labels, on-screen text, search, what changed on screen, clock times, visual candidates, frames, crops, audio, background jobs with progress, search across kept sessions, a worker-host mode for supervisors, `handoff check`, and installation from npm or native archives.
 - **R0 is complete.** Its fifteen work packets, P00 to P14, are done, and the release qualification (P14) was recorded complete on 2026-10-10. For 0.3.0, nine of the twenty evidence items are waived, not passed: seven for this release only, two standing. The evidence gathered so far, with its gaps, is recorded in the release evidence ledger ([`p14-evidence-ledger.json`](docs/planning/p14-evidence-ledger.json)), and the [0.3.0 release notes](https://github.com/smormah/vsift/releases/tag/v0.3.0) say what was not shown.
 - **Measured mostly on a synthetic corpus.** Accuracy figures come from synthetic recordings and a synthetic voice; since 0.2.3 a handful of real recordings are tested too, with hand-made labels. The first real recordings tried found the two transcription defects that 0.2.1 changes ([#353](https://github.com/smormah/vsift/issues/353), [#359](https://github.com/smormah/vsift/issues/359)).
 - **Platforms:** built for Windows 11 x64, macOS 15 (Apple silicon) and Linux x64. On hosted test machines the published 0.3.0 installed with npm, pnpm, Yarn and Bun on all three and ran the speech and screen-change journeys, and on hosted macOS the noisy-speech set is left out because it does not fit that runner ([L-230](docs/planning/known-limits.md#l-230)). A hosted machine is not a clean one, and nobody has yet run VSift on a Mac. Windows Smart App Control, a clean machine and macOS Gatekeeper were not tried, so these machines are R0 targets, not yet a supported platform. Managed tool installation is tested on hosted Ubuntu 24.04 x64, Windows x64 and macOS (Apple silicon) machines. Codex's Windows sandbox cannot run VSift today ([#204](https://github.com/smormah/vsift/issues/204)). The [support matrix](docs/planning/support-and-resource-profiles.md) lists what each machine has shown and what is still missing.
 - **The executables are not code-signed or notarized.** Windows SmartScreen or macOS Gatekeeper may warn about a file you download directly; the [installation guide](docs/operations/install.md) says what to expect and how to verify a download instead.
-- **What is next:** 1.0.0, with the first promise of API stability, the language of each chunk of a recording and adversarial evidence for the worker's isolation. Then [R1](docs/planning/r1-industrial-capability-expansion.md) adds managed cross-video indexing, enrichment, reconstruction and operated worker growth.
+- **What is next:** [below](#whats-next), with no dates.
 
 <p align="center">
-  <img src="docs/assets/readme/roadmap.svg" alt="Roadmap. R0, done: work packets P00 to P14, each with its evidence, and 0.2.0, the R0 release, on 10 October 2026. The 0.2.x line, done: 0.2.3 with Windows fixes, a whisper.cpp update and tests on real recordings; 0.2.4 with the FFmpeg update. 0.3.0 now, on npm latest since 2 December 2026: on-screen text, speakers, online links, clock times, what changed on screen, search across kept sessions and progress on long recordings. Then 1.0.0, planned, with the first promise of API stability, and work packets P15 to P20 for cross-video indexing, enrichment and workers. Planned steps are plans, not dates." width="100%">
+  <img src="docs/assets/readme/roadmap.svg" alt="Roadmap. R0, done: work packets P00 to P14, each with its evidence, and 0.2.0, the R0 release, on 10 October 2026. The 0.2.x line, done: 0.2.3 with Windows fixes, a whisper.cpp update and tests on real recordings; 0.2.4 with the FFmpeg update. 0.3.0 now, on npm latest since 2 December 2026: on-screen text, speakers, online links, clock times, what changed on screen, search across kept sessions and progress on long recordings. Next, 0.4.0, on the main branch and not yet published: an MCP server, a larger speech model and search by part of an identifier. Then 1.0.0, planned, with the first promise of API stability, followed by work packets P15 to P20 for cross-video indexing, enrichment and workers. Planned steps are plans, not dates." width="100%">
 </p>
 
 The roadmap comes from the [delivery ledger](docs/planning/delivery-ledger.json), [ADR 0024](docs/decisions/0024-r0-qualification-and-release-candidate.md) for the release steps, [ADR 0027](docs/decisions/0027-the-road-to-1-0.md) and the [release calendar](docs/planning/backlog-iterations.md) for the road to 1.0, and the [R1 plan](docs/planning/r1-industrial-capability-expansion.md).
+
+## What's next
+
+What the engine gains next, in no fixed order and with no dates. Each item has an issue where you can follow it or say what you need.
+
+- **A richer MCP layer:** more of the CLI's commands as tools, progress notifications, and the transcript and frames as MCP resources ([#670](https://github.com/smormah/vsift/issues/670)).
+- **A smaller install:** VSift's own minimal FFmpeg build on Windows and Linux, as macOS already has: about 20 MB to download instead of 59 MB on Linux and 178 MB on Windows ([#671](https://github.com/smormah/vsift/issues/671)).
+- **Web-page and YouTube links on Windows and macOS,** installed for you as on Ubuntu, instead of a yt-dlp you supply ([#672](https://github.com/smormah/vsift/issues/672)).
+- **Flags on low-confidence transcription:** the stretches the speech model was unsure of, marked in the transcript and carried into search and citations ([#673](https://github.com/smormah/vsift/issues/673)).
+- **Published accuracy figures on real recordings:** word error rate, speaker labelling, time and failures on the public real-recording set, with the method ([#674](https://github.com/smormah/vsift/issues/674)).
+- **Live sources:** streaming input, so you can ask about what has happened so far in a live screen share, with the same cited evidence and every gap shown ([#107](https://github.com/smormah/vsift/issues/107)).
+- **1.0:** a promise of stability for the command line, its versioned JSON contract and the library API ([#176](https://github.com/smormah/vsift/issues/176), [ADR 0027](docs/decisions/0027-the-road-to-1-0.md)), with the containment evidence for the worker it requires ([#188](https://github.com/smormah/vsift/issues/188)).
+
+After 1.0, [R1](docs/planning/r1-industrial-capability-expansion.md) adds managed cross-video indexing, enrichment, reconstruction and operated worker growth.
 
 ## Help and reference
 

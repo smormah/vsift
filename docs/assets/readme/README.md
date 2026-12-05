@@ -14,7 +14,7 @@ and dark themes, and a `<title>` and `<desc>` for screen readers.
 | `pipeline.svg` | From video to cited handoff, with the "on your machine" boundary | `docs/architecture.md` |
 | `before-after.svg` | Doing it by hand against doing it with VSift | — |
 | `architecture.svg` | The five crates, the contract crate and the external processes | `AGENTS.md`, `Cargo.toml` |
-| `roadmap.svg` | R0 and the 0.2.x line done (0.2.3, 0.2.4), 0.3.0 now (redrawn 2026-12-02, after its publish), 1.0.0 and R1 planned | `delivery-ledger.json`, ADR 0024, ADR 0027, `backlog-iterations.md` (the release calendar), the R1 plan |
+| `roadmap.svg` | R0 and the 0.2.x line done (0.2.3, 0.2.4), 0.3.0 now (redrawn 2026-12-02, after its publish), 0.4.0 next and 1.0.0 then R1 planned (last card redrawn 2026-12-04) | `delivery-ledger.json`, ADR 0024, ADR 0027, `backlog-iterations.md` (the release calendar), the R1 plan |
 | `frame-*.png` | The three frames `frame get` returned, at full size | The real session |
 | `crop-10s-failed.png` | The 480x110 crop of the `1017 FAILED` row that `crop` returned | The real session |
 
@@ -26,9 +26,10 @@ revision `trv_ee2e0040…`, speech segment `tsg_2d12cbeb…` (0.000–7.000 s, 8
 `vcd_39f16b3a…`, `vcd_822b22cc…` and `vcd_d80c7914…` at 0, 7 and 10 s, frames `evd_67a452fe…`,
 `evd_4c3284fd…` and `evd_2243ab20…`, crop `evd_4191e17c…` (`--rect 120,280,480,110`). The three
 frames are byte for byte the ones `vsift-cli@0.1.0` returned (same SHA-256), so the PNG files did
-not change; the ids did. Every command shown is in the published `0.2.3`; the output comes from
-this build because the README's output is recorded again from the published release at the 0.3.0
-switch ([the prepared sections](../../planning/readme-0.3.0-sections.md)).
+not change; the ids did. Every command shown is in the published `0.2.3`. The demo and the
+walk-through are to be recorded again from the published `0.4.0`, by a person following a written
+test plan, to show the evidence workflow; until then they stay this build's output, labelled with its
+commit.
 
 **The made-up claim.** `draft.md` and `report.md` were written for the demo, against the session
 above. Both make the same three claims about the segment and the frames at 7 and 10 s; `draft.md`
