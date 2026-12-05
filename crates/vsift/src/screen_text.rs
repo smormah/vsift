@@ -42,9 +42,10 @@ use vsift_application::{
 };
 use vsift_domain::{
     CandidateOmission, CursorError, DEFAULT_READ_PERIOD_MICROS, FailureCode,
-    MAX_READ_PERIOD_MICROS, MIN_READ_PERIOD_MICROS, MediaTime, ReadTarget, ScreenTextCoverage,
-    ScreenTextError, ScreenTextIndex, ScreenTextProfile, ScreenTextProvider, SessionArtifactKind,
-    SessionId, TimeRange, VisualCandidateId, VisualCoverageGap, VisualStreamError, plan_reads,
+    MAX_READ_PERIOD_MICROS, MIN_READ_PERIOD_MICROS, MediaTime, ReadTarget, SCREEN_TEXT_THREADS,
+    ScreenTextCoverage, ScreenTextError, ScreenTextIndex, ScreenTextProfile, ScreenTextProvider,
+    SessionArtifactKind, SessionId, TimeRange, VisualCandidateId, VisualCoverageGap,
+    VisualStreamError, plan_reads, screen_text_threads,
 };
 use vsift_infrastructure::{
     BoundSource, ExecutableResolutionError, ExecutableResolver, FfmpegFrameExtractor, FfmpegMedia,
@@ -68,9 +69,10 @@ use crate::{
 const CALL_DEADLINE: Duration = Duration::from_secs(300);
 /// How often a commit that lost a race with another writer is merged and retried.
 const MAX_COMMIT_ATTEMPTS: usize = 3;
-/// Inference threads unless the caller chooses: two, so a reading and a frame
-/// extraction fit the default admission capacity of four together.
-pub const DEFAULT_OCR_THREADS: u16 = 2;
+/// Inference threads unless the caller chooses: two
+/// ([`vsift_domain::SCREEN_TEXT_THREADS`]), or the root's whole capacity when
+/// it is smaller.
+pub const DEFAULT_OCR_THREADS: u16 = SCREEN_TEXT_THREADS.get();
 /// The runner's name on `PATH`.
 pub const OCR_RUNNER_NAME: &str = "vsift-ocr-runner";
 /// The longest range one call plans: four hours, the longest source.
@@ -117,7 +119,8 @@ pub struct ScreenTextRequest {
     pub max_frames: Option<u16>,
     /// The runner executable for this call only; `None` resolves it.
     pub runner: Option<PathBuf>,
-    /// Inference threads, 1 to the root's admission capacity; `None` for two.
+    /// Inference threads, 1 to the root's admission capacity; `None` for
+    /// [`DEFAULT_OCR_THREADS`], or the root's whole capacity when it is smaller.
     pub threads: Option<NonZeroU16>,
     /// Whether the call may analyse visual windows itself.
     pub windows: ScreenTextWindows,
@@ -268,6 +271,14 @@ const fn read_failure_code(error: ScreenTextReadError) -> FailureCode {
         // would have read cannot be attributed to the build the index records.
         ScreenTextReadError::BuildChanged => FailureCode::IntegrityFailure,
     }
+}
+
+/// The inference threads of an `ocr` or `clocks` call that names none:
+/// [`DEFAULT_OCR_THREADS`], or the root's whole capacity when it is smaller
+/// ([`screen_text_threads`]).
+pub(crate) fn default_screen_text_threads(store: &FilesystemSessionStore) -> NonZeroU16 {
+    let capacity = NonZeroU16::new(store.admission_capacity()).unwrap_or(NonZeroU16::MIN);
+    screen_text_threads(capacity)
 }
 
 const fn stop_failure_code(stop: ScreenTextStop) -> FailureCode {
@@ -524,12 +535,12 @@ impl Engine {
             )
             .map_err(|_| EngineError::InvalidTimeRange)?,
         };
-        let threads = request
-            .threads
-            .unwrap_or(NonZeroU16::new(DEFAULT_OCR_THREADS).unwrap_or(NonZeroU16::MIN));
         let (store, now) = self.existing_store()?;
         let store = store.ok_or(EngineError::SessionRoot(SessionRootError::Missing))?;
         open_status(&store, &request.session, now)?;
+        let threads = request
+            .threads
+            .unwrap_or_else(|| default_screen_text_threads(&store));
         admission_fits(&store, threads)?;
         let runner = match self.host_screen_text_reader() {
             Some(_) => None,

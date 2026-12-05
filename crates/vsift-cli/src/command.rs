@@ -1081,7 +1081,8 @@ pub(crate) struct OcrArguments {
     /// ocr-runner recorded, else vsift-ocr-runner on PATH.
     #[arg(long, hide_short_help = true)]
     pub runner: Option<PathBuf>,
-    /// Inference threads, 1 through 8; defaults to 2.
+    /// Inference threads, 1 through 8; defaults to 2, or the session root's
+    /// capacity when it is smaller.
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..=8), hide_short_help = true)]
     pub threads: Option<u16>,
 }
@@ -1099,7 +1100,8 @@ pub(crate) struct ClocksArguments {
     /// ocr-runner recorded, else vsift-ocr-runner on PATH.
     #[arg(long, hide_short_help = true)]
     pub runner: Option<PathBuf>,
-    /// Inference threads, 1 through 8; defaults to 2.
+    /// Inference threads, 1 through 8; defaults to 2, or the session root's
+    /// capacity when it is smaller.
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..=8), hide_short_help = true)]
     pub threads: Option<u16>,
     /// A clock's zone as the user stated it: <clock>=<+HH:MM or -HH:MM>, for

@@ -29,6 +29,15 @@ class FixtureTests(unittest.TestCase):
                                                     ("2560x1440", "2560x1440/screen-0.png", 0)])
 
 
+class ThreadListTests(unittest.TestCase):
+    def test_vsift_thread_counts_may_name_the_default(self) -> None:
+        # 0.4.1 (Q8): the end-to-end timing also runs `ocr` with no `--threads`.
+        self.assertEqual(timing.parse_vsift_threads("2,3,4,default"), [2, 3, 4, None])
+        for value in ("", "0", "two", "2,fast"):
+            with self.assertRaises((TimingError, ValueError)):
+                timing.parse_vsift_threads(value)
+
+
 class ProtocolTests(unittest.TestCase):
     def test_each_images_lines_are_read_in_order(self) -> None:
         stdout = "\n".join(json.dumps(record) for record in [

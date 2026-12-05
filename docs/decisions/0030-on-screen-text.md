@@ -338,6 +338,69 @@ systems, and a frame read alone and in a run of eight gave the same lines.
 frame in run 47216675113 and 2.12 s in run 47221649528, so a comparison holds only within one run; the numbers above
 are each from one run.
 
+## Note of 2026-12-05: the default threads stay two and fit the root (0.4.1, story Q8; L-271)
+
+Why: a reading's time is the cost a user notices first ([L-271](../planning/known-limits.md#l-271)), and story Q8
+aimed at 30% faster with the same output. On a six-core machine (LOKI, 5 Dec 2026, one session, three rounds a build),
+`vsift ocr` read 21 to 24% faster at four threads than at two (2.69 to 2.12 s a frame at 1920x1080, 4.00 to 3.06 s at
+2560x1440). So Q8 first made the default follow the machine: four threads on a machine of four or more, less a unit
+left free on the root, which is three on a desktop root.
+
+**The gate refused it.** `P16 OCR runner`, `checks=timing`, run 47576446389 at `846a7458`: `vsift ocr` end to end, one
+call of 12 frames at each setting on hosted runners of four hardware threads, seconds a frame:
+
+| System | Size | 2 threads | 3 threads | 4 threads | 3 against 2 |
+| --- | --- | --- | --- | --- | --- |
+| Linux x64 | 1920x1080 | 1.939 | 2.301 | 2.042 | 19% slower |
+| Linux x64 | 2560x1440 | 3.116 | 3.669 | 3.515 | 18% slower |
+| Windows x64 | 1920x1080 | 1.935 | 2.163 | 2.022 | 12% slower |
+| Windows x64 | 2560x1440 | 3.134 | 3.467 | 3.203 | 11% slower |
+
+The runner timed on its own in the same run (medians of several runs) agrees, and on macOS (three cores) three
+threads was slower than two as well. Such a runner is probably two physical cores with two hardware threads each; the
+gain on LOKI came from six physical cores.
+
+**The decision (the planner, 5 Dec 2026).** When a call names no `--threads`, `ocr` and `clocks` read with two
+threads, or the root's whole capacity when that is smaller (`vsift_domain::screen_text_threads`).
+
+- **Why not a rule on the machine:** the standard library counts hardware threads, not physical cores. A rule on
+  hardware threads would slow the many machines of two cores and four threads, and a rule at eight or more would miss
+  six-core machines like LOKI and still catch four-core, eight-thread ones. Counting physical cores needs platform code
+  or a new dependency, so it is the open lever for thread count (L-271), not part of `0.4.1`.
+- **A later rule should leave a unit free on a desktop root:** admission is taken a batch of eight frames at a time. A
+  reading that held every unit would answer `BUSY` to a `frame get`, crop or clip for a whole batch, 15 to 25 s, longer
+  than the CLI's two automatic retries. An assistant often runs those beside `ocr`.
+- **What is read is unchanged.** The thread count is not part of the engine build (the runner's and models' digests).
+  Readings were byte-identical at one to four threads on the hosted systems and on LOKI.
+- **A later batch the root cannot admit** (other calls took the room between two batches) ends the call as any engine
+  stop does: what was read is committed and the batch's frames stay pending (`partial`, `stopped` `engine_failed`).
+  This was the answer before, at any thread count, and a test now pins it (L-278). Only a first batch not admitted
+  fails with `BUSY`.
+- **Before 0.4.1** a root of one unit refused an `ocr` call that named no threads (`RESOURCE_LIMIT`), because the fixed
+  default of two exceeded it. The default now fits the root.
+
+**Not taken: reading each identical line once.** A line image byte-identical to one already read in the same runner
+run (eight frames) would reuse that reading, unchanged by construction, but only in a new runner release. Before
+building it, story Q8 counted how often that happens on real recordings. `P16 OCR runner` gained a dispatch-only
+`repeats` job beside the timing jobs (`-f checks=repeats`, `tools/p16_ocr_repeats.py`, the runner crate's
+`ocr_repeats` example). It rebuilds the frames a default `vsift ocr` reads (every candidate and one frame every
+10 s), runs the runner's own detection and line crops on them eight at a time, and reports counts only. Run
+47573842272:
+
+| Recording | Planned reads | Lines | Lines repeated within a batch | Recogniser width repeated | Frames repeated |
+| --- | --- | --- | --- | --- | --- |
+| RM01 | 40 | 2,280 | 13.0% | 11.5% | 2.9% |
+| RM04 | 169 | 4,439 | 4.3% | 3.3% | 0.6% |
+| RM10 | 128 | 8,970 | 34.9% | 33.1% | 0% |
+| RM03 | 706 | 16,810 | 5.4% | 4.6% | 0.15% |
+
+- The bar was at least 30% on RM03 and on one screen recording, and only RM10 cleared it. RM03's 706 planned reads
+  equal the frames A1's comparison read, so the plan is VSift's.
+- The runner stays `0.1.0`.
+- Reusing a whole frame's reading when the frame is byte-identical to one already read needs no release, but decoded
+  video almost never repeats a frame byte for byte, so that falls away too.
+- A later design starts from [L-271](../planning/known-limits.md#l-271)'s note.
+
 ## Consequences
 
 - An agent can find what was shown as it finds what was said, and cite the exact frame, time and

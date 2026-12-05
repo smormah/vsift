@@ -123,3 +123,55 @@ async fn a_call_bounded_to_analysed_windows_never_starts_visual_analysis() -> Te
     );
     Ok(())
 }
+
+/// Q8 (0.4.1): the default threads never exceed the root's capacity. Before
+/// 0.4.1 the default was a fixed two, so on a root of one unit an `ocr` call
+/// that named no threads was refused with `RESOURCE_LIMIT` before anything
+/// else was checked; now it reaches the call's own checks.
+#[tokio::test]
+async fn the_default_threads_fit_a_root_of_one_unit() -> TestResult {
+    let root = OwnedRoot::new()?;
+    FilesystemSessionStore::provision(root.path("sessions"), 1)?;
+    let engine = vsift::Engine::new(
+        EngineConfig {
+            session_root: SessionRootLocation::Explicit(root.path("sessions")),
+            user_configuration: UserConfigurationLocation::Explicit(root.path("config")),
+            managed_root: ManagedRootLocation::Explicit(root.path("managed")),
+            host_isolation: HostIsolation::ProcessOnly,
+        },
+        EnginePorts::system(),
+    );
+    let stand_in = root.path("stand-in.mp4");
+    fs::write(&stand_in, b"\0\0\0\x18ftypisomengine-ocr")?;
+    let opened = engine
+        .ingest(IngestRequest {
+            source: stand_in,
+            transcript: None,
+            cancellation: Cancellation::new(),
+            durability: vsift::DurabilityRequirement::Ephemeral,
+        })
+        .await?;
+    // A runner file is named so that resolution passes; it is never run here.
+    let runner = root.path("vsift-ocr-runner.exe");
+    fs::write(&runner, b"never run")?;
+    let result = engine
+        .read_screen_text(ScreenTextRequest {
+            session: opened.session.session_id,
+            range: None,
+            period_micros: None,
+            max_frames: None,
+            runner: Some(runner),
+            threads: None,
+            windows: ScreenTextWindows::AnalysedOnly,
+            cancellation: Cancellation::new(),
+        })
+        .await;
+    let Err(error) = result else {
+        return Err("a call with no analysed window answered".into());
+    };
+    assert!(
+        matches!(error, EngineError::Ocr(OcrError::WindowsNotAnalysed)),
+        "the default was not admitted on a root of one unit: {error:?}"
+    );
+    Ok(())
+}

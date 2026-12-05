@@ -23,10 +23,20 @@ name: P16 OCR runner
 #   where one reading's time goes on all three systems, on dense synthetic screens
 #   at 1920x1080 and 2560x1440 whose text is known: the runner timed from outside
 #   (`describe`, one frame a run, every frame in one run), each step of a reading
-#   timed by the runner crate's `ocr_timing` example at 1, 2 and 4 threads (3 on
-#   macOS), a smaller detection input and lines read by parallel one-thread recognisers held to
+#   timed by the runner crate's `ocr_timing` example at 1, 2, 3 and 4 threads (1 to 3
+#   on macOS), a smaller detection input and lines read by parallel one-thread recognisers held to
 #   the shipped pipeline's lines and to the truth, and `vsift ocr` end to end on
-#   Linux and Windows (no FFmpeg is pinned for vsift on macOS here).
+#   Linux and Windows (no FFmpeg is pinned for vsift on macOS here). On Windows
+#   `timing` also uploads its build (the staged runner folder, `ocr_timing.exe`,
+#   `vsift.exe` and the pinned FFmpeg and FFprobe, kept 7 days), so the same
+#   timings can run on a machine with more cores that has no toolchain (#668).
+# - `repeats` (a manual dispatch with `checks: repeats` only; tools/p16_ocr_repeats.py;
+#   0.4.1, story Q8): on RM01, RM03, RM04 and RM10, the frames a default `vsift ocr`
+#   reads (every candidate and one frame every 10 s, extracted by `frame get`), run
+#   through the runner's own detection and line crops by the runner crate's
+#   `ocr_repeats` example in groups of eight, and counted: how many frames and line
+#   images equal an earlier one in the same group and in the call. Counts only leave
+#   the runner; the frames are deleted when each item is counted.
 #
 # Advisory: a pull request that changes the runner, the OCR adapter or these
 # checks runs them, so that the pull request carries its own evidence; a manual
@@ -51,14 +61,17 @@ on:
       - tools/test_p16_ocr_runner.py
       - tools/p16_ocr_timing.py
       - tools/test_p16_ocr_timing.py
+      - tools/p16_ocr_repeats.py
+      - tools/test_p16_ocr_repeats.py
   workflow_dispatch:
     inputs:
       checks:
-        description: "all: every job; timing: only the timing fixture and the timing jobs"
+        description: "all: every job; timing: only the timing fixture and the timing jobs; repeats: only the line repeats on real recordings"
         type: choice
         options:
           - all
           - timing
+          - repeats
         default: all
 
 permissions: {}
@@ -95,10 +108,11 @@ jobs:
           python3 -m unittest discover -s tools -p test_p16_ocr_runner.py
           python3 -m unittest discover -s tools -p test_p16_ocr_evaluation.py
           python3 -m unittest discover -s tools -p test_p16_ocr_timing.py
+          python3 -m unittest discover -s tools -p test_p16_ocr_repeats.py
 
   provenance:
     name: ONNX Runtime package provenance
-    if: ${{ inputs.checks != 'timing' }}
+    if: ${{ inputs.checks != 'timing' && inputs.checks != 'repeats' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -151,7 +165,7 @@ jobs:
   linux:
     name: Parity and end to end (ubuntu-24.04)
     needs: tooling-tests
-    if: ${{ inputs.checks != 'timing' }}
+    if: ${{ inputs.checks != 'timing' && inputs.checks != 'repeats' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     permissions:
@@ -321,7 +335,7 @@ jobs:
     name: Runner on ${{ matrix.os }}
     # Staging and `describe` run whatever Linux's job did; reading Linux's frames needs them.
     needs: [tooling-tests, linux]
-    if: ${{ !cancelled() && needs.tooling-tests.result == 'success' && inputs.checks != 'timing' }}
+    if: ${{ !cancelled() && needs.tooling-tests.result == 'success' && inputs.checks != 'timing' && inputs.checks != 'repeats' }}
     strategy:
       fail-fast: false
       matrix:
@@ -379,7 +393,7 @@ jobs:
 
   timing-fixture:
     name: Timing fixture
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.checks != 'repeats' }}
     needs: tooling-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -422,14 +436,14 @@ jobs:
             executable: vsift-ocr-runner
             example: ocr_timing
             vsift: vsift
-            threads: "1,2,4"
+            threads: "1,2,3,4"
             most: "4"
           - os: windows-2025
             platform: win-x64
             executable: vsift-ocr-runner.exe
             example: ocr_timing.exe
             vsift: vsift.exe
-            threads: "1,2,4"
+            threads: "1,2,3,4"
             most: "4"
           - os: macos-15
             platform: osx-arm64
@@ -491,13 +505,29 @@ jobs:
         if: matrix.vsift != ''
         run: python tools/p16_ocr_timing.py stage-ffmpeg --out "$RUNNER_TEMP/vsift-tools"
 
+      # Before `vsift ocr` writes its work folder, so only the build is uploaded. The paths'
+      # common folder is the runner's work folder, so the artifact holds `_temp/runner`,
+      # `_temp/vsift-tools/ffmpeg` and `<repository>/<repository>/target/release/...`.
+      - name: Upload the Windows build for timing on another machine
+        if: matrix.platform == 'win-x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p16-ocr-timing-build-win-x64
+          path: |
+            ${{ runner.temp }}/runner
+            ${{ runner.temp }}/vsift-tools/ffmpeg
+            target/release/examples/ocr_timing.exe
+            target/release/vsift.exe
+          if-no-files-found: error
+          retention-days: 7
+
       - name: vsift ocr end to end
         if: matrix.vsift != ''
         run: |
           python tools/p16_ocr_timing.py vsift --vsift "target/release/${{ matrix.vsift }}" \
             --ffmpeg "$VSIFT_TIMING_FFMPEG" --ffprobe "$VSIFT_TIMING_FFPROBE" \
             --runner "$RUNNER_TEMP/runner/${{ matrix.executable }}" --fixture "$RUNNER_TEMP/timing" \
-            --work "$RUNNER_TEMP/vsift-work" --threads "2,${{ matrix.most }}" --platform "${{ matrix.platform }}" \
+            --work "$RUNNER_TEMP/vsift-work" --threads "2,3,${{ matrix.most }},default" --platform "${{ matrix.platform }}" \
             --report "$RUNNER_TEMP/report/vsift.json"
 
       - name: Summarise
@@ -514,6 +544,77 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: p16-ocr-timing-${{ matrix.platform }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: warn
+          retention-days: 90
+
+  repeats:
+    name: Line repeats on real recordings (ubuntu-24.04)
+    needs: tooling-tests
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.checks == 'repeats' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Fetch RM01, RM03, RM04 and RM10 and cross-check their pins
+        run: |
+          set -euo pipefail
+          echo "CPU: $(nproc) logical CPUs, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)"
+          mkdir -p "$RUNNER_TEMP/real-media"
+          node tools/p14-campaigns/real-media.cjs cross-check "$RUNNER_TEMP/real-media"             --item RM01 --item RM03 --item RM04 --item RM10
+
+      - name: Stage the pinned FFmpeg and FFprobe for vsift
+        run: python3 tools/p16_ocr_evaluation.py stage-ffmpeg --out "$RUNNER_TEMP/vsift-tools"
+
+      - name: Build the commit's vsift, the OCR runner and its repeats example
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p vsift-cli -p vsift-ocr-runner
+          cargo build --release --locked -p vsift-ocr-runner --example ocr_repeats
+
+      - name: Stage the runner folder with the pinned ONNX Runtime and models
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          python3 tools/p16_ocr_runner.py stage --out "$RUNNER_TEMP/runner" --platform linux-x64             --runner target/release/vsift-ocr-runner --inventory "$RUNNER_TEMP/report/inventory-linux-x64.json"
+
+      - name: Count the repeats of each recording's planned frames and lines
+        run: |
+          set -euo pipefail
+          for item in RM01 RM04 RM10 RM03; do
+            file="$(node -e "const m=require('./tools/p14-campaigns/real-media/manifest.json');const i=m.items.find((x)=>x.id===process.argv[1]);process.stdout.write(i.file_name)" "$item")"
+            duration="$(node -e "const m=require('./tools/p14-campaigns/real-media/manifest.json');const i=m.items.find((x)=>x.id===process.argv[1]);process.stdout.write(String(Math.ceil(i.media.duration_s*1e6)))" "$item")"
+            python3 tools/p16_ocr_repeats.py measure --vsift "$GITHUB_WORKSPACE/target/release/vsift"               --ffmpeg "$VSIFT_EVAL_FFMPEG" --ffprobe "$VSIFT_EVAL_FFPROBE"               --example "$GITHUB_WORKSPACE/target/release/examples/ocr_repeats" --runner-folder "$RUNNER_TEMP/runner"               --work "$RUNNER_TEMP/vsift-work" --item "$item" --video "$RUNNER_TEMP/real-media/$item/$file"               --duration-us "$duration" --threads 4 --report "$RUNNER_TEMP/report/repeats-$item.json"
+          done
+
+      - name: Summarise
+        if: always()
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          reports=("$RUNNER_TEMP"/report/repeats-*.json)
+          if [ "${#reports[@]}" -gt 0 ]; then
+            python3 tools/p16_ocr_repeats.py summarise --out "$RUNNER_TEMP/report/summary.md" "${reports[@]}"
+            cat "$RUNNER_TEMP/report/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the counts (no frames, no text)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p16-ocr-repeats
           path: ${{ runner.temp }}/report
           if-no-files-found: warn
           retention-days: 90

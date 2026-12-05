@@ -1824,7 +1824,7 @@ Options:
           The OCR runner for this call only; otherwise the one setup configure ocr-runner recorded, else vsift-ocr-runner on PATH
 
       --threads <THREADS>
-          Inference threads, 1 through 8; defaults to 2
+          Inference threads, 1 through 8; defaults to 2, or the session root's capacity when it is smaller
 
   -h, --help
           Print help (see a summary with '-h')
@@ -1935,7 +1935,7 @@ Options:
           For operators who run a worker host; an agent leaves it out. Explicit private disposable-session root; defaults to the per-user cache
 
       --threads <THREADS>
-          Inference threads, 1 through 8; defaults to 2
+          Inference threads, 1 through 8; defaults to 2, or the session root's capacity when it is smaller
 
       --host-isolation <HOST_ISOLATION>
           For operators who run a worker host; an agent leaves it out. Isolation to run under; strict-linux is attested before any work
