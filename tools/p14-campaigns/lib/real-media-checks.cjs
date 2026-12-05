@@ -491,8 +491,9 @@ function intersection(a, b) {
  * Whether a coverage statement adds up (cli-v1.md, "Coverage"): transcribed
  * and untranscribed ranges are disjoint and together are the searched range;
  * no-speech ranges lie inside the transcribed ones; and the result is
- * `partial` exactly when something is untranscribed. A truncated list is only
- * checked for what it does list.
+ * `partial` exactly when something is untranscribed or, since 0.4.0 (#678,
+ * L-276), a stretch of suspected repetition is listed, which is not a gap. A
+ * truncated list is only checked for what it does list.
  * @param {object} coverage a `transcript_coverage`
  * @param {string} status the result's status
  * @returns {string[]} what does not add up; empty when it does
@@ -512,7 +513,11 @@ function coverageProblems(coverage, status) {
     if (covered !== total) problems.push(`transcribed and untranscribed ranges cover ${covered} of the ${total} us searched`);
   }
   const hasGap = untranscribed.length > 0;
-  if (hasGap !== (status === 'partial')) problems.push(`status ${status} but ${hasGap ? 'a' : 'no'} gap is listed`);
+  const suspected = (coverage.repetition_suspected_ranges || []).length > 0;
+  if ((hasGap || suspected) !== (status === 'partial')) {
+    const listed = hasGap ? 'a gap is listed' : (suspected ? 'suspected repetition is listed' : 'no gap and no suspected repetition is listed');
+    problems.push(`status ${status} but ${listed}`);
+  }
   return problems;
 }
 

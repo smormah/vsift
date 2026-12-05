@@ -160,6 +160,11 @@ test('a coverage statement that adds up passes, and each way of not adding up is
   named({ ...good, untranscribed_ranges: [{ from_us: 70, to_us: 100 }] }, 'partial', /cover 90 of the 100/);
   assert.deepEqual(checks.coverageProblems({ ...good, untranscribed_ranges: [{ from_us: 70, to_us: 100 }], ranges_truncated: true }, 'partial'), []);
   named(null, 'complete', /no transcript_coverage/);
+  // 0.4.0 (#678): suspected repetition makes a read partial with no gap.
+  const looped = { ...good, untranscribed_ranges: [], transcribed_ranges: [{ from_us: 0, to_us: 100 }], repetition_suspected_ranges: [{ from_us: 30, to_us: 40 }] };
+  assert.deepEqual(checks.coverageProblems(looped, 'partial'), []);
+  named(looped, 'complete', /status complete but suspected repetition is listed/);
+  named({ ...looped, repetition_suspected_ranges: [] }, 'partial', /status partial but no gap and no suspected repetition/);
 });
 
 test('a failure on valid media is a finding of its own kind', () => {

@@ -119,7 +119,10 @@ fn recognised(
     let source =
         whole_file_source_segment(&source_id, MediaTime::from_micros(duration_s * SECOND))?;
     let planned = plan_chunks(source.id(), covered, ChunkPlan::R0)?;
-    let windows: Vec<TimeRange> = planned.iter().map(|chunk| chunk.window()).collect();
+    let windows: Vec<TimeRange> = planned
+        .iter()
+        .map(vsift_domain::PlannedChunk::window)
+        .collect();
     let run = AsrRun::new(AsrRunParts {
         provider: AsrProviderBuild::new(AsrProvider::WhisperCpp, Sha256Hex::parse(WHISPER_SHA256)?),
         model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(BASE_MODEL_SHA256)?),
@@ -399,7 +402,7 @@ fn a_search_over_a_loop_is_partial_whether_or_not_a_hit_lies_in_it() -> TestResu
     let elsewhere = search(&revision, "together", None, ResultView::Full)?;
     assert_eq!(elsewhere["status"], "partial");
     assert_eq!(items(&elsewhere)?.len(), 1);
-    assert!(flagged_texts(&elsewhere)?.is_empty());
+    assert_eq!(flagged_texts(&elsewhere)?, [] as [String; 0]);
 
     // The same rule as a read: one range, one coverage.
     let read = get(&revision, seconds(0, 60)?, ResultView::Full)?;

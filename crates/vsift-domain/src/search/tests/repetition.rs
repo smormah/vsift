@@ -94,7 +94,7 @@ fn flagged_ordinals(revision: &TranscriptRevision, coverage: &SearchCoverage) ->
         .segments()
         .iter()
         .filter(|segment| coverage.is_repetition_suspected(segment))
-        .map(|segment| segment.ordinal())
+        .map(TranscriptSegment::ordinal)
         .collect()
 }
 
@@ -148,8 +148,8 @@ fn copies_that_differ_only_in_case_and_punctuation_are_one_sentence() -> TestRes
 fn a_sentence_said_twice_is_not_flagged() -> TestResult {
     let revision = recognised(&each_second(1, &[COPY, COPY, "Something else entirely."]))?;
     let coverage = SearchCoverage::of(&revision, None);
-    assert!(coverage.repetition_suspected().is_empty());
-    assert!(flagged_ordinals(&revision, &coverage).is_empty());
+    assert_eq!(coverage.repetition_suspected(), [] as [TimeRange; 0]);
+    assert_eq!(flagged_ordinals(&revision, &coverage), [] as [u32; 0]);
     Ok(())
 }
 
@@ -161,7 +161,7 @@ fn three_copies_with_another_sentence_between_them_are_not_flagged() -> TestResu
         &[COPY, COPY, "A different sentence here.", COPY],
     ))?;
     let coverage = SearchCoverage::of(&revision, None);
-    assert!(coverage.repetition_suspected().is_empty());
+    assert_eq!(coverage.repetition_suspected(), [] as [TimeRange; 0]);
     Ok(())
 }
 
@@ -190,10 +190,9 @@ fn near_copies_within_the_merges_tolerance_are_one_run() -> TestResult {
             "we shall win it today",
         ],
     ))?;
-    assert!(
-        SearchCoverage::of(&drifting, None)
-            .repetition_suspected()
-            .is_empty()
+    assert_eq!(
+        SearchCoverage::of(&drifting, None).repetition_suspected(),
+        [] as [TimeRange; 0]
     );
     let first_word = recognised(&each_second(
         1,
@@ -203,10 +202,9 @@ fn near_copies_within_the_merges_tolerance_are_one_run() -> TestResult {
             "we will win this today",
         ],
     ))?;
-    assert!(
-        SearchCoverage::of(&first_word, None)
-            .repetition_suspected()
-            .is_empty()
+    assert_eq!(
+        SearchCoverage::of(&first_word, None).repetition_suspected(),
+        [] as [TimeRange; 0]
     );
     Ok(())
 }
@@ -260,10 +258,10 @@ fn ranges_are_merged_and_clipped_to_the_read_and_runs_are_seen_whole() -> TestRe
     );
 
     let beside = SearchCoverage::of(&revision, Some(seconds(10, 19)?));
-    assert!(beside.repetition_suspected().is_empty());
+    assert_eq!(beside.repetition_suspected(), [] as [TimeRange; 0]);
 
     let outside = SearchCoverage::of(&revision, Some(seconds(200, 300)?));
-    assert!(outside.repetition_suspected().is_empty());
+    assert_eq!(outside.repetition_suspected(), [] as [TimeRange; 0]);
     Ok(())
 }
 
@@ -273,8 +271,8 @@ fn ranges_are_merged_and_clipped_to_the_read_and_runs_are_seen_whole() -> TestRe
 fn a_supplied_transcript_is_never_flagged() -> TestResult {
     let revision = imported(100 * SECOND, &[COPY; 6])?;
     let coverage = SearchCoverage::of(&revision, None);
-    assert!(coverage.repetition_suspected().is_empty());
-    assert!(flagged_ordinals(&revision, &coverage).is_empty());
+    assert_eq!(coverage.repetition_suspected(), [] as [TimeRange; 0]);
+    assert_eq!(flagged_ordinals(&revision, &coverage), [] as [u32; 0]);
     Ok(())
 }
 
@@ -330,6 +328,6 @@ fn a_supplied_cue_ends_a_run_of_recognised_copies() -> TestResult {
         warnings: TranscriptWarnings::default(),
     })?;
     let coverage = SearchCoverage::of(&revision, None);
-    assert!(coverage.repetition_suspected().is_empty());
+    assert_eq!(coverage.repetition_suspected(), [] as [TimeRange; 0]);
     Ok(())
 }
