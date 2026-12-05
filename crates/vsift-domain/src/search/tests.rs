@@ -22,6 +22,8 @@ use crate::{
     TranscriptSegmentParts, TranscriptWarnings, plan_chunks,
 };
 
+mod repetition;
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Built<T> = Result<T, Box<dyn std::error::Error>>;
 

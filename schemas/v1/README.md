@@ -447,6 +447,12 @@ before 70 s and pending after it. They show the revision's `state` and `publishe
 and `data.since` with its token; `growing_transcript_contract` makes them with the application's
 own run and compares, and holds the brief and stream forms, `pending_covered_by` and a stopped
 revision to their schemas. A sealed revision read without `--since` has none of these members.
+`transcript-get.repetition.json` and `search.repetition.json` (0.4.0, #678) read a 60 s stand-in
+local recognition with four one-second copies of one sentence at 2-6 s: `partial` with the envelope
+reason `repetition_suspected` (`truncated` false, no gaps), `transcript_coverage.repetition_suspected_ranges`,
+the fixed warning, and `repetition_suspected: true` on each copy and on no other item.
+`repetition_contract` makes them and also holds the brief views, the stream, a read clear of the
+copies (unchanged), a gap and a loop together, and the cut at 100.
 `candidates.omit-periodic.json` and `candidates.omit-periodic.brief.json` (0.2.2, #367) are the
 F02 page of `candidates.json` asked for with `--omit periodic`: the same candidates without the
 one whose only reason is `periodic_coverage`, and `data.omitted` saying so (`count` 1); every other

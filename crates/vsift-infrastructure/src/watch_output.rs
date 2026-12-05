@@ -27,9 +27,9 @@ use std::{
 
 use sha2::{Digest as _, Sha256};
 use vsift_application::{
-    ClaimedOutputs, FinalisedOutputs, IdentifierSource, ScreenChangeEntry, ScreenChangeSummary,
-    SessionFrame, SnapshotState, TranscriptEntry, WatchDocuments, WatchFile, WatchOutputError,
-    WatchOutputKind, WatchOutputs, WatchProvenance, WatchSnapshot,
+    ClaimedOutputs, FinalisedOutputs, IdentifierSource, Repetition, ScreenChangeEntry,
+    ScreenChangeSummary, SessionFrame, SnapshotState, TranscriptEntry, WatchDocuments, WatchFile,
+    WatchOutputError, WatchOutputKind, WatchOutputs, WatchProvenance, WatchSnapshot,
 };
 use vsift_domain::{
     CandidateReason, WatchOutputNames, one_line_text, readable_time, subrip_cue_text, subrip_time,
@@ -937,9 +937,18 @@ fn transcript_text(
     for entry in entries {
         match entry {
             TranscriptEntry::Line {
-                start, text: line, ..
+                start,
+                text: line,
+                repetition,
+                ..
             } => {
-                let _ = writeln!(text, "[{}] {}", readable_time(*start), one_line_text(line));
+                let _ = writeln!(
+                    text,
+                    "[{}] {}{}",
+                    readable_time(*start),
+                    one_line_text(line),
+                    repetition_mark(*repetition)
+                );
             }
             TranscriptEntry::Gap { start, end, reason } => {
                 let _ = writeln!(
@@ -953,6 +962,19 @@ fn transcript_text(
         }
     }
     text
+}
+
+/// What `<stem>.txt` adds to a line the reading rule for recogniser loops
+/// flags (#678): a person reads the file with no assistant to pass on a
+/// read's warning, so the line says it. The subtitles carry no mark: a player
+/// shows them over the audio, where the repetition is heard.
+const fn repetition_mark(repetition: Repetition) -> &'static str {
+    match repetition {
+        Repetition::NotSuspected => "",
+        Repetition::Suspected => {
+            "   (repeated again and again: the speech tool may have invented this; listen before quoting it)"
+        }
+    }
 }
 
 /// Renders `<stem>.srt`: one cue per line entry, numbered from 1; gaps are
@@ -1004,6 +1026,7 @@ fn subrip_cues(entries: &[TranscriptEntry]) -> (String, usize) {
             start,
             end,
             text: line,
+            ..
         } = entry
         {
             let cue = subrip_cue_text(line);

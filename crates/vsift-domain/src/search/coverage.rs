@@ -61,10 +61,20 @@
 //! ([`TranscriptRevision::carried_untranscribed`]).
 //!
 //! No-speech ranges never contain a segment of the revision.
+//!
+//! **Repetition the recogniser may have invented (#678).** Coverage also
+//! carries the reading rule for recogniser loops
+//! ([`super::repetition`]): the segments a reader should check against the
+//! audio before quoting, and their time within the searched range. That time
+//! is not a gap: it stays transcribed, and [`SearchCoverage::is_complete`]
+//! does not change for it.
 
+use std::collections::BTreeSet;
+
+use super::repetition::suspected_repetition;
 use crate::{
     AsrChunkOutcome, AsrRun, InheritedRevision, RevisionState, TimeRange, TranscriptProvenance,
-    TranscriptRevision,
+    TranscriptRevision, TranscriptSegment, TranscriptSegmentId,
     spans::{Span, join_nearest, merged, span, subtract, to_range, to_ranges},
 };
 
@@ -111,6 +121,8 @@ pub struct SearchCoverage {
     untranscribed: Vec<TimeRange>,
     no_speech: Vec<TimeRange>,
     pending: Vec<TimeRange>,
+    repetition_suspected: Vec<TimeRange>,
+    repeated_segments: BTreeSet<TranscriptSegmentId>,
 }
 
 impl SearchCoverage {
@@ -135,6 +147,8 @@ impl SearchCoverage {
                 untranscribed: Vec::new(),
                 no_speech: Vec::new(),
                 pending: Vec::new(),
+                repetition_suspected: Vec::new(),
+                repeated_segments: BTreeSet::new(),
             };
         };
         // An open or stopped revision's own run counts only before the time it
@@ -180,6 +194,7 @@ impl SearchCoverage {
         } else {
             Vec::new()
         };
+        let repetition = suspected_repetition(revision);
         Self {
             basis,
             searched: to_range(searched_span),
@@ -187,6 +202,8 @@ impl SearchCoverage {
             untranscribed: to_ranges(&untranscribed),
             no_speech: to_ranges(&no_speech),
             pending: to_ranges(&pending),
+            repetition_suspected: to_ranges(&clip(&repetition.spans, searched_span)),
+            repeated_segments: repetition.segments,
         }
     }
 
@@ -234,9 +251,33 @@ impl SearchCoverage {
     }
 
     /// Whether every part of the searched range is transcribed.
+    ///
+    /// A stretch of suspected repetition does not make coverage incomplete:
+    /// it is transcribed, and its words are read and found
+    /// ([`Self::repetition_suspected`]).
     #[must_use]
     pub fn is_complete(&self) -> bool {
         self.untranscribed.is_empty()
+    }
+
+    /// Parts of the searched range where the recogniser wrote the same words
+    /// again and again (#678): three or more consecutive local-recognition
+    /// segments with the same words, or a segment that loops on its own
+    /// words. On noisy audio that often means words that were never said, so
+    /// a reader should listen before quoting them. In start order, merged and
+    /// clipped to the searched range; empty for a supplied transcript. The
+    /// time is still transcribed and the words are still found.
+    #[must_use]
+    pub fn repetition_suspected(&self) -> &[TimeRange] {
+        &self.repetition_suspected
+    }
+
+    /// Whether `segment`, of the revision this coverage was computed for, is
+    /// one the rule of [`Self::repetition_suspected`] flags. Exact: a segment
+    /// that only overlaps a flagged stretch is not flagged.
+    #[must_use]
+    pub fn is_repetition_suspected(&self, segment: &TranscriptSegment) -> bool {
+        self.repeated_segments.contains(segment.id())
     }
 }
 

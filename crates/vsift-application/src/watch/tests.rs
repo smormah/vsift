@@ -20,7 +20,7 @@ use vsift_domain::{
 
 use super::{
     ClaimedOutputs, EarlierWatch, FinalisedOutputs, FrameRefusal, OpenedWatchSession, PrepareStop,
-    PreparedRun, PreparedTranscript, PublishedPart, ScreenChange, ScreenChangeEntry,
+    PreparedRun, PreparedTranscript, PublishedPart, Repetition, ScreenChange, ScreenChangeEntry,
     ScreenChangeSummary, ScreenChanges, SessionFrame, SnapshotState, TranscriptEntry,
     TranscriptLine, UnfinishedWatch, WatchDocuments, WatchError, WatchFile, WatchOutputError,
     WatchOutputKind, WatchOutputs, WatchProgress, WatchProvenance, WatchSnapshot, WatchSteps,
@@ -117,6 +117,7 @@ impl FakeSteps {
                     start: seconds(1),
                     end: seconds(4),
                     text: "Good morning.".to_owned(),
+                    repetition: Repetition::NotSuspected,
                 }],
                 published_until: seconds(30),
                 duration: seconds(60),
@@ -138,6 +139,7 @@ impl FakeSteps {
                 start: seconds(1),
                 end: seconds(4),
                 text: "Good morning.".to_owned(),
+                repetition: Repetition::NotSuspected,
             }],
             changes: vec![change(1)?, change(0)?],
             evidence_slots: 384,
@@ -649,6 +651,7 @@ async fn a_failed_chunk_becomes_a_stated_gap_in_time_order() -> TestResult {
         start: seconds(25),
         end: seconds(28),
         text: "After the gap.".to_owned(),
+        repetition: Repetition::NotSuspected,
     });
     let mut outputs = FakeOutputs::default();
     let outcome = run_watch(&steps, &mut outputs, Path::new(VIDEO), None, None)

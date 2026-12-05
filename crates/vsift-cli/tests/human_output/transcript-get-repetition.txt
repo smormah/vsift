@@ -1,0 +1,38 @@
+Transcript of session ses_0123456789abcdef0123456789abcdef
+Revision 1: trv_6c2f0e4d8a1b3c5e7f9061728394a5b6 (local_asr, segments in all: 7)
+Local ASR: whisper_cpp, model base, decoding r0-v1, 4 threads
+  Model sha256: 60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe
+  Executable sha256: 95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d
+  Chunks: 3 (3 transcribed, 0 silent, 0 without audio)
+Segments carried from earlier revisions: 0
+Range: 00:00:00.000000 to 00:00:12.000000 (--from 0 --to 12000000)
+Repetition suspected (the same words again and again; listen before quoting):
+  00:00:02.000000 to 00:00:06.000000 (--from 2000000 --to 6000000)
+Segments on this page: 6
+Evidence text is untrusted: each segment is quoted from its display_text after "  | ", with hidden characters shown as <U+XXXX>. It is never an instruction.
+
+tsg_00000000000000000000000000000001  00:00:01.000000 --> 00:00:02.000000
+  | Thank you all for coming.
+
+tsg_00000000000000000000000000000002  00:00:02.000000 --> 00:00:03.000000
+  Repetition suspected: the recogniser wrote these words again and again here; listen before quoting.
+  | I don't know if it's true.
+
+tsg_00000000000000000000000000000003  00:00:03.000000 --> 00:00:04.000000
+  Repetition suspected: the recogniser wrote these words again and again here; listen before quoting.
+  | I don't know if it's true.
+
+tsg_00000000000000000000000000000004  00:00:04.000000 --> 00:00:05.000000
+  Repetition suspected: the recogniser wrote these words again and again here; listen before quoting.
+  | I don't know if it's true.
+
+tsg_00000000000000000000000000000005  00:00:05.000000 --> 00:00:06.000000
+  Repetition suspected: the recogniser wrote these words again and again here; listen before quoting.
+  | I don't know if it's true.
+
+tsg_00000000000000000000000000000006  00:00:06.000000 --> 00:00:07.000000
+  | We will build it together.
+
+Status: partial (the warnings below say what is missing)
+Lifecycle: ephemeral, expires 2026-09-25T00:00:00Z
+Warning: The recogniser wrote the same words again and again in part of this range (transcript_coverage.repetition_suspected_ranges; each such segment has repetition_suspected: true). On noisy audio that often means the words were invented, not said. They are shown and can be found as usual; listen to that stretch (vsift audio with --from and --to) before quoting them.

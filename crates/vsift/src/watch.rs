@@ -24,9 +24,9 @@ use std::{
 
 use vsift_application::{
     ClaimedOutputs, Clock, EarlierWatch, FrameRefusal, JobLiveness, JobStore as _,
-    OpenedWatchSession, PrepareStop, PreparedRun, PreparedTranscript, PublishedPart, ScreenChange,
-    ScreenChanges, SessionFrame, TranscriptLine, UnfinishedWatch, WatchClaimLog as _, WatchError,
-    WatchOutputError, WatchProgress, WatchProvenance, WatchSteps, run_watch,
+    OpenedWatchSession, PrepareStop, PreparedRun, PreparedTranscript, PublishedPart, Repetition,
+    ScreenChange, ScreenChanges, SessionFrame, TranscriptLine, UnfinishedWatch, WatchClaimLog as _,
+    WatchError, WatchOutputError, WatchProgress, WatchProvenance, WatchSteps, run_watch,
 };
 use vsift_contract::render_hidden_characters;
 use vsift_domain::{
@@ -423,6 +423,7 @@ impl Engine {
                 start: segment.range().start(),
                 end: segment.range().end(),
                 text: render_hidden_characters(segment.text().text()),
+                repetition: Repetition::of(page.coverage(), segment),
             }));
             if let Some(next) = page.next_cursor() {
                 cursor = Some(next.to_owned());
@@ -541,6 +542,7 @@ impl Engine {
                 start: segment.range().start(),
                 end: segment.range().end(),
                 text: render_hidden_characters(segment.text().text()),
+                repetition: Repetition::of(page.coverage(), segment),
             }));
             match page.next_cursor() {
                 Some(next) => cursor = Some(next.to_owned()),

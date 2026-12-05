@@ -228,6 +228,31 @@ test('the local speech measurement lists each unplaced range\'s start and end, b
     setup: { passed: true, findings: [] }, items: [{ id: 'RM01', measurements: { transcription: none.measurements.transcription }, verdict: { passed: true, findings: [] } }] }), /speech not placed/);
 });
 
+test('a read that flags suspected repetition (#678) passes the coverage check and is reported as times only', (t) => {
+  const { run } = standIn();
+  const loop = [{ from_us: 30 * SECOND, to_us: 45 * SECOND }];
+  const looped = (step, args, extra) => {
+    const answer = run(step, args, extra);
+    if (args[0] === 'transcript' && args[1] === 'get') {
+      answer.json.status = 'partial';
+      answer.json.data = { ...answer.json.data, transcript_coverage: { ...answer.json.data.transcript_coverage, repetition_suspected_ranges: loop },
+        items: answer.json.data.items.map((segment, index) => (index < 3 ? { ...segment, repetition_suspected: true } : segment)) };
+    }
+    return answer;
+  };
+  const publicItem = { ...PRIVATE_ITEM, id: 'RM05', private: undefined, title: 'T', attribution: 'A', tests: ['#678'] };
+  const report = campaign.investigate(publicItem, FILE, looped, { folder: scratch(t), copyFile: () => {}, exists: () => true });
+  assert.equal(report.checks.coverage.passed, true, 'partial with suspected repetition and no gap adds up');
+  assert.deepEqual(report.measurements.repetition_suspected, { ranges: loop, segments: 3 });
+  const summary = campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
+    setup: { passed: true, findings: [] }, items: [{ id: 'RM05', measurements: report.measurements, verdict: { passed: true, findings: [] } }] });
+  assert.match(summary, /^- RM05: repetition suspected in 00:00:30\.0-00:00:45\.0 \(3 segments\)$/m);
+  const clean = campaign.investigate(publicItem, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true });
+  assert.deepEqual(clean.measurements.repetition_suspected, { ranges: [], segments: 0 });
+  assert.doesNotMatch(campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
+    setup: { passed: true, findings: [] }, items: [{ id: 'RM05', measurements: clean.measurements, verdict: { passed: true, findings: [] } }] }), /repetition suspected/);
+});
+
 test('the watch report carries every screen change the candidates step read, by time and reasons, once (not only the listed ones)', (t) => {
   const { run } = standIn();
   const many = (step, args, extra) => {

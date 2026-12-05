@@ -76,7 +76,9 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   word repeated, so about 20 seconds of English has no English text (until `0.3.0` about 25: it also hid 15 words the chunk
   before it had heard, which are now kept beside it). Where
   the chunks are cut decides which stretches are affected, and `transcript get` and `search` call them transcribed: VSift
-  does not yet flag such a chunk (the revision's `language` is empty when its chunks disagree). If a recording mixes
+  does not yet flag such a chunk for its language (the revision's `language` is empty when its chunks disagree); since
+  `0.4.0` a piece that is one word said over and over is flagged as suspected repetition (below), and a wrong-language piece
+  that does not repeat is not. If a recording mixes
   languages or is spoken with an accent, check stretches where the text is in another language or repeats one word, listen
   there (`vsift audio`) before relying on "not found", or supply a transcript (`ingest --transcript`). A fix is planned for
   1.0; it is a plan, not a promise.
@@ -96,6 +98,13 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   15 words at one join of a real talk). A loop of another kind still can.
   **The cost of the fix is mostly repeats, not holes; both are in the transcript.** The cause was worked out from the
   times in a report, not from the recogniser's own output of the recordings, and the fix has not been tried on them.
+- **Repeated text is flagged, not prevented (0.4.0 and later, [L-276](../planning/known-limits.md#l-276)).** On noisy
+  audio the recogniser can write words that were never said, again and again. VSift flags three or more pieces in a row with
+  the same words, and a piece that says one to four words eight times or more in a row: a read or search over them is
+  `partial` and tells you to listen first. It does not stop the recogniser writing them (that is planned for `0.4.1`), and it
+  misses loops of other shapes: a sentence repeated with another piece between the copies, copies that differ in more than
+  one word, or a sentence written just twice. A real chant is flagged too. Bundle search, `handoff` citations and job
+  results do not carry the flag; the `.srt` of `vsift <video>` does not mark it (its `.txt` does).
 - **Words the recogniser wrote that VSift could not place are listed, not found (0.2.1 and later, [L-158](../planning/known-limits.md#l-158) and [L-159](../planning/known-limits.md#l-159)).** When
   the recogniser writes words whose times do not fit its audio (an empty or backwards range, or one that runs past the
   chunk), VSift drops them and counts them (`provider_segments_rejected`). If such a segment has a word in it, the revision

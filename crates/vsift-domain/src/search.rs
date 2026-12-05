@@ -56,6 +56,7 @@
 
 mod bundles;
 mod coverage;
+mod repetition;
 mod screen_text;
 
 #[cfg(test)]

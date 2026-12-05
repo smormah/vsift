@@ -110,6 +110,36 @@ pub struct TranscriptLine {
     pub end: MediaTime,
     /// The segment's text in display form.
     pub text: String,
+    /// Whether the reading rule for recogniser loops flags the segment (#678).
+    pub repetition: Repetition,
+}
+
+/// Whether a transcript line is one the recogniser may have invented by
+/// looping (#678): the same words written again and again. The file a person
+/// reads says so on the line, because no assistant stands between them and
+/// the text to pass on the read's warning.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Repetition {
+    /// The line is not flagged.
+    NotSuspected,
+    /// The line is one of three or more consecutive segments with the same
+    /// words, or loops on its own words: check it against the recording.
+    Suspected,
+}
+
+impl Repetition {
+    /// The flag of a read's [`vsift_domain::SearchCoverage`] for one segment.
+    #[must_use]
+    pub fn of(
+        coverage: &vsift_domain::SearchCoverage,
+        segment: &vsift_domain::TranscriptSegment,
+    ) -> Self {
+        if coverage.is_repetition_suspected(segment) {
+            Self::Suspected
+        } else {
+            Self::NotSuspected
+        }
+    }
 }
 
 /// One screen change the visual stream found.
@@ -551,6 +581,8 @@ pub enum TranscriptEntry {
         end: MediaTime,
         /// The segment's text, hidden characters made visible.
         text: String,
+        /// Whether the line is flagged as possibly invented by a loop (#678).
+        repetition: Repetition,
     },
     /// A range that was not transcribed, and why, in plain words.
     Gap {
@@ -1287,6 +1319,7 @@ impl<S: WatchSteps> WatchRun<'_, S> {
                         start: line.start,
                         end: line.end,
                         text: line.text.clone(),
+                        repetition: line.repetition,
                     })
                     .collect(),
                 published_until: following.published_until,
@@ -1438,6 +1471,7 @@ impl<S: WatchSteps> WatchRun<'_, S> {
                 start: line.start,
                 end: line.end,
                 text: line.text,
+                repetition: line.repetition,
             })
             .chain(
                 transcript

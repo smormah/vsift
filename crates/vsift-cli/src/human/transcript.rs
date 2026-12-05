@@ -421,6 +421,11 @@ fn push_coverage_ranges(
             .end_line();
         push_ranges(text, "Held there by it:", &cover.ranges);
     }
+    push_ranges(
+        text,
+        "Repetition suspected (the same words again and again; listen before quoting):",
+        &coverage.repetition_suspected_ranges,
+    );
     if coverage.ranges_truncated {
         text.push_fixed("Range lists are cut at 100 each; use --json for the full coverage.")
             .end_line();
@@ -588,6 +593,13 @@ fn push_segment_details(text: &mut TerminalText, segment: &TranscriptSegment) {
         text.push_fixed("  Speaker label (provisional): ")
             .push_untrusted(&label.display, Placement::Inline)
             .end_line();
+    }
+    if segment.repetition_suspected {
+        text.push_fixed(
+            "  Repetition suspected: the recogniser wrote these words again and again here; \
+             listen before quoting.",
+        )
+        .end_line();
     }
 }
 

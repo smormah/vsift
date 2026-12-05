@@ -272,6 +272,7 @@ Each entry has these fields:
 | [L-265](#l-265) | The `small` profiles are slower than `base` on a CPU, the `speech_small` group downloads 488 MB beside the 148 MB `base` it falls back to, and their accuracy was measured on hosted runners, synthetic speech and a few real recordings only | performance | low | `0.4.0` (Q2) | none | open |
 | [L-274](#l-274) | A spliced revision can mix segments heard by two models (the larger one and `base`); the full JSON names each segment's model, but the brief view, `search` and the readable text show only that a segment was carried | correctness | low | `0.4.0` (Q2) | none | open |
 | [L-275](#l-275) | Over MCP, one `speakers` call labels at most 60 minutes, and a later call replaces the earlier labels and their names in every read; labelling a longer stretch as one record needs the CLI | contract/UX | low | `0.4.1` | none | accepted residual |
+| [L-276](#l-276) | Recogniser loops are flagged when a transcript is read, not prevented: on noisy audio the recogniser still writes invented sentences, and only three or more consecutive copies, or a segment looping on its own words, are flagged; other loop shapes are not, and a real chant is | accuracy/ASR | medium | `0.4.1` (prevention) | [#678](https://github.com/smormah/vsift/issues/678) | open |
 | [L-242](#l-242) | The six workflows, the Claude Code plugin, `vsift skill install` and the help's ready-made outcomes are untried by agents until the 0.3.0 cut: the text ships and its commands are held to the CLI by tests, but how agents follow it is unmeasured; C-04, the cold scenario that asks for a bug report, first runs in batch 3 at the cut and has no baseline | process/CI | low | 0.3.0 cut | none | open |
 | [L-205](#l-205) | One diarization hears at most two hours (it holds the whole stretch in memory, about 1 GiB an hour); a longer recording is labelled a part at a time, and labels of two parts are not linked | performance | medium | `0.3.0` (speaker labels) | [#108](https://github.com/smormah/vsift/issues/108) | open |
 | [L-206](#l-206) | Speaker-label accuracy rests on synthetic voices and two real recordings, both NASA space-to-ground links | accuracy/ASR | medium | `0.3.0` (speaker labels) | [#108](https://github.com/smormah/vsift/issues/108) | open |
@@ -282,7 +283,7 @@ Each entry has these fields:
 | [L-270](#l-270) | Search finds part of a hyphenated identifier (`zx` finds `ZX-5`) but not part of one written without a hyphen: `ZX5` and `E409` are one word each, so `zx` and `409` find nothing there | accuracy/search | low | unscheduled | none | open |
 | [L-271](#l-271) | On-screen text takes about 1 to 2.5 s a frame on hosted runners at 1920x1080 for a screen of about 90 lines, and longer on a slower machine or with more text: the time is mostly reading each line, not starting the runner | performance | medium | unscheduled | none | open |
 
-Counts: 1 high, 62 medium, 170 low (233 entries), recounted on 2026-12-04 from the entries (the `### L-` sections); the table, the sections and this line agree.
+Counts: 1 high, 63 medium, 171 low (235 entries), recounted on 2026-12-05 from the entries (the `### L-` sections); the table, the sections and this line agree.
 
 ## Security
 
@@ -5257,6 +5258,7 @@ that week.**
 - **Why:** the merge judges by time; the narrow rule catches the loop that a run's own answers can show, and the broader rule (restore any dropped segment whose words no kept segment holds) would bring back many copies that differ only by recognition.
 - **Mitigation:** a supplied transcript (`ingest --transcript`); retranscribing the range cuts the chunks elsewhere.
 - **Next step:** watch the hosted campaign's seam findings for loops of the kinds that are left.
+- **2026-12-05:** the merge still only stops a loop claiming time; since `0.4.0` a read also flags the two shapes it recognises (three or more consecutive copies, and a segment looping on its own words) so the reader is told: [L-276](#l-276), #678.
 - **Owner:** unscheduled. **Issue:** [#485](https://github.com/smormah/vsift/issues/485), [#539](https://github.com/smormah/vsift/issues/539). **Status:** monitoring. **Review:** accepted 2026-10-20 by the maintainer (the narrow merge fix); the loop rule decided by the maintainer on 2026-10-28 (#539).
 
 ### L-184
@@ -6097,6 +6099,20 @@ arrived.**
 - **Next step:** labelling inside the transcription job, so that a whole recording is labelled without a long call
   (proposed for `0.4.1`).
 - **Owner:** `0.4.1`. **Issue:** none yet. **Status:** accepted residual. **Review:** pending.
+
+### L-276
+
+**Recogniser loops are flagged when a transcript is read, not prevented; only two shapes are flagged, and a real chant is flagged too (`0.4.0` story Q6, 2026-12-05, #678).**
+
+- **What:** on noisy audio (crowd noise, a field microphone) whisper.cpp can loop and write sentences nobody said, each as an ordinary citable segment. Since `0.4.0` a read flags two shapes ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of 2026-12-05): three or more consecutive locally recognised segments with the same normalised words (from four words one inner word may differ, compared with the run's first segment), and a segment that loops on its own words (the #539 rule). `transcript get` and `search` are then `partial` with the reason `repetition_suspected`, list the stretch and mark each segment. **Detection only:** the recogniser still writes the copies, and nothing is removed or changed.
+- **Not flagged:** a sentence written twice (the line a person crosses by saying it twice); copies with another segment between them (a repeat two segments back); near-copies that differ in more than one word, or in the first or last word; a loop inside a segment said fewer than eight times or making up less than half of it; invented text that does not repeat. A supplied transcript is never flagged. **Flagged although real:** a chant or slogan said three times in a row as separate segments ("four more years"): the flag means "listen before quoting", not "false".
+- **Where the flag does not reach:** bundle search, `handoff` citations, job step statuses, the `.srt` of `vsift <video>` (its `.txt` marks the lines), and the agent skill, which is unchanged in `0.4.0` (the warning carries the instruction).
+- **Evidence:** A1's comparison run on `0.3.0` (2026-12-05): on RM05 about 70 of 160 segments are copies of five sentences (11 to 19 copies each), and RM03's 75 to 105 s is one word repeated about 70 times; neither answer warned. Tests: the domain's `search::tests::repetition`, `repetition_contract`, `watch_output`'s marked line. The hosted real-media run on the change is recorded in the pull request.
+- **Impact: medium by the rubric:** invented text that cites like evidence is the worst failure an evidence tool can have; the flag covers the shapes measured, and what it misses is still unmarked.
+- **Why:** prevention (a speech/no-speech gate, VAD, decoder settings) changes what is recognised and needs its own measurement; the maintainer took flagging into `0.4.0` and prevention into `0.4.1` (2026-12-05).
+- **Mitigation:** listen to a flagged stretch before quoting it (`vsift audio`); on a noisy recording, listen before relying on any sentence that matters; a supplied transcript (`ingest --transcript`).
+- **Next step:** the `0.4.1` prevention part of #678 (a no-speech gate before recognition, measured on RM05 and the clean items), then widen the flag to the shapes above if the real-media campaign finds them.
+- **Owner:** `0.4.1`. **Issue:** [#678](https://github.com/smormah/vsift/issues/678). **Status:** open. **Review:** pending.
 
 ### L-205
 

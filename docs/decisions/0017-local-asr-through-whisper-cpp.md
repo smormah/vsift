@@ -1050,3 +1050,36 @@ larger. `small_q5_1` stays a reviewed profile a person may register with `setup 
   a revision's model: transcribing the whole recording again gives one model throughout.
 - **Downloads.** Each file's transfer may take as long as it needs at 2 Mbit/s, and never less than the 600 s every file
   had; a transfer that receives nothing for 30 s still stops (`publisher_artifact_transfer.rs`).
+
+## 2026-12-05 note: a read flags recogniser loops; nothing is removed (0.4.0, Q6, #678)
+
+The merge rules of the 2026-10-20 and 2026-10-28 notes only stop a looping segment claiming time; a
+reader was never told. On noisy real recordings that is common: on RM05, a rally recorded through a field
+microphone, about 70 of 160 segments are copies of five sentences written once a second (19 copies of one
+of them at 302 to 321 s), and RM03's 75 to 105 s is one word said about seventy times. Every copy cited
+like evidence in a transcript answered `complete` (A1's finding of 2026-12-05, #678). **The decision
+(the maintainer's "Yes, add it" of 2026-12-05; the rule and its shape the planner's ruling of the same
+day):** a **reading rule**, beside the coverage rule (`SearchCoverage::of`, `search/repetition.rs` in the
+domain), flags a locally recognised segment that is one of three or more consecutive segments of the
+revision with the same normalised words (the merge's comparison: from four words one inner word may
+differ, here compared with the run's first segment so near-copies cannot drift), or that loops on its own
+words by the 2026-10-28 rule (now one function, `words_loop`, shared by the merge and the read). A cue of a
+supplied transcript is never flagged and ends a run.
+
+- **Flag, never change.** No segment is removed, shortened or altered, the merge and the recogniser are
+  unchanged, and the flagged time stays transcribed: it is not a gap. `transcript get` and `search` are
+  `partial` with the envelope reason `repetition_suspected`, list `repetition_suspected_ranges`, mark each
+  flagged segment `repetition_suspected: true` and carry one fixed warning that says to listen before
+  quoting (`cli-v1.md`, "A stretch of suspected repetition"). `vsift <video>` marks the line in its `.txt`.
+- **Read, not stored.** The rule runs on every read over the whole revision (one pass, linear in its
+  words: low milliseconds for a two-hour recording), so revisions written before `0.4.0` are read with it
+  and nothing migrates. `MERGE_RULES_VERSION` does not change.
+- **Why three.** Two is a sentence said twice, which the merge keeps on purpose (#485). The loops measured
+  are 11 to 19 copies; three leaves a wide margin. A real chant is flagged too: the flag means "listen",
+  not "false".
+- **What it does not do** ([L-276](../planning/known-limits.md#l-276)): it detects, it does not prevent; a
+  speech/no-speech gate before recognition is the `0.4.1` part of #678. Loops of other shapes (a repeat two
+  segments back, near-copies beyond the tolerance) are not flagged; bundle search, `handoff` citations and
+  job step statuses do not carry the flag. Tests: the domain's `search::tests::repetition` (an RM05-shaped
+  run, a sentence said twice, copies with another sentence between, an RM03-shaped loop, the clipping and a
+  run seen whole, supplied cues), `repetition_contract`, and `watch_output`'s marked line.

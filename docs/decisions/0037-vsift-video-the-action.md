@@ -1039,3 +1039,15 @@ FFmpeg and wrote nothing. The maintainer chose a third candidate with the fix.
   still says "Not for AI assistants: they use the session commands". The new lines speak to an assistant
   that reads the root help, and say when files beside the video are wanted at all: when the user asked
   for them. The action itself is unchanged.
+
+## Note, 2026-12-05: a line the recogniser may have invented says so (0.4.0, Q6, #678)
+
+A read now flags recogniser loops (ADR 0017's note of the same date): three or more consecutive segments
+with the same words, or a segment that loops on its own words. An assistant sees the read's warning and
+the segment's flag; a person reading `<stem>.txt` has no assistant in between, so the file says it on the
+line: `[00:05:02] I don't know if it's true.   (repeated again and again: the speech tool may have
+invented this; listen before quoting it)`. The planner asked for this on 2026-12-05 if it fitted in half a
+day; it did, through the same `Engine::transcript` read the action already uses. **What stays:** the
+subtitles carry no mark (a player shows them over the audio, where the repetition is heard), the words are
+not changed, and the run's status and `data.outcome` do not change for it. Test:
+`a_line_suspected_of_repetition_says_so_in_the_transcript_and_not_in_the_subtitles`.

@@ -425,6 +425,13 @@ function investigate(item, file, run, where) {
       untranscribed_us: rangeLength(coverage.untranscribed_ranges),
       no_speech_us: rangeLength(coverage.no_speech_ranges),
     } : null;
+    // #678 (L-276): the stretches the read flags as suspected repetition, as
+    // times only (never the words), and how many segments carry the flag. A
+    // measurement for a person to compare with the recording, not a check.
+    report.measurements.repetition_suspected = coverage ? {
+      ranges: (coverage.repetition_suspected_ranges || []).map((range) => ({ from_us: range.from_us, to_us: range.to_us })),
+      segments: a.segments.filter((segment) => segment.repetition_suspected === true).length,
+    } : null;
     if (a.segments.length === 0) coverageFindings.push('the transcription of a recording with speech holds no segment');
     report.checks.coverage = { passed: coverageFindings.length === 0, findings: coverageFindings };
 
@@ -859,6 +866,11 @@ function markdown(run) {
     .filter((item) => item.measurements && item.measurements.transcription && Array.isArray(item.measurements.transcription.unplaced) && item.measurements.transcription.unplaced.length > 0)
     .map((item) => `- ${item.id}: speech not placed in ${item.measurements.transcription.unplaced.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ')}`);
   if (unplacedLines.length > 0) lines.push('', ...unplacedLines);
+  // #678: one short line per item whose transcript flags suspected repetition, as clock times.
+  const repetitionLines = run.items
+    .filter((item) => item.measurements && item.measurements.repetition_suspected && item.measurements.repetition_suspected.ranges.length > 0)
+    .map((item) => `- ${item.id}: repetition suspected in ${item.measurements.repetition_suspected.ranges.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ')} (${item.measurements.repetition_suspected.segments} segments)`);
+  if (repetitionLines.length > 0) lines.push('', ...repetitionLines);
   const watched = run.items.filter((item) => item.measurements && item.measurements.watch);
   if (watched.length > 0) {
     lines.push('', '## `vsift <video>`', '', '| Item | Wall time (RTF) | Outcome | Screen changes found | Listed (settled screens) | Listed by reason | Frames written (bytes) |', '| --- | --- | --- | --- | --- | --- | --- |');

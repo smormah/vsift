@@ -1,7 +1,7 @@
 use std::{error::Error, ffi::OsStr, fs, path::Path, time::Duration};
 
 use vsift_application::{
-    ClaimedOutputs, IdentifierGenerationError, IdentifierSource, ScreenChangeEntry,
+    ClaimedOutputs, IdentifierGenerationError, IdentifierSource, Repetition, ScreenChangeEntry,
     ScreenChangeSummary, SnapshotState, TranscriptEntry, WatchDocuments, WatchOutputError,
     WatchOutputKind, WatchOutputs as _, WatchProvenance, WatchSnapshot, WrittenFrame,
 };
@@ -38,6 +38,7 @@ fn line(start_s: u64, end_s: u64, text: &str) -> TranscriptEntry {
         start: MediaTime::from_micros(start_s * 1_000_000),
         end: MediaTime::from_micros(end_s * 1_000_000),
         text: text.to_owned(),
+        repetition: Repetition::NotSuspected,
     }
 }
 
@@ -434,6 +435,32 @@ fn the_transcript_names_its_source_and_states_its_gaps() {
         render_transcript(&provenance(), None, &[]).contains("no sound track"),
         "a silent video says so"
     );
+}
+
+/// #678: a line the reading rule for recogniser loops flags says so in the
+/// transcript a person reads; the subtitles, shown over the audio, do not.
+#[test]
+fn a_line_suspected_of_repetition_says_so_in_the_transcript_and_not_in_the_subtitles() {
+    let flagged = |start_s: u64| TranscriptEntry::Line {
+        start: MediaTime::from_micros(start_s * 1_000_000),
+        end: MediaTime::from_micros((start_s + 1) * 1_000_000),
+        text: "I don't know if it's true.".to_owned(),
+        repetition: Repetition::Suspected,
+    };
+    let entries = [
+        line(1, 2, "Thank you all."),
+        flagged(2),
+        flagged(3),
+        flagged(4),
+    ];
+    let text = render_transcript(&provenance(), Some("trv_0123"), &entries);
+    let mark = "   (repeated again and again: the speech tool may have invented this; listen before quoting it)";
+    assert!(text.contains("[00:00:01] Thank you all.\n"));
+    assert!(text.contains(&format!("[00:00:02] I don't know if it's true.{mark}\n")));
+    assert_eq!(text.matches(mark).count(), 3);
+    let subtitles = render_subrip(&entries);
+    assert!(!subtitles.contains("repeated"));
+    assert_eq!(subtitles.matches("I don't know if it's true.").count(), 3);
 }
 
 #[test]

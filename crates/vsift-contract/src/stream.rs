@@ -13,7 +13,9 @@
 //! same stream for the same page.
 
 use serde::Serialize;
-use vsift_domain::{SpeakerRecord, TimeAnchors, TranscriptRevision, TranscriptSegment};
+use vsift_domain::{
+    SearchCoverage, SpeakerRecord, TimeAnchors, TranscriptRevision, TranscriptSegment,
+};
 
 use crate::growth::SinceData;
 use crate::{
@@ -213,6 +215,7 @@ impl EvidenceEventResponse {
         segment: &TranscriptSegment,
         anchors: &TimeAnchors,
         speakers: Option<&SpeakerRecord>,
+        coverage: &SearchCoverage,
     ) -> Self {
         Self {
             schema_version: CONTRACT_VERSION,
@@ -224,7 +227,8 @@ impl EvidenceEventResponse {
             key: segment.id().as_str().to_owned(),
             record: EvidenceRecord::TranscriptSegment(Box::new(
                 TranscriptSegmentData::labelled(revision, segment, speakers)
-                    .with_clock_time(anchors),
+                    .with_clock_time(anchors)
+                    .with_repetition(coverage, segment),
             )),
         }
     }
@@ -396,6 +400,7 @@ impl TranscriptEvidenceStream {
                     segment,
                     page.time_anchors,
                     speakers,
+                    page.coverage,
                 )
             })
             .collect();

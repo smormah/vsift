@@ -631,7 +631,10 @@ contract, and the example files sort every member alphabetically. A client that 
 it reads should ask for a smaller page (`--limit`).
 
 - **The status says it too.** The result is `partial`, and still exits 0, exactly when
-  `untranscribed_ranges` is not empty: the envelope `coverage` then holds
+  `untranscribed_ranges` is not empty or, since `0.4.0` (amended 2026-12-05, #678),
+  `repetition_suspected_ranges` is present ("A stretch of suspected repetition", below; a
+  client reads the envelope's `reasons`, not its `gaps`, to know which). For a gap the
+  envelope `coverage` holds
   `truncated: true`, the gaps as `"<from_us>-<to_us>"` (merged, clipped to the request
   and to the video, at most 100) and the reason `untranscribed_range` (plus
   `gap_list_truncated` beyond 100), and one fixed warning says what a gap is not and what can fill it: `Part
@@ -686,6 +689,42 @@ it reads should ask for a smaller page (`--limit`).
   `untranscribed_ranges` of the `transcript retranscribe` that left it name the part the
   run did not transcribe, which can be more than a later read lists where earlier text
   was kept.
+- **A stretch of suspected repetition (`0.4.0`, #678; added to v1 on 2026-12-05).** On noisy
+  audio a recogniser can loop: it writes one sentence again and again, a second apart, or one
+  word dozens of times inside one segment, and each copy reads like speech. When a transcript
+  is read, by the function that gives its coverage (so `transcript get`, `search` and the
+  library's transcript read say the same), a **locally recognised** segment is flagged when it
+  is one of three or more consecutive segments with the same words (case and punctuation
+  ignored; from four words one inner word may differ, compared with the first of the run), or
+  when it loops on its own words (a unit of one to four words said at least eight times in a
+  row, making up at least half of the segment). A sentence said twice is not flagged. A cue of
+  a supplied transcript is never flagged, and it ends a run. **Nothing is removed or changed,
+  and it is not a gap:** the read returns every segment, a search still finds the words, and
+  the time stays in `transcribed_ranges`. What a reader is given:
+  `transcript_coverage.repetition_suspected_ranges` (merged, clipped to the range, cut at 100
+  like the other lists and counted by `ranges_truncated`; absent when there is none);
+  `repetition_suspected: true` on each flagged segment record, in both views, as `--json`
+  items and as `--events jsonl` evidence records (absent on every other segment); and the
+  status `partial`. The envelope `coverage` gains the reason `repetition_suspected`: with no
+  gap it is `{"truncated": false, "gaps": [], "reasons": ["repetition_suspected"]}`, and with a
+  gap the reason follows the gap's reasons. `truncated` and `gaps` do not change for it,
+  because they mean "no transcript here". One fixed warning follows any gap warning: `The
+  recogniser wrote the same words again and again in part of this range
+  (transcript_coverage.repetition_suspected_ranges; each such segment has
+  repetition_suspected: true). On noisy audio that often means the words were invented, not
+  said. They are shown and can be found as usual; listen to that stretch (vsift audio with
+  --from and --to) before quoting them.` The flag means "listen before quoting", not "this
+  is false": a real chant said three times in a row is flagged too, and loops of other shapes
+  are not ([L-276](../planning/known-limits.md#l-276)). It is decided on every read and never
+  stored, so a revision an earlier release wrote is read with it, and the rule looks at the
+  whole revision, so a read that holds one copy of a run is told. A read with no such stretch
+  is byte for byte what it was. Examples:
+  [`transcript-get.repetition.json`](../../schemas/v1/examples/transcript-get.repetition.json)
+  and [`search.repetition.json`](../../schemas/v1/examples/search.repetition.json). **Size:**
+  at its bound of 100 ranges the member is about 4,000 characters (3,940 on the contract
+  test's layout, `the_list_of_loops_is_cut_at_one_hundred`), and the warning 362; a flagged
+  segment adds 28. They add to the worst case above, which is still far under the result
+  budget.
 
 **Display text (`display_text`, added to v1 on 2026-09-29).** `text` and
 `original_text` are the payload: they keep every character as written, including
@@ -1995,7 +2034,14 @@ segment holds, above) is in `untranscribed_ranges` and not in `transcribed_range
 segment of the revision, or a window the run found silent, covers it: the window the run
 transcribed does not. Since `0.2.1` `transcript get` states the same `transcript_coverage`
 for its range, by the same function, and is `partial` over the same gaps (above, "Coverage
-(`transcript_coverage`...)"); it keeps `coverage: null` when the range is complete.
+(`transcript_coverage`...)"); it keeps `coverage: null` when the range is complete. **Since
+`0.4.0` (#678, amended 2026-12-05) a search is also `partial` over a stretch of suspected
+repetition** (above, "A stretch of suspected repetition"): its coverage then lists
+`repetition_suspected_ranges`, its envelope `coverage` has the reason `repetition_suspected`
+(after any gap's reasons; `truncated` and `gaps` are unchanged), its warnings end with the
+same fixed warning as a read's, and each hit inside it carries `repetition_suspected: true`.
+**A search follows its coverage, not its hits:** a search whose range holds such a stretch is
+`partial` even when no hit lies in it, exactly as for a gap. That is the rule, not a fault.
 
 **Paging.** Pass `next_cursor` back with the same session, query (any spelling that
 normalises to the same words), range and revision. It is bound to the revision, the
@@ -4133,7 +4179,7 @@ after it releases every name it claimed, never a file it did not create.
 
 | Output | What it holds |
 | --- | --- |
-| `meeting.txt` | A header (the video's name, VSift's version, the UTC time to the minute, "local speech recognition", a line saying it is a machine transcription to check against the recording, the video's full SHA-256, and the transcript revision and session ids with a note that the run closed the session), then one line per segment, `[HH:MM:SS] text`. A part that was not transcribed appears in time order as `[HH:MM:SS-HH:MM:SS] (not transcribed: <reason>)`; a video with no sound track says so in place of the lines. |
+| `meeting.txt` | A header (the video's name, VSift's version, the UTC time to the minute, "local speech recognition", a line saying it is a machine transcription to check against the recording, the video's full SHA-256, and the transcript revision and session ids with a note that the run closed the session), then one line per segment, `[HH:MM:SS] text`. A part that was not transcribed appears in time order as `[HH:MM:SS-HH:MM:SS] (not transcribed: <reason>)`; a video with no sound track says so in place of the lines. Since `0.4.0` (#678) a line that a read flags as suspected repetition ("A stretch of suspected repetition", under P07) ends with `   (repeated again and again: the speech tool may have invented this; listen before quoting it)`; the subtitles carry no mark, and the result's status and outcome do not change for it. |
 | `meeting.srt` | SubRip subtitles, one cue per segment, no header and no ids. A cue's text is one line, never holding a blank line or the `-->` arrow. Not written for a video with no sound track. |
 | `meeting-vsift/` | One PNG per written frame, named by its time (`00-01-12.480.png`), and `screen-changes.txt`: a header (the video's SHA-256, the visual index revision and session ids), then every screen change with its time, frame file (or `no frame (evidence room)` when the frame bound or the session's evidence room left it without one), candidate id, frame evidence id and the frame's SHA-256. |
 
@@ -4790,7 +4836,11 @@ retranscription (0.2.1, #353), `local_asr.unplaced_ranges` (the second candidate
 (every timestamped item), present only when the session has a time anchor (ADR 0029); the `origin` of ingest and session data and `error.reason`
 (present for `SOURCE_FETCH_FAILED`, ADR 0028; the code `SOURCE_FETCH_FAILED` itself is
 added to the v1 code list, which a reader that predates it treats as an unknown failure); in the stored record, `carried_untranscribed` (#353) and `unplaced_ranges`
-(#359), which an older release reads as damage. A member added after the published
+(#359), which an older release reads as damage; and, in `0.4.0` (#678, 2026-12-05),
+`transcript_coverage.repetition_suspected_ranges` and a transcript segment's
+`repetition_suspected`, with the envelope reason `repetition_suspected`. That last addition
+also widens when `transcript get` and `search` are `partial` ("A stretch of suspected
+repetition"): a client that read `partial` as "has a gap" must read the reasons. A member added after the published
 `0.1.0` to an answer that release already wrote (`transcript_coverage` of `transcript
 get`) is a declared property but not `required`: `published_compatibility` holds the
 current schemas to `0.1.0`'s own examples, and a required member would fail them. The
@@ -4807,7 +4857,7 @@ producer emits it every time, and a test pins that.
 | C-05 | bounded/sanitized output and broken stdout/stderr behavior |
 | C-06 | strict bounded JSON decoding and schema/identifier rejection, including the P11 job request (`vsift-contract` `request` tests, `worker_contract`, fuzz targets `job_request` and `job_batch_line`), the recorded steps and results of a request record (`recorded_steps_and_results_read_back_exactly`, fuzz target `request_record`) and `handoff check` (P13 PR 5: the `handoff` unit tests, `handoff_contract`, `handoff_differential` against `jsonschema`, `handoff_cli_contract` through the binary, fuzz target `handoff_check`) |
 | C-07 | checked time/range/crop invariants and property tests |
-| C-08 | schema examples and old-reader/additive-v1 compatibility, including the `setup check` `local_asr` object (`setup_local_asr_contract`, `engine_setup_local_asr`), a segment's `display_text` and `display_label` (`vsift-contract` `text` tests, `display_text_makes_hidden_characters_visible_and_keeps_text_raw`, and SEC-T02's `sec_t02_adversarial_evidence` through the binary), the failure remediation of an `ingest` path that names no file, a folder or a file that may not be read (`storage_contract`, `source_path_cli_contract`, #369) and the P11 event kinds (`worker_events_contract`: a reader that knows only `evidence` and `terminal` skips `progress`, `lifecycle` and `result` and still sees a contiguous sequence), the `0.2.1` views and coverage of a read (the brief answers are a projection of the full ones and match their frozen examples: `transcript_contract`, `local_asr_contract`, `search_contract`, `candidates_contract`; a complete read and a stream are what `0.1.0` published but for `transcript_coverage`: `a_complete_read_is_what_was_published_but_for_the_new_member`, `a_stream_is_what_was_published_but_for_the_new_terminal_member`; the brief view is refused for a stream before anything is read or analysed, through the binary: `transcript_cli_contract`, `search_cli_contract`, `candidates_cli_contract`; a read over a gap is `partial` as a search is: `a_read_over_a_gap_is_partial_and_names_the_gap`, `a_read_and_a_search_agree_on_every_range`, `a_read_over_a_gap_is_partial_as_a_search_over_it_is`); the `0.3.0` on-screen text (`screen_text_contract`: the `ocr` results and a search's `screen_text` member against their schemas and frozen examples, older pages without the member still valid; `ocr_cli_contract` through the binary; `screen_text_index_store` for the stored record and retained bundles); and `setup check`'s `managed_updates` (`0.2.3`: always present, empty when nothing is superseded, valid without it: `setup_managed_update_contract`; through the binary on every platform: `setup_check_names_a_superseded_managed_whisper_and_the_step`; on real bytes: `p13_managed_upgrade_real`); and time anchoring (`0.3.0`, ADR 0029: the domain's `time_anchor` tests, the stored form `filesystem_session_store::time_anchors` and `time_anchor_store`, the contract's `clock` tests, `anchored_results_match_their_examples`, `candidates_carry_the_clock_times_of_their_span_and_frame`, `a_frame_carries_the_clock_time_of_the_delivered_frame`, through the binary `time_anchor_cli_contract`, and on real tags written by the pinned FFmpeg the opt-in `time_anchor_real_tags` in `P07 local ASR`); and `ingest --url` (`0.3.0`, ADR 0028: the examples and every reason, `link_contract`; through the binary with no network, `link_ingest_cli_contract`; the fetch against a local HTTPS server, `link_transfer`; the address policy, `link_acquisition` unit tests) |
+| C-08 | schema examples and old-reader/additive-v1 compatibility, including the `setup check` `local_asr` object (`setup_local_asr_contract`, `engine_setup_local_asr`), a segment's `display_text` and `display_label` (`vsift-contract` `text` tests, `display_text_makes_hidden_characters_visible_and_keeps_text_raw`, and SEC-T02's `sec_t02_adversarial_evidence` through the binary), the failure remediation of an `ingest` path that names no file, a folder or a file that may not be read (`storage_contract`, `source_path_cli_contract`, #369) and the P11 event kinds (`worker_events_contract`: a reader that knows only `evidence` and `terminal` skips `progress`, `lifecycle` and `result` and still sees a contiguous sequence), the `0.2.1` views and coverage of a read (the brief answers are a projection of the full ones and match their frozen examples: `transcript_contract`, `local_asr_contract`, `search_contract`, `candidates_contract`; a complete read and a stream are what `0.1.0` published but for `transcript_coverage`: `a_complete_read_is_what_was_published_but_for_the_new_member`, `a_stream_is_what_was_published_but_for_the_new_terminal_member`; the brief view is refused for a stream before anything is read or analysed, through the binary: `transcript_cli_contract`, `search_cli_contract`, `candidates_cli_contract`; a read over a gap is `partial` as a search is: `a_read_over_a_gap_is_partial_and_names_the_gap`, `a_read_and_a_search_agree_on_every_range`, `a_read_over_a_gap_is_partial_as_a_search_over_it_is`); the `0.3.0` on-screen text (`screen_text_contract`: the `ocr` results and a search's `screen_text` member against their schemas and frozen examples, older pages without the member still valid; `ocr_cli_contract` through the binary; `screen_text_index_store` for the stored record and retained bundles); and `setup check`'s `managed_updates` (`0.2.3`: always present, empty when nothing is superseded, valid without it: `setup_managed_update_contract`; through the binary on every platform: `setup_check_names_a_superseded_managed_whisper_and_the_step`; on real bytes: `p13_managed_upgrade_real`); and time anchoring (`0.3.0`, ADR 0029: the domain's `time_anchor` tests, the stored form `filesystem_session_store::time_anchors` and `time_anchor_store`, the contract's `clock` tests, `anchored_results_match_their_examples`, `candidates_carry_the_clock_times_of_their_span_and_frame`, `a_frame_carries_the_clock_time_of_the_delivered_frame`, through the binary `time_anchor_cli_contract`, and on real tags written by the pinned FFmpeg the opt-in `time_anchor_real_tags` in `P07 local ASR`); and `ingest --url` (`0.3.0`, ADR 0028: the examples and every reason, `link_contract`; through the binary with no network, `link_ingest_cli_contract`; the fetch against a local HTTPS server, `link_transfer`; the address policy, `link_acquisition` unit tests); a stretch of suspected repetition (`0.4.0`, #678: `repetition_contract` for the answers, both views, the stream, the cut and the examples; the domain's `search::tests::repetition` for the rule; `watch_output` for the marked `.txt` line) |
 | C-09 | legal job and cancellation terminal transitions (`vsift-domain` `job` tests over the whole state graph; `job` use-case tests of cancellation serialized with the commit); the public job commands, `--operation-id` and interruptions through the binary (`job_cli_contract`, `interrupt_cli_contract`, the job examples in `local_asr_contract`); `job run` through the binary: results and events against their schemas, replay, conflict, busy, refusals, sentinels and shutdown (`job_run_cli_contract`), and the request path through the engine (`engine_worker`); `job batch` through the binary: events, summary, limits, O-02, O-03, X-08 and O-04 (`job_batch_cli_contract`), and the batch through the engine (`engine_batch`, opt-in `engine_batch_tools`) |
 | C-10 | speaker labels (`0.3.0`: `speakers_contract` for the results, blocks, labels, filter and examples; the domain's and application's `speakers` tests for the labelling rule, names, coverage and the cap; `speaker_record` for the strict record; `sherpa_diarizer` for the engine's output and the WAV), unknown confidence, speaker metadata, time normalization, requested/actual timing, imported-transcript offset conversion, local-ASR provenance and carried segments (`local_asr_contract`, `local_asr_store`), and that an id of a superseded revision still resolves in a read, a handoff check and a retained bundle (`superseded_ids_cli_contract`) |
 

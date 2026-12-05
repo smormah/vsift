@@ -126,6 +126,16 @@ words took only part of it, and some are not listed at all (those with an empty 
 found and you are told, and a `transcript get` over it is `partial` and lists it too. Transcribing that stretch again may give the same stretch; a transcript file you already have
 (`vsift ingest <video> --transcript <file>`) is the sure remedy.
 
+**When the recogniser repeats itself (0.4.0 and later, [L-276](../planning/known-limits.md#l-276)).** On a noisy
+recording (a rally, field footage, a room with people talking) the recogniser can loop: it writes one sentence again and
+again, a second apart, or one word dozens of times in one piece, and each copy looks like speech. VSift flags it when you read
+or search: three or more pieces in a row with the same words, or a piece that says one to four words over and over, are
+marked `Repetition suspected`, the result lists the stretch and ends with `Status: partial`, and a warning says to listen
+before quoting. Nothing is hidden or changed: the words are still shown and found, and the stretch is not a gap. It means
+"check the audio" (`vsift audio` with the stretch's `--from` and `--to`), not "this is false": a real chant is flagged too. A
+sentence said twice is not flagged, and an imported transcript is never flagged. `vsift <video>` marks the same lines in its
+`.txt`.
+
 **Expect mistakes.** Recognition is a machine's best guess, tested here on a synthetic voice only. It can
 mishear names and numbers and does worse with noise ([limits](limits.md)). Search for a number
 the way it is written and also the way it might be misheard, and check anything you will rely on against

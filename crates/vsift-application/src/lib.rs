@@ -181,10 +181,10 @@ pub use visual::{
 };
 pub use watch::{
     ClaimedOutputs, EarlierWatch, FinalisedOutputs, FrameRefusal, OpenedWatchSession, PrepareStop,
-    PreparedRun, PreparedTranscript, PublishedPart, SNAPSHOT_INTERVAL_SECONDS, ScreenChange,
-    ScreenChangeEntry, ScreenChangeSummary, ScreenChanges, SessionFrame, SnapshotState,
-    TranscriptEntry, TranscriptLine, UnfinishedWatch, WatchClaimLog, WatchDocuments, WatchError,
-    WatchFile, WatchFrame, WatchKept, WatchOutcome, WatchOutputError, WatchOutputKind,
+    PreparedRun, PreparedTranscript, PublishedPart, Repetition, SNAPSHOT_INTERVAL_SECONDS,
+    ScreenChange, ScreenChangeEntry, ScreenChangeSummary, ScreenChanges, SessionFrame,
+    SnapshotState, TranscriptEntry, TranscriptLine, UnfinishedWatch, WatchClaimLog, WatchDocuments,
+    WatchError, WatchFile, WatchFrame, WatchKept, WatchOutcome, WatchOutputError, WatchOutputKind,
     WatchOutputs, WatchProgress, WatchProvenance, WatchSnapshot, WatchSteps, WrittenFrame,
     run_watch,
 };

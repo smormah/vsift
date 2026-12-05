@@ -288,6 +288,32 @@ impl OperationResponse<serde_json::Value> {
         self
     }
 
+    /// Makes a completed result `partial` for a stated reason that is not a
+    /// gap (#678): the envelope `coverage` gains `reason` (and is created
+    /// with `truncated: false` and no gaps when the result had none), and the
+    /// fixed-prose `warning` is added. `truncated` and `gaps` are left as they
+    /// are, because they mean "no transcript here", which such a reason is
+    /// not. A failed result is returned unchanged.
+    #[must_use]
+    pub(crate) fn with_uncertain_reason(
+        mut self,
+        reason: &'static str,
+        warning: &'static str,
+    ) -> Self {
+        if self.error.is_some() {
+            return self;
+        }
+        self.status = OperationStatus::Partial.identifier();
+        let coverage = self
+            .coverage
+            .get_or_insert_with(|| CoverageResponse::new(false, Vec::new(), Vec::new()));
+        if !coverage.reasons.iter().any(|known| known == reason) {
+            coverage.reasons.push(reason.to_owned());
+        }
+        self.warnings.push(warning.to_owned());
+        self
+    }
+
     /// Adds fixed-prose warnings to a completed result without changing its status.
     ///
     /// Used when useful work completed but something was excluded or changed;
