@@ -22,7 +22,13 @@ works alongside it.
 
 The tools: `open_recording`, `start_transcription`, `job_status`, `transcript_get`, `search`, `frame_get`
 (the frame comes back as an image), `ocr` (on-screen text, only when you ask for it), `ocr_search`,
-`handoff_skeleton`, `handoff_check`, `session_status` and `session_close`.
+`speakers` (labels who speaks when, by voice: S1, S2), `name_speaker` (records a name you give for a
+label), `handoff_skeleton`, `handoff_check`, `session_status` and `session_close`.
+
+Speaker labels need the optional speaker engine (`vsift setup --include speaker-labels`). One `speakers` call
+labels at most an hour of the recording and takes several minutes for an hour; labelling again replaces
+the earlier labels and names. The assistant names a speaker only with a name you gave it, never one it
+guessed.
 
 ## Adding it to a client
 
@@ -126,7 +132,8 @@ transcription, read and search while it runs, look at the frames it cites, start
 - If the server is killed outright (rather than closed by its client), a command it was running can
   finish on its own before it stops (L-272).
 - A frame larger than 4 MiB is not attached as an image; the answer names it (L-266).
-- Only these twelve tools; everything else stays in the CLI and the skill (L-268).
+- Only these fourteen tools; everything else stays in the CLI and the skill (L-268).
+- One `speakers` call labels at most 60 minutes; the CLI labels up to two hours at once (L-275).
 - A client may cut a very large answer; reads use the brief view and pages of 20 by default (L-269).
 - Not yet in this layer: MCP resources, prompts and sampling, and writing a client's configuration for
   you (`vsift skill install` does not do it).

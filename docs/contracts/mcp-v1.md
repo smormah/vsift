@@ -39,6 +39,8 @@ tool runs one CLI command with `--json`:
 | `frame_get` | `frame get -- <session>` | `session`, `at_us` or `candidate`, `select` (`at-or-after` or `displayed-at`), `tolerance_us` |
 | `ocr` | `ocr -- <session>` | `session`, `from_us`, `to_us`, `max_frames` |
 | `ocr_search` | `ocr search --query=<query> -- <session>` | `session`, `query`, `from_us`, `to_us`, `cursor`, `limit` |
+| `speakers` | `transcript speakers --from=<from_us> --to=<to_us> -- <session>` | `session`, `from_us` and `to_us` (both required, at most 60 minutes apart), `speakers` (1 to 16), `revision` |
+| `name_speaker` | `transcript name-speaker --label=<label> (--name=<name> \| --clear) -- <session>` | `session`, `label`, either `name` or `clear` `true` (exactly one), `revision` |
 | `handoff_skeleton` | `handoff skeleton --question=<question> -- <session>` | `session`, `question` |
 | `handoff_check` | `handoff check --session=<session>`, the draft on standard input | `session`, `draft` (a JSON object, at most 128 KiB serialised) |
 | `session_status` | `session status -- <session>` | `session` |
@@ -52,9 +54,24 @@ identifiers, the query's length) are validated by the command, with its own fail
 setup door, `setup install`, `setup remove`, `setup rollback`, `skill install`, `job run`, `job batch`,
 `session init-workspace` and `mcp`), anything that installs or downloads (`setup configure`,
 `setup configure-model`, `ingest --url`), and every deletion except `session_close` of the session the
-assistant opened (`session clean` and `job cancel` are not exposed). `ocr` is the one tool whose
-command the skill classes `explicit`; its description says it runs only when the person asked for
-on-screen text.
+assistant opened (`session clean` and `job cancel` are not exposed). Two tools run a command the skill
+classes `explicit`, each gated by its description: `ocr` runs only when the person asked for on-screen
+text, and `name_speaker` records only a name the person gave in the conversation, never one inferred from
+a voice, the screen or the words. `speakers` and `name_speaker` take no engine or model path: they use
+the managed install, as `ocr` does.
+
+### Speaker labels (`speakers`, `name_speaker`)
+
+- **One `speakers` call labels at most 60 minutes** of the recording, so a call holds the assistant for
+  minutes, not an hour: diarization takes about a twelfth of the range on a hosted Linux runner, and up to
+  about a seventh on Windows and macOS. A longer range is refused before any command runs. The CLI
+  labels up to two hours at once (L-275).
+- **A later labelling replaces the earlier one in every read:** reads show a revision's newest speaker
+  record, which a `speakers` call makes without names. Labels of different calls are not linked.
+- **While the revision is still being transcribed,** `speakers` answers the CLI's `BUSY` refusal, with the
+  publishing job in `affected_ids`; `job_status` on that job says when to call again. Nothing is
+  committed.
+- `search`'s `speaker` takes a label (`S2`) or a name recorded with `name_speaker`.
 
 ## Results
 
@@ -78,6 +95,7 @@ on-screen text.
   | A `path` or `transcript` that starts with two separators: a network share (`\\host\share\...`, `//host/...`), a verbatim path (`\\?\UNC\...`, `\\?\C:\...`) or a device (`\\.\...`); refused on every system so that no tool opens a network connection. The CLI accepts what a person types | `INVALID_ARGUMENT` |
   | A value holding a NUL character | `INVALID_ARGUMENT` |
   | A `draft` larger than 128 KiB serialised | `INVALID_ARGUMENT` |
+  | A `speakers` range longer than 60 minutes; `name_speaker` with both `name` and `clear` `true`, or neither | `INVALID_ARGUMENT` |
   | The executable could not be started | `MISSING_CAPABILITY` |
   | The command ran past the tool's deadline (it is ended) | `DEADLINE_EXCEEDED` |
   | The client cancelled the call (the command is stopped as at the connection's end) | `CANCELLED` |
@@ -88,7 +106,8 @@ on-screen text.
   that are not a JSON object, which the protocol crate refuses before any tool sees them (`-32601` in
   `rmcp` 3.12.1). Neither repeats the value.
 - **Deadlines:** `start_transcription` 30 s (its runner handshake is bounded at 10 s); `open_recording`
-  1 hour; `ocr` 30 minutes; `frame_get` 5 minutes; every other tool 2 minutes.
+  1 hour; `ocr` 30 minutes; `speakers` 135 minutes (the CLI's own diarization deadline for 60 minutes,
+  130 minutes, ends it first); `frame_get` 5 minutes; every other tool 2 minutes.
 - **At most two commands run at once;** further calls wait their turn.
 
 ### `frame_get`'s images

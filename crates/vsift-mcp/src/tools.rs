@@ -18,6 +18,13 @@ use vsift_contract::CommandName;
 /// command runs.
 pub(crate) const MAX_DRAFT_BYTES: usize = 128 * 1024;
 
+/// The longest range one `speakers` call labels: 60 minutes of the recording,
+/// in microseconds. Diarization takes about a twelfth of the range on a hosted
+/// runner (`docs/planning/speaker-labels-evaluation.md` section 6.4), so an
+/// hour holds the assistant for about 5 to 8 minutes; the CLI's own cap of two
+/// hours stays the person's (the planner's ruling on Q3b, 2026-12-05).
+pub(crate) const MAX_SPEAKER_RANGE_MICROS: u64 = 60 * 60 * 1_000_000;
+
 /// One tool of MCP contract 1. The set is closed: adding a tool is an
 /// additive change of the contract, and removing or renaming one is
 /// contract 2 (ADR 0039 section 9).
@@ -39,6 +46,11 @@ pub enum ToolName {
     Ocr,
     /// `ocr search <session>`.
     OcrSearch,
+    /// `transcript speakers <session>` over at most 60 minutes.
+    Speakers,
+    /// `transcript name-speaker <session>`: the second `explicit` tool, gated
+    /// by its description as `ocr` is.
+    NameSpeaker,
     /// `handoff skeleton <session>`.
     HandoffSkeleton,
     /// `handoff check --session <session>`, the draft on standard input.
@@ -51,7 +63,7 @@ pub enum ToolName {
 
 impl ToolName {
     /// Every tool, in the order `tools/list` answers them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::OpenRecording,
         Self::StartTranscription,
         Self::JobStatus,
@@ -60,6 +72,8 @@ impl ToolName {
         Self::FrameGet,
         Self::Ocr,
         Self::OcrSearch,
+        Self::Speakers,
+        Self::NameSpeaker,
         Self::HandoffSkeleton,
         Self::HandoffCheck,
         Self::SessionStatus,
@@ -78,6 +92,8 @@ impl ToolName {
             Self::FrameGet => "frame_get",
             Self::Ocr => "ocr",
             Self::OcrSearch => "ocr_search",
+            Self::Speakers => "speakers",
+            Self::NameSpeaker => "name_speaker",
             Self::HandoffSkeleton => "handoff_skeleton",
             Self::HandoffCheck => "handoff_check",
             Self::SessionStatus => "session_status",
@@ -104,6 +120,8 @@ impl ToolName {
             Self::FrameGet => CommandName::FrameGet,
             Self::Ocr => CommandName::Ocr,
             Self::OcrSearch => CommandName::OcrSearch,
+            Self::Speakers => CommandName::TranscriptSpeakers,
+            Self::NameSpeaker => CommandName::TranscriptNameSpeaker,
             Self::HandoffSkeleton => CommandName::HandoffSkeleton,
             Self::HandoffCheck => CommandName::HandoffCheck,
             Self::SessionStatus => CommandName::SessionStatus,
@@ -143,11 +161,16 @@ impl ToolName {
             Self::StartTranscription => Duration::from_secs(30),
             // At most 200 frames read by the OCR runner.
             Self::Ocr => Duration::from_mins(30),
+            // The CLI's own diarization deadline for the longest range this
+            // tool takes (10 minutes plus twice the range: 130 minutes), plus
+            // a margin, so the CLI's deadline is the one that ends it.
+            Self::Speakers => Duration::from_mins(135),
             Self::FrameGet => Duration::from_mins(5),
             Self::JobStatus
             | Self::TranscriptGet
             | Self::Search
             | Self::OcrSearch
+            | Self::NameSpeaker
             | Self::HandoffSkeleton
             | Self::HandoffCheck
             | Self::SessionStatus
@@ -226,6 +249,27 @@ impl ToolName {
                  (match part); never a substring. Each hit cites its frame, time and region. The answer is partial, and says how much was read, until ocr \
                  has read every planned frame: text on a frame not read cannot be found. Pages with \
                  limit and cursor. Read-only."
+            }
+            Self::Speakers => {
+                "Label the transcript's segments by voice (S1, S2...) between from_us and to_us, at \
+                 most 60 minutes apart, with the optional speaker-diarization engine. Use it only when \
+                 the question is who said what. It costs about 5 to 8 seconds per minute of the range, \
+                 several minutes for an hour, so label the stretch the question is about. Give speakers \
+                 only when the person said how many people speak. Labels are provisional (S2, by \
+                 voice), never who the person is; transcript_get and search then show them, and a \
+                 segment can have no confident speaker. Each call replaces the labels and names of an \
+                 earlier call in every read, and labels of different calls are not linked. While the \
+                 transcription still runs it is refused (BUSY): call job_status with the job in \
+                 affected_ids and call again once that job has ended. It fails with a remediation when \
+                 the engine is not installed; relay that to the person."
+            }
+            Self::NameSpeaker => {
+                "Record the name the person gave for a speaker label (S1, S2...), or remove it with \
+                 clear. Use it only for a name the person gave in this conversation for that label; \
+                 never a name you inferred from a voice, the screen or the words. Reads then show it \
+                 as the name with its label, named by the user, and search's speaker takes the name. \
+                 A later speakers call starts new labels without the names. Writes only inside the \
+                 session."
             }
             Self::HandoffSkeleton => {
                 "Get a valid handoff report that states nothing yet, with the session's ids filled in, \
@@ -306,7 +350,7 @@ impl ToolName {
                     "cursor": {"type": "string", "description": "data.next_cursor of the previous page."},
                     "limit": limit_property(),
                     "revision": {"type": "string", "description": "A transcript revision (trv_...) to search instead of the newest."},
-                    "speaker": {"type": "string", "description": "Only segments with this speaker label (S1, S2...)."},
+                    "speaker": {"type": "string", "description": "Only segments with this speaker label (S1, S2...) or with a name recorded with name_speaker; needs speakers to have run."},
                     "view": view_property()
                 }),
                 vec!["session", "query"],
@@ -340,6 +384,26 @@ impl ToolName {
                     "limit": limit_property()
                 }),
                 vec!["session", "query"],
+            ),
+            Self::Speakers => (
+                json!({
+                    "session": session_property(),
+                    "from_us": {"type": "integer", "minimum": 0, "description": "Inclusive start of the range labelled, in microseconds."},
+                    "to_us": {"type": "integer", "minimum": 0, "description": "Exclusive end of the range labelled: at most 60 minutes (3600000000) after from_us, and not past the recording's end."},
+                    "speakers": {"type": "integer", "minimum": 1, "maximum": 16, "description": "How many people speak, only when the person said so; otherwise the engine counts."},
+                    "revision": {"type": "string", "description": "A transcript revision (trv_...) to label instead of the newest."}
+                }),
+                vec!["session", "from_us", "to_us"],
+            ),
+            Self::NameSpeaker => (
+                json!({
+                    "session": session_property(),
+                    "label": {"type": "string", "description": "The speaker label to name, such as S2."},
+                    "name": {"type": "string", "description": "The name exactly as the person gave it, 1 to 128 bytes; give either name or clear."},
+                    "clear": {"type": "boolean", "description": "true removes the label's name; give either name or clear."},
+                    "revision": {"type": "string", "description": "A transcript revision (trv_...) whose newest speaker labels are named, instead of the newest revision."}
+                }),
+                vec!["session", "label"],
             ),
             Self::HandoffSkeleton => (
                 json!({
@@ -407,6 +471,8 @@ pub(crate) enum Refusal {
     NulCharacter,
     /// The draft is larger than the CLI accepts.
     DraftTooLarge,
+    /// A `speakers` range is longer than one call labels.
+    SpeakerRangeTooLong,
 }
 
 impl Refusal {
@@ -429,6 +495,11 @@ impl Refusal {
             Self::NulCharacter => "A value holds a NUL character, which no argument can carry.",
             Self::DraftTooLarge => {
                 "The draft is larger than 128 KiB; shorten it and check it again."
+            }
+            Self::SpeakerRangeTooLong => {
+                "One speakers call labels at most 60 minutes of the recording: give from_us and to_us \
+                 at most 3600000000 apart, around the moment the question is about. A person can label \
+                 up to two hours at once with the VSift CLI."
             }
         }
     }
@@ -498,6 +569,10 @@ impl CommandLine {
         flag.push(value);
         self.flags.push(flag);
         Ok(())
+    }
+
+    fn switch(&mut self, name: &'static str) {
+        self.flags.push(OsString::from(format!("--{name}")));
     }
 
     fn positional(&mut self, value: &str) -> Result<(), Refusal> {
@@ -666,6 +741,26 @@ struct OcrSearch {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Speakers {
+    session: String,
+    from_us: u64,
+    to_us: u64,
+    speakers: Option<u8>,
+    revision: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NameSpeaker {
+    session: String,
+    label: String,
+    name: Option<String>,
+    clear: Option<bool>,
+    revision: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct HandoffSkeleton {
     session: String,
     question: String,
@@ -800,6 +895,35 @@ pub(crate) fn invocation(
             line.optional_number("to", request.to_us);
             line.optional("cursor", request.cursor.as_deref())?;
             line.optional_number("limit", request.limit);
+            line.positional(&request.session)?;
+            line
+        }
+        ToolName::Speakers => {
+            let request: Speakers = decode(arguments)?;
+            // A reversed range passes on, for the CLI to refuse as it refuses
+            // a person's; only the length is this server's own bound.
+            if request.to_us.saturating_sub(request.from_us) > MAX_SPEAKER_RANGE_MICROS {
+                return Err(Refusal::SpeakerRangeTooLong);
+            }
+            let mut line = CommandLine::new(&["transcript", "speakers"]);
+            line.number("from", request.from_us);
+            line.number("to", request.to_us);
+            line.optional_number("speakers", request.speakers);
+            line.optional("revision", request.revision.as_deref())?;
+            line.positional(&request.session)?;
+            line
+        }
+        ToolName::NameSpeaker => {
+            let request: NameSpeaker = decode(arguments)?;
+            let mut line = CommandLine::new(&["transcript", "name-speaker"]);
+            line.flag("label", &request.label)?;
+            // Exactly one of a name and `clear: true`, as the CLI requires.
+            match (request.name.as_deref(), request.clear.unwrap_or(false)) {
+                (Some(name), false) => line.flag("name", name)?,
+                (None, true) => line.switch("clear"),
+                (Some(_), true) | (None, false) => return Err(Refusal::Schema),
+            }
+            line.optional("revision", request.revision.as_deref())?;
             line.positional(&request.session)?;
             line
         }

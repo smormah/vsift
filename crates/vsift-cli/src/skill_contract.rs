@@ -1474,27 +1474,50 @@ fn inline_commands_and_flags_exist() -> Result<(), String> {
     problems.into_result()
 }
 
+/// The `explicit` commands `vsift mcp` exposes, each with the reason it is
+/// admitted and the words of its description that gate it (ADR 0039 section 7
+/// and its Q3b amendment). MCP gives the server no proof of what the person
+/// asked, so the description carries the skill's own rule for the command.
+const MCP_EXPLICIT_TOOLS: [(&str, &str, &str); 2] = [
+    (
+        "ocr",
+        "decision D3: without it ocr_search finds nothing in a session the agent opened",
+        "only when the person asked",
+    ),
+    (
+        "name_speaker",
+        "Q3b: speaker naming over MCP; a name is the person's own word, never inferred",
+        "only for a name the person gave in this conversation",
+    ),
+];
+
 /// ADR 0039 section 7: every tool of `vsift mcp` runs a command the skill
-/// classes, none runs a `never` command, and the one tool whose command is not
-/// `free` is `ocr` (decision D3), whose description carries the skill's rule.
+/// classes, none runs a `never` command, and a tool whose command is not
+/// `free` is on [`MCP_EXPLICIT_TOOLS`], with its description carrying the
+/// skill's rule.
 #[test]
 fn the_mcp_tools_follow_the_command_policy() -> Result<(), String> {
     let mut problems = Problems::default();
     let table = policy_table(&mut problems)?;
     for tool in vsift_mcp::ToolName::ALL {
         let command = tool.command().identifier();
-        match (table.get(command), tool.identifier()) {
-            (Some(Class::Free), _) => {}
-            (Some(Class::Explicit), "ocr") => {
-                if !tool.description().contains("only when the person asked") {
+        let admitted = MCP_EXPLICIT_TOOLS
+            .iter()
+            .find(|(name, _, _)| *name == tool.identifier());
+        match (table.get(command), admitted) {
+            (Some(Class::Free), None) => {}
+            (Some(Class::Explicit), Some((_, _, gate))) => {
+                if !tool.description().contains(gate) {
                     problems.add(format!(
                         "the explicit tool {} does not say when it may run",
                         tool.identifier()
                     ));
                 }
             }
-            (class, name) => problems.add(format!(
-                "the MCP tool {name} runs {command}, classed {class:?}"
+            (class, admitted) => problems.add(format!(
+                "the MCP tool {} runs {command}, classed {class:?}, allow-listed {}",
+                tool.identifier(),
+                admitted.is_some()
             )),
         }
     }

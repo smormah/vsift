@@ -560,6 +560,54 @@ async fn transcript_speakers_refuses_an_open_revision_and_names_its_job() -> Tes
     Ok(())
 }
 
+/// ADR 0039, its Q3b amendment: over MCP, `speakers` on a revision that is still
+/// being transcribed is the CLI's own `BUSY` refusal, naming the job for
+/// `job_status`, and nothing is committed.
+#[tokio::test]
+async fn over_mcp_speakers_refuses_an_open_revision_as_the_cli_does() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let seeded = seed(&root).await?;
+    let first = seeded.open.get(1).ok_or("no second cut")?;
+    seeded.publish(1, first, 1, 0)?;
+    let user = root.path("user");
+    let mut client = mcp_client::McpClient::start(&root.sessions(), &user)?;
+    let to = SOURCE_SECONDS * SECOND;
+    let result = client.call(
+        "speakers",
+        json!({"session": SESSION, "from_us": 0, "to_us": to}),
+    )?;
+    assert_eq!(result["isError"], true, "{result}");
+    let refused = &result["structuredContent"];
+    assert_eq!(refused["error"]["code"], "BUSY", "{refused}");
+    assert_eq!(
+        refused["error"]["remediation"][0]["summary"],
+        vsift_contract::SPEAKERS_REVISION_OPEN_REMEDIATION
+    );
+    assert_eq!(
+        *refused,
+        mcp_client::cli_envelope(
+            &root.sessions(),
+            &user,
+            &[
+                "transcript",
+                "speakers",
+                SESSION,
+                "--from",
+                "0",
+                "--to",
+                &to.to_string(),
+            ],
+        )?
+    );
+    let read = client.envelope(
+        "transcript_get",
+        json!({"session": SESSION, "from_us": 0, "to_us": to}),
+    )?;
+    assert!(read["data"].get("speakers").is_none(), "{read}");
+    assert!(client.close()?.success());
+    Ok(())
+}
+
 /// ADR 0039 sections 6 and 15: over MCP, `transcript_get` and `search` read
 /// a revision that is still being transcribed exactly as the CLI does. The
 /// answer is `partial`, names what is pending, and gives a since token on

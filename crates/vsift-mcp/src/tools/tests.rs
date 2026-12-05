@@ -249,3 +249,95 @@ fn only_session_close_deletes_and_the_readers_say_so() {
 fn start_transcription_is_bounded_by_its_runner_handshake() {
     assert!(ToolName::StartTranscription.deadline().as_secs() <= 30);
 }
+
+#[test]
+fn speakers_takes_at_most_sixty_minutes_and_no_engine_path() -> TestResult {
+    let built = line(
+        ToolName::Speakers,
+        json!({"session": "ses_x", "from_us": 0, "to_us": 3_600_000_000_u64, "speakers": 2, "revision": "trv_y"}),
+    )?;
+    assert_eq!(
+        built,
+        [
+            "transcript",
+            "speakers",
+            "--json",
+            "--session-root",
+            "/root",
+            "--from=0",
+            "--to=3600000000",
+            "--speakers=2",
+            "--revision=trv_y",
+            "--",
+            "ses_x",
+        ]
+    );
+    assert_eq!(
+        line(
+            ToolName::Speakers,
+            json!({"session": "ses_x", "from_us": 1, "to_us": 3_600_000_002_u64})
+        ),
+        Err(Refusal::SpeakerRangeTooLong)
+    );
+    // A reversed range and a count outside 1 to 16 are the CLI's to refuse,
+    // as it refuses a person's (section 2: the child validates every value).
+    for passed in [
+        json!({"session": "ses_x", "from_us": 5, "to_us": 1}),
+        json!({"session": "ses_x", "from_us": 0, "to_us": 1, "speakers": 17}),
+    ] {
+        assert!(line(ToolName::Speakers, passed).is_ok());
+    }
+    for refused in [
+        json!({"session": "ses_x"}),
+        json!({"session": "ses_x", "from_us": 0}),
+        json!({"session": "ses_x", "from_us": 0, "to_us": 1, "speakers": 300}),
+        json!({"session": "ses_x", "from_us": 0, "to_us": 1, "diarizer": "/tmp/x"}),
+    ] {
+        assert_eq!(line(ToolName::Speakers, refused), Err(Refusal::Schema));
+    }
+    Ok(())
+}
+
+#[test]
+fn name_speaker_takes_a_name_or_clear_but_never_both() -> TestResult {
+    let named = line(
+        ToolName::NameSpeaker,
+        json!({"session": "ses_x", "label": "S2", "name": "--Alice Example"}),
+    )?;
+    assert!(named.contains(&"--label=S2".to_owned()), "{named:?}");
+    assert!(
+        named.contains(&"--name=--Alice Example".to_owned()),
+        "{named:?}"
+    );
+    assert!(!named.contains(&"--clear".to_owned()), "{named:?}");
+    let cleared = line(
+        ToolName::NameSpeaker,
+        json!({"session": "ses_x", "label": "S2", "clear": true}),
+    )?;
+    assert!(cleared.contains(&"--clear".to_owned()), "{cleared:?}");
+    assert!(
+        !cleared
+            .iter()
+            .any(|argument| argument.starts_with("--name")),
+        "{cleared:?}"
+    );
+    for refused in [
+        json!({"session": "ses_x", "label": "S2"}),
+        json!({"session": "ses_x", "label": "S2", "clear": false}),
+        json!({"session": "ses_x", "label": "S2", "name": "Alice", "clear": true}),
+    ] {
+        assert_eq!(line(ToolName::NameSpeaker, refused), Err(Refusal::Schema));
+    }
+    Ok(())
+}
+
+#[test]
+fn speakers_ends_after_the_cli_s_own_deadline_for_its_longest_range() {
+    // The CLI's diarization deadline: 10 minutes plus twice the range.
+    let cli = 10 * 60 + 2 * (super::MAX_SPEAKER_RANGE_MICROS / 1_000_000);
+    assert!(ToolName::Speakers.deadline().as_secs() > cli);
+    // Both write a speaker record inside the session, and delete nothing.
+    for tool in [ToolName::Speakers, ToolName::NameSpeaker] {
+        assert!(!tool.read_only() && !tool.destructive());
+    }
+}

@@ -67,6 +67,10 @@ The name is shown as your statement: `Alice Example (S2, named by the user)`. Se
 (`--speaker "Alice Example"`). VSift never guesses a name from a voice or from a name on the screen, and an agent
 using the VSift skill records a name only when you give it.
 
+An assistant connected through MCP ([`mcp.md`](../agents/mcp.md)) has the same two steps as the tools `speakers`
+and `name_speaker`, under the same rule for names. One `speakers` call there labels at most an hour, and labelling
+again replaces the earlier labels and their names ([L-275](../planning/known-limits.md#l-275)).
+
 ## What to trust
 
 - **Labels are provisional.** Two people with similar voices can end up under one label, and nothing in the answer

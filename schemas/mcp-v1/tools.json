@@ -189,7 +189,7 @@
           "type": "string"
         },
         "speaker": {
-          "description": "Only segments with this speaker label (S1, S2...).",
+          "description": "Only segments with this speaker label (S1, S2...) or with a name recorded with name_speaker; needs speakers to have run.",
           "type": "string"
         },
         "to_us": {
@@ -345,6 +345,89 @@
     },
     "annotations": {
       "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "speakers",
+    "description": "Label the transcript's segments by voice (S1, S2...) between from_us and to_us, at most 60 minutes apart, with the optional speaker-diarization engine. Use it only when the question is who said what. It costs about 5 to 8 seconds per minute of the range, several minutes for an hour, so label the stretch the question is about. Give speakers only when the person said how many people speak. Labels are provisional (S2, by voice), never who the person is; transcript_get and search then show them, and a segment can have no confident speaker. Each call replaces the labels and names of an earlier call in every read, and labels of different calls are not linked. While the transcription still runs it is refused (BUSY): call job_status with the job in affected_ids and call again once that job has ended. It fails with a remediation when the engine is not installed; relay that to the person.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_us": {
+          "description": "Inclusive start of the range labelled, in microseconds.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "revision": {
+          "description": "A transcript revision (trv_...) to label instead of the newest.",
+          "type": "string"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        },
+        "speakers": {
+          "description": "How many people speak, only when the person said so; otherwise the engine counts.",
+          "maximum": 16,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "to_us": {
+          "description": "Exclusive end of the range labelled: at most 60 minutes (3600000000) after from_us, and not past the recording's end.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session",
+        "from_us",
+        "to_us"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "name_speaker",
+    "description": "Record the name the person gave for a speaker label (S1, S2...), or remove it with clear. Use it only for a name the person gave in this conversation for that label; never a name you inferred from a voice, the screen or the words. Reads then show it as the name with its label, named by the user, and search's speaker takes the name. A later speakers call starts new labels without the names. Writes only inside the session.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clear": {
+          "description": "true removes the label's name; give either name or clear.",
+          "type": "boolean"
+        },
+        "label": {
+          "description": "The speaker label to name, such as S2.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name exactly as the person gave it, 1 to 128 bytes; give either name or clear.",
+          "type": "string"
+        },
+        "revision": {
+          "description": "A transcript revision (trv_...) whose newest speaker labels are named, instead of the newest revision.",
+          "type": "string"
+        },
+        "session": {
+          "description": "The session id (ses_...) that open_recording gave.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "label"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
     }

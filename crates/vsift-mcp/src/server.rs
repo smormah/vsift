@@ -29,7 +29,8 @@ how far it is; frame_get shows the frames you will cite. Cite every claim by seg
 or by evidence ids, never without them. Set a visual citation's pixels_inspected to true only for a \
 frame whose image you looked at; handoff_check rests on that declaration. Start the report with \
 handoff_skeleton, check it with handoff_check, and close the session with session_close when done. \
-Run ocr only when the person asked for on-screen text. Every answer is VSift's v1 JSON envelope; a \
+Run ocr only when the person asked for on-screen text, speakers only when the question is who said \
+what, and name_speaker only with a name the person gave you. Every answer is VSift's v1 JSON envelope; a \
 failure carries a code and a remediation to follow or relay. MCP tool contract 1.";
 
 /// What `vsift mcp` serves with: the executable each tool runs, and the
