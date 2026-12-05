@@ -186,6 +186,10 @@ impl ToolName {
     /// The description an assistant reads: when to use the tool, what it
     /// costs, and its limits.
     #[must_use]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one exhaustive match keeps every tool's published description in one place"
+    )]
     pub const fn description(self) -> &'static str {
         match self {
             Self::OpenRecording => {
@@ -743,7 +747,7 @@ struct OcrSearch {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Speakers {
+struct LabelSpeakers {
     session: String,
     from_us: u64,
     to_us: u64,
@@ -901,7 +905,7 @@ pub(crate) fn invocation(
             line
         }
         ToolName::Speakers => {
-            let request: Speakers = decode(arguments)?;
+            let request: LabelSpeakers = decode(arguments)?;
             // A reversed range passes on, for the CLI to refuse as it refuses
             // a person's; only the length is this server's own bound.
             if request.to_us.saturating_sub(request.from_us) > MAX_SPEAKER_RANGE_MICROS {
