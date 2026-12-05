@@ -45,7 +45,7 @@ vsift ./your-video.mp4
 
 **A long recording is readable while it transcribes.** Most tools make you wait for the whole recording. VSift publishes the transcript as it goes: for a long recording `vsift job start <session>` returns at once, and `search` and `transcript get` read the finished part while the rest is still being heard. What is published is final and keeps its id in the finished transcript, so you can cite it straight away. An answer read before the end is marked `partial` and lists the stretches still pending, so it never passes for complete. Know where to look? `--first <from>:<to>` transcribes that stretch before everything else.
 
-On a hosted four-core test machine with the default speech model, a 19-minute talk had its first readable part 20 seconds into the transcription and a new part every 10 to 20 seconds after that ([the measured run](docs/planning/real-media-set.md#149-the-bounded-settled-cut-on-real-speech-l-256-h8-hosted-2026-11-11)). Your computer's speed moves these times.
+On a hosted test machine with four virtual CPUs and the default speech model, a 19-minute talk had its first readable part 20 seconds into the transcription and a new part every 10 to 20 seconds after that ([the measured run](docs/planning/real-media-set.md#149-the-bounded-settled-cut-on-real-speech-l-256-h8-hosted-2026-11-11)). Your computer's speed moves these times.
 
 ---
 
@@ -252,7 +252,7 @@ Each frame records the time you asked for and the time you got, and carries a ha
 |---|---|
 | 🎧 **Speech, timestamped** | Import an existing SRT or WebVTT file, or transcribe locally with [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Read it back by time range, or search it. A stretch that was not transcribed is reported as a gap, never as silence. |
 | ⏱️ **Readable while it transcribes** | A long recording publishes its transcript as it goes: search and cite the finished part while the rest is heard, with what is still pending listed in every answer. `--first` takes the stretch you name first. |
-| 🗣️ **Speaker labels** | Who speaks when, labelled by voice (`S1`, `S2`), locally, with the optional `speaker-labels` extra. A label groups one voice; it never says who the person is. From 0.4.0 a whole recording whose speech runs to its end is labelled too. |
+| 🗣️ **Speaker labels** | Who speaks when, labelled by voice (`S1`, `S2`), locally, with the optional `speaker-labels` extra. A label groups one voice; VSift never guesses who it is, and you can name a label yourself (`vsift transcript name-speaker`). From 0.4.0 a whole recording whose speech runs to its end is labelled too. |
 | 🔤 **On-screen text** | The text shown on screen, read locally with the optional `on-screen-text` extra and found by `search` beside the speech, each line with its frame and position. |
 | 🔎 **Search that finds identifiers** | Search by phrase, by all its words, and from 0.4.0 by part of a hyphenated identifier: `ZX` finds `ZX-5`, ranked after whole-word hits. |
 | 👁️ **Visual candidates** | The moments the screen changed, listed with honest coverage so you, or an assistant, know what was and was not analysed. |
