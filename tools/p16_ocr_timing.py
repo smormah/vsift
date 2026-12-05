@@ -208,6 +208,14 @@ def command_runner(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def parse_vsift_threads(value: str) -> list[int | None]:
+    """`vsift ocr`'s thread counts: positive numbers, and `default` for a call that names none."""
+    items = [item.strip() for item in value.split(",") if item.strip()]
+    if not items:
+        raise TimingError(f"{value} names no thread count")
+    return [None if item == "default" else parse_numbers(item)[0] for item in items]
+
+
 def parse_numbers(value: str) -> list[int]:
     numbers = [int(item) for item in value.split(",") if item.strip()]
     if not numbers or any(number <= 0 for number in numbers):
@@ -240,15 +248,19 @@ def command_vsift(arguments: argparse.Namespace) -> int:
     vsift("setup configure ffprobe", ["setup", "configure", "ffprobe", "--executable", arguments.ffprobe])
     report: dict = {"platform": arguments.platform, "cpus": os.cpu_count(), "runs": []}
     for size, entry in truth["sizes"].items():
-        for threads in parse_numbers(arguments.threads):
+        for threads in parse_vsift_threads(arguments.threads):
             report["runs"].append(vsift_run(vsift, fixture / entry["video"], size, Path(arguments.runner), threads))
     report["steps"] = vsift.steps
     Path(arguments.report).write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     return 0
 
 
-def vsift_run(vsift: evaluation.Vsift, video: Path, size: str, runner: Path, threads: int) -> dict:
-    """One fresh session: ingest, every candidate, then `ocr` at a one-second period until complete."""
+def vsift_run(vsift: evaluation.Vsift, video: Path, size: str, runner: Path, threads: int | None) -> dict:
+    """One fresh session: ingest, every candidate, then `ocr` at a one-second period until complete.
+
+    `threads` None names no `--threads`, so the call reads with VSift's default.
+    """
+    chosen = [] if threads is None else ["--threads", str(threads)]
     started = time.monotonic()
     session = vsift("ingest", ["ingest", str(video)])["data"]["session_id"]
     ingest_s = time.monotonic() - started
@@ -261,7 +273,7 @@ def vsift_run(vsift: evaluation.Vsift, video: Path, size: str, runner: Path, thr
     for number in range(4):
         started = time.monotonic()
         answer = vsift(f"ocr call {number + 1}", ["ocr", session, "--runner", str(runner), "--max-frames", "200",
-                                                   "--period-us", str(SECOND), "--threads", str(threads)])
+                                                   "--period-us", str(SECOND), *chosen])
         seconds = time.monotonic() - started
         read_now = answer["data"]["read_now"]
         frames += read_now
@@ -271,7 +283,7 @@ def vsift_run(vsift: evaluation.Vsift, video: Path, size: str, runner: Path, thr
     hits = vsift("ocr search", ["ocr", "search", session, "--query=ZX-5", "--limit", "100"])["data"]["hits"]
     vsift("session close", ["session", "close", session])
     ocr_s = sum(call["seconds"] for call in calls)
-    return {"size": size, "threads": threads, "ingest_s": round(ingest_s, 2), "candidates": len(candidates),
+    return {"size": size, "threads": "default" if threads is None else threads, "ingest_s": round(ingest_s, 2), "candidates": len(candidates),
             "candidates_s": round(candidates_s, 2), "ocr_s": round(ocr_s, 2), "frames": frames,
             "ocr_s_per_frame": round(ocr_s / frames, 3) if frames else None, "calls": calls,
             "caption_hits": len(hits)}

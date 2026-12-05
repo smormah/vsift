@@ -527,7 +527,7 @@ jobs:
           python tools/p16_ocr_timing.py vsift --vsift "target/release/${{ matrix.vsift }}" \
             --ffmpeg "$VSIFT_TIMING_FFMPEG" --ffprobe "$VSIFT_TIMING_FFPROBE" \
             --runner "$RUNNER_TEMP/runner/${{ matrix.executable }}" --fixture "$RUNNER_TEMP/timing" \
-            --work "$RUNNER_TEMP/vsift-work" --threads "2,3,${{ matrix.most }}" --platform "${{ matrix.platform }}" \
+            --work "$RUNNER_TEMP/vsift-work" --threads "2,3,${{ matrix.most }},default" --platform "${{ matrix.platform }}" \
             --report "$RUNNER_TEMP/report/vsift.json"
 
       - name: Summarise
