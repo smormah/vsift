@@ -1388,7 +1388,7 @@ async fn local_asr_accuracy_timing_and_memory() -> TestResult {
             .await
             .map(vsift_infrastructure::WhisperBuildIdentity::sha256_hex)
             .ok(),
-        "decoding_profile": "r0-v1",
+        "decoding_profile": vsift_domain::AsrDecodingProfile::CURRENT.identifier(),
         "timing_clip": {
             "built_from": "the committed speech utterances, cycled with 300 ms gaps, over a black video; built at run time and not committed",
             "utterances": timing_order,

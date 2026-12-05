@@ -91,7 +91,7 @@ fn identity() -> Built<RecognizerIdentity> {
     Ok(RecognizerIdentity {
         provider: AsrProviderBuild::new(AsrProvider::WhisperCpp, Sha256Hex::parse(DIGEST)?),
         model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(DIGEST)?),
-        decoding: AsrDecodingProfile::R0V1,
+        decoding: AsrDecodingProfile::CURRENT,
         threads: NonZeroU16::new(4).ok_or("zero")?,
     })
 }

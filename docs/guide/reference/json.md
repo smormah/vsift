@@ -488,7 +488,7 @@ The content of a retained bundle artifact whose bundle.json kind is transcript_r
 | `run.executable_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `run.model_profile` | "base" \| "base_q5_1" \| "small" \| "small_q5_1" \| "unreviewed" | yes |  |
 | `run.model_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
-| `run.decoding_profile` | "r0-v1" | yes |  |
+| `run.decoding_profile` | "r0-v1" \| "r0-v2" | yes |  |
 | `run.window_us` | integer | yes | 1 to 30000000 |
 | `run.overlap_us` | integer | yes | 0 to 14999999 |
 | `run.threads` | integer | yes | 1 to 65535 |
@@ -527,7 +527,7 @@ The content of a retained bundle artifact whose bundle.json kind is transcript_r
 | `inherited[].provenance.local_asr.executable_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `inherited[].provenance.local_asr.model_profile` | "base" \| "base_q5_1" \| "small" \| "small_q5_1" \| "unreviewed" | yes |  |
 | `inherited[].provenance.local_asr.model_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
-| `inherited[].provenance.local_asr.decoding_profile` | "r0-v1" | yes |  |
+| `inherited[].provenance.local_asr.decoding_profile` | "r0-v1" \| "r0-v2" | yes |  |
 | `inherited[].provenance.local_asr.window_us` | integer | yes | 1 to 30000000 |
 | `inherited[].provenance.local_asr.overlap_us` | integer | yes | 0 to 14999999 |
 | `inherited[].provenance.local_asr.threads` | integer | yes | 1 to 65535 |
@@ -3089,7 +3089,7 @@ Identity, alignment and outcome of one immutable transcript revision. Warnings a
 | `local_asr.executable_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `local_asr.model_profile` | "base" \| "base_q5_1" \| "small" \| "small_q5_1" | yes |  |
 | `local_asr.model_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
-| `local_asr.decoding_profile` | "r0-v1" | yes |  |
+| `local_asr.decoding_profile` | "r0-v1" \| "r0-v2" | yes |  |
 | `local_asr.window_us` | integer | yes | 1 to 30000000 |
 | `local_asr.overlap_us` | integer | yes | 0 to 14999999 |
 | `local_asr.threads` | integer | yes | 1 to 65535 |
@@ -3216,7 +3216,7 @@ One citable, timestamped transcript segment. Each record names its own revision,
 | `alignment.executable_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `alignment.model_profile` | "base" \| "base_q5_1" \| "small" \| "small_q5_1" | yes |  |
 | `alignment.model_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
-| `alignment.decoding_profile` | "r0-v1" | yes |  |
+| `alignment.decoding_profile` | "r0-v1" \| "r0-v2" | yes |  |
 | `cue` | object or null | yes | Where an imported cue was written in the supplied file: its timed-cue ordinal and the line of its timing. Null for a local-ASR segment. |
 | `cue.ordinal` | integer | yes | at least 1 |
 | `cue.line` | integer | yes | at least 1 |

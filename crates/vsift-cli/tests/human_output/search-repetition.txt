@@ -1,6 +1,6 @@
 Search of session ses_0123456789abcdef0123456789abcdef
 Revision 1: trv_6c2f0e4d8a1b3c5e7f9061728394a5b6 (local_asr, segments in all: 7)
-Local ASR: whisper_cpp, model base, decoding r0-v1, 4 threads
+Local ASR: whisper_cpp, model base, decoding r0-v2, 4 threads
   Model sha256: 60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe
   Executable sha256: 95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d
   Chunks: 3 (3 transcribed, 0 silent, 0 without audio)

@@ -1112,13 +1112,23 @@ holds `session_id`, `requested_range` (null for the whole video), the new `revis
 `recognised_segment_count`, `untranscribed_ranges` (since `0.2.1`, only when part of the range has no
 transcript: see the unusable chunk above) and, since P10 PR 2, `job` (below). A local-ASR revision summary has `alignment.origin`
 `local_asr`, `sidecar: null`, `local_asr` (provider and model by SHA-256, the pinned
-profile, decoding profile `r0-v1`, chunk plan, threads, audio stream, covered range and
+profile, decoding profile (`r0-v2` for every run since `0.4.1`; `r0-v1` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
 chunk counts: `transcribed_chunks`, `silent_chunks`, `no_audio_chunks` and, only when not zero,
 `unusable_chunks`, and, only when there is any, `unplaced_ranges`), `supersedes`, `replaced_range` and `carried_segment_count`. A local-ASR
 segment has `alignment` with its chunk, the chunk's decoded audio range, the provider's
 chunk-relative times, whether the end was trimmed, and the recognizer; `cue` is `null`
 and confidence is the mean token probability, `provider_uncalibrated` (example
 [`transcript-get.asr.json`](../../schemas/v1/examples/transcript-get.asr.json)).
+**Decoding profiles (`0.4.1`, #678).** `decoding_profile` names the arguments a run's text was decoded with, wherever it
+appears (`local_asr`, a segment's `alignment`, `inherited[].provenance.local_asr`, the stored record). `r0-v1` is beam
+search 5, best-of 5, language detection, non-speech tokens suppressed, on the CPU; `r0-v2` is the same without prompting a
+decoding pass with the text decoded before it in its chunk, which on noisy recordings let the recogniser write one sentence
+again and again (ADR 0017, note of 2026-12-05 on `0.4.1`). Every run since `0.4.1` records `r0-v2`; a revision an earlier
+release recorded keeps `r0-v1`, read or carried, so one revision may hold segments of both, each naming its own. The value
+list grew within v1 (as the chunk outcome `unusable` did in `0.2.1`): a consumer that refuses unknown values must accept
+`r0-v2`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`;
+[L-044](../planning/known-limits.md#l-044)).
+
 **A trimmed end** (`end_trimmed` true, counted as the warning `provider_end_trimmed`) means
 the recogniser ended a segment that starts inside the chunk's audio **past that audio, as far
 as the padded 30 s window it works in**, and the segment's `end_us` is the audio's end;
