@@ -346,6 +346,19 @@ pub enum EngineError {
         /// The job.
         job: JobId,
     },
+    /// `job resume` of a job whose recorded request names another job under
+    /// today's recogniser: the whisper.cpp build, the model, the decoding
+    /// profile or the threads changed since the job was recorded (an upgrade
+    /// to `0.4.1` changes the decoding profile), so its checkpoints are
+    /// answers of another recogniser and cannot be continued. Nothing was
+    /// recognised or changed. Cancelling the job and running the original
+    /// command again starts afresh.
+    JobRecordedWithAnotherRecognizer {
+        /// The session the job belongs to.
+        session: SessionId,
+        /// The job that was asked to resume.
+        job: JobId,
+    },
     /// No session of the root holds a job with that identity.
     JobNotFound,
     /// No published session has this identity: it was never opened, is still
@@ -520,6 +533,7 @@ impl EngineError {
             | Self::ArtifactDirectoryNotAbsolute
             | Self::JobNotResumable { .. }
             | Self::JobSessionNotOpen { .. }
+            | Self::JobRecordedWithAnotherRecognizer { .. }
             | Self::JobNotFound
             | Self::PlanAcceptance(_)
             | Self::TranscriptUnavailable
@@ -1066,6 +1080,9 @@ impl fmt::Display for EngineError {
             Self::JobSessionNotOpen { .. } => {
                 formatter.write_str("the job's session is closed or expired")
             }
+            Self::JobRecordedWithAnotherRecognizer { .. } => formatter.write_str(
+                "the job was recorded with another recogniser and cannot be continued",
+            ),
             Self::JobNotFound => formatter.write_str("no session holds a job with that identity"),
             Self::SessionNotPublished(_) => {
                 formatter.write_str("no published session has this identity")
@@ -1176,6 +1193,7 @@ impl Error for EngineError {
             | Self::JobNotResumable { .. }
             | Self::JobInterrupted { .. }
             | Self::JobSessionNotOpen { .. }
+            | Self::JobRecordedWithAnotherRecognizer { .. }
             | Self::JobNotFound
             | Self::SessionNotPublished(_)
             | Self::JobInvariant
@@ -1205,7 +1223,8 @@ impl EngineError {
             | Self::LocalAsrOutputUnusable { job, .. }
             | Self::JobNotResumable { job, .. }
             | Self::JobInterrupted { job, .. }
-            | Self::JobSessionNotOpen { job, .. } => Some(job),
+            | Self::JobSessionNotOpen { job, .. }
+            | Self::JobRecordedWithAnotherRecognizer { job, .. } => Some(job),
             _ => None,
         }
     }
@@ -1217,6 +1236,7 @@ impl EngineError {
         match self {
             Self::JobInterrupted { session, .. }
             | Self::JobSessionNotOpen { session, .. }
+            | Self::JobRecordedWithAnotherRecognizer { session, .. }
             | Self::TranscriptionRunning { session, .. }
             | Self::TranscriptPending { session, .. }
             | Self::RevisionLeftOpen { session, .. }

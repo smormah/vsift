@@ -16,7 +16,11 @@
 //! For the re-pin to v1.9.5 the command line's source (`examples/cli/cli.cpp`)
 //! was compared with v1.9.2's: no flag the adapter passes, no default and no
 //! line of the `-ojf` writer changed, so the v1.9.2 fixtures still describe the
-//! output. v1.9.5 adds exit status 3 (model file missing) and 11 (an input or
+//! output. `-mc` (`--max-context`), added for decoding profile `r0-v2`, is
+//! not in that recorded help: it was checked in the source of both tags
+//! (`examples/cli/cli.cpp` parses it and passes a value of 0 or more as
+//! `n_max_text_ctx`; `src/whisper.cpp` prompts a pass with earlier text only
+//! while that is above 0), read on 2026-12-05. v1.9.5 adds exit status 3 (model file missing) and 11 (an input or
 //! output file failed), which the adapter reads like any other non-zero exit.
 //! Translation (`-tr`) is never requested: evidence stays in the spoken language.
 
@@ -407,16 +411,26 @@ impl WhisperCli {
         self
     }
 
-    /// The closed argument list for one chunk (decoding profile `r0-v1`).
+    /// The closed argument list for one chunk (decoding profile `r0-v2`,
+    /// [`AsrDecodingProfile::CURRENT`]).
     ///
     /// `-ojf` writes `<output_base>.json` with token probabilities; `-np`
     /// suppresses progress output; `-l auto` detects the spoken language and
     /// never translates; `-p 1 -bs 5 -bo 5` is one processor with beam search
     /// 5 and best-of 5; `-sns` suppresses non-speech tokens; `-ng` keeps
     /// recognition on the CPU so results do not depend on a GPU driver.
+    ///
+    /// `-mc 0` (since `r0-v2`) stops whisper.cpp prompting a decoding pass
+    /// with the text of the passes before it in the same chunk. A chunk is
+    /// decoded in several passes when one ends before the audio does, and in
+    /// v1.9.5 a pass is otherwise prompted with up to 224 tokens of earlier
+    /// text; over noise that prompt let a pass write its last sentence again,
+    /// advance about a second and repeat (#678). Its built-in repetition
+    /// guard tests only passes longer than 32 tokens, so it never saw those.
+    /// Chunks were never prompted with each other's text: each is its own run.
     #[must_use]
     pub fn argv(&self, chunk_wav: &Path, output_base: &Path) -> Vec<OsString> {
-        let mut arguments: Vec<OsString> = Vec::with_capacity(20);
+        let mut arguments: Vec<OsString> = Vec::with_capacity(22);
         arguments.push("-m".into());
         arguments.push(self.model.clone().into_os_string());
         arguments.push("-f".into());
@@ -427,7 +441,7 @@ impl WhisperCli {
             arguments.push(flag.into());
         }
         arguments.push(self.threads.get().to_string().into());
-        for flag in ["-p", "1", "-bs", "5", "-bo", "5", "-sns", "-ng"] {
+        for flag in ["-p", "1", "-bs", "5", "-bo", "5", "-mc", "0", "-sns", "-ng"] {
             arguments.push(flag.into());
         }
         arguments
@@ -570,7 +584,7 @@ impl WhisperCli {
                 profile,
                 Sha256Hex::parse(hex(&sha256)).map_err(|_| SpeechRecognitionError::Io)?,
             ),
-            decoding: AsrDecodingProfile::R0V1,
+            decoding: AsrDecodingProfile::CURRENT,
             threads: self.threads,
         })
     }

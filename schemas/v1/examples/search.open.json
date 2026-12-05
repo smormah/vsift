@@ -14,11 +14,11 @@
     "hits": [
       {
         "match": "phrase",
-        "segment_id": "tsg_d2ab92eaf6f8e69ff5bd32a766b56752"
+        "segment_id": "tsg_dfa3b2cb9a8cdaf83b1ae5a243755b84"
       },
       {
         "match": "phrase",
-        "segment_id": "tsg_4aaf80307e1af7b73b804a49a6bff34e"
+        "segment_id": "tsg_6503d49b4acd8abc60933ce7850b81eb"
       }
     ],
     "items": [
@@ -27,7 +27,7 @@
           "chunk_audio_end_us": 55000000,
           "chunk_audio_start_us": 25000000,
           "chunk_index": 1,
-          "decoding_profile": "r0-v1",
+          "decoding_profile": "r0-v2",
           "end_trimmed": false,
           "executable_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
           "model_profile": "base",
@@ -47,8 +47,8 @@
         "language": "en",
         "markup": "none",
         "original_text": null,
-        "revision_id": "trv_322f80d1fbd97aa8c28d24a249757a7a",
-        "segment_id": "tsg_d2ab92eaf6f8e69ff5bd32a766b56752",
+        "revision_id": "trv_c59453dd264740a1b880b15d394f2b4d",
+        "segment_id": "tsg_dfa3b2cb9a8cdaf83b1ae5a243755b84",
         "source_id": "src_sha256_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "source_segment_id": "sgm_02f1ec5104b39a416aa8182970f01c81",
         "speaker": null,
@@ -60,7 +60,7 @@
           "chunk_audio_end_us": 80000000,
           "chunk_audio_start_us": 50000000,
           "chunk_index": 2,
-          "decoding_profile": "r0-v1",
+          "decoding_profile": "r0-v2",
           "end_trimmed": false,
           "executable_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
           "model_profile": "base",
@@ -80,8 +80,8 @@
         "language": "en",
         "markup": "none",
         "original_text": null,
-        "revision_id": "trv_322f80d1fbd97aa8c28d24a249757a7a",
-        "segment_id": "tsg_4aaf80307e1af7b73b804a49a6bff34e",
+        "revision_id": "trv_c59453dd264740a1b880b15d394f2b4d",
+        "segment_id": "tsg_6503d49b4acd8abc60933ce7850b81eb",
         "source_id": "src_sha256_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "source_segment_id": "sgm_02f1ec5104b39a416aa8182970f01c81",
         "speaker": null,
@@ -109,7 +109,7 @@
           "from_us": 0,
           "to_us": 120000000
         },
-        "decoding_profile": "r0-v1",
+        "decoding_profile": "r0-v2",
         "executable_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "model_profile": "base",
         "model_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -125,7 +125,7 @@
       "published_until_us": 70000000,
       "replaced_range": null,
       "revision": 1,
-      "revision_id": "trv_322f80d1fbd97aa8c28d24a249757a7a",
+      "revision_id": "trv_c59453dd264740a1b880b15d394f2b4d",
       "segment_count": 6,
       "sidecar": null,
       "source_id": "src_sha256_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -146,7 +146,7 @@
     "since": {
       "more": false,
       "revision_state": "open",
-      "since_token": "v1|ses_0123456789abcdef0123456789abcdef|1|8ed9f7c82b7a251708fce42bab607317c0eaeb38e975b838c9d9a880f802ae17|6|1790294400000000"
+      "since_token": "v1|ses_0123456789abcdef0123456789abcdef|1|44eb19dd54d5b78b72965198238497056ca5ef6f6ed73be681910b0645f3d00d|6|1790294400000000"
     },
     "transcript_coverage": {
       "basis": "local_asr",

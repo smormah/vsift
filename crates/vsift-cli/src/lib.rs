@@ -65,13 +65,14 @@ use vsift_contract::{
     DIARIZER_FAILED_REMEDIATION, DIARIZER_REMEDIATION, DURABILITY_UNAVAILABLE_REMEDIATION,
     EvidenceStream, IDEMPOTENCY_CONFLICT_REMEDIATION, ISOLATION_UNAVAILABLE_REMEDIATION,
     JOB_BUSY_REMEDIATION, JOB_CANCELLED_REMEDIATION, JOB_INTERRUPTED_REMEDIATION,
-    JOB_NOT_RESUMABLE_REMEDIATION, JOB_SESSION_NOT_OPEN_REMEDIATION, LOCAL_ASR_MODEL_REMEDIATION,
-    LOCAL_ASR_TOOLS_REMEDIATION, MANAGED_INSTALL_BUSY_REMEDIATION, MANAGED_STORAGE_REMEDIATION,
-    MANAGED_UNAVAILABLE_REMEDIATION, MEDIA_TOOLS_FOR_TRANSCRIPT_REMEDIATION,
-    MODEL_NOT_REVIEWED_REMEDIATION, NO_AUDIO_STREAM_REMEDIATION, NO_SPEAKER_RECORD_REMEDIATION,
-    NO_TRANSCRIPT_REMEDIATION, NO_VIDEO_STREAM_REMEDIATION, OCR_FAILED_REMEDIATION,
-    OCR_INDEX_FULL_REMEDIATION, OCR_RUNNER_REMEDIATION, OCR_SEARCH_CURSOR_REMEDIATION,
-    OperationResponse, REVISION_LEFT_OPEN_REMEDIATION, SESSION_NOT_PUBLISHED_REMEDIATION,
+    JOB_NOT_RESUMABLE_REMEDIATION, JOB_OTHER_RECOGNIZER_REMEDIATION,
+    JOB_SESSION_NOT_OPEN_REMEDIATION, LOCAL_ASR_MODEL_REMEDIATION, LOCAL_ASR_TOOLS_REMEDIATION,
+    MANAGED_INSTALL_BUSY_REMEDIATION, MANAGED_STORAGE_REMEDIATION, MANAGED_UNAVAILABLE_REMEDIATION,
+    MEDIA_TOOLS_FOR_TRANSCRIPT_REMEDIATION, MODEL_NOT_REVIEWED_REMEDIATION,
+    NO_AUDIO_STREAM_REMEDIATION, NO_SPEAKER_RECORD_REMEDIATION, NO_TRANSCRIPT_REMEDIATION,
+    NO_VIDEO_STREAM_REMEDIATION, OCR_FAILED_REMEDIATION, OCR_INDEX_FULL_REMEDIATION,
+    OCR_RUNNER_REMEDIATION, OCR_SEARCH_CURSOR_REMEDIATION, OperationResponse,
+    REVISION_LEFT_OPEN_REMEDIATION, SESSION_NOT_PUBLISHED_REMEDIATION,
     SESSION_ROOT_NAME_REMEDIATION, SESSION_ROOT_OWN_ACCESS_REMEDIATION,
     SOURCE_ACCESS_DENIED_REMEDIATION, SOURCE_COPY_TOO_SLOW_REMEDIATION,
     SOURCE_COPY_WOULD_BE_TOO_SLOW_REMEDIATION, SOURCE_IS_FOLDER_REMEDIATION,
@@ -1080,8 +1081,10 @@ impl From<EngineError> for CommandFailure {
                 ]
             }
             // RV-1 finding 7: the job has ended, so only cancelling it again
-            // seals its revision.
-            EngineError::RevisionLeftOpen { job, .. } => {
+            // seals its revision. Q7 (0.4.1): a job of another recogniser
+            // cannot be continued, so cancelling it is the way to start again.
+            EngineError::RevisionLeftOpen { job, .. }
+            | EngineError::JobRecordedWithAnotherRecognizer { job, .. } => {
                 vec![
                     "job".to_owned(),
                     "cancel".to_owned(),
@@ -1191,6 +1194,9 @@ fn local_asr_remediation(error: &EngineError) -> Option<String> {
         EngineError::JobSessionNotOpen { .. } => Some(JOB_SESSION_NOT_OPEN_REMEDIATION.to_owned()),
         EngineError::JobNotFound => Some(UNKNOWN_JOB_REMEDIATION.to_owned()),
         EngineError::JobNotResumable { .. } => Some(JOB_NOT_RESUMABLE_REMEDIATION.to_owned()),
+        EngineError::JobRecordedWithAnotherRecognizer { .. } => {
+            Some(JOB_OTHER_RECOGNIZER_REMEDIATION.to_owned())
+        }
         EngineError::JobCancelled { .. } => Some(JOB_CANCELLED_REMEDIATION.to_owned()),
         other => worker_remediation(other),
     }
@@ -1593,11 +1599,12 @@ mod tests {
     };
     use vsift_contract::{
         CommandName, IDEMPOTENCY_CONFLICT_REMEDIATION, JOB_BUSY_REMEDIATION,
-        SOURCE_ACCESS_DENIED_REMEDIATION, SOURCE_COPY_TOO_SLOW_REMEDIATION,
-        SOURCE_COPY_WOULD_BE_TOO_SLOW_REMEDIATION, SOURCE_IS_FOLDER_REMEDIATION,
-        SOURCE_NO_ROOM_REMEDIATION, SOURCE_NOT_FOUND_REMEDIATION, SOURCE_SPECIAL_FILE_REMEDIATION,
-        TRANSCRIPT_INTERRUPTED_REMEDIATION, TRANSCRIPT_QUEUED_REMEDIATION,
-        TRANSCRIPT_RUNNING_REMEDIATION, TRANSCRIPTION_RUNNING_REMEDIATION,
+        JOB_OTHER_RECOGNIZER_REMEDIATION, SOURCE_ACCESS_DENIED_REMEDIATION,
+        SOURCE_COPY_TOO_SLOW_REMEDIATION, SOURCE_COPY_WOULD_BE_TOO_SLOW_REMEDIATION,
+        SOURCE_IS_FOLDER_REMEDIATION, SOURCE_NO_ROOM_REMEDIATION, SOURCE_NOT_FOUND_REMEDIATION,
+        SOURCE_SPECIAL_FILE_REMEDIATION, TRANSCRIPT_INTERRUPTED_REMEDIATION,
+        TRANSCRIPT_QUEUED_REMEDIATION, TRANSCRIPT_RUNNING_REMEDIATION,
+        TRANSCRIPTION_RUNNING_REMEDIATION,
     };
 
     use super::{
@@ -1946,6 +1953,66 @@ mod tests {
                 serde_json::json!({"executable": "vsift", "arguments": ["job", "status", job.as_str()]})
             );
         }
+        Ok(())
+    }
+
+    /// `0.4.1` (story Q7): `job resume` of a job recorded with another
+    /// recogniser, as after the upgrade that changed the decoding profile to
+    /// `r0-v2`, is `INVALID_ARGUMENT` (exit 2, not retryable), the code `job
+    /// resume` gives every job it cannot continue. It names the session and
+    /// the job, says why, and suggests the job's `job cancel`, after which the
+    /// original command starts afresh. Before, the resume silently started a
+    /// fresh job, or answered `BUSY` as if the job were running.
+    #[test]
+    fn a_resume_of_a_job_of_another_recogniser_says_to_cancel_and_start_again()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let session = vsift::SessionId::parse("ses_0123456789abcdef0123456789abcdef")?;
+        let job = JobId::parse("job_0123456789abcdef0123456789abcdef")?;
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut writer = OutputWriter::new(&mut stdout, &mut stderr);
+        let written = write_command_failure(
+            &mut writer,
+            OutputMode::Json,
+            CommandName::JobResume,
+            CommandFailure::from(EngineError::JobRecordedWithAnotherRecognizer {
+                session: session.clone(),
+                job: job.clone(),
+            }),
+        );
+        assert_eq!(written, ProcessExit::UsageOrCapability);
+        assert_eq!(written.code(), 2);
+        let value: serde_json::Value = serde_json::from_slice(&stdout)?;
+        assert_eq!(value["status"], "failed");
+        assert_eq!(value["error"]["code"], "INVALID_ARGUMENT");
+        // The envelope's message is the code's fixed sentence, as for every
+        // `INVALID_ARGUMENT`; the engine's own sentence is the error's text.
+        assert_eq!(
+            value["error"]["message"],
+            "The command line arguments are invalid."
+        );
+        assert_eq!(
+            EngineError::JobRecordedWithAnotherRecognizer {
+                session: session.clone(),
+                job: job.clone(),
+            }
+            .to_string(),
+            "the job was recorded with another recogniser and cannot be continued"
+        );
+        assert_eq!(value["error"]["retryable"], false);
+        assert!(value["error"]["retry_after_ms"].is_null());
+        assert_eq!(
+            value["error"]["affected_ids"],
+            serde_json::json!([session.as_str(), job.as_str()])
+        );
+        assert_eq!(
+            value["error"]["remediation"][0]["summary"],
+            JOB_OTHER_RECOGNIZER_REMEDIATION
+        );
+        assert_eq!(
+            value["error"]["remediation"][0]["command"],
+            serde_json::json!({"executable": "vsift", "arguments": ["job", "cancel", job.as_str()]})
+        );
         Ok(())
     }
 

@@ -179,6 +179,14 @@ pub const UNKNOWN_JOB_REMEDIATION: &str = "No session of this session root holds
 /// Remediation when a job cannot be resumed because it already ended.
 pub const JOB_NOT_RESUMABLE_REMEDIATION: &str = "The job has ended (succeeded, failed or cancelled), so job resume has nothing to continue; affected_ids names it. Read its result with job status, or run the original command again to start it afresh.";
 
+/// Remediation when `job resume` refuses a job recorded with another
+/// recogniser (`0.4.1`, story Q7): the whisper.cpp build, the model, the
+/// decoding profile or the threads changed since, so the job's checkpoints
+/// cannot be continued. The code is `INVALID_ARGUMENT`, which `job resume`
+/// gives for every job it cannot continue; the suggested command is the
+/// job's `job cancel`. Fixed prose.
+pub const JOB_OTHER_RECOGNIZER_REMEDIATION: &str = "The job was recorded with another recogniser (a different whisper.cpp build, model, decoding profile or number of threads, as after an upgrade), so its finished chunks cannot be continued; affected_ids names it. Nothing was recognised or changed. Run the suggested job cancel command, which ends the job and seals as stopped anything it published, keeping it; then run the original command again to start afresh.";
+
 /// Remediation when a job was cancelled through `job cancel` while it ran.
 ///
 /// Since ADR 0033 a cancelled run that had published part of its revision

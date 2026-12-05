@@ -1083,3 +1083,44 @@ supplied transcript is never flagged and ends a run.
   job step statuses do not carry the flag. Tests: the domain's `search::tests::repetition` (an RM05-shaped
   run, a sentence said twice, copies with another sentence between, an RM03-shaped loop, the clipping and a
   run seen whole, supplied cues), `repetition_contract`, and `watch_output`'s marked line.
+
+## 2026-12-05 note: decoding profile `r0-v2`, no prompting with earlier text (0.4.1, Q7, #678)
+
+Amends section 2. The 2026-12-05 note on `0.4.0` flags recogniser loops; this note stops most of them being written.
+**The decision (the planner's ruling of 2026-12-05, on Q7's design note):** the argument list gains `-mc 0`, and the
+decoding profile becomes `r0-v2`. Everything else in section 2 is unchanged.
+
+**Why the loops arose (checked in whisper.cpp v1.9.5's and v1.9.2's `src/whisper.cpp` on 2026-12-05).**
+- Each chunk is its own `whisper-cli` run, so no chunk was ever prompted with another's text.
+- Inside a chunk, whisper.cpp decodes in passes. When a pass ends before the audio does, the next pass starts at the pass's last timestamp. It is prompted with up to 224 tokens of the text decoded so far (`n_max_text_ctx`, capped at half the text context), unless the temperature has fallen back to 0.5 or more.
+- Over noise, that prompt let a pass write the sentence it had just been given, advance about a second and do it again. RM05's five loops each lie inside one chunk, with copies about a second apart (`real-media-set.md` 14.10).
+- whisper.cpp's own guard fails a pass whose last 32 tokens have an entropy under 2.4, but only a pass of more than 32 tokens. One copy of a sentence is shorter, so the guard never saw these passes.
+- `-mc 0` sets `n_max_text_ctx` to 0, and a pass is then prompted with nothing but its start tokens. The cost is consistency of wording at a pass boundary inside a chunk; P07's word error rate measures it.
+
+**What it does not change.** RM03's loop is one pass over a whole window, in a language the recording does not speak. No prompt is involved, so `r0-v2` leaves it as it was ([L-188](../planning/known-limits.md#l-188)); the read flag marks it.
+
+**Not taken for `0.4.1`:**
+- **Voice activity detection** (whisper.cpp's `--vad` with a Silero model). It is a new pinned download on three systems, and there is no labelled set yet to prove that it never hides speech as silence. whisper.cpp also rejoins and re-times the audio it keeps, which meets the provider-time rules of the 2026-10-08 note in new ways. It is recorded for `1.0` beside L-188 (L-276's dated note).
+- **A lower no-speech threshold.** It drops a whole pass, and nothing records the dropped pass as text or as a gap.
+- **A higher entropy threshold.** It does not reach passes of 32 tokens or fewer.
+- **Re-decoding a chunk that the read flag would mark.** This is prepared as a second step: the planner decides on it if RM05 still has more than 13 flagged segments under `r0-v2`.
+
+**Where the profile is written** (a profile names only the arguments its text was decoded with):
+- **A new run's revision** (`local_asr`) and **its segments' `alignment`:** `r0-v2`. They come from `WhisperCli::recognizer_identity`, which states `AsrDecodingProfile::CURRENT` for the argument list `WhisperCli::argv` builds. A host-supplied recogniser states its own profile.
+- **`inherited[].provenance.local_asr`** and **a carried segment's `alignment`:** the profile of the run that decoded the text, so `r0-v1` for text an earlier release recognised. Nothing is rewritten: the carried text was decoded with `r0-v1`'s arguments.
+- **The stored record:** each run stores its own (`transcript_record`, `r0-v1` or `r0-v2`).
+- **A supplied transcript** has no decoding profile. Alignment of supplied cues runs no recogniser.
+
+**What the change means for earlier revisions and for `transcript retranscribe`:**
+- The decoding profile is part of the recognition key and the seed key (`vsift.recognition.v1`, `vsift.recognition-seed.v1`), of the revision identity, and of the local-ASR verification fingerprint. An `r0-v2` run never reuses an `r0-v1` chunk answer, as a seed or on resume, and a setup check passed under `0.4.0` is run again (the fingerprint also binds the VSift version).
+- A bounded retranscription over an `r0-v1` revision fills its range with `r0-v2` segments and carries the rest under section 5's rules. One revision can then hold both profiles, each segment naming its own. Every revision stays readable.
+- A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`; L-044's dated note).
+- **A job interrupted before the upgrade is not continued** (the planner's ruling of 2026-12-05). `job resume` re-runs the job's recorded request; under `r0-v2` that request names another job. Until `0.4.1` the resume then started that fresh job beside the one asked for, or, when the job had published part of its revision, answered `BUSY` as if it were running. Since `0.4.1`, `job resume` checks the job its request names before anything is recognised. When that is another job, it refuses with `INVALID_ARGUMENT` (`JobRecordedWithAnotherRecognizer`), the code it gives every job it cannot continue, and suggests `job cancel`. That seals what the job published as stopped, and the original command then starts afresh. The same holds for any recogniser change (a build, a model, the threads). `transcript retranscribe` in the same case still answers `BUSY`, with a remediation sentence that says how to tell; that is L-277. Tests: `a_job_of_another_recogniser_is_refused_and_cancelling_it_lets_the_command_run` (`engine_jobs`; it failed with the check removed) and `a_resume_of_a_job_of_another_recogniser_says_to_cancel_and_start_again` (the CLI's answer: code, exit 2, message, `affected_ids`, remediation and command).
+
+**Tests:**
+- `whisper_arguments_are_the_reviewed_closed_list` (the list with `-mc 0`);
+- `each_decoding_profile_round_trips_and_an_unknown_one_is_damage` (`local_asr_store`);
+- `both_decoding_profiles_are_published_and_no_other` (`local_asr_contract`, every schema member, `r0-v3` refused);
+- the fingerprint test of `local_asr_verification`, now with both profiles.
+
+The examples a new run produces say `r0-v2`. The F01 examples of `0.1.0` keep `r0-v1`, because their read is pinned to the published bytes. The measurement on the real-media campaign and P07 is in `real-media-set.md` and the P07 record.
