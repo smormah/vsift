@@ -116,7 +116,9 @@ pub struct ScreenTextRequest {
     /// The runner executable for this call only; `None` resolves it.
     pub runner: Option<PathBuf>,
     /// Inference threads, 1 to the root's admission capacity; `None` for the
-    /// machine's default ([`default_screen_text_threads`]).
+    /// machine's default ([`vsift_domain::screen_text_threads`]: four on a
+    /// machine of four threads or more, else two, leaving a unit of the root
+    /// free).
     pub threads: Option<NonZeroU16>,
     /// Whether the call may analyse visual windows itself.
     pub windows: ScreenTextWindows,
