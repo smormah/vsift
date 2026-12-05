@@ -883,3 +883,40 @@ lag a part's commit by up to one chunk, so a few samples read negative.
 - **Reading.** [L-256](known-limits.md#l-256) is amended to what is left (low): the trail on continuous speech is now about 20 s
   at the median and up to about a minute just before a part, and a single segment as long as a window would still hold its
   stretch back.
+
+### 14.10 The first campaign reading of RM05 and RM11, and the loop flag (#678, Q6, hosted, 2026-12-05)
+
+Run 47543800868 on `362b27d0` (Q6's branch, #679; mode `campaign`, `base`; items RM05, RM03, RM01, RM06, RM07, RM10 and
+RM11; 1 h 4 min). This was the first campaign to include RM05 or RM11: none of the workflow's 97 runs before it did. The
+run exited 1 on the advisory seams check only, as in 14.7. RM01, RM06, RM07 and RM10 passed every check.
+
+**Seams.** Q6 changes neither the merge nor the seams check, so these are main's behaviour:
+
+| Item | Seam (s) | Words missing | Reading |
+| --- | --- | --- | --- |
+| RM05 | 300 to 305 | 28 | first reading; inside the loop at 302 to 321 s |
+| RM05 | 125 to 130 | 16 | first reading |
+| RM05 | 275 to 280 | 11 | first reading; just past the loop at 259 to 277 s |
+| RM05 | 250 to 255 | 8 | first reading; just before the loop at 259 to 277 s |
+| RM03 | 825 to 830 | 10 | as in 14.6 and 14.7 (the same speech, worded differently) |
+| RM03 | 761.08 to 766.08 | 10 | as in 14.6 and 14.7 (shifted run) |
+| RM11 | 795 to 800 | 9 | first reading; an interview with three speakers, not yet listened to |
+
+Around a loop, the whole run and the shifted run loop differently, so the seams check counts the loop's words as missing
+from one of them. That is the kind of loop [L-201](known-limits.md#l-201) leaves, and the prevention half of #678.
+
+**The loop flag** ([L-276](known-limits.md#l-276)), from the run's summary:
+
+| Item | Flagged (s) | Against the loops found before | Reading |
+| --- | --- | --- | --- |
+| RM05 | 4.0 to 26.0 | 4 to 26 (A1) | the loop, exactly |
+| RM05 | 55.0 to 76.0 | 55 to 76 (A1) | the loop, exactly |
+| RM05 | 259.4 to 277.9 | 259 to 277 (A1) | the loop |
+| RM05 | 302.5 to 330.0 | 302 to 321 (A1) | the loop, 9 s longer here; A1's spans came from another recognition run (14.4), and the words are not in the report, so the extra 9 s were not listened to |
+| RM05 | 456.7 to 467.7 | 457 to 470 (A1) | the loop, 2.3 s shorter here |
+| RM03 | 75.0 to 100.02 | the segment over 75 to 105 s (14.6, 14.7) | one segment looping on one word (rule b); it ends at 100.02 s because, since #542, a looping segment claims no time over the next chunk's kept speech |
+
+RM05 has 65 flagged segments, RM03 one. **RM01, RM06, RM07, RM10 and RM11 have no flag** (`ranges: []`, 0 segments),
+so nothing needs explaining on the clean items. The brief's condition is met. `vsift <video>` ended `partial` on RM05,
+RM03 and RM11 and `complete` on the others; each of the three also has a stretch of speech not placed (RM05 at 7:49.7 to
+7:55.0, RM03 at 2:03.8 to 2:05.0, RM11 at 18:18.7 to 18:20.0), which predates Q6 (RM03's since 28 Oct).
