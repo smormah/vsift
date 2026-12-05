@@ -2460,7 +2460,8 @@ nothing else runs on the root, `--threads 4` reads faster (21 to 24% at 1080p an
 count is not part of the engine build and does not change what is read: readings were byte-identical at 1, 2 and 4
 threads (ADR 0030, the note of 0.4.1). `clocks` uses the same default. **A later batch the root cannot admit** (other
 calls took the room between two batches) ends the call as an engine stop: what was read is committed, the batch's
-frames stay pending, and the result is `partial` with `stopped` `engine_failed`; running `ocr` again continues. Only
+frames stay pending, and the result is `partial` with `stopped` `engine_failed`, though the runner did not fail
+([L-278](../planning/known-limits.md#l-278)); running `ocr` again continues from the pending frames. Only
 a first batch that is not admitted fails the call with `BUSY`.
 
 **The runner.** `vsift-ocr-runner` is VSift's own small program, built from this repository

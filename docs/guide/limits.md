@@ -166,7 +166,8 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
 - **`ocr` shares the machine with your other calls** (new in 0.4.1). It reads with 3 threads on a computer with 4 or
   more (2 on a smaller one), so one unit stays free and `frame get`, a crop or a clip still runs beside it. When nothing
   else is running, `--threads 4` reads faster. If other calls take the room between two batches of frames, the call ends
-  early with `stopped` `engine_failed` and keeps what it read. Run `ocr` again: it carries on from the frames it hadn't
+  early with `stopped` `engine_failed` and keeps what it read, though nothing failed
+  ([L-278](../planning/known-limits.md#l-278)). Run `ocr` again: it carries on from the frames it hadn't
   read.
 - **Candidates are places to look, not findings.**
 
