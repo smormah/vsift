@@ -2904,6 +2904,11 @@ is weekly.**
 - **Next step:** none planned.
 - **Owner:** unscheduled. **Issue:** none. **Status:** accepted residual.
   **Review:** accepted (2026-10-10, by the maintainer's register pass).
+- **2026-12-05 (`0.4.1`, story Q7, #678):** the same trade-off for the decoding profile `r0-v2`. Every run since `0.4.1`
+  stores it, and a release before `0.4.1` knows only `r0-v1`, so it reads a session holding an `r0-v2` revision as damaged
+  (`INTEGRITY_FAILURE`). Going back to an earlier release means starting a new session (sessions are disposable); kept
+  evidence and bundles of `0.4.1` need `0.4.1` or later. Test: `each_decoding_profile_round_trips_and_an_unknown_one_is_damage`
+  (`local_asr_store`). No new limit.
 
 ### L-046
 
@@ -5316,7 +5321,7 @@ that week.**
 - **What:** over a stretch with noise and no speech, whisper.cpp can write words, and VSift keeps them as transcribed segments: the transcript's coverage calls the stretch transcribed, and `search` can hit the words. On RM09, a real NASA recording that opens with about five minutes of aircraft noise, `base` wrote a number loop over a whole 30 s chunk, "I'm going to go to the bathroom.", "Thank you." and, with the chunk joins moved, "ndoom." and a sentence repeated seven times (#150's comment of 2026-10-19; [`real-media-set.md`](real-media-set.md) section 14.1). The noisy-speech set's three 28 s noise-only clips show it on synthetic noise too: `base` writes "ndoom.com.com." (3 words) at 20 dB and "nd" at 10 and 5 dB, on Ubuntu and Windows alike; `base_q5_1` writes "I'm going to go to the next one." (9 words) at 20 and 10 dB on Ubuntu, and on Windows a five-word repetition loop at 5 dB ("1.1kg 2.1kg 2.1kg 2.1kg 2.1kg"); in the gate's first run (39468148258) it wrote a **140-word loop** over the 10 dB noise on Windows ("I'm going to be a little bit more patient." again and again). `base` once wrote only exclamation marks, which the noise-only word count reads as 0 words, so that figure can under-count.
 - **Evidence:** [P07 ASR record](p07-asr-qualification.md), section of 2026-10-20 (run 39451089926, the `noise_only` figures of its report); RM09's runs in `real-media-set.md`. On `0.2.4-rc.1` (run 41839547151), `base_q5_1` on Windows wrote 140 words, one phrase repeated over the 28 s snr10 noise-only clip: the largest instance seen.
 - **Impact: medium by the rubric:** anyone with a recording that has a silent but noisy stretch (a lead-in, a pause, background noise) meets it, and an agent can quote a hit that was never said. A word error rate on clips that are mostly speech hardly shows it, so no gate catches it.
-- **Why:** whisper models write likely text when the audio holds none; VSift's decoding profile `r0-v1` runs no voice-activity detection: it suppresses non-speech tokens such as bracketed sound labels (`-sns`), but does not drop a segment for lying over non-speech.
+- **Why:** whisper models write likely text when the audio holds none; VSift's decoding profiles `r0-v1` and `r0-v2` (since `0.4.1`) run no voice-activity detection: it suppresses non-speech tokens such as bracketed sound labels (`-sns`), but does not drop a segment for lying over non-speech.
 - **Mitigation:** every segment cites its time, so an agent can take the WAV clip of it or a frame and check; confidence stays `provider_uncalibrated`.
 - **Decision (the maintainer, 2026-10-20):** decided in cycle 3, after the real-media set (#363) has measured it on real recordings; the choice then is whether to filter segments over non-speech (a voice-activity check or whisper.cpp's no-speech probability) or to mark them. Until then the noise-only figure is reported on every `P07 local ASR` run, not gated.
 - **Owner:** cycle 3. **Issue:** [#150](https://github.com/smormah/vsift/issues/150). **Status:** deferred. **Review:** rescheduled to cycle 3 (2026-10-20, by the maintainer: after the real-media set has measured it).
@@ -6116,6 +6121,16 @@ arrived.**
 - **Mitigation:** listen to a flagged stretch before quoting it (`vsift audio`); on a noisy recording, listen before relying on any sentence that matters; a supplied transcript (`ingest --transcript`).
 - **Next step:** the `0.4.1` prevention part of #678 (a no-speech gate before recognition, measured on RM05 and the clean items), then widen the flag to the shapes above if the real-media campaign finds them.
 - **Owner:** `0.4.1`. **Issue:** [#678](https://github.com/smormah/vsift/issues/678). **Status:** open. **Review:** rescheduled (2026-12-05, the maintainer's "Yes, add it": flagging in `0.4.0`, prevention in `0.4.1`; #678 stays open for the prevention).
+- **2026-12-05 (`0.4.1`, story Q7, the planner's ruling):** prevention is decoding profile `r0-v2`: whisper.cpp no longer
+  prompts a decoding pass with the text decoded before it in the same chunk (`-mc 0`). That prompt is what let RM05's
+  passes write one sentence, advance about a second and write it again; whisper.cpp's own repetition guard tests only passes
+  longer than 32 tokens, so it never saw them ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of the
+  same day). The flag stays: it still marks what prevention misses and every `r0-v1` revision. RM03's loop is one pass in a
+  language the recording does not speak, which `r0-v2` does not touch ([L-188](#l-188)); the flag marks it. **Not taken for
+  `0.4.1`:** voice activity detection (a new pinned download on three systems, and no labelled set yet to prove that it never
+  hides speech as silence) is recorded for `1.0` beside L-188; a lower no-speech threshold was rejected because a pass it
+  drops is recorded as neither text nor a gap. The hosted measurement on the real-media campaign is in
+  [`real-media-set.md`](real-media-set.md).
 
 ### L-205
 

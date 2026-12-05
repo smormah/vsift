@@ -384,8 +384,8 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
     .into_iter()
     .chain(
         [
-            "-ojf", "-np", "-l", "auto", "-t", "4", "-p", "1", "-bs", "5", "-bo", "5", "-sns",
-            "-ng",
+            "-ojf", "-np", "-l", "auto", "-t", "4", "-p", "1", "-bs", "5", "-bo", "5", "-mc", "0",
+            "-sns", "-ng",
         ]
         .map(str::to_owned),
     )

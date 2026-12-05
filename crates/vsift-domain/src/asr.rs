@@ -498,19 +498,35 @@ impl AsrModel {
 
 /// The fixed decoding settings a run used, versioned so a change is visible
 /// in provenance and never silently mixed with older output.
+///
+/// A profile names exactly the arguments its text was decoded with. Runs
+/// before `0.4.1` were decoded with [`Self::R0V1`] and keep saying so when
+/// read or carried; every new run is [`Self::CURRENT`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AsrDecodingProfile {
     /// R0: beam search 5, best-of 5, automatic language detection, non-speech
-    /// tokens suppressed, no translation, CPU only, one processor.
+    /// tokens suppressed, no translation, CPU only, one processor. Each
+    /// decoding pass inside a chunk was prompted with the text of the passes
+    /// before it (whisper.cpp's default). Written by releases before `0.4.1`.
     R0V1,
+    /// [`Self::R0V1`] without text conditioning: a pass inside a chunk is
+    /// never prompted with the text decoded before it (`-mc 0`). A pass that
+    /// is prompted with its own last sentence over noise can write it again,
+    /// advance about a second and repeat, which is how the loops of #678
+    /// arose (ADR 0017, 2026-12-05 note on `0.4.1`). Since `0.4.1`.
+    R0V2,
 }
 
 impl AsrDecodingProfile {
+    /// The profile every new local recognition uses.
+    pub const CURRENT: Self = Self::R0V2;
+
     /// Stable machine-readable identifier.
     #[must_use]
     pub const fn identifier(self) -> &'static str {
         match self {
             Self::R0V1 => "r0-v1",
+            Self::R0V2 => "r0-v2",
         }
     }
 }
