@@ -61,7 +61,8 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// (`docs/operations/release.md` section 6.8), and it shows in the diff of a test, not only of a data file.
 ///
 /// **Q2's freeze (the larger speech model): `0.4.0` development freeze, written on #659's rebase onto #662's `main`
-/// (2026-12-04); the final freeze is recorded at the `0.4.0` cut.** The skill says a long recording, which `job start`
+/// (2026-12-04), and kept byte for byte as the final freeze of `0.4.0` at the cut of `0.4.0-rc.1` (2026-12-06), since
+/// nothing frozen changed after it (`docs/agents/trials.md`, "The freeze of `0.4.0-rc.1`").** The skill says a long recording, which `job start`
 /// runs in the background, is shorter with the larger speech model (`SKILL.md`, `references/resume.md` and
 /// `references/commands.md`), and `references/budgets.md` that a transcription with it takes three to four times as
 /// long (the planner's review of #659, condition 1; ADR 0033's note of 2026-12-03). Only the `skill` component moved,
@@ -72,7 +73,7 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// gains the row `vsift mcp` (never), so only the `skill` component moved, `7190955a...` to `d82b7c22...`, and this
 /// digest `47b87f56...` (the freeze of `0.3.0-rc.3` and the stable `0.3.0`) to the value below; the other six
 /// components are unchanged. `freeze write` with `--commit` naming the server's commit on `q3/mcp-server`
-/// (`a0b35f201f9cc7b2fc2ffad434e2a387473c3b7e`); a merge rebase rewrites it, and the cut of `0.4.0` writes its own.
+/// (`a0b35f201f9cc7b2fc2ffad434e2a387473c3b7e`); a merge rebase rewrote it, and Q2's replaced it.
 ///
 /// **The freeze of `0.3.0-rc.3` (#628, 2026-11-27):** after `handoff finish` the skill's reply is the checked report,
 /// whole and unchanged (REPORT and `CLOSE_OR_RETAIN` in `SKILL.md`, `references/handoff.md`, `references/commands.md`

@@ -1147,6 +1147,22 @@ background, is shorter with the larger speech model, and that a transcription wi
 `skill` component moved, on top of Q3's freeze (`vsift mcp`, #662): `d82b7c22...` to `c17255f1...`, and the whole-freeze digest
 `19cd83a5...` to `99088d63...`; `freeze write` on #659's rebase onto #662's `main`. No batch runs for it: the `0.4.0` cut's batches measure the shipped skill.
 
+### The freeze of `0.4.0-rc.1` (the cut, 2026-12-06)
+
+**The thirteenth candidate, `0.4.0-rc.1` (cut 2026-12-06, the first candidate of `0.4.0`), keeps the last development freeze byte for byte, and that freeze is the final freeze of
+`0.4.0`.** It is Q2's (#659, written on its rebase onto #662's `main`, `freeze write --commit b504d89a766a989523dd95b63ed31b384ccbf7fc`): whole-freeze digest
+`99088d63ec8e74fc1bd411178c7fcca34b609712af4796ee1a962d914114f534`, `skill` `c17255f1...`, and `grader` `041f4360...`, `scenarios` `cc283886...`, `holdout` `f4d526ea...`,
+`cold` `31204791...`, `settings` `e04ee4cc...` and `truth` `ed1e41e1...`, which are `0.3.0`'s. **The skill changed in `0.4.0`** (`SKILL.md`, `references/budgets.md`,
+`references/commands.md` and `references/resume.md` differ from `v0.3.0`), so against the freeze `0.3.0`'s batches ran under (`47b87f56...`) the `skill` component differs
+(`7190955a...` against `c17255f1...`). **`freeze check` does not report that as a change, as expected:** it compares the tree with the committed freeze, and #662 and #659 wrote
+theirs in the same changes that moved the skill. Nothing frozen changed after Q2's (Q3b, Q4, Q5 and Q6 touch no frozen input), so both `freeze check` runs answered
+`nothing frozen has changed` for the cut (2026-12-05), `batch-2/freeze.json` and `batch-3/freeze.json` are the same bytes, and `CUT_FREEZE_SHA256` in `committed_freeze` is the
+same. **The cut moves no records:** the last counted batches, on `0.3.0-rc.3`, are already in `batch-2-0.3.0-rc.3/` and `batch-3-0.3.0-rc.3/`, and both `batch-2/` and
+`batch-3/` hold only the freeze, so the campaign script finds no state file of another version. **No batch has run on `0.4.0-rc.1`;** batches 2 and 3 on the published
+candidate (`-Version 0.4.0-rc.1`, batch 3 with `-AllowGraderChange`, on the capped API keys), an MCP agent trial (ADR 0039 section 16; this harness starts each client with
+`--strict-mcp-config` and no server, so such a trial needs its own change first), or a waiver of RQ-15 and RQ-16 for `0.4.0` are the maintainer's decision
+([`release-0.4.0.md`](../planning/release-0.4.0.md); [`release.md`](../operations/release.md) 6.29 step 8).
+
 ## Usage capture (P14)
 
 P12 recorded no tokens. Each record now carries `reported_usage`: input, output, cached and cache-write tokens,

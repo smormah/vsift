@@ -612,7 +612,7 @@ async fn an_engine_failure_keeps_the_frames_read_before_it() -> TestResult {
     Ok(())
 }
 
-/// Q8 (0.4.1): admission is taken a batch at a time, so an evidence call
+/// Q8 (0.4.0): admission is taken a batch at a time, so an evidence call
 /// admitted between two batches can leave a later batch without its units.
 /// The call then ends as it does for any engine stop: what was read is kept,
 /// the unread batch's targets stay pending, and the stop is `engine_failed`.

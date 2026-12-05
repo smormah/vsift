@@ -27,7 +27,8 @@ The dist-tag `next` is for release candidates and you do not need it: it names `
 the release candidate that 0.3.0 was built from, or a later candidate or release. The older
 candidates stay published; `0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.1-rc.3` and `0.2.2-rc.1` are deprecated and superseded, and so are `0.2.3-rc.1` and `0.2.4-rc.1` since 2026-11-06.
 The four candidates of 0.3.0, `0.3.0-rc.1` to `0.3.0-rc.4`, stay published too and are deprecated since 2026-12-02; you do not need any of them.
-The release candidates of later releases go to `next` when they are published and never to `latest`.
+The release candidates of later releases go to `next` when they are published and never to `latest`. The first candidate of the next release,
+`0.4.0-rc.1`, was cut on 2026-12-06; until 0.4.0 itself is published, the commands above install 0.3.0.
 
 ## What changed since 0.2.4
 
