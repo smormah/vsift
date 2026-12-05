@@ -326,6 +326,15 @@ recogniser wrote words there whose times could not be placed, so VSift dropped t
 where they may lie, as an upper bound. Transcribing just that stretch again cuts the audio at other points and may cover
 it, but may give the same stretch; a transcript file you supply is the sure remedy (`vsift ingest <video> --transcript <file>`).
 
+**`search` or `transcript get` is `partial` with nothing missing, and segments say `Repetition suspected` (0.4.0 and
+later).** Nothing is missing: the recogniser wrote the same words again and again there (three or more pieces in a row, or
+one word said over and over in one piece), and on a noisy recording that usually means it invented them. The result says
+`Repetition suspected` and lists the stretch, each such piece says so, and in `--json` the envelope's `reasons` holds
+`repetition_suspected` while `gaps` stays empty. Listen to the stretch before you quote it (`vsift audio <session> --from
+<from_us> --to <to_us>`). If the words were really said (a chant, a slogan), quote them; if not, the stretch has no usable
+text, and a transcript file you have is the sure remedy. Transcribing the stretch again may loop the same way
+([limits](limits.md), [L-276](../planning/known-limits.md#l-276)).
+
 ## `SOURCE_FETCH_FAILED`: a video link could not be fetched
 
 From 0.3.0, `vsift ingest --url <link>` fetches one video from a direct `https://` link to the file (MP4, MOV,
