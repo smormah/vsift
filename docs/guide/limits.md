@@ -163,6 +163,11 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   in a compressed recording, a frame taken while the screen moves can turn a digit into a different one, and
   enlarging the picture does not bring it back. Read numbers from a frame where the screen has settled, and check them
   against a neighbouring frame (`frame neighbours`) or the transcript.
+- **`ocr` shares the machine with your other calls** (new in 0.4.1). It reads with 3 threads on a computer with 4 or
+  more (2 on a smaller one), so one unit stays free and `frame get`, a crop or a clip still runs beside it. When nothing
+  else is running, `--threads 4` reads faster. If other calls take the room between two batches of frames, the call ends
+  early with `stopped` `engine_failed` and keeps what it read. Run `ocr` again: it carries on from the frames it hadn't
+  read.
 - **Candidates are places to look, not findings.**
 
 ## The files `vsift <video>` writes (new in 0.3.0)

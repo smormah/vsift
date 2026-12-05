@@ -40,6 +40,54 @@ const UNKNOWN_PARALLELISM_THREADS: NonZeroU16 = match NonZeroU16::new(4) {
     None => NonZeroU16::MIN,
 };
 
+/// Inference threads of an OCR reading on a machine of fewer than
+/// [`SCREEN_TEXT_THREADS_WIDE`] threads, or of unknown parallelism: two, so a
+/// reading and a frame extraction fit a desktop root together.
+pub const SCREEN_TEXT_THREADS_NARROW: NonZeroU16 = match NonZeroU16::new(2) {
+    Some(threads) => threads,
+    None => NonZeroU16::MIN,
+};
+
+/// Inference threads of an OCR reading on a machine of at least this many
+/// threads, where the root leaves room: four. `vsift ocr` measured 21 to 24%
+/// faster at four threads than at two on a six-core machine, and no slower on
+/// four threads over two physical cores (ADR 0030, the 0.4.1 note). More than
+/// four is not measured, so it is never the default.
+pub const SCREEN_TEXT_THREADS_WIDE: NonZeroU16 = match NonZeroU16::new(4) {
+    Some(threads) => threads,
+    None => NonZeroU16::MIN,
+};
+
+/// The default inference threads, and so the admission weight of every
+/// read, of an `ocr` or `clocks` call on a root of `capacity` (0.4.1, Q8):
+/// [`SCREEN_TEXT_THREADS_WIDE`] when the machine has at least that many
+/// threads, else [`SCREEN_TEXT_THREADS_NARROW`]. On a root of three units or
+/// more it leaves one unit free ([`leaving_one_free`]), so an evidence call
+/// (`frame get`, a crop, a clip) running beside the reading is admitted, as it
+/// was beside the two-thread default before; a smaller root gets at most its
+/// whole capacity, so the default always fits the root it runs in. A caller
+/// who wants every unit for the reading asks for it with `--threads`.
+///
+/// Unlike a recognizer's threads the count is not part of what is read:
+/// the OCR engine build is the runner's and models' digests, and readings
+/// were byte-identical at one, two and four threads on every system measured.
+#[must_use]
+pub fn screen_text_threads(parallelism: Option<NonZeroUsize>, capacity: NonZeroU16) -> NonZeroU16 {
+    let wide = parallelism
+        .is_some_and(|threads| threads.get() >= usize::from(SCREEN_TEXT_THREADS_WIDE.get()));
+    let threads = if wide {
+        SCREEN_TEXT_THREADS_WIDE
+    } else {
+        SCREEN_TEXT_THREADS_NARROW
+    };
+    let room = if capacity.get() >= 3 {
+        leaving_one_free(capacity)
+    } else {
+        capacity
+    };
+    threads.min(room)
+}
+
 /// The recognizer threads, and so the admission weight, of one whisper.cpp
 /// run on a root of `capacity`: the machine's parallelism (four when it is
 /// unknown), at most [`MAX_RECOGNIZER_THREADS`] and at most the root's
@@ -264,7 +312,7 @@ mod tests {
     use super::{
         ADMISSION_RETRY_AFTER, AdmissionBudget, AdmissionBudgetError, AdmissionDecision,
         AdmissionWait, MAX_ADMISSION_WAIT, MAX_RECOGNIZER_THREADS, leaving_one_free,
-        recognizer_threads,
+        recognizer_threads, screen_text_threads,
     };
     use crate::Jitter;
 
@@ -307,6 +355,40 @@ mod tests {
             );
             assert!(recognizer_threads(parallelism, root) <= root);
             assert!(recognizer_threads(parallelism, root) <= MAX_RECOGNIZER_THREADS);
+        }
+        Ok(())
+    }
+
+    /// Q8 (0.4.1): four threads where the machine has four or more, else
+    /// two; one unit left free on a root of three units or more, and never
+    /// more than the root's capacity.
+    #[test]
+    fn screen_text_threads_follow_the_machine_and_leave_a_unit_free() -> Result<(), &'static str> {
+        let capacity = |value| NonZeroU16::new(value).ok_or("zero");
+        let cores = |value| NonZeroUsize::new(value).ok_or("zero");
+        for (parallelism, root, expected) in [
+            // A desktop root: one unit stays free for evidence calls.
+            (Some(cores(6)?), capacity(4)?, 3),
+            (Some(cores(4)?), capacity(4)?, 3),
+            (Some(cores(3)?), capacity(4)?, 2),
+            (Some(cores(1)?), capacity(4)?, 2),
+            (None, capacity(4)?, 2),
+            // A wide worker root: four, the most measured.
+            (Some(cores(32)?), capacity(64)?, 4),
+            (Some(cores(8)?), capacity(5)?, 4),
+            (Some(cores(2)?), capacity(64)?, 2),
+            // Small roots: never more than the capacity.
+            (Some(cores(8)?), capacity(3)?, 2),
+            (Some(cores(8)?), capacity(2)?, 2),
+            (Some(cores(8)?), capacity(1)?, 1),
+            (None, capacity(1)?, 1),
+        ] {
+            let threads = screen_text_threads(parallelism, root);
+            assert_eq!(threads.get(), expected, "{parallelism:?} {root}");
+            assert!(threads <= root);
+            if root.get() >= 3 {
+                assert!(threads < root, "no unit left free on {root}");
+            }
         }
         Ok(())
     }

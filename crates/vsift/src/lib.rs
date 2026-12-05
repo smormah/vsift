@@ -167,8 +167,8 @@ pub use prepare::{
 pub use progress::{AdmissionWaitCause, AdmissionWaiting, JobProgress, ProgressObserver};
 pub use screen_changes::{ScreenChangeItem, ScreenChangesRequest, ScreenChangesResults};
 pub use screen_text::{
-    DEFAULT_OCR_THREADS, OCR_RUNNER_NAME, OcrError, ScreenTextRange, ScreenTextRequest,
-    ScreenTextResults, ScreenTextWindows,
+    OCR_RUNNER_NAME, OcrError, ScreenTextRange, ScreenTextRequest, ScreenTextResults,
+    ScreenTextWindows,
 };
 pub use search::{
     ScreenTextResultHit, ScreenTextSearch, ScreenTextSearchRequest, ScreenTextSearchResults,

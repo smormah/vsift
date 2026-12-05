@@ -27,7 +27,7 @@ use crate::{
     asr::{admission_fits, open_status},
     engine::Engine,
     error::{EngineError, SessionRootError},
-    screen_text::{DEFAULT_OCR_THREADS, OcrError, ReadCall, analysed_plan},
+    screen_text::{OcrError, ReadCall, analysed_plan, default_screen_text_threads},
     sessions::SessionSnapshot,
     verification::Cancellation,
 };
@@ -279,7 +279,7 @@ impl Engine {
         let (index, read_now, stop) = if wants_reads {
             let threads = request
                 .threads
-                .unwrap_or(NonZeroU16::new(DEFAULT_OCR_THREADS).unwrap_or(NonZeroU16::MIN));
+                .unwrap_or_else(|| default_screen_text_threads(&store));
             admission_fits(&store, threads)?;
             let runner = match self.host_screen_text_reader() {
                 Some(_) => None,

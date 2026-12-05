@@ -2451,8 +2451,17 @@ reads the index has attempted are never read again by the same engine build. The
 clipped to the room the session's index has left (4,096 frames; 200,000 lines, counted as 256 a
 frame): a call that fills it stops as `index_full`, and a call with no room, or on a session that
 already holds 64 index revisions, reads nothing and fails with `RESOURCE_LIMIT` before the runner
-reads a frame. A session's index so holds at most 64 calls' frames (L-202). `--threads` (default 2) is the runner's inference threads,
-taken from the session root's admission capacity like a transcription's.
+reads a frame. A session's index so holds at most 64 calls' frames (L-202). `--threads` is the runner's inference threads,
+taken from the session root's admission capacity like a transcription's, a batch of frames at a time.
+**The default (since `0.4.1`; 2 before):** 4 on a machine with 4 or more threads, else 2, and never more than the
+root's capacity less one unit on a root of 3 units or more (all of it on a smaller root). On a desktop root of 4 units
+that is 3 threads, so a `frame get`, crop or clip runs beside the reading as it did beside the old default. When
+nothing else runs on the root, `--threads 4` reads faster (21 to 24% at 1080p and 1440p on a six-core machine). The
+count is not part of the engine build and does not change what is read: readings were byte-identical at 1, 2 and 4
+threads (ADR 0030, the note of 0.4.1). `clocks` uses the same default. **A later batch the root cannot admit** (other
+calls took the room between two batches) ends the call as an engine stop: what was read is committed, the batch's
+frames stay pending, and the result is `partial` with `stopped` `engine_failed`; running `ocr` again continues. Only
+a first batch that is not admitted fails the call with `BUSY`.
 
 **The runner.** `vsift-ocr-runner` is VSift's own small program, built from this repository
 (`crates/vsift-ocr-runner`), that runs PP-OCRv5 mobile detection and the Latin-script recognizer

@@ -612,6 +612,32 @@ async fn an_engine_failure_keeps_the_frames_read_before_it() -> TestResult {
     Ok(())
 }
 
+/// Q8 (0.4.1): admission is taken a batch at a time, so an evidence call
+/// admitted between two batches can leave a later batch without its units.
+/// The call then ends as it does for any engine stop: what was read is kept,
+/// the unread batch's targets stay pending, and the stop is `engine_failed`.
+#[tokio::test]
+async fn a_later_batch_without_admission_keeps_what_was_read() -> TestResult {
+    let plan = whole_plan(&[])?;
+    let video = FakeVideo::new()?;
+    let mut engine = Scripted::new('1');
+    engine.fail_batch = Some((2, ScreenTextReadError::Busy));
+    let extension = read(&plan, None, &video, &engine, 40).await?;
+    let stop = extension.stop.ok_or("the call did not stop")?;
+    assert_eq!(stop, ScreenTextStop::Engine(ScreenTextReadError::Busy));
+    assert_eq!(stop.identifier(), "engine_failed");
+    assert_eq!(extension.frames.len(), 4);
+    let index =
+        merge_screen_text(None, &extension, DEFAULT_READ_PERIOD_MICROS)?.ok_or("no revision")?;
+    let coverage = ScreenTextCoverage::of(&plan, Some(&index));
+    assert_eq!(
+        (coverage.read, coverage.pending),
+        (4, 2),
+        "the unadmitted batch's targets stay pending for the next call"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn another_engine_build_starts_a_new_index() -> TestResult {
     let plan = whole_plan(&[])?;
