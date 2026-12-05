@@ -23,8 +23,8 @@ name: P16 OCR runner
 #   where one reading's time goes on all three systems, on dense synthetic screens
 #   at 1920x1080 and 2560x1440 whose text is known: the runner timed from outside
 #   (`describe`, one frame a run, every frame in one run), each step of a reading
-#   timed by the runner crate's `ocr_timing` example at 1, 2 and 4 threads (3 on
-#   macOS), a smaller detection input and lines read by parallel one-thread recognisers held to
+#   timed by the runner crate's `ocr_timing` example at 1, 2, 3 and 4 threads (1 to 3
+#   on macOS), a smaller detection input and lines read by parallel one-thread recognisers held to
 #   the shipped pipeline's lines and to the truth, and `vsift ocr` end to end on
 #   Linux and Windows (no FFmpeg is pinned for vsift on macOS here).
 # - `repeats` (a manual dispatch with `checks: repeats` only; tools/p16_ocr_repeats.py;
@@ -433,14 +433,14 @@ jobs:
             executable: vsift-ocr-runner
             example: ocr_timing
             vsift: vsift
-            threads: "1,2,4"
+            threads: "1,2,3,4"
             most: "4"
           - os: windows-2025
             platform: win-x64
             executable: vsift-ocr-runner.exe
             example: ocr_timing.exe
             vsift: vsift.exe
-            threads: "1,2,4"
+            threads: "1,2,3,4"
             most: "4"
           - os: macos-15
             platform: osx-arm64
@@ -508,7 +508,7 @@ jobs:
           python tools/p16_ocr_timing.py vsift --vsift "target/release/${{ matrix.vsift }}" \
             --ffmpeg "$VSIFT_TIMING_FFMPEG" --ffprobe "$VSIFT_TIMING_FFPROBE" \
             --runner "$RUNNER_TEMP/runner/${{ matrix.executable }}" --fixture "$RUNNER_TEMP/timing" \
-            --work "$RUNNER_TEMP/vsift-work" --threads "2,${{ matrix.most }}" --platform "${{ matrix.platform }}" \
+            --work "$RUNNER_TEMP/vsift-work" --threads "2,3,${{ matrix.most }}" --platform "${{ matrix.platform }}" \
             --report "$RUNNER_TEMP/report/vsift.json"
 
       - name: Summarise
