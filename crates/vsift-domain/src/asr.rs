@@ -2242,7 +2242,14 @@ fn repeats_the_segment_before(chunk: &ChunkSegments, position: usize) -> bool {
 /// errs on speech that really is repetitive (a chant), the cost is the
 /// neighbour's copy kept as well, a visible repeat, never lost words.
 fn loops_on_its_own_words(segment: &AsrSegmentDraft) -> bool {
-    let words = normalized_words(segment.text.text());
+    words_loop(&normalized_words(segment.text.text()))
+}
+
+/// Whether `words` (normalised as [`normalized_words`] does) loop by the rule
+/// of [`loops_on_its_own_words`]. The merge and the reading rule of
+/// [`crate::SearchCoverage`] (#678) share it, so a segment that claims no time
+/// for being a loop is the segment a read flags for it.
+pub(crate) fn words_loop(words: &[String]) -> bool {
     (1..=MAX_LOOP_UNIT_WORDS).any(|unit| {
         // A stretch in which every word equals the one `unit` words later is
         // a unit said again and again: `streak` such equal pairs in a row make
@@ -2473,7 +2480,7 @@ fn shared_seam_words(earlier: &[String], later: &[String]) -> usize {
 /// Whether two equally long runs of normalised words are the same speech for
 /// rule 3: equal, or, from [`MIN_FUZZY_SEAM_WORDS`] words, different in one
 /// word that is neither the first nor the last (#380).
-fn same_seam_words(one: &[String], other: &[String]) -> bool {
+pub(crate) fn same_seam_words(one: &[String], other: &[String]) -> bool {
     if one.len() != other.len() {
         return false;
     }
@@ -2488,7 +2495,7 @@ fn same_seam_words(one: &[String], other: &[String]) -> bool {
 }
 
 /// Lowercase words with punctuation removed, for comparing seam text.
-fn normalized_words(text: &str) -> Vec<String> {
+pub(crate) fn normalized_words(text: &str) -> Vec<String> {
     text.split_whitespace()
         .map(|word| {
             word.chars()

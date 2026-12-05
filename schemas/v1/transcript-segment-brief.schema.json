@@ -43,6 +43,10 @@
     "speaker_label": {
       "description": "The full segment's speaker_label reduced to its label and how it reads, present only when the revision has speaker labels (0.3.0).",
       "$ref": "speakers.schema.json#/$defs/segment_speaker_label_brief"
+    },
+    "repetition_suspected": {
+      "description": "As in the full segment (0.4.0, #678): true when the recogniser may have invented the words by looping; listen before quoting. Absent otherwise.",
+      "const": true
     }
   }
 }

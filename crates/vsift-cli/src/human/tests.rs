@@ -217,6 +217,16 @@ fn frozen_examples_render_as_readable_text() -> TestResult {
         ),
         (CommandName::Search, "search.json", "search"),
         (
+            CommandName::Search,
+            "search.repetition.json",
+            "search-repetition",
+        ),
+        (
+            CommandName::TranscriptGet,
+            "transcript-get.repetition.json",
+            "transcript-get-repetition",
+        ),
+        (
             CommandName::SetupPlan,
             "setup-plan.unqualified.json",
             "setup-plan-unqualified",

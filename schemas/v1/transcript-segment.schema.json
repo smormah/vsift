@@ -178,6 +178,10 @@
     "speaker_label": {
       "description": "The segment's speaker by voice (0.3.0, ADR 0031), present only when the revision has speaker labels: see speakers.schema.json. Distinct from speaker, a WebVTT voice tag.",
       "$ref": "speakers.schema.json#/$defs/segment_speaker_label"
+    },
+    "repetition_suspected": {
+      "description": "Since 0.4.0 (#678, added to v1 on 2026-12-05): true on a locally recognised segment that is one of three or more consecutive segments with the same words, or that loops on its own words. On noisy audio a recogniser that loops writes words that were never said, so listen to the segment (vsift audio) before quoting it. It is not a gap and the words are not changed. Decided when the transcript is read, never stored; absent on every other segment, and never present on a supplied cue.",
+      "const": true
     }
   },
   "allOf": [

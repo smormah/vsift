@@ -53,6 +53,40 @@ pub(crate) const UNTRANSCRIBED_REASON: &str = "untranscribed_range";
 /// Envelope reason: more untranscribed gaps exist than the envelope lists.
 pub(crate) const GAPS_TRUNCATED_REASON: &str = "gap_list_truncated";
 
+/// Envelope reason (#678): part of the range holds words the recogniser wrote
+/// again and again, which may not have been said (`transcript_coverage`'s
+/// `repetition_suspected_ranges`). It is not a gap: `truncated` and `gaps` do
+/// not change for it.
+pub const REPETITION_SUSPECTED_REASON: &str = "repetition_suspected";
+
+/// Fixed warning of a `search` or `transcript get` whose range holds a stretch
+/// of suspected repetition (#678). One text for both commands, because one rule
+/// ([`SearchCoverage::repetition_suspected`]) decides both.
+///
+/// Why these words. It says what was seen (the same words again and again),
+/// what that often means on noisy audio (invented words), where to find the
+/// stretch and the segments, that nothing was hidden (so a reader does not
+/// look for a gap), and the one thing to do: listen before quoting, with the
+/// command that plays the stretch. It does not say the words are false; a real
+/// chant is flagged too.
+pub const REPETITION_SUSPECTED_WARNING: &str = "The recogniser wrote the same words again and again in part of this range (transcript_coverage.repetition_suspected_ranges; each such segment has repetition_suspected: true). On noisy audio that often means the words were invented, not said. They are shown and can be found as usual; listen to that stretch (vsift audio with --from and --to) before quoting them.";
+
+/// Makes a read or search over a stretch of suspected repetition `partial`,
+/// with the reason [`REPETITION_SUSPECTED_REASON`] and
+/// [`REPETITION_SUSPECTED_WARNING`] after any gap reason and warning; returns
+/// every other response unchanged, so an answer with no such stretch is byte
+/// for byte what it was.
+pub(crate) fn with_repetition_suspected(
+    response: OperationResponse<serde_json::Value>,
+    coverage: &SearchCoverage,
+) -> OperationResponse<serde_json::Value> {
+    if coverage.repetition_suspected().is_empty() {
+        response
+    } else {
+        response.with_uncertain_reason(REPETITION_SUSPECTED_REASON, REPETITION_SUSPECTED_WARNING)
+    }
+}
+
 /// Fixed warning of a search whose range is not fully transcribed.
 pub const UNTRANSCRIBED_SEARCH_WARNING: &str = "Part of the searched range has no transcript, so words said there cannot be found; coverage lists the gaps. Run transcript retranscribe to transcribe them.";
 
@@ -175,6 +209,11 @@ pub(crate) struct TranscriptCoverageData {
     /// The earlier revision that holds text over part of the pending ranges.
     #[serde(skip_serializing_if = "Option::is_none")]
     pending_covered_by: Option<PendingCoverData>,
+    /// Where the recogniser wrote the same words again and again (#678);
+    /// absent when there is no such stretch, so every other answer is
+    /// presented as before.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    repetition_suspected_ranges: Vec<RangeData>,
 }
 
 impl TranscriptCoverageData {
@@ -191,6 +230,7 @@ impl TranscriptCoverageData {
             coverage.transcribed(),
             coverage.untranscribed(),
             coverage.no_speech(),
+            coverage.repetition_suspected(),
         ];
         let ranges_truncated = lists.iter().any(|list| list.len() > MAX_COVERAGE_RANGES);
         Self {
@@ -203,6 +243,7 @@ impl TranscriptCoverageData {
             ranges_truncated,
             pending_ranges: Vec::new(),
             pending_covered_by: None,
+            repetition_suspected_ranges: bounded(coverage.repetition_suspected()),
         }
     }
 }
@@ -263,6 +304,7 @@ impl SearchData {
                 .map(|(segment, _)| {
                     TranscriptSegmentData::labelled(page.revision, segment, speakers)
                         .with_clock_time(page.time_anchors)
+                        .with_repetition(page.coverage, segment)
                 })
                 .collect(),
             hits: hit_data(page),
@@ -423,7 +465,7 @@ fn finish(
         } else {
             envelope_coverage(coverage.untranscribed())
         });
-    if coverage.is_complete() {
+    let response = if coverage.is_complete() {
         response
     } else if !pending {
         response.with_warnings(&[untranscribed_search_warning(revision, coverage)])
@@ -435,7 +477,11 @@ fn finish(
             untranscribed_search_warning(revision, coverage),
             TRANSCRIPTION_PENDING_WARNING,
         ])
-    }
+    };
+    // A search follows its coverage, not its hits (#678): a range that holds
+    // a stretch of suspected repetition is `partial` even when no hit lies in
+    // it, as it is for a gap.
+    with_repetition_suspected(response, coverage)
 }
 
 /// The complete `search` result for one page, in the full view.
@@ -547,6 +593,7 @@ impl SearchEvidenceStream {
                     segment,
                     page.time_anchors,
                     speakers,
+                    page.coverage,
                 )
             })
             .collect();

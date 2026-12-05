@@ -168,6 +168,9 @@ pub(crate) struct TranscriptSegment {
     /// The segment's label under the revision's speaker record (ADR 0031).
     #[serde(default)]
     pub(crate) speaker_label: Option<SegmentSpeakerLabel>,
+    /// Whether the reading rule for recogniser loops flags it (#678).
+    #[serde(default)]
+    pub(crate) repetition_suspected: bool,
 }
 
 /// A segment's speaker label: how it reads. A verified name in it is the user's
@@ -660,6 +663,9 @@ pub(crate) struct TranscriptCoverage {
     /// The earlier revision that holds text over part of the pending ranges.
     #[serde(default)]
     pub(crate) pending_covered_by: Option<PendingCover>,
+    /// Where the recogniser wrote the same words again and again (#678).
+    #[serde(default)]
+    pub(crate) repetition_suspected_ranges: Vec<Range>,
 }
 
 /// An earlier revision that holds text over what is pending (ADR 0033).

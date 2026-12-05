@@ -308,9 +308,28 @@ pub struct TranscriptSegmentData {
     /// absent when the revision has none. Distinct from `speaker`, a `WebVTT` voice tag.
     #[serde(skip_serializing_if = "Option::is_none")]
     speaker_label: Option<SegmentSpeakerLabelData>,
+    /// `true` on a segment the reading rule for recogniser loops flags
+    /// (#678): one of three or more consecutive segments with the same
+    /// words, or one that loops on its own words. Absent otherwise, so an
+    /// unflagged record is byte for byte what it was.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    repetition_suspected: bool,
 }
 
 impl TranscriptSegmentData {
+    /// Marks the segment `repetition_suspected` when `coverage`, of the
+    /// revision it belongs to, flags it (#678). An assistant that quotes one
+    /// record then sees the flag without reading the coverage.
+    #[must_use]
+    pub fn with_repetition(
+        mut self,
+        coverage: &SearchCoverage,
+        segment: &TranscriptSegment,
+    ) -> Self {
+        self.repetition_suspected = coverage.is_repetition_suspected(segment);
+        self
+    }
+
     /// Adds the clock times of the segment's start and end from the
     /// session's anchors (ADR 0029); without an anchor the item is unchanged.
     #[must_use]
@@ -435,6 +454,7 @@ impl TranscriptSegmentData {
             }),
             clock_time: None,
             speaker_label: None,
+            repetition_suspected: false,
         }
     }
 }
@@ -475,6 +495,10 @@ pub(crate) struct BriefTranscriptSegmentData {
     /// The speaker label and how it reads, when the revision has speaker labels.
     #[serde(skip_serializing_if = "Option::is_none")]
     speaker_label: Option<BriefSpeakerLabelData>,
+    /// As in the full item: kept, because it is what a reader must see
+    /// before quoting the segment (#678).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    repetition_suspected: bool,
 }
 
 /// A speaker without its raw label: the label to quote and where it came from.
@@ -501,6 +525,7 @@ impl From<&TranscriptSegmentData> for BriefTranscriptSegmentData {
                 .speaker_label
                 .as_ref()
                 .map(SegmentSpeakerLabelData::brief),
+            repetition_suspected: full.repetition_suspected,
         }
     }
 }
@@ -778,6 +803,7 @@ impl TranscriptPageData {
                 .map(|segment| {
                     TranscriptSegmentData::labelled(page.revision, segment, speakers)
                         .with_clock_time(page.time_anchors)
+                        .with_repetition(page.coverage, segment)
                 })
                 .collect(),
             next_cursor: page.next_cursor.map(str::to_owned),
@@ -944,8 +970,9 @@ pub fn transcript_get_response_with_speakers(
 }
 
 /// Completes a `transcript.get` response whose requested range is not fully
-/// transcribed with its `partial` status, envelope coverage and warning, and
-/// returns every other response unchanged (#373).
+/// transcribed with its `partial` status, envelope coverage and warning (#373),
+/// and one whose range holds a stretch of suspected repetition with its reason
+/// and warning after them (#678); returns every other response unchanged.
 ///
 /// `coverage` is [`SearchCoverage::of`] for the revision and range that were
 /// read, which is what `search` reports for the same revision and range: one
@@ -953,6 +980,15 @@ pub fn transcript_get_response_with_speakers(
 /// published `untranscribed_range`, so that is the one it gives.
 #[must_use]
 pub(crate) fn finish_transcript_read(
+    response: OperationResponse<serde_json::Value>,
+    coverage: &SearchCoverage,
+) -> OperationResponse<serde_json::Value> {
+    crate::search::with_repetition_suspected(gap_read(response, coverage), coverage)
+}
+
+/// [`finish_transcript_read`] for the gaps alone: what a read says before
+/// any stretch of suspected repetition is added.
+fn gap_read(
     response: OperationResponse<serde_json::Value>,
     coverage: &SearchCoverage,
 ) -> OperationResponse<serde_json::Value> {
