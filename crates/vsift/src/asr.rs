@@ -1081,6 +1081,13 @@ type IdentityFuture<'a> =
     Pin<Box<dyn Future<Output = Result<RecognizerIdentity, SpeechRecognitionError>> + Send + 'a>>;
 type RecognitionFuture<'a> =
     Pin<Box<dyn Future<Output = Result<ProviderChunkOutput, SpeechRecognitionError>> + Send + 'a>>;
+type SecondRecognitionFuture<'a> = Pin<
+    Box<
+        dyn Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>>
+            + Send
+            + 'a,
+    >,
+>;
 type LocalAsrVerificationFuture<'a> =
     Pin<Box<dyn Future<Output = LocalAsrVerification> + Send + 'a>>;
 
@@ -1093,6 +1100,11 @@ trait HostSpeechRecognizer: Send + Sync {
         chunk: &'a PlannedChunk,
         pcm: &'a SpeechPcm,
     ) -> RecognitionFuture<'a>;
+    fn recognize_again_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+    ) -> SecondRecognitionFuture<'a>;
 }
 
 impl<Recognizer: SpeechRecognizer> HostSpeechRecognizer for Recognizer {
@@ -1106,6 +1118,14 @@ impl<Recognizer: SpeechRecognizer> HostSpeechRecognizer for Recognizer {
         pcm: &'a SpeechPcm,
     ) -> RecognitionFuture<'a> {
         Box::pin(self.recognize(chunk, pcm))
+    }
+
+    fn recognize_again_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+    ) -> SecondRecognitionFuture<'a> {
+        Box::pin(self.recognize_again(chunk, pcm))
     }
 }
 
@@ -1138,6 +1158,17 @@ impl SpeechRecognizer for RunRecognizer<'_> {
             Self::Host(host) => host.recognize(chunk, pcm).await,
         }
     }
+
+    async fn recognize_again(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        match self {
+            Self::Whisper(whisper) => whisper.recognize_again(chunk, pcm).await,
+            Self::Host(host) => host.recognize_again(chunk, pcm).await,
+        }
+    }
 }
 
 impl SpeechRecognizer for HostRecognizerRef<'_> {
@@ -1151,6 +1182,14 @@ impl SpeechRecognizer for HostRecognizerRef<'_> {
         pcm: &SpeechPcm,
     ) -> Result<ProviderChunkOutput, SpeechRecognitionError> {
         self.0.recognize_boxed(chunk, pcm).await
+    }
+
+    async fn recognize_again(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        self.0.recognize_again_boxed(chunk, pcm).await
     }
 }
 

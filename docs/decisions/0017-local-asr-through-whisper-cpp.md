@@ -1084,30 +1084,65 @@ supplied transcript is never flagged and ends a run.
   run, a sentence said twice, copies with another sentence between, an RM03-shaped loop, the clipping and a
   run seen whole, supplied cues), `repetition_contract`, and `watch_output`'s marked line.
 
-## 2026-12-05 note: decoding profile `r0-v2`, no prompting with earlier text (0.4.1, Q7, #678)
+## 2026-12-05 note: decoding profile `r0-v2`, a flagged chunk decoded once more (0.4.1, Q7, #678)
 
-Amends section 2. The 2026-12-05 note on `0.4.0` flags recogniser loops; this note stops most of them being written.
-**The decision (the planner's ruling of 2026-12-05, on Q7's design note):** the argument list gains `-mc 0`, and the
-decoding profile becomes `r0-v2`. Everything else in section 2 is unchanged.
+Amends section 2. The 2026-12-05 note on `0.4.0` flags recogniser loops when a transcript is read; this note has most of
+them replaced by text before they are stored.
+**The decision (the planner's rulings of 2026-12-05 on Q7's design note and on its first measurement):** a chunk whose
+first answer the reading rule flags is decoded once more with a second setting, and the run keeps the better answer by a
+fixed rule. The decoding profile becomes `r0-v2`. Every other chunk decodes with `r0-v1`'s arguments, unchanged, and
+everything else in section 2 is unchanged.
 
-**Why the loops arose (checked in whisper.cpp v1.9.5's and v1.9.2's `src/whisper.cpp` on 2026-12-05).**
-- Each chunk is its own `whisper-cli` run, so no chunk was ever prompted with another's text.
-- Inside a chunk, whisper.cpp decodes in passes. When a pass ends before the audio does, the next pass starts at the pass's last timestamp. It is prompted with up to 224 tokens of the text decoded so far (`n_max_text_ctx`, capped at half the text context), unless the temperature has fallen back to 0.5 or more.
-- Over noise, that prompt let a pass write the sentence it had just been given, advance about a second and do it again. RM05's five loops each lie inside one chunk, with copies about a second apart (`real-media-set.md` 14.10).
-- whisper.cpp's own guard fails a pass whose last 32 tokens have an entropy under 2.4, but only a pass of more than 32 tokens. One copy of a sentence is shorter, so the guard never saw these passes.
-- `-mc 0` sets `n_max_text_ctx` to 0, and a pass is then prompted with nothing but its start tokens. The cost is consistency of wording at a pass boundary inside a chunk; P07's word error rate measures it.
+**What `r0-v2` is.**
+- The first decoding of every chunk uses `r0-v1`'s closed argument list (`WhisperCli::argv` with
+  `WhisperDecoding::First`).
+- When the reading rule of the `0.4.0` note (`ChunkLoops`, the same code as `SearchCoverage`'s flag) flags any segment of
+  that answer, the chunk is decoded once more with `SECOND_DECODING_ARGUMENTS` added (`-et 2.80`;
+  `WhisperDecoding::AfterALoop`).
+- **The second answer is kept only when it has fewer flagged words and at least one segment that is not flagged, has
+  words, and overlaps the stretch the first answer flagged** (`ChunkLoops::judge`). Otherwise the first answer stands,
+  and a read still flags it. A loop may be replaced by text, never by nothing: an answer that only dropped the loop
+  would read as complete coverage of noise that may hold speech, and no gap would say so.
+- A second decoding that fails (a deadline, a provider failure, an answer the rules refuse) leaves the first answer
+  standing: it can only improve the chunk, so it does not fail the run. A cancellation still ends the run.
+- The kept answer is what the chunk's checkpoint stores, so a resume reuses it and never decodes the chunk again.
+- A recogniser a library host supplies has no second setting unless it implements `recognize_again`; its chunks are
+  decoded once, as before.
 
-**What it does not change.** RM03's loop is one pass over a whole window, in a language the recording does not speak. No prompt is involved, so `r0-v2` leaves it as it was ([L-188](../planning/known-limits.md#l-188)); the read flag marks it.
+**Why the loops arose, and why this setting (checked in whisper.cpp v1.9.5's and v1.9.2's `src/whisper.cpp` and
+`examples/cli/cli.cpp` on 2026-12-05).**
+- Each chunk is its own `whisper-cli` run, so no chunk is ever prompted with another's text. Inside a chunk, whisper.cpp
+  decodes in passes, and prompts a pass with up to 224 tokens of the text decoded so far.
+- The first measurement turned that prompt off (`-mc 0`, the first form of `r0-v2`, at `289fc57f`). RM05 still had 75
+  flagged segments in the same places (P14 run 47573242803; 65 in the `0.4.0` control run 47543800868), and P07 lost one
+  critical term on Windows at 10 dB (run 47573206684). The loops are therefore not the prompt's: they are a sentence
+  written again and again inside one pass. `-mc 0` was dropped.
+- whisper.cpp's own guard fails a pass longer than 32 tokens whose last 32 tokens have an entropy under `-et` (2.40), and
+  decodes it again at the next temperature (0.2, 0.4 and so on to 1.0, sampling the best of five). Each copy of a looped
+  sentence carries its own timestamp tokens, which differ, and they can hold the entropy just above 2.40. `-et 2.80` is
+  meant to catch such a pass, while 32 tokens of ordinary speech, mostly distinct, stay above it. It is passed only on a
+  chunk already flagged, so no other chunk decodes differently.
+- **Determinism:** whisper.cpp seeds each decoder's random generator with its index on every call, and each chunk is its
+  own process, so the same chunk with the same build, model and threads gives the same answer.
+- **Cost:** at most one more decoding per flagged chunk.
+
+**What it does not change.** RM03's loop is one pass over a whole window, in a language the recording does not speak
+([L-188](../planning/known-limits.md#l-188)). If its second answer is no better, it stays as it was, flagged.
 
 **Not taken for `0.4.1`:**
-- **Voice activity detection** (whisper.cpp's `--vad` with a Silero model). It is a new pinned download on three systems, and there is no labelled set yet to prove that it never hides speech as silence. whisper.cpp also rejoins and re-times the audio it keeps, which meets the provider-time rules of the 2026-10-08 note in new ways. It is recorded for `1.0` beside L-188 (L-276's dated note).
+- **Voice activity detection** (whisper.cpp's `--vad` with a Silero model). It is a new pinned download on three systems,
+  and there is no labelled set yet to prove that it never hides speech as silence. whisper.cpp also rejoins and re-times
+  the audio it keeps, which meets the provider-time rules of the 2026-10-08 note in new ways. It is recorded for `1.0`
+  beside L-188 (L-276's dated note).
 - **A lower no-speech threshold.** It drops a whole pass, and nothing records the dropped pass as text or as a gap.
-- **A higher entropy threshold.** It does not reach passes of 32 tokens or fewer.
-- **Re-decoding a chunk that the read flag would mark.** This is prepared as a second step: the planner decides on it if RM05 still has more than 13 flagged segments under `r0-v2`.
+- **A higher entropy threshold for every chunk.** It would change chunks that hold no loop; on a flagged chunk alone it
+  is the second setting.
+- **`-mc 0`.** Measured above: no gain, and one critical term lost.
 
-**Where the profile is written** (a profile names only the arguments its text was decoded with):
-- **A new run's revision** (`local_asr`) and **its segments' `alignment`:** `r0-v2`. They come from `WhisperCli::recognizer_identity`, which states `AsrDecodingProfile::CURRENT` for the argument list `WhisperCli::argv` builds. A host-supplied recogniser states its own profile.
-- **`inherited[].provenance.local_asr`** and **a carried segment's `alignment`:** the profile of the run that decoded the text, so `r0-v1` for text an earlier release recognised. Nothing is rewritten: the carried text was decoded with `r0-v1`'s arguments.
+**Where the profile is written** (a profile names how its text was decoded: the arguments, and the rule that chose
+between decodings):
+- **A new run's revision** (`local_asr`) and **its segments' `alignment`:** `r0-v2`. They come from `WhisperCli::recognizer_identity`, which states `AsrDecodingProfile::CURRENT` for the decodings `WhisperCli::argv` builds. A segment of an unflagged chunk was decoded exactly as under `r0-v1`, but the profile is the run's: the run applied `r0-v2`'s rule to every chunk. A host-supplied recogniser states its own profile.
+- **`inherited[].provenance.local_asr`** and **a carried segment's `alignment`:** the profile of the run that decoded the text, so `r0-v1` for text an earlier release recognised. Nothing is rewritten: the carried text was decoded under `r0-v1`.
 - **The stored record:** each run stores its own (`transcript_record`, `r0-v1` or `r0-v2`).
 - **A supplied transcript** has no decoding profile. Alignment of supplied cues runs no recogniser.
 
@@ -1118,7 +1153,15 @@ decoding profile becomes `r0-v2`. Everything else in section 2 is unchanged.
 - **A job interrupted before the upgrade is not continued** (the planner's ruling of 2026-12-05). `job resume` re-runs the job's recorded request; under `r0-v2` that request names another job. Until `0.4.1` the resume then started that fresh job beside the one asked for, or, when the job had published part of its revision, answered `BUSY` as if it were running. Since `0.4.1`, `job resume` checks the job its request names before anything is recognised. When that is another job, it refuses with `INVALID_ARGUMENT` (`JobRecordedWithAnotherRecognizer`), the code it gives every job it cannot continue, and suggests `job cancel`. That seals what the job published as stopped, and the original command then starts afresh. The same holds for any recogniser change (a build, a model, the threads). `transcript retranscribe` in the same case still answers `BUSY`, with a remediation sentence that says how to tell; that is L-277. Tests: `a_job_of_another_recogniser_is_refused_and_cancelling_it_lets_the_command_run` (`engine_jobs`; it failed with the check removed) and `a_resume_of_a_job_of_another_recogniser_says_to_cancel_and_start_again` (the CLI's answer: code, exit 2, message, `affected_ids`, remediation and command).
 
 **Tests:**
-- `whisper_arguments_are_the_reviewed_closed_list` (the list with `-mc 0`);
+- `whisper_arguments_are_the_reviewed_closed_list` (both decodings' lists: the first is `r0-v1`'s, the second adds
+  `SECOND_DECODING_ARGUMENTS` only);
+- `loop_retry` in `vsift-domain` (which chunks are decoded again, and each branch of the keep rule: fewer flagged words
+  with text over the loop is kept; the loop only dropped, another loop over it, as many flagged words, or text only
+  beside it is not);
+- `loop_retry_tests` in `vsift-application` (an unflagged chunk is decoded once; a better second answer replaces the
+  first; a worse, refused or failed one leaves it; a cancellation ends the run; the checkpoint stores the kept answer
+  and a resume decodes nothing). They fail when the retry is removed, and the "only dropped" one fails when every valid
+  second answer is kept;
 - `each_decoding_profile_round_trips_and_an_unknown_one_is_damage` (`local_asr_store`);
 - `both_decoding_profiles_are_published_and_no_other` (`local_asr_contract`, every schema member, `r0-v3` refused);
 - the fingerprint test of `local_asr_verification`, now with both profiles.

@@ -34,8 +34,10 @@ use crate::{
     spans::{Span, SpanSet, join_nearest, merged, overlaps_any, span, subtract, to_ranges},
 };
 
+mod loop_retry;
 mod settled;
 
+pub use loop_retry::{ChunkLoops, LoopRetryVerdict};
 pub use settled::{MAX_EARLY_AUDIO_MICROS, MERGE_RULES_VERSION, SettledTranscript, settled_merge};
 
 /// Sample rate of the speech PCM contract: mono signed 16-bit at 16 kHz.
@@ -499,21 +501,23 @@ impl AsrModel {
 /// The fixed decoding settings a run used, versioned so a change is visible
 /// in provenance and never silently mixed with older output.
 ///
-/// A profile names exactly the arguments its text was decoded with. Runs
-/// before `0.4.1` were decoded with [`Self::R0V1`] and keep saying so when
-/// read or carried; every new run is [`Self::CURRENT`].
+/// A profile names exactly how its text was decoded: the arguments, and any
+/// rule that chose between decodings. Runs before `0.4.1` were decoded with
+/// [`Self::R0V1`] and keep saying so when read or carried; every new run is
+/// [`Self::CURRENT`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AsrDecodingProfile {
     /// R0: beam search 5, best-of 5, automatic language detection, non-speech
-    /// tokens suppressed, no translation, CPU only, one processor. Each
-    /// decoding pass inside a chunk was prompted with the text of the passes
-    /// before it (whisper.cpp's default). Written by releases before `0.4.1`.
+    /// tokens suppressed, no translation, CPU only, one processor; one decoding
+    /// of each chunk. Written by releases before `0.4.1`.
     R0V1,
-    /// [`Self::R0V1`] without text conditioning: a pass inside a chunk is
-    /// never prompted with the text decoded before it (`-mc 0`). A pass that
-    /// is prompted with its own last sentence over noise can write it again,
-    /// advance about a second and repeat, which is how the loops of #678
-    /// arose (ADR 0017, 2026-12-05 note on `0.4.1`). Since `0.4.1`.
+    /// [`Self::R0V1`]'s arguments, plus one further decoding of a chunk whose
+    /// first answer the reading rule flags as a recogniser loop (#678): the
+    /// second decoding adds the recogniser's second setting, and
+    /// [`ChunkLoops::judge`] keeps its answer only when it has fewer flagged
+    /// words and puts text over the loop. A chunk that is not flagged decodes
+    /// exactly as under [`Self::R0V1`] (ADR 0017, 2026-12-05 note on `0.4.1`).
+    /// Since `0.4.1`.
     R0V2,
 }
 

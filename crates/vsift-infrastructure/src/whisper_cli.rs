@@ -16,11 +16,13 @@
 //! For the re-pin to v1.9.5 the command line's source (`examples/cli/cli.cpp`)
 //! was compared with v1.9.2's: no flag the adapter passes, no default and no
 //! line of the `-ojf` writer changed, so the v1.9.2 fixtures still describe the
-//! output. `-mc` (`--max-context`), added for decoding profile `r0-v2`, is
-//! not in that recorded help: it was checked in the source of both tags
-//! (`examples/cli/cli.cpp` parses it and passes a value of 0 or more as
-//! `n_max_text_ctx`; `src/whisper.cpp` prompts a pass with earlier text only
-//! while that is above 0), read on 2026-12-05. v1.9.5 adds exit status 3 (model file missing) and 11 (an input or
+//! output. `-et` (`--entropy-thold`), passed only on the second decoding of
+//! decoding profile `r0-v2` ([`WhisperDecoding::AfterALoop`]), is not in that
+//! recorded help: it was checked in the source of both tags on 2026-12-05
+//! (`examples/cli/cli.cpp` parses it with `std::stof` into `entropy_thold`,
+//! default 2.40; `src/whisper.cpp` fails a pass longer than 32 tokens whose last
+//! 32 tokens have an entropy under it, and decodes that pass again at the next
+//! temperature). v1.9.5 adds exit status 3 (model file missing) and 11 (an input or
 //! output file failed), which the adapter reads like any other non-zero exit.
 //! Translation (`-tr`) is never requested: evidence stays in the spoken language.
 
@@ -411,8 +413,10 @@ impl WhisperCli {
         self
     }
 
-    /// The closed argument list for one chunk (decoding profile `r0-v2`,
-    /// [`AsrDecodingProfile::CURRENT`]).
+    /// The closed argument list for one decoding of a chunk (decoding profile
+    /// `r0-v2`, [`AsrDecodingProfile::CURRENT`]).
+    ///
+    /// The first decoding's list is `r0-v1`'s, unchanged.
     ///
     /// `-ojf` writes `<output_base>.json` with token probabilities; `-np`
     /// suppresses progress output; `-l auto` detects the spoken language and
@@ -420,16 +424,16 @@ impl WhisperCli {
     /// 5 and best-of 5; `-sns` suppresses non-speech tokens; `-ng` keeps
     /// recognition on the CPU so results do not depend on a GPU driver.
     ///
-    /// `-mc 0` (since `r0-v2`) stops whisper.cpp prompting a decoding pass
-    /// with the text of the passes before it in the same chunk. A chunk is
-    /// decoded in several passes when one ends before the audio does, and in
-    /// v1.9.5 a pass is otherwise prompted with up to 224 tokens of earlier
-    /// text; over noise that prompt let a pass write its last sentence again,
-    /// advance about a second and repeat (#678). Its built-in repetition
-    /// guard tests only passes longer than 32 tokens, so it never saw those.
-    /// Chunks were never prompted with each other's text: each is its own run.
+    ///
+    /// The second decoding, [`WhisperDecoding::AfterALoop`], adds
+    /// [`SECOND_DECODING_ARGUMENTS`]; the enum says when it runs.
     #[must_use]
-    pub fn argv(&self, chunk_wav: &Path, output_base: &Path) -> Vec<OsString> {
+    pub fn argv(
+        &self,
+        decoding: WhisperDecoding,
+        chunk_wav: &Path,
+        output_base: &Path,
+    ) -> Vec<OsString> {
         let mut arguments: Vec<OsString> = Vec::with_capacity(22);
         arguments.push("-m".into());
         arguments.push(self.model.clone().into_os_string());
@@ -441,8 +445,13 @@ impl WhisperCli {
             arguments.push(flag.into());
         }
         arguments.push(self.threads.get().to_string().into());
-        for flag in ["-p", "1", "-bs", "5", "-bo", "5", "-mc", "0", "-sns", "-ng"] {
+        for flag in ["-p", "1", "-bs", "5", "-bo", "5", "-sns", "-ng"] {
             arguments.push(flag.into());
+        }
+        if decoding == WhisperDecoding::AfterALoop {
+            for flag in SECOND_DECODING_ARGUMENTS {
+                arguments.push(flag.into());
+            }
         }
         arguments
     }
@@ -461,6 +470,7 @@ impl WhisperCli {
     /// Returns a typed [`WhisperError`] for workspace, process or output failures.
     pub async fn transcribe_chunk(
         &self,
+        decoding: WhisperDecoding,
         workspace: &ProcessWorkingDirectory,
         index: u32,
         samples: &[i16],
@@ -476,7 +486,14 @@ impl WhisperCli {
         }
         write_new_file(&directory, &wav_name, &encode_speech_wav(samples)?)?;
         let result = self
-            .run_and_read(workspace, &directory, &stem, &json_name, cancellation)
+            .run_and_read(
+                decoding,
+                workspace,
+                &directory,
+                &stem,
+                &json_name,
+                cancellation,
+            )
             .await;
         // Only the two names this call created are removed; a failed removal
         // leaves them for the next run to refuse as stale rather than reuse.
@@ -487,6 +504,7 @@ impl WhisperCli {
 
     async fn run_and_read(
         &self,
+        decoding: WhisperDecoding,
         workspace: &ProcessWorkingDirectory,
         directory: &Dir,
         stem: &str,
@@ -503,7 +521,7 @@ impl WhisperCli {
             .map_err(WhisperError::Request)?;
         let request = ProcessRequest::new(self.executable.clone(), cwd, self.chunk_deadline)
             .map_err(WhisperError::Request)?
-            .with_arguments(self.argv(&wav, &base));
+            .with_arguments(self.argv(decoding, &wav, &base));
         let stdout = NonZeroUsize::new(WHISPER_STDOUT_LIMIT).unwrap_or(NonZeroUsize::MIN);
         let stderr = NonZeroUsize::new(WHISPER_STDERR_LIMIT).unwrap_or(NonZeroUsize::MIN);
         let supervisor = ProcessSupervisor::new(
@@ -653,6 +671,32 @@ fn read_bounded_output(
     Ok(bytes)
 }
 
+/// Which decoding of a chunk whisper.cpp is asked for (decoding profile
+/// `r0-v2`, #678).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WhisperDecoding {
+    /// The chunk's first decoding, with `r0-v1`'s argument list.
+    First,
+    /// The one further decoding of a chunk whose first answer the reading rule
+    /// flags as a loop ([`vsift_domain::ChunkLoops`]); the application keeps
+    /// whichever answer that rule prefers.
+    AfterALoop,
+}
+
+/// What the second decoding adds to the first's arguments.
+///
+/// whisper.cpp fails a pass longer than 32 tokens whose last 32 tokens have an
+/// entropy under `-et`, and decodes it again at the next temperature (0.2, 0.4,
+/// and so on to 1.0, sampling the best of five). Its default of 2.40 misses a
+/// short sentence written again and again in one pass: each copy carries its own
+/// timestamp tokens, and they differ, which can hold the entropy just above
+/// 2.40. 2.80 is meant to catch such a pass, while 32 tokens of ordinary speech, mostly
+/// distinct, stay well above it. It is passed only on a chunk already flagged,
+/// so no other chunk decodes differently. Sampling is seeded: whisper.cpp seeds
+/// each decoder's generator with its index on every call, and each chunk is its
+/// own process, so the same chunk gives the same answer on the same system.
+pub const SECOND_DECODING_ARGUMENTS: [&str; 2] = ["-et", "2.80"];
+
 /// The [`SpeechRecognizer`] port over one whisper.cpp CLI and work directory.
 #[derive(Clone, Debug)]
 pub struct WhisperSpeechRecognizer {
@@ -690,8 +734,30 @@ impl SpeechRecognizer for WhisperSpeechRecognizer {
         chunk: &PlannedChunk,
         pcm: &SpeechPcm,
     ) -> Result<ProviderChunkOutput, SpeechRecognitionError> {
+        self.decode(WhisperDecoding::First, chunk, pcm).await
+    }
+
+    async fn recognize_again(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        self.decode(WhisperDecoding::AfterALoop, chunk, pcm)
+            .await
+            .map(Some)
+    }
+}
+
+impl WhisperSpeechRecognizer {
+    async fn decode(
+        &self,
+        decoding: WhisperDecoding,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+    ) -> Result<ProviderChunkOutput, SpeechRecognitionError> {
         self.cli
             .transcribe_chunk(
+                decoding,
                 &self.workspace,
                 chunk.index(),
                 &pcm.samples,

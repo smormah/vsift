@@ -98,11 +98,11 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   15 words at one join of a real talk). A loop of another kind still can.
   **The cost of the fix is mostly repeats, not holes; both are in the transcript.** The cause was worked out from the
   times in a report, not from the recogniser's own output of the recordings, and the fix has not been tried on them.
-- **Repeated text is flagged, and since 0.4.1 mostly prevented ([L-276](../planning/known-limits.md#l-276)).** On noisy
-  audio the recogniser can write words that were never said, again and again. Since 0.4.1 it no longer feeds the text it
-  just wrote back to itself, which is how most of those repeats arose (decoding profile `r0-v2`); a transcript made by an
-  earlier version keeps its repeats until you transcribe it again. A recording heard in a language it does not speak can
-  still loop. VSift flags three or more pieces in a row with
+- **Repeated text is flagged, and since 0.4.1 decoded again ([L-276](../planning/known-limits.md#l-276)).** On noisy
+  audio the recogniser can write words that were never said, again and again. Since 0.4.1 a 30 s piece of the recording
+  where it did is decoded once more, and the new text is kept only when it repeats less and puts words where the repeats
+  were (decoding profile `r0-v2`); otherwise the repeats stay, flagged. A transcript made by an earlier version keeps its
+  repeats until you transcribe it again. VSift flags three or more pieces in a row with
   the same words, and a piece that says one to four words eight times or more in a row: a read or search over them is
   `partial` and tells you to listen first. The flag
   misses loops of other shapes: a sentence repeated with another piece between the copies, copies that differ in more than

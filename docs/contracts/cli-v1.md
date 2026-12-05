@@ -1119,11 +1119,12 @@ segment has `alignment` with its chunk, the chunk's decoded audio range, the pro
 chunk-relative times, whether the end was trimmed, and the recognizer; `cue` is `null`
 and confidence is the mean token probability, `provider_uncalibrated` (example
 [`transcript-get.asr.json`](../../schemas/v1/examples/transcript-get.asr.json)).
-**Decoding profiles (`0.4.1`, #678).** `decoding_profile` names the arguments a run's text was decoded with, wherever it
-appears (`local_asr`, a segment's `alignment`, `inherited[].provenance.local_asr`, the stored record). `r0-v1` is beam
-search 5, best-of 5, language detection, non-speech tokens suppressed, on the CPU; `r0-v2` is the same without prompting a
-decoding pass with the text decoded before it in its chunk, which on noisy recordings let the recogniser write one sentence
-again and again (ADR 0017, note of 2026-12-05 on `0.4.1`). Every run since `0.4.1` records `r0-v2`; a revision an earlier
+**Decoding profiles (`0.4.1`, #678).** `decoding_profile` names how a run's text was decoded, wherever it appears
+(`local_asr`, a segment's `alignment`, `inherited[].provenance.local_asr`, the stored record). `r0-v1` is beam search 5,
+best-of 5, language detection, non-speech tokens suppressed, on the CPU, one decoding of each chunk. `r0-v2` decodes every
+chunk with the same arguments, and decodes a chunk whose answer the reading rule flags as a loop once more with
+whisper.cpp's repetition guard set stricter; the second answer is kept only when it has fewer flagged words and puts text
+that is not flagged over the loop (ADR 0017, note of 2026-12-05 on `0.4.1`). Every run since `0.4.1` records `r0-v2`; a revision an earlier
 release recorded keeps `r0-v1`, read or carried, so one revision may hold segments of both, each naming its own. The value
 list grew within v1 (as the chunk outcome `unusable` did in `0.2.1`): a consumer that refuses unknown values must accept
 `r0-v2`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`;

@@ -69,7 +69,7 @@ use std::{
     process::{Command, Stdio},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -540,6 +540,10 @@ struct Bench {
     ffprobe: TrustedExecutable,
     whisper: TrustedExecutable,
     operations: std::cell::Cell<u64>,
+    /// Every clip on which decoding profile `r0-v2` asked for a second decoding
+    /// (#678): the profile, the clip and how many chunks. Empty means every
+    /// chunk decoded exactly as under `r0-v1`.
+    second_decodings: std::cell::RefCell<Vec<Value>>,
     // Last: fields drop in order, and on Windows a folder something still
     // holds open cannot be removed (#423).
     root: OwnedRoot,
@@ -572,6 +576,7 @@ impl Bench {
             ffprobe,
             whisper,
             operations: std::cell::Cell::new(1),
+            second_decodings: std::cell::RefCell::new(Vec::new()),
             root,
         })
     }
@@ -625,6 +630,10 @@ impl Bench {
             },
             ProcessCancellation::new(),
         );
+        let counted = CountingSecondDecodings {
+            inner: recognizer,
+            second: AtomicU64::new(0),
+        };
         let started = Instant::now();
         let transcription = transcribe_range(
             TranscribeRangeRequest {
@@ -635,11 +644,19 @@ impl Bench {
                 expected,
             },
             &audio,
-            recognizer,
+            &counted,
             &ProcessCancellation::new(),
         )
         .await?;
         let elapsed = started.elapsed();
+        let second = counted.second.load(Ordering::SeqCst);
+        if second > 0 {
+            self.second_decodings.borrow_mut().push(json!({
+                "model_profile": format!("{:?}", expected.model.profile()),
+                "clip": clip.file_name().map(|name| name.to_string_lossy().into_owned()),
+                "chunks": second,
+            }));
+        }
         drop(audio);
         bound.release_verified()?;
         let text = transcription
@@ -785,6 +802,40 @@ fn median<T: Copy + PartialOrd>(mut values: Vec<T>) -> Option<T> {
 }
 
 /// Samples the peak memory of every `whisper-cli` process until stopped.
+/// Forwards to whisper.cpp and counts the second decodings that decoding
+/// profile `r0-v2` asks for (#678), so the report shows whether any corpus clip
+/// was decoded differently from `r0-v1`.
+struct CountingSecondDecodings<'a> {
+    inner: &'a WhisperSpeechRecognizer,
+    second: AtomicU64,
+}
+
+impl SpeechRecognizer for CountingSecondDecodings<'_> {
+    async fn identity(
+        &self,
+    ) -> Result<RecognizerIdentity, vsift_application::SpeechRecognitionError> {
+        self.inner.identity().await
+    }
+
+    async fn recognize(
+        &self,
+        chunk: &vsift_domain::PlannedChunk,
+        pcm: &vsift_application::SpeechPcm,
+    ) -> Result<vsift_domain::ProviderChunkOutput, vsift_application::SpeechRecognitionError> {
+        self.inner.recognize(chunk, pcm).await
+    }
+
+    async fn recognize_again(
+        &self,
+        chunk: &vsift_domain::PlannedChunk,
+        pcm: &vsift_application::SpeechPcm,
+    ) -> Result<Option<vsift_domain::ProviderChunkOutput>, vsift_application::SpeechRecognitionError>
+    {
+        self.second.fetch_add(1, Ordering::SeqCst);
+        self.inner.recognize_again(chunk, pcm).await
+    }
+}
+
 struct PeakMemorySampler {
     stop: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<Option<u64>>>,
@@ -1389,6 +1440,7 @@ async fn local_asr_accuracy_timing_and_memory() -> TestResult {
             .map(vsift_infrastructure::WhisperBuildIdentity::sha256_hex)
             .ok(),
         "decoding_profile": vsift_domain::AsrDecodingProfile::CURRENT.identifier(),
+        "second_decodings": bench.second_decodings.borrow().clone(),
         "timing_clip": {
             "built_from": "the committed speech utterances, cycled with 300 ms gaps, over a black video; built at run time and not committed",
             "utterances": timing_order,

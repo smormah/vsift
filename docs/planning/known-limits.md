@@ -6120,15 +6120,15 @@ arrived.**
 - **Impact: medium by the rubric:** invented text that cites like evidence is the worst failure an evidence tool can have; the flag covers the shapes measured, and what it misses is still unmarked.
 - **Why:** prevention (a speech/no-speech gate, VAD, decoder settings) changes what is recognised and needs its own measurement; the maintainer took flagging into `0.4.0` and prevention into `0.4.1` (2026-12-05).
 - **Mitigation:** listen to a flagged stretch before quoting it (`vsift audio`); on a noisy recording, listen before relying on any sentence that matters; a supplied transcript (`ingest --transcript`).
-- **Next step:** the `0.4.1` prevention part of #678 (a no-speech gate before recognition, measured on RM05 and the clean items), then widen the flag to the shapes above if the real-media campaign finds them.
 - **Owner:** `0.4.1`. **Issue:** [#678](https://github.com/smormah/vsift/issues/678). **Status:** open. **Review:** rescheduled (2026-12-05, the maintainer's "Yes, add it": flagging in `0.4.0`, prevention in `0.4.1`; #678 stays open for the prevention).
-- **2026-12-05 (`0.4.1`, story Q7, the planner's ruling):** prevention is decoding profile `r0-v2`: whisper.cpp no longer
-  prompts a decoding pass with the text decoded before it in the same chunk (`-mc 0`). That prompt is what let RM05's
-  passes write one sentence, advance about a second and write it again; whisper.cpp's own repetition guard tests only passes
-  longer than 32 tokens, so it never saw them ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of the
-  same day). The flag stays: it still marks what prevention misses and every `r0-v1` revision. RM03's loop is one pass in a
-  language the recording does not speak, which `r0-v2` does not touch ([L-188](#l-188)); the flag marks it. **Not taken for
-  `0.4.1`:** voice activity detection (a new pinned download on three systems, and no labelled set yet to prove that it never
+- **Next step:** the `0.4.1` prevention part of #678 (decoding profile `r0-v2`, the dated note below, measured on RM05 and the clean items), then widen the flag to the shapes above if the real-media campaign finds them.
+- **2026-12-05 (`0.4.1`, story Q7, the planner's rulings):** prevention is decoding profile `r0-v2`: a chunk whose first
+  answer this rule flags is decoded once more with whisper.cpp's repetition guard set stricter (`-et 2.80`), and the second
+  answer is kept only when it has fewer flagged words and puts text that is not flagged over the loop; otherwise the first
+  stands, flagged ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of the same day). Every other chunk
+  decodes as under `r0-v1`. The first form of `r0-v2`, no prompting with earlier text (`-mc 0`), was measured and dropped:
+  RM05 kept 75 flagged segments (P14 run 47573242803; 65 in the `0.4.0` control). The flag stays: it still marks what
+  prevention misses and every `r0-v1` revision. **Not taken for `0.4.1`:** voice activity detection (a new pinned download on three systems, and no labelled set yet to prove that it never
   hides speech as silence) is recorded for `1.0` beside L-188; a lower no-speech threshold was rejected because a pass it
   drops is recorded as neither text nor a gap. The hosted measurement on the real-media campaign is in
   [`real-media-set.md`](real-media-set.md).

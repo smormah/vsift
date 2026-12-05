@@ -1,0 +1,410 @@
+//! Decoding profile `r0-v2` (#678): a chunk whose first answer the reading
+//! rule flags as a loop is decoded once more, and the run keeps the answer the
+//! domain's rule prefers ([`vsift_domain::ChunkLoops`]).
+//!
+//! The source is 20 s: one chunk. The recognizer is scripted per decoding, and
+//! counts how often it is asked for each.
+
+use std::{
+    collections::BTreeMap,
+    future::Future,
+    num::NonZeroU16,
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+use vsift_domain::{
+    AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider, AsrProviderBuild,
+    CheckpointOutcome, ChunkCheckpoint, ChunkPlan, ChunkTime, CueText, LanguageTag, MediaTime,
+    PlannedChunk, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind,
+    RecognitionKey, Sha256Hex, SourceSegment, SourceSegmentId,
+};
+
+use super::{
+    AsrCancellation, AsrFailureReason, AsrStage, AsrTranscription, CheckpointScope,
+    RecognizerIdentity, SpeechAudioError, SpeechAudioSource, SpeechPcm, SpeechRecognitionError,
+    SpeechRecognizer, TranscribeRangeRequest, transcribe_range, transcribe_range_checkpointed,
+};
+use crate::job::{CheckpointRead, CheckpointStoreError, ChunkCheckpoints};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+type Built<T> = Result<T, Box<dyn std::error::Error>>;
+
+const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const SECOND: u64 = 1_000_000;
+const SOURCE_SECONDS: u64 = 20;
+const LOOPED: &str = "we are going to win this";
+const OVER_THE_LOOP: &str = "we are going to win this state in november";
+
+/// What one decoding of the chunk answers, chunk-relative.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Shape {
+    /// Two sentences: nothing flagged.
+    Speech,
+    /// A sentence, then [`LOOPED`] four times a second apart over 10 to 14 s.
+    Loop,
+    /// The sentence, then [`OVER_THE_LOOP`] once over 10 to 14 s.
+    TextOverTheLoop,
+    /// The sentence alone: the loop is gone, and nothing replaces it.
+    NothingOverTheLoop,
+    /// One segment that starts after the audio ends: the rules refuse the
+    /// answer as a whole.
+    Unplaceable,
+}
+
+/// What the second decoding does.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Second {
+    /// The recognizer has no second setting (a host's, by default).
+    NoSetting,
+    Answers(Shape),
+    Fails(SpeechRecognitionError),
+}
+
+struct Recogniser {
+    first: Shape,
+    second: Second,
+    firsts: AtomicUsize,
+    seconds: AtomicUsize,
+}
+
+impl Recogniser {
+    const fn new(first: Shape, second: Second) -> Self {
+        Self {
+            first,
+            second,
+            firsts: AtomicUsize::new(0),
+            seconds: AtomicUsize::new(0),
+        }
+    }
+
+    fn asked(&self) -> (usize, usize) {
+        (
+            self.firsts.load(Ordering::SeqCst),
+            self.seconds.load(Ordering::SeqCst),
+        )
+    }
+}
+
+impl SpeechRecognizer for Recogniser {
+    fn identity(
+        &self,
+    ) -> impl Future<Output = Result<RecognizerIdentity, SpeechRecognitionError>> + Send {
+        std::future::ready(identity().map_err(|_| SpeechRecognitionError::Io))
+    }
+
+    fn recognize(
+        &self,
+        _chunk: &PlannedChunk,
+        _pcm: &SpeechPcm,
+    ) -> impl Future<Output = Result<ProviderChunkOutput, SpeechRecognitionError>> + Send {
+        self.firsts.fetch_add(1, Ordering::SeqCst);
+        std::future::ready(answer(self.first))
+    }
+
+    fn recognize_again(
+        &self,
+        _chunk: &PlannedChunk,
+        _pcm: &SpeechPcm,
+    ) -> impl Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>> + Send
+    {
+        self.seconds.fetch_add(1, Ordering::SeqCst);
+        std::future::ready(match self.second {
+            Second::NoSetting => Ok(None),
+            Second::Answers(shape) => answer(shape).map(Some),
+            Second::Fails(error) => Err(error),
+        })
+    }
+}
+
+fn segment(
+    start_ms: u64,
+    end_ms: u64,
+    words: &str,
+) -> Result<ProviderSegment, SpeechRecognitionError> {
+    Ok(ProviderSegment {
+        start: ChunkTime::from_millis(start_ms).ok_or(SpeechRecognitionError::Io)?,
+        end: ChunkTime::from_millis(end_ms).ok_or(SpeechRecognitionError::Io)?,
+        text: Some(
+            CueText::new(words.to_owned(), words.to_owned())
+                .map_err(|_| SpeechRecognitionError::Io)?,
+        ),
+        tokens: vec![ProviderToken {
+            kind: ProviderTokenKind::Text,
+            probability: 0.8,
+        }],
+    })
+}
+
+fn answer(shape: Shape) -> Result<ProviderChunkOutput, SpeechRecognitionError> {
+    let opening = (0, 4_000, "thank you all for coming out tonight");
+    let segments: Vec<(u64, u64, &str)> = match shape {
+        Shape::Speech => vec![opening, (10_000, 14_000, "and that is why we are here")],
+        Shape::Loop => vec![
+            opening,
+            (10_000, 11_000, LOOPED),
+            (11_000, 12_000, LOOPED),
+            (12_000, 13_000, LOOPED),
+            (13_000, 14_000, LOOPED),
+        ],
+        Shape::TextOverTheLoop => vec![opening, (10_000, 14_000, OVER_THE_LOOP)],
+        Shape::NothingOverTheLoop => vec![opening],
+        Shape::Unplaceable => vec![(25_000, 26_000, "after the end")],
+    };
+    Ok(ProviderChunkOutput {
+        language: LanguageTag::parse("en").ok(),
+        segments: segments
+            .into_iter()
+            .map(|(start, end, words)| segment(start, end, words))
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+fn identity() -> Built<RecognizerIdentity> {
+    Ok(RecognizerIdentity {
+        provider: AsrProviderBuild::new(AsrProvider::WhisperCpp, Sha256Hex::parse(DIGEST)?),
+        model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(DIGEST)?),
+        decoding: AsrDecodingProfile::CURRENT,
+        threads: NonZeroU16::new(4).ok_or("zero")?,
+    })
+}
+
+fn source() -> Built<SourceSegment> {
+    Ok(SourceSegment::whole_file(
+        SourceSegmentId::parse("sgm_0123456789abcdef")?,
+        MediaTime::from_micros(SOURCE_SECONDS * SECOND),
+    )?)
+}
+
+struct Audio;
+
+impl SpeechAudioSource for Audio {
+    fn speech_pcm(
+        &self,
+        chunk: &PlannedChunk,
+    ) -> impl Future<Output = Result<SpeechPcm, SpeechAudioError>> + Send {
+        std::future::ready(
+            usize::try_from(chunk.window().duration_micros() / 1_000 * 16)
+                .map_err(|_| SpeechAudioError::ResourceLimit)
+                .map(|count| SpeechPcm {
+                    actual_start: chunk.window().start(),
+                    samples: vec![3_000; count],
+                }),
+        )
+    }
+}
+
+struct Never;
+
+impl AsrCancellation for Never {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
+async fn run(recogniser: &Recogniser) -> Built<Result<AsrTranscription, super::AsrFailure>> {
+    let source = source()?;
+    let expected = identity()?;
+    Ok(transcribe_range(
+        TranscribeRangeRequest {
+            source_segment: &source,
+            range: source.range(),
+            plan: ChunkPlan::R0,
+            audio_stream: 1,
+            expected: &expected,
+        },
+        &Audio,
+        recogniser,
+        &Never,
+    )
+    .await)
+}
+
+fn texts(transcription: &AsrTranscription) -> Vec<String> {
+    transcription
+        .segments
+        .iter()
+        .map(|segment| segment.segment.text().text().to_owned())
+        .collect()
+}
+
+/// The words a run keeps when the first answer stands.
+async fn first_answer_alone(first: Shape) -> Built<Vec<String>> {
+    Ok(texts(
+        &run(&Recogniser::new(first, Second::NoSetting)).await??,
+    ))
+}
+
+#[tokio::test]
+async fn a_chunk_that_is_not_flagged_is_decoded_once() -> TestResult {
+    let recogniser = Recogniser::new(Shape::Speech, Second::Answers(Shape::TextOverTheLoop));
+    let kept = run(&recogniser).await??;
+    assert_eq!(recogniser.asked(), (1, 0));
+    assert_eq!(texts(&kept), first_answer_alone(Shape::Speech).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_better_second_answer_replaces_a_looped_first_one() -> TestResult {
+    let recogniser = Recogniser::new(Shape::Loop, Second::Answers(Shape::TextOverTheLoop));
+    let kept = run(&recogniser).await??;
+    assert_eq!(recogniser.asked(), (1, 1));
+    assert_eq!(
+        texts(&kept),
+        ["thank you all for coming out tonight", OVER_THE_LOOP]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_second_answer_that_only_drops_the_loop_leaves_the_first_standing() -> TestResult {
+    let recogniser = Recogniser::new(Shape::Loop, Second::Answers(Shape::NothingOverTheLoop));
+    let kept = run(&recogniser).await??;
+    assert_eq!(recogniser.asked(), (1, 1));
+    let first = first_answer_alone(Shape::Loop).await?;
+    assert!(first.iter().any(|text| text == LOOPED));
+    assert_eq!(texts(&kept), first);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_same_loop_again_leaves_the_first_answer_standing() -> TestResult {
+    let recogniser = Recogniser::new(Shape::Loop, Second::Answers(Shape::Loop));
+    let kept = run(&recogniser).await??;
+    assert_eq!(recogniser.asked(), (1, 1));
+    assert_eq!(texts(&kept), first_answer_alone(Shape::Loop).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_second_answer_the_rules_refuse_leaves_the_first_standing() -> TestResult {
+    let recogniser = Recogniser::new(Shape::Loop, Second::Answers(Shape::Unplaceable));
+    let kept = run(&recogniser).await??;
+    assert_eq!(recogniser.asked(), (1, 1));
+    assert_eq!(texts(&kept), first_answer_alone(Shape::Loop).await?);
+    assert_eq!(
+        kept.warnings,
+        run(&Recogniser::new(Shape::Loop, Second::NoSetting))
+            .await??
+            .warnings
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_second_decoding_leaves_the_first_answer_standing() -> TestResult {
+    for error in [
+        SpeechRecognitionError::Deadline,
+        SpeechRecognitionError::ProviderFailed,
+        SpeechRecognitionError::AbnormalTermination,
+        SpeechRecognitionError::UnparseableOutput,
+    ] {
+        let recogniser = Recogniser::new(Shape::Loop, Second::Fails(error));
+        let kept = run(&recogniser).await??;
+        assert_eq!(recogniser.asked(), (1, 1), "{error}");
+        assert_eq!(
+            texts(&kept),
+            first_answer_alone(Shape::Loop).await?,
+            "{error}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_recogniser_without_a_second_setting_keeps_its_first_answer() -> TestResult {
+    let recogniser = Recogniser::new(Shape::Loop, Second::NoSetting);
+    let kept = run(&recogniser).await??;
+    assert_eq!(recogniser.asked(), (1, 1));
+    assert!(texts(&kept).iter().any(|text| text == LOOPED));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cancellation_during_the_second_decoding_ends_the_run() -> TestResult {
+    let recogniser = Recogniser::new(
+        Shape::Loop,
+        Second::Fails(SpeechRecognitionError::Cancelled),
+    );
+    let Err(failure) = run(&recogniser).await? else {
+        return Err("a cancelled second decoding must end the run".into());
+    };
+    assert_eq!(failure.stage, AsrStage::Recognition);
+    assert_eq!(failure.reason, AsrFailureReason::Cancelled);
+    Ok(())
+}
+
+/// Checkpoints in memory, by chunk index.
+#[derive(Default)]
+struct Checkpoints(Mutex<BTreeMap<u32, ChunkCheckpoint>>);
+
+impl ChunkCheckpoints for Checkpoints {
+    fn load(&self, index: u32) -> CheckpointRead {
+        self.0
+            .lock()
+            .ok()
+            .and_then(|stored| stored.get(&index).cloned())
+            .map_or(CheckpointRead::Absent, CheckpointRead::Found)
+    }
+
+    fn store(&self, checkpoint: &ChunkCheckpoint) -> Result<(), CheckpointStoreError> {
+        if let Ok(mut stored) = self.0.lock() {
+            stored.insert(checkpoint.index(), checkpoint.clone());
+        }
+        Ok(())
+    }
+
+    fn discard(&self, index: u32) {
+        if let Ok(mut stored) = self.0.lock() {
+            stored.remove(&index);
+        }
+    }
+}
+
+/// The kept answer is what the checkpoint stores, so a resume reuses it and
+/// asks the recognizer nothing: no third decoding, and no second one again.
+#[tokio::test]
+async fn the_checkpoint_stores_the_kept_answer_and_a_resume_decodes_nothing() -> TestResult {
+    let source = source()?;
+    let expected = identity()?;
+    let request = TranscribeRangeRequest {
+        source_segment: &source,
+        range: source.range(),
+        plan: ChunkPlan::R0,
+        audio_stream: 1,
+        expected: &expected,
+    };
+    let checkpoints = Checkpoints::default();
+    let key = RecognitionKey::new(Sha256Hex::parse(DIGEST)?);
+    let scope = CheckpointScope {
+        checkpoints: &checkpoints,
+        key: &key,
+        progress: &crate::NoProgress,
+        observer: &crate::NoObserver,
+        stopwatch: &crate::StoppedStopwatch,
+        seed: None,
+        gate: None,
+    };
+    let recogniser = Recogniser::new(Shape::Loop, Second::Answers(Shape::TextOverTheLoop));
+    let (first_run, _) =
+        transcribe_range_checkpointed(request, scope, &Audio, &recogniser, &Never).await?;
+    assert_eq!(recogniser.asked(), (1, 1));
+    let stored = checkpoints.load(0);
+    let CheckpointRead::Found(stored) = stored else {
+        return Err("the chunk's checkpoint was not stored".into());
+    };
+    let CheckpointOutcome::Recognised { output, .. } = stored.outcome() else {
+        return Err("the stored outcome is not a recognised answer".into());
+    };
+    assert_eq!(*output, answer(Shape::TextOverTheLoop)?);
+
+    let resumed = Recogniser::new(Shape::Loop, Second::Answers(Shape::TextOverTheLoop));
+    let (second_run, used) =
+        transcribe_range_checkpointed(request, scope, &Audio, &resumed, &Never).await?;
+    assert_eq!(used.reused, 1);
+    assert_eq!(resumed.asked(), (0, 0));
+    assert_eq!(second_run, first_run);
+    Ok(())
+}

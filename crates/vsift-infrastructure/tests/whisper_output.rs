@@ -29,8 +29,9 @@ use vsift_domain::{
     TimeRange, TranscriptRejection, merge_chunks, plan_chunks, validate_chunk_output,
 };
 use vsift_infrastructure::{
-    HostIsolation, TrustedExecutable, WhisperCli, WhisperOutputError, WhisperOutputLimits,
-    decode_transcript_record, encode_speech_wav, encode_transcript_record, parse_whisper_full_json,
+    HostIsolation, SECOND_DECODING_ARGUMENTS, TrustedExecutable, WhisperCli, WhisperDecoding,
+    WhisperOutputError, WhisperOutputLimits, decode_transcript_record, encode_speech_wav,
+    encode_transcript_record, parse_whisper_full_json,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -368,11 +369,19 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
     fs::remove_file(&model)?;
     let cli = cli?;
     let work = Path::new("/work");
-    let argv: Vec<String> = cli
-        .argv(&work.join("chunk-00003.wav"), &work.join("chunk-00003"))
+    let argv_of = |decoding| -> Vec<String> {
+        cli.argv(
+            decoding,
+            &work.join("chunk-00003.wav"),
+            &work.join("chunk-00003"),
+        )
         .into_iter()
         .map(|argument| argument.to_string_lossy().into_owned())
-        .collect();
+        .collect()
+    };
+    let argv = argv_of(WhisperDecoding::First);
+    // The first decoding is `r0-v1`'s list, unchanged (decoding profile
+    // `r0-v2`, #678): a chunk that is not flagged decodes as before.
     let expected = [
         "-m".to_owned(),
         canonical_model.to_string_lossy().into_owned(),
@@ -384,13 +393,27 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
     .into_iter()
     .chain(
         [
-            "-ojf", "-np", "-l", "auto", "-t", "4", "-p", "1", "-bs", "5", "-bo", "5", "-mc", "0",
-            "-sns", "-ng",
+            "-ojf", "-np", "-l", "auto", "-t", "4", "-p", "1", "-bs", "5", "-bo", "5", "-sns",
+            "-ng",
         ]
         .map(str::to_owned),
     )
     .collect::<Vec<_>>();
     assert_eq!(argv, expected);
+    // The second decoding of a flagged chunk adds only the reviewed arguments.
+    let second = argv_of(WhisperDecoding::AfterALoop);
+    let expected_second = expected
+        .iter()
+        .cloned()
+        .chain(SECOND_DECODING_ARGUMENTS.map(str::to_owned))
+        .collect::<Vec<_>>();
+    assert_eq!(second, expected_second);
+    assert_eq!(SECOND_DECODING_ARGUMENTS, ["-et", "2.80"]);
+    assert!(
+        !second
+            .iter()
+            .any(|argument| argument == "-tr" || argument == "-mc")
+    );
     assert!(!argv.iter().any(|argument| argument == "-tr"));
     assert!(
         WhisperCli::new(
