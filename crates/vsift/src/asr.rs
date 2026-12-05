@@ -380,13 +380,29 @@ impl Engine {
     /// `job cancel` from another process is noticed within
     /// [`vsift_infrastructure::JOB_CANCEL_POLL`], stops the running provider
     /// and ends the run with [`EngineError::JobCancelled`].
+    pub async fn retranscribe(
+        &self,
+        request: RetranscribeRequest,
+    ) -> Result<RetranscribeOutcome, EngineError> {
+        self.retranscribe_resuming(request, None).await
+    }
+
+    /// [`Self::retranscribe`], for `job resume` of `resuming` when it is
+    /// given: once the request's job is known (step 6), a job other than
+    /// `resuming` means the recogniser changed since `resuming` was recorded,
+    /// and the run is refused with
+    /// [`EngineError::JobRecordedWithAnotherRecognizer`] before anything is
+    /// recognised. Without the check a resume started a fresh job beside the
+    /// one asked for, or, when that job had published part of its revision,
+    /// answered that a transcription was running (#678, story Q7).
     #[allow(
         clippy::too_many_lines,
         reason = "The stage order is the contract; keep it visible in one place"
     )]
-    pub async fn retranscribe(
+    pub(crate) async fn retranscribe_resuming(
         &self,
         request: RetranscribeRequest,
+        resuming: Option<&JobId>,
     ) -> Result<RetranscribeOutcome, EngineError> {
         let requested = request
             .range
@@ -548,6 +564,14 @@ impl Engine {
             },
             planned_chunks,
         };
+        if let Some(resuming) = resuming
+            && *resuming != spec.job_id
+        {
+            return Err(EngineError::JobRecordedWithAnotherRecognizer {
+                session: request.session.clone(),
+                job: resuming.clone(),
+            });
+        }
         if let Some(job) = open_job
             && job != spec.job_id
         {
