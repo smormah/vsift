@@ -315,6 +315,11 @@ the SHA-256 of its text, so two runs can be compared segment by segment from the
   read a seam finding without a local run. **Only for a public, openly licensed item**, by the rule that keeps crops: never a
   private item's (the campaign refuses `--keep-segments` with `--private-manifest`, and a test drives a private item and one
   without an open licence and finds nothing written).
+  Since Q7 (#678) the hosted campaign runs both retranscriptions of each item under `strace -f --seccomp-bpf -e
+  trace=execve` (`--strace`; installed on the runner when it is missing) and reports, in `transcription.decodings` and
+  `shifted_transcription.decodings`, how many times the recogniser ran and how many of those runs were a chunk's second
+  decoding (decoding profile `r0-v2`), with a line per item in `summary.md`. Only the executable's base name and the
+  second setting's arguments are read; the trace is deleted as soon as it is read and never uploaded.
   With `-f mode=speakers` (0.4.0, #660; [`real-media-speakers.cjs`](../../tools/p14-campaigns/real-media-speakers.cjs)) it
   runs, instead of the campaign, `vsift transcript speakers` **through the CLI** on ranges that end while someone is still
   speaking, which `0.3.0` refused with `MISSING_CAPABILITY`. For RM06 and RM11 (the default when `items` is empty) it labels
@@ -943,12 +948,24 @@ check only, as in 14.7 and 14.10.
   to 76.0, 302.5 to 330.0 s), 63.5 s in all; the other two (259 to 278 s and 456 to 468 s) were replaced by text. The
   control's stretch of speech not placed at 7:49.7 to 7:55.0 is gone. The clean items ran at 0.61 to 0.63 of the
   control's time on this CPU, which puts RM05 at about 153 s without the second decodings: they cost about 27 s.
-- **RM03:** the loop over 75 to 100 s is replaced by text (rule 1), with no gap. Two seam findings appear inside that
-  stretch, 15 words at 75 to 80 s and 13 at 86.08 to 91.08 s (shifted run), which the loop had covered; the first is the
-  finding of 14.6. The text and both seams are for A1's listener.
+  A1 listens to the three gaps: the crowd noise under a dropped loop may hold speech the run now has no words for.
+- **RM03:** the loop over 75 to 100 s is replaced by text (rule 1), with no gap. Removing the loop uncovered two seam
+  findings inside that stretch, 15 words at 75 to 80 s and 13 at 86.08 to 91.08 s (shifted run): while the loop held
+  the stretch, the seam check had no words of its own there to compare. The first is the finding of 14.6. A1 listens to
+  the words that replaced the loop (31 in the experiment of the ADR 0017 note) and to both seam stretches: the loop was
+  a pass heard in the wrong language, and only an ear can say whether the new words are what was said.
 - **Clean items:** no gap and no flag that the control did not have; RM11's one stretch of speech not placed
   (18:18.72 to 18:20.0) is the control's. RM01 is byte-identical; the others differ by as many segments as two CPUs
   make (14.4: RM06 is the item most sensitive to the CPU). This pair cannot show more; P07 on Ubuntu, on the same CPU
   as its `r0-v1` runs, recognised every clip exactly as before ([`p07-asr-qualification.md`](p07-asr-qualification.md),
   note of 2026-12-06). RM11 has one more advisory seam finding (8 words at 1095 to 1100 s).
+- **Clean items, what proves the retry never touched them:** that none of their chunks was decoded a second time. A
+  chunk the reading rule does not flag is decoded once with `r0-v1`'s arguments, so an item with no second decoding
+  recognised exactly as under `r0-v1` on the same CPU. This run did not record second decodings (its log and report
+  hold no count). Since Q7 the campaign counts them: with `--strace`, which the hosted workflow passes, each
+  retranscription runs under `strace -e trace=execve`, and the report's `transcription.decodings` and
+  `shifted_transcription.decodings` give the recogniser runs and the second decodings among them (the trace is read
+  and deleted at once). Which answer a second decoding kept (rule 1 or 2) is decided inside vsift and is not counted;
+  a kept gap shows in `unplaced`. The evidence for the clean items is a same-CPU pair on LOKI (`0.4.0` against Q7's
+  head, RM01, RM06, RM07, RM10 and RM11), with the count; #681 merges after it.
 

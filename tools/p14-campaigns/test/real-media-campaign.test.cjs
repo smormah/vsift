@@ -253,6 +253,65 @@ test('a read that flags suspected repetition (#678) passes the coverage check an
     setup: { passed: true, findings: [] }, items: [{ id: 'RM05', measurements: clean.measurements, verdict: { passed: true, findings: [] } }] }), /repetition suspected/);
 });
 
+/** An strace execve log as `strace -f -qq -e trace=execve -s 512` writes it, with the paths of a stand-in machine. */
+function execveLog(...lines) {
+  return `${lines.join('\n')}\n`;
+}
+const FIRST_DECODING = '4242 execve("/opt/tools/whisper-cli", ["/opt/tools/whisper-cli", "-m", "/opt/models/ggml-base.bin", "-f", "-", "-oj", "-ml", "0"], 0x7ffd /* 12 vars */) = 0';
+const SECOND_DECODING = '4243 execve("/opt/tools/whisper-cli", ["/opt/tools/whisper-cli", "-m", "/opt/models/ggml-base.bin", "-f", "-", "-oj", "-ml", "0", "-et", "2.80", "-bs", "1"], 0x7ffd /* 12 vars */) = 0';
+
+test('a traced retranscription counts its recogniser runs and the second decodings among them (#678, Q7)', () => {
+  assert.equal(campaign.SECOND_DECODING_MARK, '"-et", "2.80"', 'the mark is the r0-v2 second setting as strace prints it');
+  const ffmpeg = '4240 execve("/usr/bin/ffmpeg", ["/usr/bin/ffmpeg", "-i", "x"], 0x7ffd /* 12 vars */) = 0';
+  const failed = '4244 execve("/opt/tools/whisper-cli", ["/opt/tools/whisper-cli", "-et", "2.80"], 0x7ffd /* 12 vars */) = -1 ENOENT (No such file or directory)';
+  const unfinished = SECOND_DECODING.replace(') = 0', ' <unfinished ...>');
+  assert.deepEqual(campaign.countDecodings(execveLog(ffmpeg, FIRST_DECODING, FIRST_DECODING, failed, '4243 <... execve resumed>) = 0'), 'whisper-cli'),
+    { recogniser_runs: 2, second_decodings: 0, unread: 0 }, 'a clean item: every chunk decoded once, other programs and failed calls not counted');
+  assert.deepEqual(campaign.countDecodings(execveLog(FIRST_DECODING, SECOND_DECODING, FIRST_DECODING, unfinished), 'whisper-cli'),
+    { recogniser_runs: 4, second_decodings: 2, unread: 0 }, 'a flagged chunk decoded twice, an interrupted line counted once');
+  const cut = '4245 execve("/opt/tools/whisper-cli", ["/opt/tools/whisper-cli", "-m", "/opt/models/ggml-base.bin", ...], 0x7ffd /* 12 vars */) = 0';
+  const shortened = '4246 execve("/opt/tools/whisper-cli", ["/opt/tools/whisper-cli", "-m", "/opt/models/ggml-ba"..., "-f"], 0x7ffd /* 12 vars */) = 0';
+  assert.deepEqual(campaign.countDecodings(execveLog(cut, shortened, FIRST_DECODING), 'whisper-cli'),
+    { recogniser_runs: 3, second_decodings: 0, unread: 2 }, 'an argument list strace cut short is unread, not a first decoding');
+  assert.deepEqual(campaign.countDecodings(execveLog(SECOND_DECODING.replaceAll('/opt/tools/whisper-cli', 'C:\\\\tools\\\\whisper-cli.exe')), 'whisper-cli.exe'),
+    { recogniser_runs: 1, second_decodings: 1, unread: 0 }, 'matched by base name');
+  assert.deepEqual(campaign.countDecodings('', 'whisper-cli'), { recogniser_runs: 0, second_decodings: 0, unread: 0 });
+});
+
+test('both retranscriptions ask to be traced, and the report and summary carry their counts as numbers only (#678, Q7)', (t) => {
+  const { run } = standIn();
+  const traced = [];
+  const tracing = (step, args, extra) => {
+    const answer = run(step, args, extra);
+    if (args[0] === 'transcript' && args[1] === 'retranscribe') {
+      traced.push(extra && extra.trace === true);
+      answer.decodings = args.includes('--from') ? { recogniser_runs: 4, second_decodings: 0, unread: 0 } : { recogniser_runs: 5, second_decodings: 1, unread: 0 };
+    } else if (extra && extra.trace) traced.push(step);
+    return answer;
+  };
+  const publicItem = { ...PRIVATE_ITEM, id: 'RM05', private: undefined, title: 'T', attribution: 'A', tests: ['#678'] };
+  const report = campaign.investigate(publicItem, FILE, tracing, { folder: scratch(t), copyFile: () => {}, exists: () => true });
+  assert.deepEqual(traced, [true, true], 'the whole and the shifted retranscription, and no other step');
+  assert.deepEqual(report.measurements.transcription.decodings, { recogniser_runs: 5, second_decodings: 1, unread: 0 });
+  assert.deepEqual(report.measurements.shifted_transcription.decodings, { recogniser_runs: 4, second_decodings: 0, unread: 0 });
+  const summary = campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
+    setup: { passed: true, findings: [] }, items: [{ id: 'RM05', measurements: report.measurements, verdict: { passed: true, findings: [] } }] });
+  assert.match(summary, /^- RM05: 1 second decoding\(s\) in 5 recogniser run\(s\) \(whole run\); 0 second decoding\(s\) in 4 recogniser run\(s\) \(seams shifted\)$/m);
+  assert.deepEqual(campaign.privateReport({ ...report, id: 'P01' }).measurements.transcription.decodings, { recogniser_runs: 5, second_decodings: 1, unread: 0 },
+    'a private item keeps the counts: they are numbers');
+  const untraced = campaign.investigate(publicItem, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true });
+  assert.equal(untraced.measurements.transcription.decodings, null, 'a run without strace says so');
+  assert.doesNotMatch(campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
+    setup: { passed: true, findings: [] }, items: [{ id: 'RM05', measurements: untraced.measurements, verdict: { passed: true, findings: [] } }] }), /second decoding/);
+});
+
+test('the hosted campaign traces the recogniser with the runner\'s strace (#678, Q7)', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '..', '..', '.github', 'workflows', 'p14-real-media.yml'), 'utf8');
+  const step = workflow.slice(workflow.indexOf('- name: Run the campaign'), workflow.indexOf('- name: Measure quick against watched'));
+  assert.match(step, /sudo apt-get install --yes --no-install-recommends strace/);
+  assert.match(step, /--strace "\$\(command -v strace\)"/);
+});
+
 test('the watch report carries every screen change the candidates step read, by time and reasons, once (not only the listed ones)', (t) => {
   const { run } = standIn();
   const many = (step, args, extra) => {

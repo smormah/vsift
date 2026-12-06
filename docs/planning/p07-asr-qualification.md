@@ -295,7 +295,7 @@ chunk with `r0-v1`'s arguments and decodes a chunk the loop rule flags once more
   4.06% (5 of 123), critical-term recall 33 of 35, F08 61.53%, and the noisy-speech set 4.90%, 5.33%, 4.47% and 7.24%
   with the same terms. A chunk the rule does not flag decodes exactly as before.
 - **Windows** ran on an AMD EPYC 9V45, not the 7763 of the `r0-v1` runs. One chunk was decoded twice: `base_q5_1`'s
-  noise-only clip at 10 dB (no speech), whose kept answer is the one word every other run wrote there. No speech clip was
+  noise-only clip at 10 dB (`noise-only-snr10.m4a`, no speech), whose kept answer is the one word every other run wrote there. No speech clip was
   decoded twice. Clean pooled 4.06% and the 10 dB level's 41 of 49 terms (EN04 "K-204" missed) differ from the `r0-v1`
   runs (3.25%, 42 of 49) and equal the `-mc 0` run 47573206684 on an AMD EPYC 9V74: the CPU, not the profile.
 

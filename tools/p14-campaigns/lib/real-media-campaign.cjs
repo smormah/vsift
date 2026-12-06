@@ -67,6 +67,44 @@ function runnerIdentity(source) {
 }
 
 /**
+ * The two arguments that make a whisper-cli run a chunk's second decoding
+ * (decoding profile `r0-v2`, #678; `SECOND_DECODING_ARGUMENTS` in
+ * crates/vsift-infrastructure/src/whisper_cli.rs), as strace prints them in an
+ * argument list. The first decoding of every chunk never carries `-et`.
+ */
+const SECOND_DECODING_MARK = '"-et", "2.80"';
+
+/**
+ * How many times a traced step ran the recogniser, and how many of those runs
+ * were a chunk's second decoding (#678, Q7), read from an
+ * `strace -f -e trace=execve` log of the step. It is the tool-side evidence
+ * that an item's chunks were never decoded twice: a chunk the reading rule does
+ * not flag is decoded once with r0-v1's arguments. Which of the two answers a
+ * second decoding kept is decided inside vsift and is not visible here.
+ *
+ * Only the executable's base name and the presence of the two arguments are
+ * read; no path, argument value or environment leaves the function. A call
+ * that failed (`= -1`) is not counted. An argument list strace cut short
+ * (`...]`) cannot show whether it held the mark: it is counted as unread, and
+ * an unread count above zero makes the second-decoding count a lower bound.
+ * @param {string} trace the strace log
+ * @param {string} whisperName the base name of the configured whisper-cli
+ * @returns {{ recogniser_runs: number, second_decodings: number, unread: number }}
+ */
+function countDecodings(trace, whisperName) {
+  const counted = { recogniser_runs: 0, second_decodings: 0, unread: 0 };
+  for (const line of trace.split('\n')) {
+    const call = /execve\("([^"]*)", \[(.*)$/.exec(line);
+    if (!call || /\)\s*=\s*-1\b/.test(line)) continue;
+    if (path.posix.basename(call[1]) !== whisperName && path.win32.basename(call[1]) !== whisperName) continue;
+    counted.recogniser_runs += 1;
+    if (call[2].includes(SECOND_DECODING_MARK)) counted.second_decodings += 1;
+    else if (!/^(?:"(?:[^"\\]|\\.)*"(?:, )?)*\]/.test(call[2])) counted.unread += 1;
+  }
+  return counted;
+}
+
+/**
  * One revision's segments as times, chunk and a digest of the text (#486): two
  * runs can then be compared segment by segment from their reports alone,
  * without any transcript text leaving the run. The digest is the first 16 hex
@@ -396,9 +434,12 @@ function investigate(item, file, run, where) {
   report.measurements.labelled_change_recall = changes.length > 0 ? labelled.bracketed_share : null;
   report.checks.candidates = { passed: visualFindings.length === 0, findings: visualFindings };
 
-  const first = record(at('transcript retranscribe (whole)', ['transcript', 'retranscribe', session]));
+  // #678 (Q7): both retranscriptions are traced when the run has strace, so
+  // the report says how many chunks were decoded a second time (`decodings`,
+  // null when not traced).
+  const first = record(at('transcript retranscribe (whole)', ['transcript', 'retranscribe', session], { trace: true }));
   const revisionA = summariseRevision(first);
-  report.measurements.transcription = revisionA ? { ...revisionA, seconds: first.seconds, real_time_factor: first.seconds / (durationUs / SECOND) } : null;
+  report.measurements.transcription = revisionA ? { ...revisionA, seconds: first.seconds, real_time_factor: first.seconds / (durationUs / SECOND), decodings: first.decodings || null } : null;
 
   if (revisionA) {
     const a = allSegments(at, session, revisionA.revision_id, durationUs);
@@ -412,10 +453,10 @@ function investigate(item, file, run, where) {
     const shiftUs = shiftPoint(a.segments, durationUs);
     report.measurements.shift_us = shiftUs;
     const shifted = shiftUs !== null
-      ? record(at('transcript retranscribe (seams shifted)', ['transcript', 'retranscribe', session, '--from', String(shiftUs), '--to', String(durationUs)]))
+      ? record(at('transcript retranscribe (seams shifted)', ['transcript', 'retranscribe', session, '--from', String(shiftUs), '--to', String(durationUs)], { trace: true }))
       : null;
     const revisionB = summariseRevision(shifted);
-    report.measurements.shifted_transcription = revisionB ? { ...revisionB, seconds: shifted.seconds } : null;
+    report.measurements.shifted_transcription = revisionB ? { ...revisionB, seconds: shifted.seconds, decodings: shifted.decodings || null } : null;
     report.measurements.transcript_get = { pages: a.pages, seconds: a.seconds, segments: a.segments.length };
     const coverage = a.first && a.first.json && a.first.json.data ? a.first.json.data.transcript_coverage : null;
     const coverageFindings = checks.coverageProblems(coverage, a.first && a.first.json ? a.first.json.status : null);
@@ -871,6 +912,12 @@ function markdown(run) {
     .filter((item) => item.measurements && item.measurements.repetition_suspected && item.measurements.repetition_suspected.ranges.length > 0)
     .map((item) => `- ${item.id}: repetition suspected in ${item.measurements.repetition_suspected.ranges.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ')} (${item.measurements.repetition_suspected.segments} segments)`);
   if (repetitionLines.length > 0) lines.push('', ...repetitionLines);
+  // #678 (Q7): one line per traced item, the recogniser runs of both retranscriptions.
+  const traced = (counted) => (counted ? `${counted.second_decodings} second decoding(s) in ${counted.recogniser_runs} recogniser run(s)${counted.unread > 0 ? `, ${counted.unread} unread` : ''}` : 'not traced');
+  const decodingLines = run.items
+    .filter((item) => item.measurements && item.measurements.transcription && item.measurements.transcription.decodings)
+    .map((item) => `- ${item.id}: ${traced(item.measurements.transcription.decodings)} (whole run); ${traced(item.measurements.shifted_transcription && item.measurements.shifted_transcription.decodings)} (seams shifted)`);
+  if (decodingLines.length > 0) lines.push('', ...decodingLines);
   const watched = run.items.filter((item) => item.measurements && item.measurements.watch);
   if (watched.length > 0) {
     lines.push('', '## `vsift <video>`', '', '| Item | Wall time (RTF) | Outcome | Screen changes found | Listed (settled screens) | Listed by reason | Frames written (bytes) |', '| --- | --- | --- | --- | --- | --- | --- |');
@@ -889,4 +936,4 @@ function markdown(run) {
   return lines.join('\n');
 }
 
-module.exports = { allSegments, WATCH_MAX_FRAMES, watchItem, takeChanges, KEPT_CROPS_PER_ITEM, KEPT_CROPS_PER_RUN, MAX_KEPT_SEGMENT_US, MAX_KEPT_SEGMENT_RANGES, RECORDED_CPU_FLAGS, mayKeepCrops, mayKeepSegments, parseKeepSegments, SECOND, setup, investigate, privateReport, markdown, measurementsOnly, shiftPoint, mediaState, runnerIdentity, segmentFingerprints };
+module.exports = { allSegments, countDecodings, SECOND_DECODING_MARK, WATCH_MAX_FRAMES, watchItem, takeChanges, KEPT_CROPS_PER_ITEM, KEPT_CROPS_PER_RUN, MAX_KEPT_SEGMENT_US, MAX_KEPT_SEGMENT_RANGES, RECORDED_CPU_FLAGS, mayKeepCrops, mayKeepSegments, parseKeepSegments, SECOND, setup, investigate, privateReport, markdown, measurementsOnly, shiftPoint, mediaState, runnerIdentity, segmentFingerprints };

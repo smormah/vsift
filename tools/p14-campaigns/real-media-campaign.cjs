@@ -12,6 +12,7 @@
 //   node real-media-campaign.cjs --vsift <exe> --media <dir> --work <dir>
 //     --ffmpeg <exe> --ffprobe <exe> --whisper <exe> --model <file>
 //     [--item RMnn]... [--manifest <file>] [--available-only] [--keep-segments RMnn:<from>-<to>]...
+//     [--strace <exe>]
 //   node real-media-campaign.cjs --vsift <exe> --private-manifest <file> --work <dir>
 //     --ffmpeg <exe> --ffprobe <exe> --whisper <exe> --model <file> [--item Pnn]...
 //
@@ -34,6 +35,12 @@
 // reported by measurements and failure codes only: no title, name, file name or
 // text reaches a report or a log line, and no listening clip is kept.
 //
+// With --strace (Linux; #678, Q7) both retranscriptions of each item run under
+// `strace -f --seccomp-bpf -e trace=execve`, and the report counts the
+// recogniser runs and the second decodings among them (`decodings`). The trace
+// is read and deleted as soon as the step ends: it is never kept or uploaded.
+// Only exec calls stop the traced process, so the step's timing barely moves.
+//
 // Node.js 22, no dependency.
 
 const childProcess = require('node:child_process');
@@ -50,7 +57,7 @@ const REPOSITORY = path.resolve(__dirname, '..', '..');
 function parse(argv) {
   const options = { items: [], keepSegments: [], manifest: path.join(__dirname, 'real-media', 'manifest.json'), privateManifest: null, availableOnly: false };
   const names = { '--vsift': 'vsift', '--media': 'media', '--work': 'work', '--ffmpeg': 'ffmpeg', '--ffprobe': 'ffprobe',
-    '--whisper': 'whisper', '--model': 'model', '--manifest': 'manifest', '--private-manifest': 'privateManifest' };
+    '--whisper': 'whisper', '--model': 'model', '--manifest': 'manifest', '--private-manifest': 'privateManifest', '--strace': 'strace' };
   for (let index = 0; index < argv.length; index += 2) {
     const flag = argv[index];
     if (flag === '--available-only') {
@@ -65,7 +72,7 @@ function parse(argv) {
     else if (names[flag]) options[names[flag]] = value;
     else throw new Error(`unknown option ${flag}`);
   }
-  const required = ['vsift', 'work', 'ffmpeg', 'ffprobe', 'whisper', 'model', ...(options.privateManifest ? ['privateManifest'] : ['media'])];
+  const required = ['vsift', 'work', 'ffmpeg', 'ffprobe', 'whisper', 'model', ...(options.privateManifest ? ['privateManifest'] : ['media']), ...(options.strace ? ['strace'] : [])];
   for (const key of required) {
     if (!options[key] || !path.isAbsolute(options[key])) throw new Error(`--${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)} must be an absolute path`);
   }
@@ -99,23 +106,43 @@ function readCpuinfo() {
   }
 }
 
-/** Runs `vsift` with the run's per-user folders and returns its answer, timed. */
-function runner(vsift, user, log) {
+/**
+ * Runs `vsift` with the run's per-user folders and returns its answer, timed.
+ * A step asked to be traced runs under strace when the run has `tracing`
+ * (#678, Q7); its answer then carries `decodings`, and the trace file is
+ * deleted before the step returns.
+ */
+function runner(vsift, user, log, tracing = null) {
   const env = { ...process.env, LOCALAPPDATA: user, APPDATA: path.join(user, 'roaming'), XDG_CONFIG_HOME: path.join(user, 'config'),
     XDG_CACHE_HOME: path.join(user, 'cache'), XDG_DATA_HOME: path.join(user, 'data'), HOME: user };
-  return (step, args, { root = null, input = undefined } = {}) => {
+  let traces = 0;
+  return (step, args, { root = null, input = undefined, trace = false } = {}) => {
     const full = [...(root ? ['--session-root', root] : []), ...args, '--json'];
+    const traceFile = trace && tracing ? path.join(user, `trace-${(traces += 1)}.log`) : null;
+    const [executable, argv] = traceFile
+      ? [tracing.strace, ['-f', '-qq', '--seccomp-bpf', '-e', 'trace=execve', '-s', '512', '-o', traceFile, '--', vsift, ...full]]
+      : [vsift, full];
     const started = process.hrtime.bigint();
-    const result = childProcess.spawnSync(vsift, full, { encoding: 'utf8', env, input, maxBuffer: 1 << 29, timeout: STEP_TIMEOUT_MS, windowsHide: true });
+    const result = childProcess.spawnSync(executable, argv, { encoding: 'utf8', env, input, maxBuffer: 1 << 29, timeout: STEP_TIMEOUT_MS, windowsHide: true });
     const seconds = Number(process.hrtime.bigint() - started) / 1e9;
+    let decodings;
+    if (traceFile) {
+      try {
+        decodings = campaign.countDecodings(fs.readFileSync(traceFile, 'utf8'), path.basename(tracing.whisper));
+      } catch {
+        decodings = undefined;
+      }
+      fs.rmSync(traceFile, { force: true });
+    }
     let json = null;
     try {
       json = JSON.parse(result.stdout);
     } catch {
       json = null;
     }
-    log(`  ${step}: exit ${result.status} in ${seconds.toFixed(1)} s${json && json.error ? ` (${json.error.code})` : ''}`);
-    return { step, exit: result.status, seconds, json };
+    const counted = decodings ? `, ${decodings.second_decodings} second decoding(s) in ${decodings.recogniser_runs} recogniser run(s)` : '';
+    log(`  ${step}: exit ${result.status} in ${seconds.toFixed(1)} s${json && json.error ? ` (${json.error.code})` : ''}${counted}`);
+    return { step, exit: result.status, seconds, json, ...(decodings ? { decodings } : {}) };
   };
 }
 
@@ -141,7 +168,7 @@ function main() {
   const user = path.join(runFolder, 'user');
   fs.mkdirSync(user);
   const versionLine = childProcess.spawnSync(options.vsift, ['--version'], { encoding: 'utf8' }).stdout.trim();
-  const run = runner(options.vsift, user, log);
+  const run = runner(options.vsift, user, log, options.strace ? { strace: options.strace, whisper: options.whisper } : null);
   log('setup');
   const result = {
     binary: { version: versionLine, sha256: sha256(options.vsift) },
