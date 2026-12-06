@@ -338,7 +338,9 @@ systems, and a frame read alone and in a run of eight gave the same lines.
 frame in run 47216675113 and 2.12 s in run 47221649528, so a comparison holds only within one run; the numbers above
 are each from one run.
 
-## Note of 2026-12-05: the default threads stay two and fit the root (0.4.1, story Q8; L-271)
+## Note of 2026-12-05: the default threads stay two and fit the root (0.4.0, story Q8; L-271)
+
+Story Q8 was planned for `0.4.1`; the planner brought it into `0.4.0` on 2026-12-06, at the cut of `0.4.0-rc.1`.
 
 Why: a reading's time is the cost a user notices first ([L-271](../planning/known-limits.md#l-271)), and story Q8
 aimed at 30% faster with the same output. On a six-core machine (LOKI, 5 Dec 2026, one session, three rounds a build),
@@ -366,7 +368,7 @@ threads, or the root's whole capacity when that is smaller (`vsift_domain::scree
 - **Why not a rule on the machine:** the standard library counts hardware threads, not physical cores. A rule on
   hardware threads would slow the many machines of two cores and four threads, and a rule at eight or more would miss
   six-core machines like LOKI and still catch four-core, eight-thread ones. Counting physical cores needs platform code
-  or a new dependency, so it is the open lever for thread count (L-271), not part of `0.4.1`.
+  or a new dependency, so it is the open lever for thread count (L-271), not part of Q8.
 - **A later rule should leave a unit free on a desktop root:** admission is taken a batch of eight frames at a time. A
   reading that held every unit would answer `BUSY` to a `frame get`, crop or clip for a whole batch, 15 to 25 s, longer
   than the CLI's two automatic retries. An assistant often runs those beside `ocr`.
@@ -376,7 +378,7 @@ threads, or the root's whole capacity when that is smaller (`vsift_domain::scree
   stop does: what was read is committed and the batch's frames stay pending (`partial`, `stopped` `engine_failed`).
   This was the answer before, at any thread count, and a test now pins it (L-278). Only a first batch not admitted
   fails with `BUSY`.
-- **Before 0.4.1** a root of one unit refused an `ocr` call that named no threads (`RESOURCE_LIMIT`), because the fixed
+- **Before 0.4.0** a root of one unit refused an `ocr` call that named no threads (`RESOURCE_LIMIT`), because the fixed
   default of two exceeded it. The default now fits the root.
 
 **Not taken: reading each identical line once.** A line image byte-identical to one already read in the same runner

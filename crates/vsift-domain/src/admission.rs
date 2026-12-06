@@ -43,11 +43,11 @@ const UNKNOWN_PARALLELISM_THREADS: NonZeroU16 = match NonZeroU16::new(4) {
 /// Inference threads of an OCR reading that names none: two, so a reading
 /// and a frame extraction fit a desktop root together.
 ///
-/// Q8 (0.4.1) measured more and kept two. Three and four threads were slower
+/// Q8 (0.4.0) measured more and kept two. Three and four threads were slower
 /// than two on hosted four-thread runners of two physical cores, and four was
 /// 21 to 24% faster only on a six-core machine. A machine's physical cores are
 /// not known without platform code, so the default does not follow the machine
-/// (ADR 0030, the 0.4.1 note; known limit L-271).
+/// (ADR 0030, the note of 2026-12-05; known limit L-271).
 pub const SCREEN_TEXT_THREADS: NonZeroU16 = match NonZeroU16::new(2) {
     Some(threads) => threads,
     None => NonZeroU16::MIN,
@@ -56,7 +56,7 @@ pub const SCREEN_TEXT_THREADS: NonZeroU16 = match NonZeroU16::new(2) {
 /// The default inference threads, and so the admission weight of every
 /// read, of an `ocr` or `clocks` call on a root of `capacity`:
 /// [`SCREEN_TEXT_THREADS`], or the root's whole capacity when it is smaller,
-/// so the default always fits the root it runs in. Before 0.4.1 a root of one
+/// so the default always fits the root it runs in. Before 0.4.0 a root of one
 /// unit refused every `ocr` call that named no threads.
 ///
 /// Unlike a recognizer's threads the count is not part of what is read:
@@ -339,7 +339,7 @@ mod tests {
         Ok(())
     }
 
-    /// Q8 (0.4.1): two threads, and never more than the root's capacity.
+    /// Q8 (0.4.0): two threads, and never more than the root's capacity.
     #[test]
     fn screen_text_threads_are_two_and_fit_the_root() -> Result<(), &'static str> {
         let capacity = |value| NonZeroU16::new(value).ok_or("zero");

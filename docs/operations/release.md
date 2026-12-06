@@ -4227,3 +4227,166 @@ Dispatch the second `P14 published artifacts` only after the first has finished,
 **What this run showed about the steps, for the next stable version.** (1) **A minor release from a release branch needed no step the planning page did not say:** the `guard`, the re-check after the approval and the delta check accepted a tag on `release/0.3.x` with the fourth candidate's tag as its ancestor. (2) **Every hosted check could run on the tag:** the journeys needed no newer driver from `main` this time. (3) **A failing check is a finding before it is re-run:** the issue (#655) was filed on the maintainer's yes, the planner read the failure as a test defect, and only then was the one job run again. (4) **`P13 managed smoke`'s upgrade job can start only from `0.2.2`,** because its test names the earlier release's pins in its code; the start from the previous release is a follow-up for `main`. (5) **Dispatch a workflow once and wait for its run id:** six dispatches of `P14 scan reading` were made within three minutes while a poll could not reach GitHub; one is the run of record, two extras finished and four were cancelled.
 
 **What was not tried, and is not shown.** The long runs and the agent batches on the release's own tag (waived for `0.3.0-rc.4` or for `0.3.0`, and carried by the recorded delta); `P14 compatibility` and the upgrade from `0.1.0` on the stable tag; `P13 managed smoke`'s upgrade from `0.2.4`; and everything the release ships untried: the adversarial evidence of the worker host's isolation (RQ-14), Windows Smart App Control, a clean machine and a Mac (RQ-17; the clean-machine try-out on LOKI comes after this release).
+
+### 6.29 The release candidate `0.4.0-rc.1`: the cut, the numbers and the command lines (the first candidate of `0.4.0`; cut 2026-12-06)
+
+**Status when written: cut, not branched, not tagged, not published.** This section was written before the candidate existed anywhere but in the pull request that cuts it; nothing in it has been run. It is **6.18's steps 1 to 3 (the nightly precondition, the cut, the long runs) with this candidate's numbers, on 6.24's pattern**, which is the record of the last cut of a new minor release and the model for this one (6.24's steps 0 to 9 are followed in the same order; this section lists what differs and every command line that carries a number). The command lines are Git Bash (in PowerShell too, with one caret: `"$t^{commit}"`. PowerShell passes `^` to git unchanged, so a doubled caret makes git print the tag's parent commit; only `cmd.exe` needs it doubled). 6.3 (a candidate), 6.4 (the checks of a publish), 6.5 (if something goes wrong) and 6.8 (the release branch) are unchanged. **What differs from 6.24:** this is the first candidate of the next minor release, so it **makes a new release line, `release/0.4.x`, and keeps `release/0.3.x`** (step 3); **step 0 reads the rulesets and the `release` environment** again before the new branch is made; and the window is the monthly round with this release's own runs (step 7: the real-media round with its speaker cases, the managed installs with the new `speech_small` group, and `vsift mcp`'s start bound in `CI`). The plan for the release is [`release-0.4.0.md`](../planning/release-0.4.0.md). Nothing is announced. **No npm write and no dispatch was made for this section;** the dist-tags, the tag commits, the branches and the rulesets below were read on 2026-12-05, and the integrity values of the earlier versions are read at step 0 and written down there, not here.
+
+**What the candidate is.** `0.4.0-rc.1` is `main` at the merge of the pull request whose title starts "The release candidate 0.4.0-rc.1" (the version strings, the plan, this section, the ledger and the register), on top of `main` at `f31f0d2d5cdc7f5ec435d18373cc68fedff2dcdf` (the merge of #683, story Q8, in `0.4.0` by the planner's decision of 2026-12-06) or later, and never on Q7's #681 (`0.4.1`). It carries every pull request merged to `main` since the records of `0.3.0` (`0dbd339c`), and the four test-only pull requests `release/0.3.x` did not take (the plan's table names each): `vsift mcp` with speaker labels and names, speaker labels on a whole recording, only reviewed models registered, the larger speech model and its `speech_small` group, search by part of an identifier, recogniser loops flagged, `ocr` and `clocks` on a root of one unit (Q8), the README, the OCR timing measurement and the speakers mode of `P14 real media`. **It does not carry** labelling inside the job (#676), name suggestions from on-screen text (#677), the detection cap (#667), the prevention part of #678, #670 to #674, or anything of #188; #668 was closed as not planned. **The skill changed in the cycle,** so the agent-trial freeze is the one committed at the cut: Q2's development freeze, whole-freeze digest `99088d63ec8e74fc1bd411178c7fcca34b609712af4796ee1a962d914114f534`, which `CUT_FREEZE_SHA256` in `tools/vsift-agent-trials/tests/committed_freeze.rs` pins ([`trials.md`](../agents/trials.md), "The freeze of `0.4.0-rc.1`").
+
+**The numbers (read 6.24 and 6.18 with this table).**
+
+| | 6.24 (`0.3.0-rc.1`, 2026-11-24) | This candidate (6.29) |
+| --- | --- | --- |
+| The version, the tag | `0.3.0-rc.1`, `v0.3.0-rc.1` | **`0.4.0-rc.1`, `v0.4.0-rc.1`** (annotated, message `VSift 0.4.0-rc.1`, as every earlier tag) |
+| The commit to tag | the merge commit of "The release candidate 0.3.0-rc.1" on `main`, which is also the head of the new `release/0.3.x` | the merge commit of the pull request whose title starts **"The release candidate 0.4.0-rc.1"** on `main`, which is also the head of **the new `release/0.4.x`** |
+| The release branch before the cut | `release/0.3.x` did not exist and was created; `release/0.2.x` stayed at `709de47b4650` | **`release/0.4.x` does not exist and is created; `release/0.3.x` exists at `4fed0a5b8d9bb73b025facbbaeeb1a1bbc8ea90f` (`0.3.0`) and stays, not deleted, `Release window` not run** (step 3); `release/0.2.x` stays at `709de47b4650` |
+| The rulesets and the environment | read at step 0; nothing needed widening | **read at step 0 again:** on 2026-12-05 the two branch rulesets covered `refs/heads/release/*`, the tag ruleset `refs/tags/v*`, and the `release` environment allowed tags `v*` (below); nothing needs widening |
+| The nightly | the latest Nightly run that tested exactly that commit passed | **the same** (scheduled or dispatched; every job but `Report a failure` succeeded; none of that commit still running) |
+| What npm holds before the publish | `latest` `0.2.4`, `next` `0.2.4-rc.1` | **`latest` `0.3.0`, `next` `0.3.0-rc.4`** on all four packages (read on 2026-12-05; `0.3.0-rc.1` to `0.3.0-rc.4` are deprecated); **`0.4.0-rc.1` is on none (404)**; GitHub's latest release `v0.3.0` |
+| What the dry run's plan does | `next` from `0.2.4-rc.1` to `0.3.0-rc.1`; `latest` stays `0.2.4` | **`next` from `0.3.0-rc.4` to `0.4.0-rc.1`; `latest` stays `0.3.0`**; GitHub's latest release stays `v0.3.0` |
+| What `vsift --version` prints | `vsift 0.3.0-rc.1 (<12 digits>)` | `vsift 0.4.0-rc.1 (<the first 12 digits of the commit>)` |
+| The earlier bytes to write down | every published version's integrity values and fourteen tag commits | **every published version's integrity values (6.24 step 0's loop with `0.3.0-rc.1` to `0.3.0-rc.4` and `0.3.0` added) and nineteen tag commits** (below), read at step 0 |
+| The agent-trial freeze | `4f009d5f...`, kept; no records moved | **Q2's development freeze (`99088d63...`), kept byte for byte by the cut;** both `freeze check` runs must say `nothing frozen has changed`. **No trial records are moved:** `batch-2/` and `batch-3/` hold only the freeze (below) |
+| The upgrade baselines (`from_version`) | `0.2.4` first, then `0.2.3` | **`0.3.0` first, then `0.2.4`**; `0.3.0-rc.4`, `0.2.3` and earlier optional; `P14 local upgrade` on the tag (default `0.1.0`) |
+| The hosted runs | the quick checks, the new parts' runs, then the long runs and the monthly round as the maintainer decided | **the quick checks, this release's own runs (the real-media round in modes `campaign` and `speakers`, `P13 managed smoke` from the tag's source with the `speech_small` group, `P16 speakers end to end`, `P16 OCR runner`), then the long runs and the monthly round as the maintainer decides** (step 7) |
+| What this candidate supersedes | nothing | **nothing:** it is the first candidate of `0.4.0`; `0.3.0-rc.4` (already deprecated) stops being `next` |
+| `release-evidence --complete-for` | 17 of 20 | **17 of 20 at the cut** (below); RQ-07, RQ-08, RQ-09, RQ-11, RQ-12, RQ-15 and RQ-16 are `planned`, RQ-14 and RQ-17 `waived` and not named |
+| The next candidate, if this one is bad | `0.3.0-rc.2` | `0.4.0-rc.2`: a fix and its bump by pull request into the new `release/0.4.x`, the nightly dispatched on the branch, its head tagged (6.18 step 4; 6.25 is the model) |
+
+**The nineteen tag commits of the earlier versions** (read from the repository on 2026-12-05; the tags are annotated, and a tag's own object is not listed): the fourteen of 6.24 (`v0.2.0-rc.1` `d5792ce31db1106934233c86d0518c3ad1961e07` to `v0.2.4` `709de47b46501e30e2ca57416a94eaee877f8473`), and `v0.3.0-rc.1` `89d3ea7c98452358e412b93c950b52600b1091e4`, `v0.3.0-rc.2` `0372d2ad7baa1213b3a64db831ad1ac9890f7d62`, `v0.3.0-rc.3` `cbcca438269bf4bf72e211e32213640432f19f1c`, `v0.3.0-rc.4` `aae89e19c92097165e726281898f1f926c687fac` and `v0.3.0` `4fed0a5b8d9bb73b025facbbaeeb1a1bbc8ea90f`. No `v0.4*` tag existed, and `refs/heads/release/*` named `release/0.2.x` at `709de47b4650` and `release/0.3.x` at `4fed0a5b8d9b`. npm held `latest` `0.3.0` and `next` `0.3.0-rc.4` on all four packages and answered 404 for `vsift-cli@0.4.0-rc.1`, and GitHub's latest release was `v0.3.0`.
+
+**`release-evidence --complete-for 0.4.0-rc.1` at the cut** (run with `--commit bf16791dfddd05ee574772c3f50a99333d7eff45` on 2026-12-05, and with `--commit f31f0d2d5cdc7f5ec435d18373cc68fedff2dcdf` after the rebase on 2026-12-06; a reading, not a gate; it fails until the runs of step 7 are recorded) names 17 items: RQ-01 to RQ-06, RQ-13, RQ-18 and RQ-19, each `passed` for `0.3.0` with 50 to 239 files of its scope changed since; RQ-10, `passed` for `0.3.0-rc.4` with 123 files changed; and RQ-07, RQ-08, RQ-09, RQ-11, RQ-12, RQ-15 and RQ-16, which the cut sets to `planned` (each was `waived` for `0.3.0` by a decision whose text covers `0.3.0` and nothing later; a waived item names no version, so the check would have passed it for `0.4.0-rc.1` without a decision, [L-179](../planning/known-limits.md#l-179), and the waiver is kept in the item's `prior`). The first reading, before that change, named 10, the same ten as 6.24's. It does not name RQ-14 and RQ-17 (standing waivers, last carried to `0.3.0`; the maintainer decides whether they carry to `0.4.0`) or RQ-20. [`release-0.4.0.md`](../planning/release-0.4.0.md) says, item by item, what `0.4.0` changed in the item's scope, what the plan does and who decides; the long runs, the monthly round, the agent batches, an MCP agent trial, RQ-14 and RQ-17 are the maintainer's: run or waive.
+
+**The trial freeze and the trial records.** The skill changed in `0.4.0` (`SKILL.md`, `references/budgets.md`, `references/commands.md` and `references/resume.md` differ from `v0.3.0`), so against the freeze `0.3.0`'s batches ran under (`47b87f56...`), the `skill` component differs (`7190955a...` against `c17255f1...`). **`freeze check` does not report it as changed, and that is expected:** it compares the tree with the committed freeze, and #662 and #659 each wrote a development freeze in the same change that moved the skill (Q3's `19cd83a5...`, then Q2's `99088d63...`; the other six components are `0.3.0`'s). Nothing frozen changed after Q2's, so the cut keeps it as the final freeze of `0.4.0`, as the cut of `0.3.0-rc.1` kept #500's: both `freeze check` runs answered `nothing frozen has changed` on 2026-12-05, `batch-2/freeze.json` and `batch-3/freeze.json` are the same bytes, and `CUT_FREEZE_SHA256` is unchanged. **The records:** [`trials.md`](../agents/trials.md) moves a candidate's batch records out of `batch-2/` and `batch-3/` before the next counted batch, so that the campaign script finds no state file of another version. The last counted batches, on `0.3.0-rc.3`, are already in `batch-2-0.3.0-rc.3/` and `batch-3-0.3.0-rc.3/`, and `batch-2/` and `batch-3/` held only `freeze.json` on 2026-12-05 (listed), so nothing is moved. A batch on this candidate writes its records there, with `-Version 0.4.0-rc.1`, only on the maintainer's go (step 8).
+
+**Step 0, before the cut (the coordinator).** The pull request is merged (by the coordinator, on green, after the planner accepts it) and nothing else is cut with it. Then, in a fresh clone or a clean worktree that is not the maintainer's, with no npm login (an empty `NPM_CONFIG_USERCONFIG` and `NPM_CONFIG_GLOBALCONFIG`, two different empty files):
+
+```console
+git fetch origin --tags
+gh pr list --repo smormah/vsift --state merged --base main --search "The release candidate 0.4.0-rc.1 in:title" --json number,title,mergeCommit --jq ".[] | {number, title, commit: .mergeCommit.oid}"
+git show <the 40-digit commit>:Cargo.toml | grep -m1 "^version"
+git merge-base --is-ancestor <the 40-digit commit> origin/main && echo "on main"
+gh api "repos/smormah/vsift/commits/<the 40-digit commit>/check-runs?per_page=100" --paginate --jq ".check_runs[] | select(.name == \"CI result\") | \"\(.name): \(.status) \(.conclusion)\""
+git ls-remote origin "refs/heads/release/*" "refs/tags/v0.4*"
+for b in 2 3; do cargo run --locked -p vsift-agent-trials --bin vsift-agent-trials -- freeze check --repository . --file docs/planning/p14-agent-trials/batch-$b/freeze.json; done
+for p in vsift-cli @vsift/win32-x64 @vsift/darwin-arm64 @vsift/linux-x64; do npm view "$p" dist-tags --json; done
+for v in 0.0.0-stage 0.0.0 0.1.0 0.2.0-rc.1 0.2.0-rc.2 0.2.0-rc.3 0.2.0 0.2.1-rc.1 0.2.1-rc.2 0.2.1-rc.3 0.2.1 0.2.2-rc.1 0.2.2 0.2.3-rc.1 0.2.3 0.2.4-rc.1 0.2.4 0.3.0-rc.1 0.3.0-rc.2 0.3.0-rc.3 0.3.0-rc.4 0.3.0; do for p in vsift-cli @vsift/win32-x64 @vsift/darwin-arm64 @vsift/linux-x64; do i="$(npm view "$p@$v" dist.integrity 2>/dev/null)"; [ -n "$i" ] && echo "$p@$v $i"; done; done
+for t in v0.2.0-rc.1 v0.2.0-rc.2 v0.2.0-rc.3 v0.2.0 v0.2.1-rc.1 v0.2.1-rc.2 v0.2.1-rc.3 v0.2.1 v0.2.2-rc.1 v0.2.2 v0.2.3-rc.1 v0.2.3 v0.2.4-rc.1 v0.2.4 v0.3.0-rc.1 v0.3.0-rc.2 v0.3.0-rc.3 v0.3.0-rc.4 v0.3.0; do git show --no-patch --format="$t %H" "$t^{commit}"; done
+npm view vsift-cli@0.4.0-rc.1 version
+gh api repos/smormah/vsift/releases/latest --jq .tag_name
+```
+
+Expect `version = "0.4.0-rc.1"`, `on main`, `CI result: completed success` (wait for it if it is still running: the branch ruleset refuses to create a branch at a commit whose `CI result` has not passed), `ls-remote` printing `refs/heads/release/0.2.x` at `709de47b4650` and `refs/heads/release/0.3.x` at `4fed0a5b8d9b` and nothing else (no `release/0.4.x`, no `v0.4*` tag), `nothing frozen has changed` twice, `{ latest: '0.3.0', next: '0.3.0-rc.4' }` four times (any other answer means something was published or moved since 2026-12-05: stop), the integrity values written down (the file the coordinator keeps; step 7 compares against it), the nineteen commits of the list above, a 404 for `0.4.0-rc.1` and `v0.3.0` from the last command. Take the pull request whose title starts with "The release candidate 0.4.0-rc.1", whose base is `main` and whose commit shows that version.
+
+**Step 0 also reads the rulesets and the `release` environment** (as 6.24, because the cut makes a new branch line; read-only, nothing is changed):
+
+```console
+gh api repos/smormah/vsift/rulesets --jq ".[] | \"\(.id) \(.name) \(.target) \(.enforcement)\""
+for id in $(gh api repos/smormah/vsift/rulesets --jq ".[].id"); do gh api repos/smormah/vsift/rulesets/$id --jq "\"\(.id) \(.name): include=\(.conditions.ref_name.include) exclude=\(.conditions.ref_name.exclude) rules=\([.rules[].type] | join(\",\"))\""; done
+gh api repos/smormah/vsift/environments/release --jq .deployment_branch_policy
+gh api repos/smormah/vsift/environments/release/deployment-branch-policies --jq ".branch_policies[] | \"\(.type) \(.name)\""
+```
+
+Expect, as read on 2026-12-05 for this section: `25284873 release branches: changes` (branch, active) with `include=["refs/heads/release/*"]` and the rules `non_fast_forward`, `pull_request` and `required_status_checks`; `25284869 release branches: creation` (branch, active) with `include=["refs/heads/release/*"]` and the rules `creation` and `deletion` (together the five rule types of 6.2 step 8 that the `guard` job asks for on `release/0.4.x`); `24325516 release tags` (tag, active) whose `include` holds `refs/tags/v*` (and the engine tags `whisper-cli-macos-v*`, `whisper-cli-windows-v*`, `ffmpeg-macos-v*` and `ocr-runner-v*`) with the rules `deletion`, `non_fast_forward`, `creation` and `update`; `{"custom_branch_policies":true,"protected_branches":false}`; and `tag v*` among the environment's policies. **If a ruleset or the environment names `release/0.3.x` or `v0.3*` only,** widening it is the maintainer's administrator step, before step 3; nothing else is changed, and the coordinator never changes a ruleset or the environment.
+
+**Step 1, the nightly of exactly that commit (6.18 step 1; 6.24 step 1 with the version).** If `git rev-parse origin/main` still prints the commit, dispatch the nightly on `main` (`gh workflow run nightly.yml --repo smormah/vsift --ref main`); if `main` has moved on, do step 3 first and dispatch it on the new `release/0.4.x` (`--ref release/0.4.x`), whose head is the commit. List with `gh run list --repo smormah/vsift --workflow nightly.yml --commit <the 40-digit commit> --json databaseId,event,status,conclusion,startedAt,url` and watch with `gh run watch <the run id> --repo smormah/vsift --exit-status`. A failure stops the cut (governance rule 14: the issue first, the fix on `main` by pull request, and a cut from the fixed commit; no new bump is needed: `main` still carries `0.4.0-rc.1`). A scheduled nightly (02:41 UTC) counts when it tests that commit.
+
+**Step 2, choose the commit (6.18 step 2.2).** The merge commit of step 0, whose nightly passed in step 1; check once more that `gh run list ... --commit <the 40-digit commit> --json event,status,conclusion --jq ".[]"` lists a `success` as the newest run and nothing `in_progress` or `queued`.
+
+**Step 3, make the new release branch (6.18 step 2.3; the maintainer's administrator login or bypass, as for `release/0.3.x`).** **The cut makes a new line and deletes nothing.** 6.18 step 2.3 deletes "a previous window's" branch of the same line before making it again; `release/0.3.x` is another line. It holds the stable release `0.3.0` and is where a hot fix of `0.3.x` is made (6.18, "A hot fix": on the branch of the version it fixes) until the stable release `0.4.0` is published: `latest` is `0.3.0` until then, and `SECURITY.md` says that `0.3.0` receives security fixes until then. So neither `Release window` nor `git push origin --delete release/0.3.x` is run here; whether and when `release/0.3.x` (and `release/0.2.x`) go after the stable release `0.4.0` is the maintainer's decision, in that release's records.
+
+```console
+git push origin <the 40-digit commit>:refs/heads/release/0.4.x
+git ls-remote origin "refs/heads/release/*"
+```
+
+The last line prints `refs/heads/release/0.2.x` at `709de47b4650`, `refs/heads/release/0.3.x` at `4fed0a5b8d9b` and `refs/heads/release/0.4.x` at the commit. From now on every direct push to `release/0.4.x` is refused ("Changes must be made through a pull request"): window fixes, bumps and records reach it by pull request only. If the creation is refused, read step 0's rulesets again (a `CI result` still running, or a ruleset that does not include `refs/heads/release/*`) and tell the maintainer.
+
+**Step 4, tag the commit (6.18 step 2.4; 6.3 step 2; the maintainer):**
+
+```console
+git tag -a v0.4.0-rc.1 -m "VSift 0.4.0-rc.1" <the 40-digit commit>
+git push origin v0.4.0-rc.1
+git show --no-patch --format="%H" "v0.4.0-rc.1^{commit}"
+git fetch origin && git merge-base --is-ancestor <the 40-digit commit> origin/release/0.4.x && echo "on the release branch"
+```
+
+The third line prints the commit written down. A wrong tag before anything is published may be moved (`git push origin :refs/tags/v0.4.0-rc.1`, fix, push again); never after step 6.
+
+**Step 5, the dry run on the tag (6.18 step 2.5):**
+
+```console
+gh workflow run release.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f dry_run=true
+gh run list --repo smormah/vsift --workflow release.yml --limit 3 --json databaseId,headBranch,headSha,event,status,conclusion,url
+gh run download <the run id> --repo smormah/vsift --name publish-plan --dir plan-dry
+```
+
+Pick the run whose `headBranch` is `v0.4.0-rc.1` and whose `headSha` is the commit. The `guard` job answers within a minute: the ref, that the commit is on `release/0.4.x` (the workspace version `0.4.0-rc.1` names that branch), the branch's rule types and the nightly. Its **Publish plan** must read "Version `0.4.0-rc.1` (release candidate), npm dist-tag `next`, Git tag `v0.4.0-rc.1`", the commit, `workflow_dispatch` on `refs/tags/v0.4.0-rc.1`, and for each of the four packages **`next` from `0.3.0-rc.4` to `0.4.0-rc.1` and `latest` staying `0.3.0`**; `plan-dry/release-notes.md` says "VSift 0.4.0-rc.1 is a release candidate ...". Anything else: do not publish; tell the maintainer.
+
+**Step 6, the publish (the maintainer approves):**
+
+```console
+gh workflow run release.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f dry_run=false
+```
+
+Pick the run as in step 5, download its plan into `plan-publish` and compare: `diff plan-dry/attestation-subjects.sha256 plan-publish/attestation-subjects.sha256 && diff plan-dry/release-assets.sha256 plan-publish/release-assets.sha256 && echo "the same bytes as the dry run"`. Then **the maintainer** reviews the deployment and approves `release`; the coordinator never does. After the approval the `publish` job asks the `guard`'s questions again, publishes the four packages under `next` and reads `next` back every 30 seconds for up to 20 minutes. If it runs out of time with the packages published, **Re-run failed jobs** finishes it (6.5). **Write down the run id of this publish: `P14 verify release` reads its `publish-plan` artifact, which `release.yml` keeps for seven days (`retention-days: 7`), so a run later than seven days after the publish has nothing to read.**
+
+**Step 7, check it from outside, then the hosted runs.** **No sooner than 15 minutes after the publish job ends** (6.4, #618). From a shell with no npm login and a folder of its own: the four `npm view <package> dist-tags` print **`{ latest: '0.3.0', next: '0.4.0-rc.1' }` four times** and `npm view vsift-cli version` prints `0.3.0`; **the values written down at step 0 are unchanged** (the loop of step 0 prints the same lines) and so are the nineteen tag commits (step 0's `for t in ...` line). Then 6.24 step 7's `rc-check` lines with this version:
+
+```console
+mkdir rc-check && cd rc-check && echo '{"private": true}' > package.json
+npm install vsift-cli@next
+npm audit signatures
+npx vsift --version
+gh release view v0.4.0-rc.1 --repo smormah/vsift --json isPrerelease,isDraft,assets --jq "{isPrerelease, isDraft, assets: (.assets | length)}"
+gh api repos/smormah/vsift/releases/latest --jq .tag_name
+```
+
+`npm audit signatures` reports verified signatures and attestations; `npx vsift --version` prints `vsift 0.4.0-rc.1 (<the first 12 digits of the commit>)`; the installed skill equals the tag's (`diff -r skills/vsift rc-check/node_modules/vsift-cli/skills/vsift` from a checkout of the tag prints nothing); `gh release view` prints `isPrerelease` true, `isDraft` false and ten assets, and the last command **`v0.3.0`** (if it prints `v0.4.0-rc.1`: `gh release edit v0.4.0-rc.1 --repo smormah/vsift --latest=false`, then `gh release edit v0.3.0 --repo smormah/vsift --latest`). Every `gh attestation verify` is 6.4's with `--source-ref refs/tags/v0.4.0-rc.1`, `--signer-workflow smormah/vsift/.github/workflows/release.yml` and `--deny-self-hosted-runners`.
+
+**The hosted runs** (the coordinator; each one dispatch, **on the tag**, once, on this candidate's published bytes or its source; nothing from `0.3.0`'s runs is reused, and **none runs on the maintainer's machine**). The quick checks first; **`P14 verify release` (RQ-19) is dispatched within seven days of the publish, the same day if possible:**
+
+```console
+gh workflow run p14-verify-release.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f version=0.4.0-rc.1
+gh workflow run p14-journeys.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f version=0.4.0-rc.1
+gh workflow run p13-managed-smoke.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f published_version=0.4.0-rc.1
+gh workflow run p14-published-artifacts.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f version=0.4.0-rc.1 -f from_version=0.3.0
+gh workflow run p14-published-artifacts.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f version=0.4.0-rc.1 -f from_version=0.2.4
+```
+
+Dispatch the second `P14 published artifacts` only after the first has finished. `P14 verify release` must say `next 0.4.0-rc.1, latest 0.3.0` for each package and `pre-release true, GitHub's latest release v0.3.0`. `P14 journeys` (RQ-05) must pass on all three systems. `P13 managed smoke` with `published_version` (RQ-06) installs with the published binary on Ubuntu only, so **this release's own parts are checked from the tag's source** and by their own runs:
+
+```console
+gh workflow run p13-managed-smoke.yml --repo smormah/vsift --ref v0.4.0-rc.1
+gh workflow run p16-speakers-e2e.yml --repo smormah/vsift --ref v0.4.0-rc.1
+gh workflow run p16-ocr-runner.yml --repo smormah/vsift --ref v0.4.0-rc.1
+gh workflow run p14-real-media.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f mode=campaign
+gh workflow run p14-real-media.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f mode=speakers -f items="RM06 RM11" -f control_version=0.3.0
+```
+
+The first installs and smokes the managed tools on Ubuntu (catalogue `ubuntu-24.04-x86_64-2026-12-03-r10`), Windows x64 (`windows-x86_64-2026-12-03-r8`) and macOS arm64 (`macos-arm64-2026-12-03-r5`), with the `ocr`, `speakers` and **`speech_small`** ("Managed install with the larger speech model") jobs on all three and the online-links jobs; its upgrade job starts from `0.2.2`, as 6.28 found. `P16 speakers end to end` and `P16 OCR runner` run the two engines on the tag. **The real-media round** builds the tag's source: `mode=campaign` runs every approved public item and reports, per item, the stretches flagged `repetition_suspected`; `mode=speakers` runs Q1's speaker cases on RM06 and RM11 (a whole recording, a cut ending inside a sentence, `--to` inside a sentence), and every row of the build under test must exit 0 with at least one label (a failure is a release blocker for #660's fix); the `0.3.0` control rows never fail the job and may be left out. **`vsift mcp`'s start bound** (ADR 0039, the planner's condition 3) is not a dispatch: it is the two `start_transcription` tests of `mcp_cli_contract.rs` in the `Quality` jobs of `CI` on Windows, Linux and macOS, read from the `CI` run of the merge commit (the latest green before the cut: run 47552638503 on `bf16791d`). Then the long runs and the monthly round (6.18 step 3 and "The monthly round, or with a major change"), **as the maintainer decides for each** ([`release-0.4.0.md`](../planning/release-0.4.0.md), "For the maintainer: run or waive"), one after another and staggered:
+
+```console
+gh workflow run p07-local-asr.yml --repo smormah/vsift --ref v0.4.0-rc.1
+gh workflow run p14-malicious-media.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f version=0.4.0-rc.1
+gh workflow run p14-scan-reading.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f version=0.4.0-rc.1
+gh workflow run p14-compatibility.yml --repo smormah/vsift --ref v0.4.0-rc.1
+gh workflow run p14-local-upgrade.yml --repo smormah/vsift --ref v0.4.0-rc.1
+gh workflow run fuzz.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f seconds=3600
+gh workflow run p14-stress.yml --repo smormah/vsift --ref v0.4.0-rc.1
+gh workflow run p13-managed-power-loss.yml --repo smormah/vsift --ref v0.4.0-rc.1
+gh workflow run p10-durability-campaign.yml --repo smormah/vsift --ref v0.4.0-rc.1
+gh workflow run p14-load.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f version=0.4.0-rc.1
+gh workflow run p14-runbook-walk.yml --repo smormah/vsift --ref v0.4.0-rc.1 -f version=0.4.0-rc.1
+```
+
+`P07 local ASR`, `P14 malicious media` and `P14 scan reading` are the dependency-quality checks of the monthly round (RQ-10, RQ-13). `Fuzz` runs 3,600 seconds a target, still 39 targets; `P14 stress`, `P14 load`, `P13 managed power loss` and `P10 durability campaign` run with their workflows' defaults (compare each with its last ledger note before dispatching). RQ-13 also needs a dated reading by hand against the reading of `0.3.0` (2026-12-02): **the cycle's dependency changes are `rmcp` 3.12.1 and the sixteen crates it brings (`vsift mcp`), whisper.cpp's `small` model at its pinned Hugging Face revision, the catalogues `r10`, `r8` and `r5`, and the `cargo-deny` action 2.1.5 in CI.** The Governance job of the `CI` run at the commit is RQ-18's. **A failed run is a finding: open an issue before re-running** (governance rule 14); a fix is a pull request into the new `release/0.4.x` with its counterpart to `main`, and it means `0.4.0-rc.2` (6.18 step 4).
+
+**Step 8, agent trials: the maintainer's decision.** The skill changed in the cycle, so RQ-15 and RQ-16 are `planned`. If the maintainer decides so, batches 2 and 3 run after the publish, on the maintainer's explicit go for each, one at a time, from a clean checkout at the commit (or any later commit of the branch: the freeze binds digests), against the registry's `0.4.0-rc.1`, on the capped API keys: the commands of [`p14-batch-2-3-checklist.md`](../planning/p14-batch-2-3-checklist.md) with `-Version 0.4.0-rc.1` (batch 3 with `-AllowGraderChange`). Otherwise RQ-15 and RQ-16 need a decision recorded for `0.4.0`. **An MCP agent trial** (ADR 0039 section 16) is the maintainer's to run or waive too; the trial harness starts each client with `--strict-mcp-config` and no server configured, so such a trial needs its own brief and harness change first. No trial runs without the maintainer's go.
+
+**Step 9, the records, and what comes after.** A records pull request **to the new `release/0.4.x`** records each run in the ledger from what it computed, never earlier (the plan page gets a section "The evidence on 0.4.0-rc.1"); the maintainer decides every item the plan leaves to them (the long runs, the batches, an MCP agent trial, RQ-14 and RQ-17) and any finding. **Then the stable commit `0.4.0` on that branch** (6.18 step 5, with 6.28 and [`release-0.3.0-stable-steps.md`](../planning/release-0.3.0-stable-steps.md) as the model, written as its own planning page; its `P14 verify release` is again due within seven days of its publish), and after its publish the records change to `main`, which also says in the README that `0.4.0` is published. Each of those is a later brief. **Beside the evidence, and not part of it:** a re-run of the maintainer's own trial (session A1) on the published candidate, the coordinator's, the day after the publish; and the re-recording of the README's demo after the stable release. **Not yet known, left for those briefs:** the cut's merge commit and its nightly run, the tag object, the dry-run and publish run ids, every hosted run id, the records pull request and the stable commit.
+
+**If something fails.** 6.24's readings with these numbers: the `guard` refusing a dispatch names its reason (the wrong ref, a tag off `release/0.4.x`, a branch without its rule types, or the nightly); step 5's plan must move `next` from **`0.3.0-rc.4`** (anything else: do not publish); the **Registry** guard failing ("`0.4.0-rc.1` is already on npm, and not with these bytes") means the number is used for good and the next candidate is `0.4.0-rc.2`; a bad published version is deprecated on all four packages (never unpublished) and `0.4.0-rc.2` is cut on the branch by 6.18 step 4. If step 3's creation is refused, nothing else is tried until step 0's ruleset reads are repeated.
+
+**What is irreversible:** the four published `0.4.0-rc.1` versions and their provenance records; the Sigstore attestations of the ten files and four tarballs (they exist from the end of `attest`, before the approval); the tag once anything was published from it; and every published integrity value, which this section does not change. **What is reversible:** `next` (`npm dist-tag add vsift-cli@0.3.0-rc.4 next` for each package, with the maintainer's login and second factor; the workflow never does it), the notes, a deprecation, and the new `release/0.4.x` before anything is tagged on it. `release/0.3.x` and `release/0.2.x` are not deleted by this section.

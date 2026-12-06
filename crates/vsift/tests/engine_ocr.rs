@@ -124,8 +124,8 @@ async fn a_call_bounded_to_analysed_windows_never_starts_visual_analysis() -> Te
     Ok(())
 }
 
-/// Q8 (0.4.1): the default threads never exceed the root's capacity. Before
-/// 0.4.1 the default was a fixed two, so on a root of one unit an `ocr` call
+/// Q8 (0.4.0): the default threads never exceed the root's capacity. Before
+/// 0.4.0 the default was a fixed two, so on a root of one unit an `ocr` call
 /// that named no threads was refused with `RESOURCE_LIMIT` before anything
 /// else was checked; now it reaches the call's own checks.
 #[tokio::test]
