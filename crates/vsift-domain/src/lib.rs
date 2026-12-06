@@ -48,10 +48,10 @@ pub use agent_skill::{
 };
 pub use asr::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
-    AsrProviderBuild, AsrRun, AsrRunParts, AsrSegmentDraft, ChunkPlan, ChunkPlanError,
-    ChunkSegments, ChunkTime, DigestError, EarlierTextRule, MAX_CHUNK_WINDOW_MICROS,
-    MAX_EARLY_AUDIO_MICROS, MAX_PLANNED_CHUNKS, MAX_PROVIDER_SEGMENTS, MAX_PROVIDER_TOKENS,
-    MERGE_RULES_VERSION, MIN_RECOGNITION_MICROS, MIN_RECOGNITION_SAMPLES,
+    AsrProviderBuild, AsrRun, AsrRunParts, AsrSegmentDraft, ChunkLoops, ChunkPlan, ChunkPlanError,
+    ChunkSegments, ChunkTime, DigestError, EarlierTextRule, LoopRetryVerdict,
+    MAX_CHUNK_WINDOW_MICROS, MAX_EARLY_AUDIO_MICROS, MAX_PLANNED_CHUNKS, MAX_PROVIDER_SEGMENTS,
+    MAX_PROVIDER_TOKENS, MERGE_RULES_VERSION, MIN_RECOGNITION_MICROS, MIN_RECOGNITION_SAMPLES,
     MIN_SEGMENTS_FOR_REJECTION_RATIO, MergedSegment, MergedTranscript,
     PROVIDER_END_TOLERANCE_MICROS, PlannedChunk, ProviderChunkOutput, ProviderOutputError,
     ProviderSegment, ProviderToken, ProviderTokenKind, RecognitionPace, ReviewedAsrModel,

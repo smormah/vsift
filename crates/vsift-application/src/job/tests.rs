@@ -1774,6 +1774,7 @@ async fn foreign_or_invalid_checkpoints_are_discarded_and_redone() -> TestResult
             vsift_domain::CheckpointOutcome::Recognised {
                 audio: chunks[2].window(),
                 output: forged,
+                dropped_loop: Vec::new(),
             },
         ),
     ] {
@@ -1838,6 +1839,7 @@ async fn a_checkpoint_stored_for_a_window_under_the_floor_is_not_reused_as_speec
         vsift_domain::CheckpointOutcome::Recognised {
             audio: chunk.window(),
             output: words(chunk).map_err(|_| "no words")?,
+            dropped_loop: Vec::new(),
         },
         vsift_domain::CheckpointOutcome::Silent {
             audio: chunk.window(),

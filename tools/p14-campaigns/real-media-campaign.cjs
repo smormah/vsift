@@ -12,6 +12,7 @@
 //   node real-media-campaign.cjs --vsift <exe> --media <dir> --work <dir>
 //     --ffmpeg <exe> --ffprobe <exe> --whisper <exe> --model <file>
 //     [--item RMnn]... [--manifest <file>] [--available-only] [--keep-segments RMnn:<from>-<to>]...
+//     [--count-decodings]
 //   node real-media-campaign.cjs --vsift <exe> --private-manifest <file> --work <dir>
 //     --ffmpeg <exe> --ffprobe <exe> --whisper <exe> --model <file> [--item Pnn]...
 //
@@ -34,6 +35,13 @@
 // reported by measurements and failure codes only: no title, name, file name or
 // text reaches a report or a log line, and no listening clip is kept.
 //
+// With --count-decodings (Linux and macOS; #678, Q7) vsift is given a small
+// shell script in place of whisper-cli, which notes each run (`first` or
+// `second`) and then runs the real one; the report counts the recogniser runs
+// of both retranscriptions of each item and the second decodings among them
+// (`decodings`). The log holds those words only and is cleared before each
+// counted step.
+//
 // Node.js 22, no dependency.
 
 const childProcess = require('node:child_process');
@@ -53,8 +61,8 @@ function parse(argv) {
     '--whisper': 'whisper', '--model': 'model', '--manifest': 'manifest', '--private-manifest': 'privateManifest' };
   for (let index = 0; index < argv.length; index += 2) {
     const flag = argv[index];
-    if (flag === '--available-only') {
-      options.availableOnly = true;
+    if (flag === '--available-only' || flag === '--count-decodings') {
+      options[flag === '--available-only' ? 'availableOnly' : 'countDecodings'] = true;
       index -= 1;
       continue;
     }
@@ -99,23 +107,39 @@ function readCpuinfo() {
   }
 }
 
-/** Runs `vsift` with the run's per-user folders and returns its answer, timed. */
-function runner(vsift, user, log) {
+/**
+ * Runs `vsift` with the run's per-user folders and returns its answer, timed.
+ * When the run counts decodings (`counter`, #678, Q7), a step asked to be
+ * counted clears the counter's log first and reads it after; its answer then
+ * carries `decodings`.
+ */
+function runner(vsift, user, log, counter = null) {
   const env = { ...process.env, LOCALAPPDATA: user, APPDATA: path.join(user, 'roaming'), XDG_CONFIG_HOME: path.join(user, 'config'),
     XDG_CACHE_HOME: path.join(user, 'cache'), XDG_DATA_HOME: path.join(user, 'data'), HOME: user };
-  return (step, args, { root = null, input = undefined } = {}) => {
+  return (step, args, { root = null, input = undefined, count = false } = {}) => {
     const full = [...(root ? ['--session-root', root] : []), ...args, '--json'];
+    const counted = count && counter;
+    if (counted) fs.writeFileSync(counter.log, '');
     const started = process.hrtime.bigint();
     const result = childProcess.spawnSync(vsift, full, { encoding: 'utf8', env, input, maxBuffer: 1 << 29, timeout: STEP_TIMEOUT_MS, windowsHide: true });
     const seconds = Number(process.hrtime.bigint() - started) / 1e9;
+    let decodings;
+    if (counted) {
+      try {
+        decodings = campaign.countDecodings(fs.readFileSync(counter.log, 'utf8'));
+      } catch {
+        decodings = undefined;
+      }
+    }
     let json = null;
     try {
       json = JSON.parse(result.stdout);
     } catch {
       json = null;
     }
-    log(`  ${step}: exit ${result.status} in ${seconds.toFixed(1)} s${json && json.error ? ` (${json.error.code})` : ''}`);
-    return { step, exit: result.status, seconds, json };
+    const tally = decodings ? `, ${decodings.second_decodings} second decoding(s) in ${decodings.recogniser_runs} recogniser run(s)` : '';
+    log(`  ${step}: exit ${result.status} in ${seconds.toFixed(1)} s${json && json.error ? ` (${json.error.code})` : ''}${tally}`);
+    return { step, exit: result.status, seconds, json, ...(decodings ? { decodings } : {}) };
   };
 }
 
@@ -141,7 +165,18 @@ function main() {
   const user = path.join(runFolder, 'user');
   fs.mkdirSync(user);
   const versionLine = childProcess.spawnSync(options.vsift, ['--version'], { encoding: 'utf8' }).stdout.trim();
-  const run = runner(options.vsift, user, log);
+  // #678 (Q7): the counter stands in for whisper-cli from setup on, so every
+  // recogniser run goes through it; only the counted steps read its log.
+  let counter = null;
+  if (options.countDecodings) {
+    if (process.platform === 'win32') throw new Error('--count-decodings needs a POSIX shell: Linux or macOS');
+    const folder = path.join(runFolder, 'decoding-counter');
+    fs.mkdirSync(folder);
+    counter = { script: path.join(folder, 'whisper-cli'), log: path.join(folder, 'decodings.log') };
+    fs.writeFileSync(counter.script, campaign.decodingCounterScript(options.whisper, counter.log), { mode: 0o755 });
+    fs.writeFileSync(counter.log, '');
+  }
+  const run = runner(options.vsift, user, log, counter);
   log('setup');
   const result = {
     binary: { version: versionLine, sha256: sha256(options.vsift) },
@@ -149,7 +184,7 @@ function main() {
     // Which machine recognised (#486): read here, on the machine running the campaign.
     runner: campaign.runnerIdentity({ cpus: os.cpus(), cpuinfo: readCpuinfo() }),
     started: started.toISOString(),
-    setup: campaign.setup(run, options),
+    setup: campaign.setup(run, counter ? { ...options, whisper: counter.script } : options),
     items: [],
   };
   let keptCrops = 0;

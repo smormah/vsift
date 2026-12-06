@@ -1089,6 +1089,10 @@ fn a_media_command_during_a_transcription_names_the_job() -> TestResult {
         "Nothing was committed.",
         "Retrying at once will not help",
         "run the same command again",
+        // `0.4.1` (Q7, L-277): a holder that is interrupted is not running.
+        "If it reports the job interrupted, nothing is running",
+        "vsift job resume <job>",
+        "vsift job cancel <job>",
     ] {
         assert!(
             TRANSCRIPTION_RUNNING_REMEDIATION.contains(needle),

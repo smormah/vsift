@@ -58,7 +58,10 @@
 //! rejected segments left only noise is covered whole, as it was. A later
 //! retranscription keeps such a stretch untranscribed where the revision it
 //! supersedes did, by the same record as a part some run could not read
-//! ([`TranscriptRevision::carried_untranscribed`]).
+//! ([`TranscriptRevision::carried_untranscribed`]). Since decoding profile
+//! `r0-v2` (#678) such a stretch can also be a suspected loop that a chunk's
+//! second decoding dropped without writing words there: a gap, not a flagged
+//! stretch, because nothing is left there to quote.
 //!
 //! No-speech ranges never contain a segment of the revision.
 //!

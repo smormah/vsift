@@ -126,7 +126,7 @@ fn recognised(
     let run = AsrRun::new(AsrRunParts {
         provider: AsrProviderBuild::new(AsrProvider::WhisperCpp, Sha256Hex::parse(WHISPER_SHA256)?),
         model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(BASE_MODEL_SHA256)?),
-        decoding: AsrDecodingProfile::R0V1,
+        decoding: AsrDecodingProfile::CURRENT,
         plan: ChunkPlan::R0,
         threads: NonZeroU16::new(4).ok_or("zero")?,
         audio_stream: 1,

@@ -273,6 +273,7 @@ Each entry has these fields:
 | [L-274](#l-274) | A spliced revision can mix segments heard by two models (the larger one and `base`); the full JSON names each segment's model, but the brief view, `search` and the readable text show only that a segment was carried | correctness | low | `0.4.0` (Q2) | none | open |
 | [L-275](#l-275) | Over MCP, one `speakers` call labels at most 60 minutes, and a later call replaces the earlier labels and their names in every read; labelling a longer stretch as one record needs the CLI | contract/UX | low | `0.4.1` | [#676](https://github.com/smormah/vsift/issues/676) | accepted residual |
 | [L-276](#l-276) | Recogniser loops are flagged when a transcript is read, not prevented: on noisy audio the recogniser still writes invented sentences, and only three or more consecutive copies, or a segment looping on its own words, are flagged; other loop shapes are not, and a real chant is | accuracy/ASR | medium | `0.4.1` (prevention) | [#678](https://github.com/smormah/vsift/issues/678) | open |
+| [L-277](#l-277) | A transcription blocked by an interrupted job's open revision is told `BUSY`, "a transcription of the session is running", although the job is not running; the remediation says how to tell and what to do | contract/UX | low | after the launch (`1.0`) | none yet | open |
 | [L-242](#l-242) | The six workflows, the Claude Code plugin, `vsift skill install` and the help's ready-made outcomes are untried by agents until the 0.3.0 cut: the text ships and its commands are held to the CLI by tests, but how agents follow it is unmeasured; C-04, the cold scenario that asks for a bug report, first runs in batch 3 at the cut and has no baseline | process/CI | low | 0.3.0 cut | none | open |
 | [L-205](#l-205) | One diarization hears at most two hours (it holds the whole stretch in memory, about 1 GiB an hour); a longer recording is labelled a part at a time, and labels of two parts are not linked | performance | medium | `0.3.0` (speaker labels) | [#108](https://github.com/smormah/vsift/issues/108) | open |
 | [L-206](#l-206) | Speaker-label accuracy rests on synthetic voices and two real recordings, both NASA space-to-ground links | accuracy/ASR | medium | `0.3.0` (speaker labels) | [#108](https://github.com/smormah/vsift/issues/108) | open |
@@ -1485,6 +1486,13 @@ Counts: 1 high, 63 medium, 172 low (236 entries), recounted on 2026-12-05 from t
 - **Next step:** real-noise evidence from the real-media set (#363).
 - **Owner:** unscheduled (R0 backlog). **Issue:** [#150](https://github.com/smormah/vsift/issues/150).
   **Status:** accepted residual. **Review:** accepted 2026-10-20 by the maintainer (the gate, recorded on #150).
+- **2026-12-06 (`0.4.1`, story Q7, #678):** decoding profile `r0-v2` (a chunk the loop rule flags is decoded once more)
+  leaves the gated rates unchanged: on Ubuntu, on the same CPU as the `r0-v1` runs, no clip was decoded twice and every
+  rate is identical; on Windows one noise-only clip was, and the speech rates moved only as another CPU moves them (P07
+  run 47588541198, [P07 ASR record](p07-asr-qualification.md) note of 2026-12-06). Real noise: on RM05, a rally
+  recorded through a field microphone, the first form of the keep rule turned every flagged loop into text or a
+  stated gap; the rule kept since (2026-12-06) turns a loop into a stated gap or leaves it flagged, and its campaign is
+  in [`real-media-set.md`](real-media-set.md) 14.11 ([L-276](#l-276)).
 
 ### L-021
 
@@ -2904,6 +2912,11 @@ is weekly.**
 - **Next step:** none planned.
 - **Owner:** unscheduled. **Issue:** none. **Status:** accepted residual.
   **Review:** accepted (2026-10-10, by the maintainer's register pass).
+- **2026-12-05 (`0.4.1`, story Q7, #678):** the same trade-off for the decoding profile `r0-v2`. Every run since `0.4.1`
+  stores it, and a release before `0.4.1` knows only `r0-v1`, so it reads a session holding an `r0-v2` revision as damaged
+  (`INTEGRITY_FAILURE`). Going back to an earlier release means starting a new session (sessions are disposable); kept
+  evidence and bundles of `0.4.1` need `0.4.1` or later. Test: `each_decoding_profile_round_trips_and_an_unknown_one_is_damage`
+  (`local_asr_store`). No new limit.
 
 ### L-046
 
@@ -5316,7 +5329,7 @@ that week.**
 - **What:** over a stretch with noise and no speech, whisper.cpp can write words, and VSift keeps them as transcribed segments: the transcript's coverage calls the stretch transcribed, and `search` can hit the words. On RM09, a real NASA recording that opens with about five minutes of aircraft noise, `base` wrote a number loop over a whole 30 s chunk, "I'm going to go to the bathroom.", "Thank you." and, with the chunk joins moved, "ndoom." and a sentence repeated seven times (#150's comment of 2026-10-19; [`real-media-set.md`](real-media-set.md) section 14.1). The noisy-speech set's three 28 s noise-only clips show it on synthetic noise too: `base` writes "ndoom.com.com." (3 words) at 20 dB and "nd" at 10 and 5 dB, on Ubuntu and Windows alike; `base_q5_1` writes "I'm going to go to the next one." (9 words) at 20 and 10 dB on Ubuntu, and on Windows a five-word repetition loop at 5 dB ("1.1kg 2.1kg 2.1kg 2.1kg 2.1kg"); in the gate's first run (39468148258) it wrote a **140-word loop** over the 10 dB noise on Windows ("I'm going to be a little bit more patient." again and again). `base` once wrote only exclamation marks, which the noise-only word count reads as 0 words, so that figure can under-count.
 - **Evidence:** [P07 ASR record](p07-asr-qualification.md), section of 2026-10-20 (run 39451089926, the `noise_only` figures of its report); RM09's runs in `real-media-set.md`. On `0.2.4-rc.1` (run 41839547151), `base_q5_1` on Windows wrote 140 words, one phrase repeated over the 28 s snr10 noise-only clip: the largest instance seen.
 - **Impact: medium by the rubric:** anyone with a recording that has a silent but noisy stretch (a lead-in, a pause, background noise) meets it, and an agent can quote a hit that was never said. A word error rate on clips that are mostly speech hardly shows it, so no gate catches it.
-- **Why:** whisper models write likely text when the audio holds none; VSift's decoding profile `r0-v1` runs no voice-activity detection: it suppresses non-speech tokens such as bracketed sound labels (`-sns`), but does not drop a segment for lying over non-speech.
+- **Why:** whisper models write likely text when the audio holds none; VSift's decoding profiles `r0-v1` and `r0-v2` (since `0.4.1`) run no voice-activity detection: it suppresses non-speech tokens such as bracketed sound labels (`-sns`), but does not drop a segment for lying over non-speech.
 - **Mitigation:** every segment cites its time, so an agent can take the WAV clip of it or a frame and check; confidence stays `provider_uncalibrated`.
 - **Decision (the maintainer, 2026-10-20):** decided in cycle 3, after the real-media set (#363) has measured it on real recordings; the choice then is whether to filter segments over non-speech (a voice-activity check or whisper.cpp's no-speech probability) or to mark them. Until then the noise-only figure is reported on every `P07 local ASR` run, not gated.
 - **Owner:** cycle 3. **Issue:** [#150](https://github.com/smormah/vsift/issues/150). **Status:** deferred. **Review:** rescheduled to cycle 3 (2026-10-20, by the maintainer: after the real-media set has measured it).
@@ -6114,8 +6127,39 @@ arrived.**
 - **Impact: medium by the rubric:** invented text that cites like evidence is the worst failure an evidence tool can have; the flag covers the shapes measured, and what it misses is still unmarked.
 - **Why:** prevention (a speech/no-speech gate, VAD, decoder settings) changes what is recognised and needs its own measurement; the maintainer took flagging into `0.4.0` and prevention into `0.4.1` (2026-12-05).
 - **Mitigation:** listen to a flagged stretch before quoting it (`vsift audio`); on a noisy recording, listen before relying on any sentence that matters; a supplied transcript (`ingest --transcript`).
-- **Next step:** the `0.4.1` prevention part of #678 (a no-speech gate before recognition, measured on RM05 and the clean items), then widen the flag to the shapes above if the real-media campaign finds them.
 - **Owner:** `0.4.1`. **Issue:** [#678](https://github.com/smormah/vsift/issues/678). **Status:** open. **Review:** rescheduled (2026-12-05, the maintainer's "Yes, add it": flagging in `0.4.0`, prevention in `0.4.1`; #678 stays open for the prevention).
+- **Next step:** the `0.4.1` prevention part of #678 (decoding profile `r0-v2`, the dated note below, measured on RM05 and the clean items), then widen the flag to the shapes above if the real-media campaign finds them.
+- **2026-12-05 (`0.4.1`, story Q7, the planner's rulings):** prevention is decoding profile `r0-v2`: a chunk whose first
+  answer this rule flags is decoded once more with whisper.cpp's repetition guard set stricter and greedy decoding
+  (`-et 2.80 -bs 1`, chosen from four settings measured on RM05 and RM03 in P14 run 47582206280). **What a loop now
+  becomes:** when the second answer has no flagged word and no words over the loop, a gap: the loop's stretch is listed
+  in `local_asr.unplaced_ranges`, so a read or search over it is `partial` and lists it as untranscribed, and only its
+  time is recorded, never the loop's words; otherwise the loop, flagged as before
+  ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of the same day, amended 2026-12-06). **A loop
+  becomes a gap or stays flagged, never unflagged text.** The first form also kept a second answer that put new
+  unflagged words over the loop; on RM03 (hosted run 47605767769) those words were another language's nonsense where
+  English was spoken, and the read was complete there, so that branch was dropped before release (the planner's ruling
+  of 2026-12-06; a condition on the answer's language is drafted as an issue for after the launch). **A gap may hold
+  real crowd speech** (a chant, a shouted line) that neither decoding gave: the person can listen to it (`vsift audio`),
+  and the maintainer listens to RM05's gaps from clips A1 prepares. Every other chunk decodes as under `r0-v1`. The first form of `r0-v2`, no
+  prompting with earlier text (`-mc 0`), was measured and dropped: RM05 kept 75 flagged segments (P14 run 47573242803;
+  65 in the `0.4.0` control). The flag stays: it still marks what prevention misses and every `r0-v1` revision. **Not
+  taken for `0.4.1`:** voice activity detection (a new pinned download on three systems, and no labelled set yet to prove
+  that it never hides speech as silence) is recorded for `1.0` beside L-188; a lower no-speech threshold was rejected
+  because a pass it drops is recorded as neither text nor a gap. The hosted measurement on the real-media campaign is in
+  [`real-media-set.md`](real-media-set.md).
+
+### L-277
+
+**A transcription refused because an interrupted job holds the session's open revision is told that a transcription is running (`0.4.1` story Q7, 2026-12-05).**
+
+- **What:** since `0.3.0` a long transcription publishes its revision as it goes, and an interrupted one keeps that revision open until it is resumed or cancelled. When the open revision belongs to a job that another request cannot continue (the recogniser changed since it was recorded: a whisper.cpp build, model, decoding profile or thread count, as for every job interrupted before `0.4.1`), `transcript retranscribe` answers `BUSY` (`TranscriptionRunning`), "a transcription of the session is running", naming the interrupted job. Nothing is running, and waiting never helps.
+- **Evidence:** the engine test `a_job_of_another_recogniser_is_refused_and_cancelling_it_lets_the_command_run` (`engine_jobs`) and the probe behind it (2026-12-05): before Q7, `job resume` of such a job gave the same `BUSY`, or, when the job had published nothing, silently ran a fresh job. Q7 fixed `job resume` (`INVALID_ARGUMENT`, `job cancel` suggested); `transcript retranscribe` still gives `BUSY`.
+- **Impact: low by the rubric:** it needs a job interrupted with part of its revision published, then an upgrade or a changed recogniser before it is resumed; the answer names the job, and its remediation now says what to do.
+- **Why:** the refusal comes from the open-revision check, which reports any holder that has not ended as running. Telling an interrupted holder apart changes which published condition a code answers, which is not additive within v1 ([L-127](#l-127)), and was kept out of the launch release by the planner (2026-12-05).
+- **Mitigation:** the `BUSY` remediation's last sentence (since `0.4.1`): if `job status` reports the job interrupted, nothing is running; continue it with `vsift job resume <job>` (which, for a job of another recogniser, refuses and suggests `job cancel`) or end it with `vsift job cancel <job>`, which seals what it published as stopped.
+- **Next step:** after the launch, answer an interrupted holder with its own remediation (the issue the coordinator files).
+- **Owner:** after the launch (`1.0`). **Issue:** none yet. **Status:** open. **Review:** pending.
 
 ### L-205
 

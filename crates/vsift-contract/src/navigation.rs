@@ -119,7 +119,11 @@ pub const MEDIA_BUSY_REMEDIATION: &str = "Another VSift request is using this se
 /// the job are in `affected_ids` and the job's `job status` is the
 /// remediation's command. The code stays `BUSY` and `retryable` stays true.
 /// Fixed prose; it names no path, session, job or time.
-pub const TRANSCRIPTION_RUNNING_REMEDIATION: &str = "A transcription of this session is running (the job in affected_ids) and holds this session root's share of the machine's capacity until it ends, so this command could not run. Nothing was committed. Retrying at once will not help: run the suggested job status command, and when it no longer reports the job running, run the same command again. A transcription of a long recording can take many minutes.";
+///
+/// The last sentence (`0.4.1`, story Q7) covers a holder that is not running:
+/// an interrupted job whose open revision blocks a run of another recogniser
+/// is reported here too (L-277 in `docs/planning/known-limits.md`).
+pub const TRANSCRIPTION_RUNNING_REMEDIATION: &str = "A transcription of this session is running (the job in affected_ids) and holds this session root's share of the machine's capacity, so this command could not run. Nothing was committed. Retrying at once will not help: run the suggested job status command, and when it no longer reports the job running, run the same command again. If it reports the job interrupted, nothing is running: continue it with vsift job resume <job>, or end it with vsift job cancel <job>.";
 
 /// Remediation when a write to a session was refused because its open
 /// revision (ADR 0033) belongs to a job that has ended without sealing it: a

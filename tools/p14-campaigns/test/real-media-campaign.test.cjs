@@ -253,6 +253,73 @@ test('a read that flags suspected repetition (#678) passes the coverage check an
     setup: { passed: true, findings: [] }, items: [{ id: 'RM05', measurements: clean.measurements, verdict: { passed: true, findings: [] } }] }), /repetition suspected/);
 });
 
+test('the decoding counter notes each recogniser run as first or second and runs the real whisper-cli (#678, Q7)', (t) => {
+  const script = campaign.decodingCounterScript('/opt/tools/whisper-cli', '/work/run/decoding-counter/decodings.log');
+  assert.match(script, /^#!\/bin\/sh\n/, 'a POSIX shell script');
+  assert.match(script, /\nexec '\/opt\/tools\/whisper-cli' "\$@"\n$/, 'it ends by becoming the real recogniser, with every argument as given');
+  assert.match(script, /\[ "\$previous" = "-et" \] && \[ "\$argument" = "2\.80" \]/, 'second is the r0-v2 setting, -et 2.80');
+  assert.doesNotMatch(script, /\b(?:sed|grep|awk|cat|printf|tee|date)\b/, 'shell built-ins only: vsift starts the recogniser with no PATH');
+  for (const bad of ['relative/whisper-cli', "/opt/it's/whisper-cli", '/opt/two\nlines']) {
+    assert.throws(() => campaign.decodingCounterScript(bad, '/work/decodings.log'), /absolute POSIX paths/);
+    assert.throws(() => campaign.decodingCounterScript('/opt/tools/whisper-cli', bad), /absolute POSIX paths/);
+  }
+  assert.deepEqual(campaign.countDecodings('first\nfirst\nsecond\nfirst\n'), { recogniser_runs: 4, second_decodings: 1, unread: 0 });
+  assert.deepEqual(campaign.countDecodings('first\nfir'), { recogniser_runs: 2, second_decodings: 0, unread: 1 }, 'a line cut off is unread, not a first decoding');
+  assert.deepEqual(campaign.countDecodings(''), { recogniser_runs: 0, second_decodings: 0, unread: 0 });
+  if (process.platform === 'win32') {
+    t.diagnostic('the script itself runs on Linux and macOS only');
+    return;
+  }
+  const folder = scratch(t);
+  const log = path.join(folder, 'decodings.log');
+  const real = path.join(folder, 'real-whisper');
+  const seen = path.join(folder, 'arguments.txt');
+  fs.writeFileSync(real, `#!/bin/sh\nfor argument in "$@"; do echo "$argument" >> '${seen}'; done\n`, { mode: 0o755 });
+  const wrapper = path.join(folder, 'whisper-cli');
+  fs.writeFileSync(wrapper, campaign.decodingCounterScript(real, log), { mode: 0o755 });
+  const run = (...args) => require('node:child_process').spawnSync(wrapper, args, { env: {}, encoding: 'utf8' });
+  assert.equal(run('-m', '/m/ggml-base.bin', '-f', '/c/0.wav', '-bs', '5').status, 0);
+  assert.equal(run('-m', '/m/ggml-base.bin', '-f', '/c/0.wav', '-bs', '5', '-et', '2.80', '-bs', '1').status, 0);
+  assert.equal(run('--help').status, 0, 'a run with no model is not a decoding');
+  assert.equal(run('-m', "/m/it's here.bin", '-f', '/c/1.wav').status, 0);
+  assert.deepEqual(campaign.countDecodings(fs.readFileSync(log, 'utf8')), { recogniser_runs: 3, second_decodings: 1, unread: 0 });
+  assert.match(fs.readFileSync(seen, 'utf8'), /^-m\n\/m\/it's here\.bin\n-f\n\/c\/1\.wav\n$/m, 'the real recogniser gets each argument unchanged');
+});
+
+test('both retranscriptions ask to be counted, and the report and summary carry their counts as numbers only (#678, Q7)', (t) => {
+  const { run } = standIn();
+  const traced = [];
+  const tracing = (step, args, extra) => {
+    const answer = run(step, args, extra);
+    if (args[0] === 'transcript' && args[1] === 'retranscribe') {
+      traced.push(extra && extra.count === true);
+      answer.decodings = args.includes('--from') ? { recogniser_runs: 4, second_decodings: 0, unread: 0 } : { recogniser_runs: 5, second_decodings: 1, unread: 0 };
+    } else if (extra && extra.count) traced.push(step);
+    return answer;
+  };
+  const publicItem = { ...PRIVATE_ITEM, id: 'RM05', private: undefined, title: 'T', attribution: 'A', tests: ['#678'] };
+  const report = campaign.investigate(publicItem, FILE, tracing, { folder: scratch(t), copyFile: () => {}, exists: () => true });
+  assert.deepEqual(traced, [true, true], 'the whole and the shifted retranscription, and no other step');
+  assert.deepEqual(report.measurements.transcription.decodings, { recogniser_runs: 5, second_decodings: 1, unread: 0 });
+  assert.deepEqual(report.measurements.shifted_transcription.decodings, { recogniser_runs: 4, second_decodings: 0, unread: 0 });
+  const summary = campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
+    setup: { passed: true, findings: [] }, items: [{ id: 'RM05', measurements: report.measurements, verdict: { passed: true, findings: [] } }] });
+  assert.match(summary, /^- RM05: 1 second decoding\(s\) in 5 recogniser run\(s\) \(whole run\); 0 second decoding\(s\) in 4 recogniser run\(s\) \(seams shifted\)$/m);
+  assert.deepEqual(campaign.privateReport({ ...report, id: 'P01' }).measurements.transcription.decodings, { recogniser_runs: 5, second_decodings: 1, unread: 0 },
+    'a private item keeps the counts: they are numbers');
+  const untraced = campaign.investigate(publicItem, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true });
+  assert.equal(untraced.measurements.transcription.decodings, null, 'a run that does not count says so');
+  assert.doesNotMatch(campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
+    setup: { passed: true, findings: [] }, items: [{ id: 'RM05', measurements: untraced.measurements, verdict: { passed: true, findings: [] } }] }), /second decoding/);
+});
+
+test('the hosted campaign counts decodings with the wrapper, not strace (#678, Q7)', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '..', '..', '.github', 'workflows', 'p14-real-media.yml'), 'utf8');
+  const step = workflow.slice(workflow.indexOf('- name: Run the campaign'), workflow.indexOf('- name: Measure quick against watched'));
+  assert.match(step, /--count-decodings/);
+  assert.doesNotMatch(step, /strace/, 'tracing whisper-cli slowed it past the chunk deadline (run 47603301019)');
+});
+
 test('the watch report carries every screen change the candidates step read, by time and reasons, once (not only the listed ones)', (t) => {
   const { run } = standIn();
   const many = (step, args, extra) => {

@@ -23,7 +23,7 @@
           "from_us": 0,
           "to_us": 55000000
         },
-        "decoding_profile": "r0-v1",
+        "decoding_profile": "r0-v2",
         "executable_sha256": "95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d",
         "model_profile": "base",
         "model_sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
@@ -43,7 +43,7 @@
       },
       "replaced_range": null,
       "revision": 1,
-      "revision_id": "trv_a5ed9a081a2068b75c956f9befbb4fd4",
+      "revision_id": "trv_d95bfde9f2157f0d405a7819b2caa492",
       "segment_count": 3,
       "sidecar": null,
       "source_id": "src_sha256_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -77,6 +77,6 @@
   "schema_version": "1",
   "status": "complete",
   "warnings": [
-    "Some recognised segments had times outside their audio and were not used, and for some of them the recogniser wrote words that no kept segment holds. The revision lists the stretches where those words may lie (local_asr.unplaced_ranges, an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript."
+    "Some recognised segments had times outside their audio and were not used. The revision lists the stretches where the recogniser wrote words that no kept segment holds (local_asr.unplaced_ranges: words whose times could not be placed, or a suspected loop that a second decoding dropped; an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript."
   ]
 }

@@ -253,6 +253,7 @@ jobs:
               --ffprobe "$(command -v ffprobe)" \
               --whisper "$VSIFT_TEST_WHISPER_CLI" \
               --model "$model" \
+              --count-decodings \
               --available-only \
               $ITEM_ARGUMENTS $KEEP_ARGUMENTS
           done

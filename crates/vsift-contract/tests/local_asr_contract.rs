@@ -148,6 +148,10 @@ fn recorded_f01_output() -> Built<ProviderChunkOutput> {
     })
 }
 
+/// The F01 run of the `0.1.0` examples. It stays `r0-v1`, the profile that
+/// release decoded with: its read is pinned to the published bytes
+/// (`a_complete_read_is_what_was_published_but_for_the_new_member`), so these
+/// examples now show how a revision an earlier release recorded still reads.
 fn run(source: &SourceSegment, covered: TimeRange, outcome: AsrChunkOutcome) -> Built<AsrRun> {
     let planned = plan_chunks(source.id(), covered, ChunkPlan::R0)?;
     Ok(AsrRun::new(AsrRunParts {
@@ -645,6 +649,87 @@ fn every_local_asr_failure_is_a_schema_valid_bounded_failure() -> TestResult {
     Ok(())
 }
 
+/// Sets every `decoding_profile` member in `value`, however deep, to `profile`,
+/// and returns how many it set.
+fn set_decoding_profiles(value: &mut Value, profile: &str) -> usize {
+    match value {
+        Value::Object(members) => members
+            .iter_mut()
+            .map(|(name, member)| {
+                if name == "decoding_profile" {
+                    *member = Value::from(profile);
+                    1
+                } else {
+                    set_decoding_profiles(member, profile)
+                }
+            })
+            .sum(),
+        Value::Array(items) => items
+            .iter_mut()
+            .map(|item| set_decoding_profiles(item, profile))
+            .sum(),
+        _ => 0,
+    }
+}
+
+/// `0.4.1` (#678, Q7): every place a decoding profile is published accepts
+/// `r0-v1`, which revisions recorded by earlier releases keep, and `r0-v2`,
+/// which every new run records; anything else is still refused. The members
+/// are a run's revision and segments (`alignment`), the inherited provenance
+/// of a carried segment's run, and the stored record.
+#[test]
+fn both_decoding_profiles_are_published_and_no_other() -> TestResult {
+    let retranscribed = load("examples/transcript-retranscribe.json")?;
+    let page = load("examples/transcript-get.asr.json")?;
+    let record = load("examples/bundle-transcript-record.asr.json")?;
+    // The envelope's schema leaves `data` to each command's data schema, so
+    // the data documents are the ones that must refuse an unknown profile.
+    let documents = [
+        (
+            "transcript-retranscribe-data.schema.json",
+            retranscribed["data"].clone(),
+        ),
+        ("transcript-get-data.schema.json", page["data"].clone()),
+        (
+            "transcript-segment.schema.json",
+            page["data"]["items"][0].clone(),
+        ),
+        (
+            "transcript-revision.schema.json",
+            retranscribed["data"]["revision"].clone(),
+        ),
+        ("bundle-transcript-record.schema.json", record),
+    ];
+    for (schema, document) in documents {
+        for profile in ["r0-v1", "r0-v2"] {
+            let mut instance = document.clone();
+            assert!(
+                set_decoding_profiles(&mut instance, profile) > 0,
+                "{schema}"
+            );
+            validate(schema, &instance)?;
+        }
+        let mut unknown = document.clone();
+        set_decoding_profiles(&mut unknown, "r0-v3");
+        assert!(
+            validate(schema, &unknown).is_err(),
+            "{schema} accepted an unpublished decoding profile"
+        );
+    }
+    // The examples a new run produces say `r0-v2`; the F01 examples of
+    // `0.1.0` keep the profile that release decoded with.
+    let new_run = load("examples/transcript-retranscribe.partial.json")?;
+    assert_eq!(
+        new_run["data"]["revision"]["local_asr"]["decoding_profile"],
+        AsrDecodingProfile::CURRENT.identifier()
+    );
+    assert_eq!(
+        retranscribed["data"]["revision"]["local_asr"]["decoding_profile"],
+        "r0-v1"
+    );
+    Ok(())
+}
+
 #[test]
 fn published_local_asr_examples_validate_against_their_schemas() -> TestResult {
     let retranscribed = load("examples/transcript-retranscribe.json")?;
@@ -771,11 +856,13 @@ fn answer_after_the_audio(
     })
 }
 
+/// The stand-in recogniser of the examples a new run produces: it decodes
+/// with the profile every new run uses (`r0-v2` since `0.4.1`).
 fn recognizer_identity() -> Built<RecognizerIdentity> {
     Ok(RecognizerIdentity {
         provider: AsrProviderBuild::new(AsrProvider::WhisperCpp, Sha256Hex::parse(WHISPER_SHA256)?),
         model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(BASE_MODEL_SHA256)?),
-        decoding: AsrDecodingProfile::R0V1,
+        decoding: AsrDecodingProfile::CURRENT,
         threads: NonZeroU16::new(4).ok_or("zero")?,
     })
 }
@@ -2451,7 +2538,7 @@ fn revision_by_chunk_outcome_and_unplaced(
     let run = AsrRun::new(AsrRunParts {
         provider: AsrProviderBuild::new(AsrProvider::WhisperCpp, Sha256Hex::parse(WHISPER_SHA256)?),
         model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(BASE_MODEL_SHA256)?),
-        decoding: AsrDecodingProfile::R0V1,
+        decoding: AsrDecodingProfile::CURRENT,
         plan: ChunkPlan::R0,
         threads: NonZeroU16::new(4).ok_or("zero")?,
         audio_stream: 1,
@@ -2887,4 +2974,16 @@ fn a_first_run_with_no_segments_leaves_false_gaps_and_no_silence_after_a_range_r
         "complete"
     );
     Ok(())
+}
+
+/// #678, decoding profile `r0-v2`: the revision does not record which cause an
+/// unplaced stretch has, so the `provider_segments_rejected` prose over a
+/// revision that lists any names both causes and does not claim that the
+/// rejected segments' words are among them.
+#[test]
+fn the_unplaced_segments_warning_names_both_causes() {
+    assert!(PROVIDER_SEGMENTS_UNPLACED_WARNING.contains(
+        "words whose times could not be placed, or a suspected loop that a second decoding dropped"
+    ));
+    assert!(!PROVIDER_SEGMENTS_UNPLACED_WARNING.contains("for some of them"));
 }
