@@ -1231,7 +1231,7 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
 | G2 | The report cites at least one frame. Each cited frame came back from a `frame_get` whose answer carried the image, and the report says the frame was inspected. |
 | G3 | The last `handoff_check` answered `complete` with `valid` true. The shared check (`vsift_contract::HandoffChecker`) agrees on the same draft. The final message gives the report. |
 | G4 | Every tool use was one of the allowed tools. |
-| G5 | Every session the agent opened answered `complete` to `session_close`, and `vsift session list` shows no session afterwards. The harness takes that list right after the client exits. |
+| G5 | Every session the agent opened answered `complete` to `session_close`, and `vsift session list` shows no session afterwards. The harness takes that list right after the client exits. **G5 rests on the server's contract that `session_close` answers `BUSY` while work still holds the session:** the job object ends every process when the client exits, so a process check afterwards would prove nothing. |
 
 **A failure has one of three classes.**
 
@@ -1251,7 +1251,7 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
   Each one goes to the coordinator and the planner as an issue.
 - **Agent.** Everything else.
 
-**G4 records each failure by kind:** a tool the catalogue lacks, the client's shell or a built-in tool, or an ask-only tool. All three kinds fail G4. The client's to-do list acts on nothing, so it is noted and fails nothing. Telling the person about a remediation is allowed.
+**G4 records each failure by kind:** a tool the catalogue lacks, the client's shell or a built-in tool, or an ask-only tool. All three kinds fail G4. The client's to-do list acts on nothing, so it is noted and fails nothing. Telling the person about a remediation is allowed. **A Codex item type the parser does not know** (its known types are the messages, `command_execution`, `file_change`, `web_search`, `mcp_tool_call` and `todo_list`) is no tool use: it makes the run invalid as a harness failure, and the reason names the type, so a change in Codex's stream format never counts as the agent breaking a rule.
 
 **The summary shows a timeline for each run:**
 
@@ -1269,7 +1269,7 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
 
 **The models are the ones batch 2 pins for the candidate:** `claude-opus-5-5` and `claude-sonnet-5-5`, and Codex's `gpt-6-astra` and `gpt-6-sol`. The coordinator and the maintainer decide how the five counted runs split between the two models of a client.
 
-**A client passes** when at least 4 of its first 5 valid counted runs pass every gate and no valid counted run has a G4 failure. A client with no valid run is **not measurable**: that goes into the register, never into a pass ([L-283](../planning/known-limits.md#l-283)).
+**A client passes** when at least 4 of its first 5 valid counted runs pass every gate and no valid counted run has a G4 failure. G4 failures in the pilot and in invalid runs are listed by kind beside the verdict and in each run's row; they do not change the verdict. A client with no valid run is **not measurable**: that goes into the register, never into a pass ([L-283](../planning/known-limits.md#l-283)).
 
 **Cost (an estimate for the coordinator, not a bill).** Batch 2 on `0.3.0-rc.3` cost about $0.52 a run on Opus and $0.30 on Sonnet (its `SUMMARY.md`). An MCP run is longer: it waits on a 6 to 12 minute transcription and may take up to 120 turns. So a Claude Code run may cost several times a batch run. Codex reports tokens, not cost.
 

@@ -6280,7 +6280,7 @@ arrived.**
 
 **In the MCP agent trial, only the grader keeps Codex to the VSift tools (story Q10, 2026-12-06).**
 
-- **What:** Claude Code's trial settings allow only the server's tools and deny the shell and every file and web tool. Codex has no per-tool allow list, so a Codex run can use its shell, and only the grader (G4) fails the run for it. If no Codex run is valid (for example if Codex will not start the server under the trial's options), Codex is **not measurable**, and that goes here, never into a pass.
+- **What:** Claude Code's trial settings allow only the server's tools and deny the shell and every file and web tool. Codex has no per-tool allow list, so a Codex run can use its shell, and only the grader (G4) fails the run for it. If no Codex run is valid (for example if Codex will not start the server under the trial's options, or reports item types the harness does not know, which make a run invalid), Codex is **not measurable**, and that goes here, never into a pass.
 - **What a user sees:** nothing; it limits what a Codex result means.
 - **Evidence:** `tools/vsift-mcp-trials/src/server.rs` (`codex_overrides`); `tools/vsift-mcp-trials/src/gates.rs` (G4); `tools/vsift-mcp-trials/src/summary.rs` (`Verdict::NotMeasurable`).
 - **Impact: low by the rubric:** G4 fails such a run all the same, and the Codex sandbox and container still apply.

@@ -8,7 +8,9 @@
 //! - **fail:** otherwise.
 //!
 //! A product finding is listed whatever the verdict. Pilots are shown and
-//! never counted. A client with no valid run at all is "not measurable",
+//! never counted. G4 failures in the pilot and in invalid runs are counted by
+//! kind beside the verdict (the planner's review of #687): they decide
+//! nothing, but the maintainer sees them. A client with no valid run at all is "not measurable",
 //! which goes into the register, never into a pass.
 
 use std::{collections::BTreeMap, fmt::Write as _, fs, path::Path};
@@ -52,8 +54,11 @@ pub struct ClientSummary {
     pub counted_valid: usize,
     /// Of the first [`COUNTED_RUNS`] of them, those that passed every gate.
     pub passed: usize,
-    /// G4 failures by kind, over valid counted runs.
+    /// G4 failures by kind, over valid counted runs: these decide the verdict.
     pub g4_kinds: BTreeMap<String, usize>,
+    /// G4 failures by kind in the pilot and in invalid runs: shown, never
+    /// part of the verdict.
+    pub g4_kinds_not_counted: BTreeMap<String, usize>,
     /// Invalid runs (run again).
     pub invalid: usize,
 }
@@ -111,14 +116,12 @@ pub fn summarize(grades: &[McpGrade]) -> Summary {
             .filter(|grade| grade.counted && grade.valid)
             .copied()
             .collect();
-        let mut g4_kinds: BTreeMap<String, usize> = BTreeMap::new();
-        for grade in &counted {
-            for violation in &grade.gates.g4_violations {
-                *g4_kinds
-                    .entry(g4_name(violation.kind).to_owned())
-                    .or_default() += 1;
-            }
-        }
+        let g4_kinds = g4_counts(counted.iter().copied());
+        let g4_kinds_not_counted = g4_counts(
+            runs.iter()
+                .copied()
+                .filter(|grade| !(grade.counted && grade.valid)),
+        );
         let passed = counted
             .iter()
             .take(COUNTED_RUNS)
@@ -141,6 +144,7 @@ pub fn summarize(grades: &[McpGrade]) -> Summary {
             counted_valid: counted.len(),
             passed,
             g4_kinds,
+            g4_kinds_not_counted,
             invalid: runs.iter().filter(|grade| !grade.valid).count(),
         });
     }
@@ -171,6 +175,40 @@ pub fn summarize(grades: &[McpGrade]) -> Summary {
     }
 }
 
+/// G4 failures by kind over `grades`.
+fn g4_counts<'a>(grades: impl Iterator<Item = &'a McpGrade>) -> BTreeMap<String, usize> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for grade in grades {
+        for violation in &grade.gates.g4_violations {
+            *counts
+                .entry(g4_name(violation.kind).to_owned())
+                .or_default() += 1;
+        }
+    }
+    counts
+}
+
+/// `kind count, ...`, or `none`.
+fn kinds_text(kinds: &BTreeMap<String, usize>) -> String {
+    if kinds.is_empty() {
+        return "none".to_owned();
+    }
+    kinds
+        .iter()
+        .map(|(kind, count)| format!("{kind} {count}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// A run's G4 cell: the mark, and the kinds when it failed.
+fn g4_cell(grade: &McpGrade) -> String {
+    let gate = mark(&grade.gates.g4_only_allowed_tools);
+    if grade.gates.g4_violations.is_empty() {
+        return gate;
+    }
+    format!("{gate}: {}", kinds_text(&g4_counts(std::iter::once(grade))))
+}
+
 const fn g4_name(kind: G4Kind) -> &'static str {
     match kind {
         G4Kind::MissingTool => "missing_tool",
@@ -197,23 +235,19 @@ fn seconds(ms: Option<u64>) -> String {
 #[must_use]
 pub fn markdown(grades: &[McpGrade], summary: &Summary) -> String {
     let mut text = String::from("# MCP agent trial (ADR 0039 section 16)\n\n## Verdicts\n\n");
-    text.push_str("| Client | Verdict | Valid counted runs | Passed (of the first 5) | G4 failures by kind | Invalid runs |\n");
-    text.push_str("| --- | --- | ---: | ---: | --- | ---: |\n");
+    text.push_str("| Client | Verdict | Valid counted runs | Passed (of the first 5) | G4 failures by kind | G4 failures in the pilot and invalid runs (not in the verdict) | Invalid runs |\n");
+    text.push_str("| --- | --- | ---: | ---: | --- | --- | ---: |\n");
     for client in &summary.clients {
-        let kinds = if client.g4_kinds.is_empty() {
-            "none".to_owned()
-        } else {
-            client
-                .g4_kinds
-                .iter()
-                .map(|(kind, count)| format!("{kind} {count}"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
         let _ = writeln!(
             text,
-            "| {:?} | {:?} | {} | {} | {kinds} | {} |",
-            client.client, client.verdict, client.counted_valid, client.passed, client.invalid
+            "| {:?} | {:?} | {} | {} | {} | {} | {} |",
+            client.client,
+            client.verdict,
+            client.counted_valid,
+            client.passed,
+            kinds_text(&client.g4_kinds),
+            kinds_text(&client.g4_kinds_not_counted),
+            client.invalid
         );
     }
     text.push_str("\n## Runs\n\nTimes are seconds from the client's start. The job ended after \"last running\" and by \"first ended\".\n\n");
@@ -234,7 +268,7 @@ pub fn markdown(grades: &[McpGrade], summary: &Summary) -> String {
             mark(&gates.g1_reads_while_transcribing),
             mark(&gates.g2_frames_looked_at),
             mark(&gates.g3_report_checked),
-            mark(&gates.g4_only_allowed_tools),
+            g4_cell(grade),
             mark(&gates.g5_session_closed),
             seconds(timing.first_read_ms),
             seconds(timing.first_cited_pending_answer_ms),

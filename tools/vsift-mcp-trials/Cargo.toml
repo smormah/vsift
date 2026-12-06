@@ -35,7 +35,7 @@ tokio.workspace = true
 # The P14 harness, as a library: prepare, the client arguments and
 # environment, the trust entry, timing, the leak scan, usage limits, the
 # corpus truth and the record redactions. Nothing in it changes for this crate.
-vsift-agent-trials = { path = "../vsift-agent-trials" }
+vsift-agent-trials = { version = "0.0.0", path = "../vsift-agent-trials" }
 # The shared handoff check, which `vsift handoff check` runs too.
 vsift-contract.workspace = true
 

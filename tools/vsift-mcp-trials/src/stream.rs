@@ -128,6 +128,12 @@ pub struct McpStream {
     pub server: ServerState,
     /// Lines that were not JSON.
     pub unparsed_lines: usize,
+    /// Codex item types the parser does not know, each once, in order of
+    /// first appearance. They are not tool uses: a change in the client's
+    /// stream format makes the run invalid (harness) instead of failing the
+    /// agent's G4.
+    #[serde(default)]
+    pub unknown_item_types: Vec<String>,
 }
 
 const ANSWER_TEXT_CHARS: usize = 400;
@@ -296,11 +302,23 @@ fn parse_claude(log: &str, times: Option<&[u64]>) -> McpStream {
         calls,
         server,
         unparsed_lines,
+        unknown_item_types: Vec::new(),
     }
 }
 
 /// Codex item types that are messages, not tool uses.
 const CODEX_MESSAGES: [&str; 3] = ["agent_message", "reasoning", "error"];
+
+/// Codex item types that are the client's own tools: its shell, its file
+/// edits and its web search.
+const CODEX_BUILT_IN: [&str; 3] = ["command_execution", "file_change", "web_search"];
+
+/// Whether the parser knows a Codex item type.
+fn known_codex_item(item_type: &str) -> bool {
+    CODEX_MESSAGES.contains(&item_type)
+        || CODEX_BUILT_IN.contains(&item_type)
+        || matches!(item_type, "mcp_tool_call" | "todo_list")
+}
 
 fn codex_name(item: &Value) -> ToolName {
     let item_type = item["type"].as_str().unwrap_or_default();
@@ -323,6 +341,7 @@ fn parse_codex(log: &str, times: Option<&[u64]>) -> McpStream {
     let mut calls: Vec<McpCall> = Vec::new();
     let mut by_id: BTreeMap<String, usize> = BTreeMap::new();
     let mut unparsed_lines = 0;
+    let mut unknown_item_types: Vec<String> = Vec::new();
     for (line_number, line) in log.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
@@ -339,7 +358,14 @@ fn parse_codex(log: &str, times: Option<&[u64]>) -> McpStream {
             continue;
         }
         let item = &event["item"];
-        if CODEX_MESSAGES.contains(&item["type"].as_str().unwrap_or_default()) {
+        let item_type = item["type"].as_str().unwrap_or_default();
+        if !known_codex_item(item_type) {
+            if !unknown_item_types.iter().any(|known| known == item_type) {
+                unknown_item_types.push(item_type.to_owned());
+            }
+            continue;
+        }
+        if CODEX_MESSAGES.contains(&item_type) {
             continue;
         }
         let id = item["id"].as_str().unwrap_or_default().to_owned();
@@ -389,5 +415,6 @@ fn parse_codex(log: &str, times: Option<&[u64]>) -> McpStream {
         calls,
         server: ServerState::Unreported,
         unparsed_lines,
+        unknown_item_types,
     }
 }

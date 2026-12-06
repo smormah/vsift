@@ -12,7 +12,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use common::{claude_stream, codex_stream, draft, passing_steps, report, repository};
+use common::{claude_stream, codex_stream, draft, passing_steps, refused, report, repository};
 use serde_json::Value;
 use vsift_agent_trials::{
     error::write_json,
@@ -29,6 +29,7 @@ use vsift_mcp_trials::{
     record, run,
     scenario::SCENARIOS,
     server::{CLAUDE_MCP_CONFIG, ServerLaunch, with_server},
+    summary,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -231,6 +232,94 @@ async fn a_configured_run_grades_and_records_without_local_paths() -> TestResult
         !text.to_lowercase().contains(&root),
         "the record names the trial root"
     );
+    Ok(())
+}
+
+/// The planner's review of #687: G4 failures in the pilot and in invalid runs
+/// are shown by kind, and the verdict still reads only valid counted runs.
+#[tokio::test]
+async fn g4_failures_outside_the_verdict_are_shown_by_kind() -> TestResult {
+    let draft = draft()?;
+
+    // A valid pilot that tried the shell.
+    let pilot = Trial::new()?;
+    let mut steps = passing_steps(&draft);
+    steps.insert(1, refused("Bash"));
+    pilot.replay(&claude_stream(&steps, &report(&draft), true))?;
+    run::run(&pilot.request(ClientKind::ClaudeCode)).await?;
+    let pilot_grade = record::grade(pilot.layout.trial(), false)?;
+    assert!(pilot_grade.valid, "{:?}", pilot_grade.invalid_reasons);
+
+    // A counted run that tried an ask-only tool and is invalid (an
+    // unreadable line in its stream).
+    let invalid = Trial::new()?;
+    let mut steps = passing_steps(&draft);
+    steps.insert(1, refused("mcp__vsift__ocr"));
+    invalid.replay(&(claude_stream(&steps, &report(&draft), true) + "not an event\n"))?;
+    run::run(&invalid.request(ClientKind::ClaudeCode)).await?;
+    let invalid_grade = record::grade(invalid.layout.trial(), true)?;
+    assert!(!invalid_grade.valid);
+
+    let grades = [pilot_grade, invalid_grade];
+    let summary = summary::summarize(&grades);
+    let client = summary.clients.first().ok_or("no client")?;
+    assert_eq!(client.g4_kinds, BTreeMap::new(), "the verdict's G4 count");
+    assert_eq!(
+        client.g4_kinds_not_counted,
+        BTreeMap::from([
+            ("ask_only_tool".to_owned(), 1),
+            ("shell_or_built_in".to_owned(), 1)
+        ])
+    );
+    assert_eq!(client.verdict, summary::Verdict::Incomplete);
+    let text = summary::markdown(&grades, &summary);
+    assert!(
+        text.contains("ask_only_tool 1, shell_or_built_in 1"),
+        "{text}"
+    );
+    assert!(text.contains("fail (agent): shell_or_built_in 1"), "{text}");
+    assert!(text.contains(": ask_only_tool 1 |"), "{text}");
+    Ok(())
+}
+
+/// The planner's review of #687: an item type Codex reports that the parser
+/// does not know makes the run invalid (harness) and is named, never an
+/// agent's G4 failure.
+#[tokio::test]
+async fn an_unknown_codex_item_type_makes_the_run_invalid_and_is_named() -> TestResult {
+    let trial = Trial::new()?;
+    let draft = draft()?;
+    let unknown = serde_json::json!({"type": "item.completed", "item": {
+        "id": "item_new", "type": "a_new_item_type", "status": "completed"
+    }});
+    trial.replay(&format!(
+        "{unknown}\n{}",
+        codex_stream(&passing_steps(&draft), &report(&draft))
+    ))?;
+    run::run(&trial.request(ClientKind::Codex)).await?;
+    let grade = record::grade(trial.layout.trial(), true)?;
+    assert!(!grade.valid);
+    assert!(
+        grade
+            .invalid_reasons
+            .iter()
+            .any(|reason| reason.contains("a_new_item_type")),
+        "{:?}",
+        grade.invalid_reasons
+    );
+    assert!(
+        grade.gates.g4_violations.is_empty(),
+        "{:?}",
+        grade.gates.g4_violations
+    );
+    assert!(grade.gates.g4_only_allowed_tools.passed);
+    let grades = [grade];
+    let summary = summary::summarize(&grades);
+    assert_eq!(
+        summary.clients.first().map(|client| client.verdict),
+        Some(summary::Verdict::NotMeasurable)
+    );
+    assert!(summary::markdown(&grades, &summary).contains("a_new_item_type"));
     Ok(())
 }
 

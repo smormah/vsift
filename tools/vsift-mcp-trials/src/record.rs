@@ -163,6 +163,14 @@ fn invalid_reasons(run: &RunRecord, stream: &McpStream) -> Vec<String> {
             stream.unparsed_lines
         ));
     }
+    // The planner's review of #687: a stream format the harness does not
+    // know is the harness's failure, never the agent's G4 rule break.
+    if !stream.unknown_item_types.is_empty() {
+        reasons.push(format!(
+            "the client reported item type(s) the harness does not know: {}",
+            stream.unknown_item_types.join(", ")
+        ));
+    }
     let vsift_answered = stream
         .calls
         .iter()
