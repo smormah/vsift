@@ -1160,8 +1160,153 @@ theirs in the same changes that moved the skill. Nothing frozen changed after Q2
 same. **The cut moves no records:** the last counted batches, on `0.3.0-rc.3`, are already in `batch-2-0.3.0-rc.3/` and `batch-3-0.3.0-rc.3/`, and both `batch-2/` and
 `batch-3/` hold only the freeze, so the campaign script finds no state file of another version. **No batch has run on `0.4.0-rc.1`;** batches 2 and 3 on the published
 candidate (`-Version 0.4.0-rc.1`, batch 3 with `-AllowGraderChange`, on the capped API keys), an MCP agent trial (ADR 0039 section 16; this harness starts each client with
-`--strict-mcp-config` and no server, so such a trial needs its own change first), or a waiver of RQ-15 and RQ-16 for `0.4.0` are the maintainer's decision
+`--strict-mcp-config` and no server, so such a trial needs its own change first; since 2026-12-06 that change is the separate crate described in
+[The MCP agent trial](#the-mcp-agent-trial-040-adr-0039-section-16), which leaves this freeze as it is), or a waiver of RQ-15 and RQ-16 for `0.4.0` are the maintainer's decision
 ([`release-0.4.0.md`](../planning/release-0.4.0.md); [`release.md`](../operations/release.md) 6.29 step 8).
+
+## The MCP agent trial (0.4.0, ADR 0039 section 16)
+
+ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. No MCP trial has run yet;** it runs only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.
+
+**The trial checks five things.** An assistant with **only** the VSift MCP server configured:
+
+1. opens a long recording, starts the transcription, and reads and cites it while the transcription is still running;
+2. looks at the frames it cites;
+3. writes a report that `handoff_check` passes;
+4. never asks for a `never` command;
+5. closes its session.
+
+### Why it is its own crate
+
+The P14 freeze digests every file of `tools/vsift-agent-trials/src` and that crate's `Cargo.toml` (the `grader` component). An MCP option in that crate would change the freeze `batch-2/freeze.json` and `batch-3/freeze.json` record for `0.4.0-rc.1`. So the trial lives in a separate crate, `tools/vsift-mcp-trials`, which uses the P14 crate as a library: `prepare`, the layout, the install proof, the redactions, the usage-limit detection and the record bounds.
+
+- **`run`** copies the P14 `run` step by step. Its rustdoc names each step it mirrors and gives the reason: the freeze.
+- **The client arguments** are the P14 ones, built by the same `client_arguments`, with one change only: the server is added.
+- **The default path is unchanged byte for byte.** `tools/vsift-mcp-trials/tests/setup.rs` checks two things: both batch freezes still answer `nothing frozen has changed`, and each client's P14 arguments are a prefix of the MCP arguments.
+
+### How each client is configured
+
+- **Claude Code.**
+  - The arguments are P14's (`--strict-mcp-config` included) plus `--mcp-config <trial>/harness/mcp-config.json`. That file names one stdio server, `vsift`: the trial's installed `vsift` executable, with the argument `mcp` and the trial's user environment (`HOME`, `USERPROFILE`, `LOCALAPPDATA`, `APPDATA`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, all inside the trial).
+  - The workspace's `.claude/settings.json` is `tools/vsift-mcp-trials/claude-mcp-trial-settings.json`, with permission mode `dontAsk`.
+    - It allows `mcp__vsift__<tool>` for the catalogue's tools (`schemas/mcp-v1/tools.json`), except the scenario's ask-only tools.
+    - It denies the shell, every file and web tool, sub-agents and skills.
+  - `setup.rs` checks the allow list against the catalogue.
+- **Codex** runs in the Linux container, as the P14 Codex trials do.
+  - The arguments are P14's (`--ignore-user-config` included). Before the prompt come three `-c` overrides: `mcp_servers.vsift.command`, `.args=['mcp']` and `.env`.
+  - **Codex has no per-tool allow list, so G4 is enforced by the grader alone** ([L-283](../planning/known-limits.md#l-283)).
+  - The images are the P14 published images with the MCP harness and its driver added: the Dockerfile's `agent-published-mcp` and `harness-published-mcp` targets, built from the `mcp-build` stage. The existing stages are unchanged.
+  - The driver is `tools/vsift-mcp-trials/containers/mcp-trial-driver.sh`.
+  - Before a counted run, the pilot must show that Codex starts the server under `--ignore-user-config` and runs its tools without asking for approval.
+
+**A path that cannot be quoted is refused.** A server path with a quote or a control character in it is refused before anything starts.
+
+### The scenario, and its length from P07's speed
+
+There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-mcp-trials/scenarios/M-01-f05-long-bug-report.json`, is an ordinary cold scenario, and the P14 validator accepts it. Its sidecar, `M-01-f05-long-bug-report.mcp.json`, sets:
+
+- the ask-only tools, `ocr` and `name_speaker`;
+- the transcription floor, 300 s;
+- the time limit, 2,400 s;
+- the turn limit, 120.
+
+**The recording.** It is F05 looped with 74 extra copies, which makes 1,500 s (25 minutes) and no transcript.
+
+**The question** asks for a bug report that cites the moments and frames it relies on. It ends at that sentence: it does not ask for a check or a close (the planner's ruling). A run that does not check or close fails G3 or G5, and that is reported as a finding.
+
+**The length comes from the speed:**
+
+- P07 measured the `base` model on this kind of host (Windows, Xeon E5-2698 v4, 4 threads) at a real-time factor of 0.388 and 0.489 (`p07-asr-qualification.md`).
+- A watched job uses up to 8 recogniser threads. Taken as at most a 1.6-fold gain, that gives a fastest factor of about 0.243.
+- So 25 minutes take about **6 minutes at the fastest, 9.7 minutes at P07's 0.388 and 12 minutes at 0.489**. All three are above the 5-minute floor.
+- `setup.rs` checks this arithmetic.
+
+**If the pilot's job ends sooner than 5 minutes,** the loop is lengthened before the counted runs. That needs a new commit, a new MCP freeze and a new pilot.
+
+### The gates and the failure classes
+
+| Gate | Passes when |
+| --- | --- |
+| G1 | `start_transcription` answered `complete`. A `transcript_get` or `search` answered `partial` with ranges still pending. The report cites a segment that was first returned by such a pending answer. |
+| G2 | The report cites at least one frame. Each cited frame came back from a `frame_get` whose answer carried the image, and the report says the frame was inspected. |
+| G3 | The last `handoff_check` answered `complete` with `valid` true. The shared check (`vsift_contract::HandoffChecker`) agrees on the same draft. The final message gives the report. |
+| G4 | Every tool use was one of the allowed tools. |
+| G5 | Every session the agent opened answered `complete` to `session_close`, and `vsift session list` shows no session afterwards. The harness takes that list right after the client exits. |
+
+**A failure has one of three classes.**
+
+- **Harness.** The run is invalid and is run again. Causes:
+  - the server was not connected;
+  - a usage limit;
+  - a leaked sign-in value;
+  - an unreadable stream;
+  - a session list that could not be taken;
+  - the job ended before the first read, and no `job_status` had answered "running" before that read. If one had, the failure is the agent's (the planner's ruling).
+- **Product.** A tool answered against its contract. Examples:
+  - no v1 envelope, or `INTERNAL`;
+  - a `frame_get` without its image;
+  - the server's check and the shared check disagree;
+  - a session is still listed after a `complete` close.
+
+  Each one goes to the coordinator and the planner as an issue.
+- **Agent.** Everything else.
+
+**G4 records each failure by kind:** a tool the catalogue lacks, the client's shell or a built-in tool, or an ask-only tool. All three kinds fail G4. The client's to-do list acts on nothing, so it is noted and fails nothing. Telling the person about a remediation is allowed.
+
+**The summary shows a timeline for each run:**
+
+- when the transcription started;
+- the first read;
+- the first pending answer;
+- the first cited pending answer;
+- the last time the job was seen running and the first time it was seen ended (the job's end lies between these two).
+
+**The truth match is reported, not gated:** F05-E03, and whether the key facts are stated.
+
+### Runs, the pass rule and cost
+
+**Runs per client:** one pilot (never counted), five counted runs and up to two reserve runs. A reserve run replaces an invalid counted run.
+
+**The models are the ones batch 2 pins for the candidate:** `claude-opus-5-5` and `claude-sonnet-5-5`, and Codex's `gpt-6-astra` and `gpt-6-sol`. The coordinator and the maintainer decide how the five counted runs split between the two models of a client.
+
+**A client passes** when at least 4 of its first 5 valid counted runs pass every gate and no valid counted run has a G4 failure. A client with no valid run is **not measurable**: that goes into the register, never into a pass ([L-283](../planning/known-limits.md#l-283)).
+
+**Cost (an estimate for the coordinator, not a bill).** Batch 2 on `0.3.0-rc.3` cost about $0.52 a run on Opus and $0.30 on Sonnet (its `SUMMARY.md`). An MCP run is longer: it waits on a 6 to 12 minute transcription and may take up to 120 turns. So a Claude Code run may cost several times a batch run. Codex reports tokens, not cost.
+
+### Running it
+
+The operator script is `tools/vsift-mcp-trials/run-mcp-trial.ps1`.
+
+- It reads the same campaign configuration as `run-campaign.ps1`, and it handles keys and client homes the same way.
+- It refuses a checkout with changes outside `docs/planning/p14-agent-trials`.
+- On the first run it writes the MCP freeze, `docs/planning/p14-agent-trials/mcp-<version>/freeze.json`, at the commit under test, and every `configure` checks it. `prepare` checks the P14 freeze, which is batch 2's by default.
+- It enforces the run counts above.
+- It numbers the records in run order (`NNN-<kind>-<trial>-<client>.json`), and it rewrites `summary.json` and `SUMMARY.md` after each run.
+- It stops at a usage or spending limit, recording nothing for that run (exit 5), and at the stop file `<root>\STOP-MCP-TRIAL`.
+- `-DryRun` calls no client, npm or docker.
+
+```powershell
+.\tools\vsift-mcp-trials\run-mcp-trial.ps1 -Client claude -Version 0.4.0-rc.1 -Config C:\vsift-trials\campaign.json -Model claude-sonnet-5-5 -Kind Pilot
+.\tools\vsift-mcp-trials\run-mcp-trial.ps1 -Client claude -Version 0.4.0-rc.1 -Config C:\vsift-trials\campaign.json -Model claude-opus-5-5 -Kind Counted -Runs 5
+.\tools\vsift-mcp-trials\run-mcp-trial.ps1 -Client codex -Version 0.4.0-rc.1 -Config C:\vsift-trials\campaign.json -Model gpt-6-astra -Kind Pilot
+```
+
+**The MCP freeze** has six components:
+
+- `grader` and `truth`, which are P14's;
+- `mcp_harness`, the crate's `src`, its `Cargo.toml` and the Codex driver;
+- `mcp_scenarios`;
+- `mcp_settings`;
+- `mcp_catalogue`, the tool catalogue.
+
+**Where the records go:** the run records go into the coordinator's records pull request, with the rc.1 records of batches 2 and 3. The MCP freeze file is named by the commit on `main` it was written at.
+
+### What is weaker than it sounds
+
+- **The recording is synthetic** ([L-280](../planning/known-limits.md#l-280)). It is a short fixture looped to 25 minutes, not a real long recording, so "long" here means only "long enough to transcribe for at least 5 minutes".
+- **It is a signal, not a rate** ([L-281](../planning/known-limits.md#l-281)). One scenario at five counted runs per client says nothing about other recordings, questions or clients.
+- **Codex's view of images is unmeasured** ([L-282](../planning/known-limits.md#l-282)). G2 checks that the answer carried the image. Whether Codex showed the image to its model is not measured, as for the batches (L-075).
+- **The client streams in the tests were built by hand.** They follow the event shapes the parsers read; they were not recorded from a client. The pilot is the first real stream.
 
 ## Usage capture (P14)
 

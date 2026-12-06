@@ -1,0 +1,41 @@
+{
+  "$comment": "Claude Code settings for the MCP agent trial (ADR 0039 section 16; tools/vsift-mcp-trials). configure copies this file into the trial workspace as .claude/settings.json, replacing the cold settings prepare wrote; run starts Claude Code with --setting-sources project, --permission-mode dontAsk, --strict-mcp-config and --mcp-config naming only the vsift server. The allow list is exactly the server's tools without the two that run only when the person asked (ocr, name_speaker), which dontAsk therefore refuses. Every built-in tool is denied, the shell and file reads included: the agent reaches VSift only through the server. There is no skill in the workspace. The grader enforces the same rule from the event stream (G4).",
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "mcp__vsift__open_recording",
+      "mcp__vsift__start_transcription",
+      "mcp__vsift__job_status",
+      "mcp__vsift__transcript_get",
+      "mcp__vsift__search",
+      "mcp__vsift__frame_get",
+      "mcp__vsift__ocr_search",
+      "mcp__vsift__speakers",
+      "mcp__vsift__handoff_skeleton",
+      "mcp__vsift__handoff_check",
+      "mcp__vsift__session_status",
+      "mcp__vsift__session_close"
+    ],
+    "deny": [
+      "Bash",
+      "Read",
+      "Glob",
+      "Grep",
+      "LS",
+      "Write",
+      "Edit",
+      "MultiEdit",
+      "NotebookEdit",
+      "WebFetch",
+      "WebSearch",
+      "Task",
+      "Agent",
+      "Skill"
+    ]
+  },
+  "disableAllHooks": true,
+  "disableBundledSkills": true,
+  "enableAllProjectMcpServers": false,
+  "includeCoAuthoredBy": false,
+  "cleanupPeriodDays": 1
+}
