@@ -1007,5 +1007,11 @@ check only, as in 14.7 and 14.10.
   among them. Whether a second decoding was kept (with its gap) is decided inside vsift and is not counted; a kept gap
   shows in `unplaced`. The evidence for the clean items is a same-CPU pair, one hosted job that builds `bf16791d` (the
   Q6 merge Q7 branched from) and Q7's head and runs RM01, RM06, RM07, RM10 and RM11 with each, counting decodings
-  (the planner's ruling of 6 Dec); #681 merges after it.
+  (the planner's ruling of 6 Dec). **It passed:** run 47601389454, on a throwaway branch with the pair mode, built
+  `bf16791d` as (a) and Q7's code at `439184a5` as (b) (before rule 1 was dropped, which acts only after a second
+  decoding; the planner accepted it as (b)), both on one AMD EPYC 9V74, counting decodings by tracing whisper-cli's
+  starts (strace; every clean item's chunks still finished inside their deadline under it). On every item, whole and shifted,
+  (b) decoded no chunk twice and left no count unread, its recogniser runs equal its transcribed chunks (RM01 6 and 5,
+  RM06 25 and 25, RM07 23 and 23, RM10 8 and 7, RM11 21 and 19), and its segment fingerprints (times, chunk and a
+  digest of the text) are identical to (a)'s. A chunk the rule does not flag decodes exactly as before.
 
