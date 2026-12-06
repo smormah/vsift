@@ -71,15 +71,19 @@ fn both_shapes_of_loop_call_for_a_retry_and_count_their_words() -> TestResult {
     Ok(())
 }
 
+/// Rule 1 of the first `r0-v2` is dropped (the planner's ruling of
+/// 2026-12-06): new unflagged words over the loop can be wrong-language
+/// nonsense that reads as complete, so the first answer stands, flagged.
 #[test]
-fn a_second_answer_with_fewer_flagged_words_and_text_over_the_loop_is_kept() -> TestResult {
+fn a_second_answer_with_fewer_flagged_words_and_text_over_the_loop_is_not_kept() -> TestResult {
     let loops = ChunkLoops::of(&looped_first_answer()?);
     let second = answer(&[
         (0, 4_000, "thank you all for coming out tonight"),
         (10_000, 14_000, "we are going to win this state in november"),
         (20_000, 24_000, "and that is why we are here"),
     ])?;
-    assert_eq!(loops.judge(&second), LoopRetryVerdict::KeepRetry);
+    assert_eq!(ChunkLoops::of(&second).flagged_words(), 0);
+    assert_eq!(loops.judge(&second), LoopRetryVerdict::KeepFirst);
     Ok(())
 }
 
@@ -117,9 +121,9 @@ fn a_second_answer_with_words_only_beside_the_loop_is_kept_with_the_loop_as_a_ga
 
 #[test]
 fn a_second_answer_with_a_smaller_loop_and_nothing_over_the_first_is_not_kept() -> TestResult {
-    // Fewer flagged words, nothing over 10 to 14 s, but a loop of its own
-    // elsewhere: neither rule 1 (no text over the loop) nor rule 2 (a flagged
-    // word) holds, so the first answer stands.
+    // Fewer flagged words and nothing over 10 to 14 s, but a loop of its own
+    // elsewhere: a flagged word, so the gap rule does not hold and the first
+    // answer stands.
     let loops = ChunkLoops::of(&looped_first_answer()?);
     let second = answer(&[
         (0, 4_000, "thank you all for coming out tonight"),
@@ -160,8 +164,8 @@ fn the_gap_of_a_dropped_loop_is_unplaced_and_cut_to_the_window() -> TestResult {
 
 #[test]
 fn a_second_answer_whose_only_text_over_the_loop_is_another_loop_is_not_kept() -> TestResult {
-    // Fewer flagged words (three short copies), but every segment over the
-    // stretch is itself flagged: no text that a reader is not asked to check.
+    // Fewer flagged words (three short copies) over the stretch: words over
+    // the loop, and flagged ones, so the first answer stands.
     let loops = ChunkLoops::of(&looped_first_answer()?);
     let second = answer(&[
         (0, 4_000, "thank you all for coming out tonight"),

@@ -1086,8 +1086,9 @@ supplied transcript is never flagged and ends a run.
 
 ## 2026-12-05 note: decoding profile `r0-v2`, a flagged chunk decoded once more (0.4.1, Q7, #678)
 
-Amends section 2. The 2026-12-05 note on `0.4.0` flags recogniser loops when a transcript is read; this note has most of
-them replaced by text before they are stored.
+Amends section 2. The 2026-12-05 note on `0.4.0` flags recogniser loops when a transcript is read; this note has a
+flagged chunk decoded once more, and a loop whose second answer drops it is stored as a stated gap. A loop never becomes
+text a reader is not warned about (amended 2026-12-06, below).
 **The decision (the planner's rulings of 2026-12-05 on Q7's design note, on its first measurement and on the
 measurement of four second settings):** a chunk whose first answer the reading rule flags is decoded once more with a
 second setting, and the run keeps an answer by a fixed rule. The decoding profile becomes `r0-v2`. Every other chunk decodes with `r0-v1`'s arguments, unchanged, and
@@ -1100,18 +1101,23 @@ everything else in section 2 is unchanged.
   that answer, the chunk is decoded once more with `SECOND_DECODING_ARGUMENTS` added (`-et 2.80 -bs 1`;
   `WhisperDecoding::AfterALoop`).
 - **Which answer is kept** (`ChunkLoops::judge`), per flagged chunk:
-  1. The second answer has fewer flagged words **and** at least one segment that is not flagged, has words, and
-     overlaps the stretch the first answer flagged: the second answer is kept.
-  2. The second answer has **no** flagged word **and no** segment with words over that stretch: the second answer is
-     kept, and the first answer's flagged stretch, and only it, is recorded as a gap (`ValidatedChunk::with_dropped_loop`)
-     in the revision's existing record of stretches where the recogniser wrote words that no segment holds
-     (`local_asr.unplaced_ranges`, the 2026-10-26 note on #359). A read of it is `partial` and lists it as
-     untranscribed. The rest of the chunk keeps the second answer's segments.
-  3. Otherwise the first answer stands, and a read still flags it.
+  - The second answer has **no** flagged word **and no** segment with words over the stretch the first answer
+    flagged: the second answer is kept, and that stretch, and only it, is recorded as a gap
+    (`ValidatedChunk::with_dropped_loop`) in the revision's existing record of stretches where the recogniser wrote
+    words that no segment holds (`local_asr.unplaced_ranges`, the 2026-10-26 note on #359). A read of it is `partial`
+    and lists it as untranscribed. The rest of the chunk keeps the second answer's segments.
+  - Otherwise the first answer stands, and a read still flags it.
 
-  A loop is never replaced by nothing that reads as complete: the noise under it may hold speech, and the gap says the
-  run has no words for it. **A gap may hold real crowd speech** that neither decoding gave; L-276 says so, and the
-  release's listening check (A1) hears RM05's gaps.
+  A loop becomes a gap or stays flagged. It is never replaced by nothing that reads as complete: the noise under it may
+  hold speech, and the gap says the run has no words for it. **A gap may hold real crowd speech** that neither decoding
+  gave; L-276 says so, and the maintainer listens to RM05's gaps from clips A1 prepared.
+- **Amended 2026-12-06 (the planner's ruling on rule 1):** the first form of this rule had a third branch, before the
+  two above: a second answer with fewer flagged words that put unflagged words over the loop was kept. It is dropped
+  before release (`r0-v2` was never published, so the identifier stands). On RM03, hosted run 47605767769 (AMD EPYC
+  7763) kept such an answer for chunk 3 (75 to 105 s): 14 segments of mixed-language nonsense where English was spoken,
+  unflagged, so the read was complete there; the seams-shifted run heard the same stretch as English. VSift may give
+  wrong text, but it must not take away a warning the reader would otherwise have had. A condition on the answer's
+  language is left for after the launch (drafted as an issue).
 - **The identifier** (the planner's ruling: an existing one where it honestly fits). `unusable` is an outcome of a whole
   chunk and stores no range, so it cannot name a stretch inside one. An unplaced stretch is words the recogniser wrote
   that no segment holds, which the dropped loop is; the merge takes out what another chunk's kept segments cover and
@@ -1156,7 +1162,9 @@ everything else in section 2 is unchanged.
   again). Estimated from the per-chunk counts at about nine words a flagged segment (the two kept chunks removed 29
   segments for 262 flagged words): about 4 flagged segments with C4, about 13 with C3. Chunk overlap and the merge's
   repeat rule can move a segment between chunks, so these are estimates; the campaign on the final code is the
-  measurement. C4 was chosen (the planner's ruling).
+  measurement. C4 was chosen (the planner's ruling). These counts are of the first form, whose dropped branch kept RM05's
+  two chunks with text over the loop and RM03's 31 words; under the amended rule those chunks stay flagged, unless their
+  second answer drops the loop entirely.
 - **Determinism:** whisper.cpp seeds each decoder's random generator with its index on every call, and each chunk is its
   own process, so the same chunk with the same build, model and threads gives the same answer. In the run above every
   candidate gave the same answer twice on every chunk.
@@ -1164,9 +1172,9 @@ everything else in section 2 is unchanged.
   runner, the slowest 4.4 s.
 
 **What it does not change.** RM03's loop is one pass over a whole window, in a language the recording does not speak
-([L-188](../planning/known-limits.md#l-188)). The measurement above replaced it with 31 unflagged words; whether they are
-what was said is the listening check's to hear (A1). Where a second answer is no better, the chunk stays as it was,
-flagged.
+([L-188](../planning/known-limits.md#l-188)). A second decoding that writes words there keeps the wrong language, so the
+loop stays flagged, or becomes a gap if the second answer has no words over it. Where a second answer is no better, the
+chunk stays as it was, flagged.
 
 **Not taken for `0.4.1`:**
 - **Voice activity detection** (whisper.cpp's `--vad` with a Silero model). It is a new pinned download on three systems,
@@ -1194,16 +1202,16 @@ between decodings):
 **Tests:**
 - `whisper_arguments_are_the_reviewed_closed_list` (both decodings' lists: the first is `r0-v1`'s, the second adds
   `SECOND_DECODING_ARGUMENTS` only);
-- `loop_retry` in `vsift-domain` (which chunks are decoded again, and each rule: fewer flagged words with text over the
-  loop is kept; the loop only dropped, or words only beside it, is kept with the loop's stretch as a gap, cut to the
-  chunk's window, and the gap survives the merge; another loop over it, as many flagged words, or a smaller loop
-  elsewhere with nothing over the first is not kept);
+- `loop_retry` in `vsift-domain` (which chunks are decoded again, and each rule: the loop only dropped, or words only
+  beside it, is kept with the loop's stretch as a gap, cut to the chunk's window, and the gap survives the merge; new
+  unflagged text over the loop, another loop over it, as many flagged words, or a smaller loop elsewhere with nothing
+  over the first is not kept);
 - `the_stretch_of_a_dropped_loop_is_read_as_a_gap` (`search`: the read is `partial`, the stretch is untranscribed and
   nothing there is flagged; without the gap the same answer reads as complete);
-- `loop_retry_tests` in `vsift-application` (an unflagged chunk is decoded once; a better second answer replaces the
-  first; one that only drops the loop is kept with the gap; a worse, refused or failed one leaves the first; a
-  cancellation ends the run; the checkpoint stores the kept answer and its gap, and a resume decodes nothing and keeps
-  the gap);
+- `loop_retry_tests` in `vsift-application` (an unflagged chunk is decoded once; a second answer with new text over
+  the loop leaves the first; one that only drops the loop is kept with the gap; a worse, refused or failed one leaves
+  the first; a cancellation ends the run; the checkpoint stores the kept answer and its gap, and a resume decodes
+  nothing and keeps the gap);
 - `a_dropped_loop_round_trips_under_the_payload_digest` (the checkpoint's `dropped_loop`, under the payload digest, not
   written when empty);
 - `each_decoding_profile_round_trips_and_an_unknown_one_is_damage` (`local_asr_store`);

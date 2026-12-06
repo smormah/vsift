@@ -253,15 +253,16 @@ async fn a_chunk_that_is_not_flagged_is_decoded_once() -> TestResult {
     Ok(())
 }
 
+/// New unflagged words over the loop are not kept (the planner's ruling of
+/// 2026-12-06): they can be wrong-language nonsense that reads as complete,
+/// so the first answer stands and its loop is still flagged when read.
 #[tokio::test]
-async fn a_better_second_answer_replaces_a_looped_first_one() -> TestResult {
+async fn new_text_over_the_loop_leaves_the_first_answer_standing() -> TestResult {
     let recogniser = Recogniser::new(Shape::Loop, Second::Answers(Shape::TextOverTheLoop));
     let kept = run(&recogniser).await??;
     assert_eq!(recogniser.asked(), (1, 1));
-    assert_eq!(
-        texts(&kept),
-        ["thank you all for coming out tonight", OVER_THE_LOOP]
-    );
+    assert_eq!(texts(&kept), first_answer_alone(Shape::Loop).await?);
+    assert!(!texts(&kept).iter().any(|text| text == OVER_THE_LOOP));
     assert_eq!(kept.unplaced, []);
     Ok(())
 }
@@ -404,10 +405,16 @@ async fn the_checkpoint_stores_the_kept_answer_and_a_resume_decodes_nothing() ->
     let CheckpointRead::Found(stored) = stored else {
         return Err("the chunk's checkpoint was not stored".into());
     };
-    let CheckpointOutcome::Recognised { output, .. } = stored.outcome() else {
+    let CheckpointOutcome::Recognised {
+        output,
+        dropped_loop,
+        ..
+    } = stored.outcome()
+    else {
         return Err("the stored outcome is not a recognised answer".into());
     };
-    assert_eq!(*output, answer(Shape::TextOverTheLoop)?);
+    assert_eq!(*output, answer(Shape::Loop)?);
+    assert_eq!(*dropped_loop, []);
 
     let resumed = Recogniser::new(Shape::Loop, Second::Answers(Shape::TextOverTheLoop));
     let (second_run, used) =

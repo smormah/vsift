@@ -514,10 +514,10 @@ pub enum AsrDecodingProfile {
     /// [`Self::R0V1`]'s arguments, plus one further decoding of a chunk whose
     /// first answer the reading rule flags as a recogniser loop (#678): the
     /// second decoding adds the recogniser's second setting, and
-    /// [`ChunkLoops::judge`] keeps its answer when it has fewer flagged words
-    /// and puts text over the loop, or keeps it with the loop's stretch as an
-    /// unplaced gap when it has no flagged word and no words there; otherwise
-    /// the first answer stands. A chunk that is not flagged decodes
+    /// [`ChunkLoops::judge`] keeps its answer, with the loop's stretch as an
+    /// unplaced gap, only when it has no flagged word and no words there;
+    /// otherwise the first answer stands, flagged when read. A loop becomes a
+    /// gap or stays flagged, never unflagged text. A chunk that is not flagged decodes
     /// exactly as under [`Self::R0V1`] (ADR 0017, 2026-12-05 note on `0.4.1`).
     /// Since `0.4.1`.
     R0V2,

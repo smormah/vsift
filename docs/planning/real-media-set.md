@@ -930,6 +930,18 @@ RM03 and RM11 and `complete` on the others; each of the three also has a stretch
 
 ### 14.11 Decoding profile `r0-v2` on the campaign (#678, Q7, hosted, 2026-12-06)
 
+**Amended the same day: this run measured the first form of `r0-v2`'s keep rule.** It had a branch that kept a second
+answer with new, unflagged words over the loop (RM05's chunks at 259 to 278 s and 456 to 468 s, and RM03's chunk 3
+below). Run 47605767769 (RM03 with `keep_segments` RM03:75-100, on an AMD EPYC 7763) showed what that branch can keep:
+chunk 3's second answer, 14 segments over 75 to 100 s, was mixed-language nonsense (Turkish-like, with Polish, Russian
+and Japanese tokens) where English was spoken, unflagged, so the read was complete there; the seams-shifted run, whose
+chunk starts at 61.08 s, heard the same stretch as English. The planner dropped the branch on 2026-12-06: a loop now
+becomes a gap or stays flagged. RM05's revised gate is fewer flagged segments than the control's 65, every new gap
+inside the control's flagged ranges, and no flagged range lost without a gap; RM03's chunk 3 stays flagged or becomes a
+gap. That is measured by one campaign on RM05 and RM03 at the amended head (below, when it has run). The same run's
+count (section 7) read 48 recogniser runs, 1 second decoding and 47 transcribed chunks in the whole run, 45, 0 and 45
+in the shifted one.
+
 Run 47588576906 on `e3d132fa` (Q7's branch, #681; mode `campaign`, `base`; the same seven items as 14.10). Its runner
 was an Intel Xeon 6975P-C; the control 47543800868 of 14.10 ran on an AMD EPYC 7763, and whisper.cpp recognises
 differently by CPU (14.4, [L-200](known-limits.md#l-200)), so the two are compared by counts, ranges and gaps, and only
@@ -947,17 +959,17 @@ check only, as in 14.7 and 14.10.
 | RM11 | 0 (0) | none | 89 (88), 9 differ | 0.973 (0.973) | 74 s (121 s) |
 
 - **RM05:** every flagged loop is gone. Three became gaps, each inside the control's flagged range (4.0 to 26.0, 55.0
-  to 76.0, 302.5 to 330.0 s), 63.5 s in all; the other two (259 to 278 s and 456 to 468 s) were replaced by text. The
+  to 76.0, 302.5 to 330.0 s), 63.5 s in all; the other two (259 to 278 s and 456 to 468 s) were replaced by text, by
+  the branch since dropped. The
   control's stretch of speech not placed at 7:49.7 to 7:55.0 is gone. The clean items ran at 0.61 to 0.63 of the
   control's time on this CPU, which puts RM05 at about 153 s without the second decodings: they cost about 27 s.
   The maintainer listens to the three gaps, from clips A1 prepares with their times and the online video's link: the
   crowd noise under a dropped loop may hold speech the run now has no words for.
-- **RM03:** the loop over 75 to 100 s is replaced by text (rule 1), with no gap. Removing the loop uncovered two seam
-  findings inside that stretch, 15 words at 75 to 80 s and 13 at 86.08 to 91.08 s (shifted run): while the loop held
-  the stretch, the seam check had no words of its own there to compare. The first is the finding of 14.6. The maintainer
-  listens, from A1's clips, to the words that replaced the loop (31 in the experiment of the ADR 0017 note) and to both
-  seam stretches: the loop was a pass heard in the wrong language, and only an ear can say whether the new words are
-  what was said.
+- **RM03:** the loop over 75 to 100 s is replaced by text (the branch since dropped), with no gap. Removing the loop
+  uncovered two seam findings inside that stretch, 15 words at 75 to 80 s and 13 at 86.08 to 91.08 s (shifted run):
+  while the loop held the stretch, the seam check had no words of its own there to compare. The first is the finding of
+  14.6. The maintainer listens, from A1's clips, to both seam stretches; with the branch dropped, the words that replaced
+  the loop are no longer kept, and run 47605767769 showed them to be nonsense on another CPU.
 - **Clean items:** no gap and no flag that the control did not have; RM11's one stretch of speech not placed
   (18:18.72 to 18:20.0) is the control's. RM01 is byte-identical; the others differ by as many segments as two CPUs
   make (14.4: RM06 is the item most sensitive to the CPU). This pair cannot show more; P07 on Ubuntu, on the same CPU
@@ -968,7 +980,7 @@ check only, as in 14.7 and 14.10.
   recognised exactly as under `r0-v1` on the same CPU. This run did not record second decodings (its log and report
   hold no count). Since Q7 the campaign counts them (`--count-decodings`, section 7), and the report's
   `transcription.decodings` and `shifted_transcription.decodings` give the recogniser runs and the second decodings
-  among them. Which answer a second decoding kept (rule 1 or 2) is decided inside vsift and is not counted; a kept gap
+  among them. Whether a second decoding was kept (with its gap) is decided inside vsift and is not counted; a kept gap
   shows in `unplaced`. The evidence for the clean items is a same-CPU pair, one hosted job that builds `bf16791d` (the
   Q6 merge Q7 branched from) and Q7's head and runs RM01, RM06, RM07, RM10 and RM11 with each, counting decodings
   (the planner's ruling of 6 Dec); #681 merges after it.

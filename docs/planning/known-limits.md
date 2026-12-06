@@ -1490,8 +1490,9 @@ Counts: 1 high, 63 medium, 172 low (236 entries), recounted on 2026-12-05 from t
   leaves the gated rates unchanged: on Ubuntu, on the same CPU as the `r0-v1` runs, no clip was decoded twice and every
   rate is identical; on Windows one noise-only clip was, and the speech rates moved only as another CPU moves them (P07
   run 47588541198, [P07 ASR record](p07-asr-qualification.md) note of 2026-12-06). Real noise: on RM05, a rally
-  recorded through a field microphone, every flagged loop became text or a stated gap
-  ([`real-media-set.md`](real-media-set.md) 14.11, [L-276](#l-276)).
+  recorded through a field microphone, the first form of the keep rule turned every flagged loop into text or a
+  stated gap; the rule kept since (2026-12-06) turns a loop into a stated gap or leaves it flagged, and its campaign is
+  in [`real-media-set.md`](real-media-set.md) 14.11 ([L-276](#l-276)).
 
 ### L-021
 
@@ -6131,14 +6132,16 @@ arrived.**
 - **2026-12-05 (`0.4.1`, story Q7, the planner's rulings):** prevention is decoding profile `r0-v2`: a chunk whose first
   answer this rule flags is decoded once more with whisper.cpp's repetition guard set stricter and greedy decoding
   (`-et 2.80 -bs 1`, chosen from four settings measured on RM05 and RM03 in P14 run 47582206280). **What a loop now
-  becomes:** (1) when the second answer has fewer flagged words and puts text that is not flagged over the loop, that
-  text; (2) when it has no flagged word and no words over the loop, a gap: the loop's stretch is listed in
-  `local_asr.unplaced_ranges`, so a read or search over it is `partial` and lists it as untranscribed, and only its
-  time is recorded, never the loop's words; (3) otherwise the loop, flagged as before
-  ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of the same day). **A gap may hold real crowd
-  speech** (a chant, a shouted line) that neither decoding gave: the person can listen to it (`vsift audio`), and the
-  maintainer listens to RM05's gaps and the 31 words that replaced RM03's loop, from clips A1 prepares. Text of rule 1 is still recognised
-  text from noisy audio and is not flagged. Every other chunk decodes as under `r0-v1`. The first form of `r0-v2`, no
+  becomes:** when the second answer has no flagged word and no words over the loop, a gap: the loop's stretch is listed
+  in `local_asr.unplaced_ranges`, so a read or search over it is `partial` and lists it as untranscribed, and only its
+  time is recorded, never the loop's words; otherwise the loop, flagged as before
+  ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of the same day, amended 2026-12-06). **A loop
+  becomes a gap or stays flagged, never unflagged text.** The first form also kept a second answer that put new
+  unflagged words over the loop; on RM03 (hosted run 47605767769) those words were another language's nonsense where
+  English was spoken, and the read was complete there, so that branch was dropped before release (the planner's ruling
+  of 2026-12-06; a condition on the answer's language is drafted as an issue for after the launch). **A gap may hold
+  real crowd speech** (a chant, a shouted line) that neither decoding gave: the person can listen to it (`vsift audio`),
+  and the maintainer listens to RM05's gaps from clips A1 prepares. Every other chunk decodes as under `r0-v1`. The first form of `r0-v2`, no
   prompting with earlier text (`-mc 0`), was measured and dropped: RM05 kept 75 flagged segments (P14 run 47573242803;
   65 in the `0.4.0` control). The flag stays: it still marks what prevention misses and every `r0-v1` revision. **Not
   taken for `0.4.1`:** voice activity detection (a new pinned download on three systems, and no labelled set yet to prove

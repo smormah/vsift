@@ -1341,9 +1341,9 @@ impl KeptAnswer {
 /// The answer a chunk keeps when its first answer holds a suspected loop
 /// (decoding profile `r0-v2`, #678): the chunk is decoded once more with the
 /// recognizer's second setting, and [`ChunkLoops::judge`] decides which answer
-/// is kept: the second when it has fewer flagged words and puts text over the
-/// loop; the second with the loop's stretch recorded as a gap when it has no
-/// flagged word and no words over that stretch; otherwise the first. A first
+/// is kept: the second with the loop's stretch recorded as a gap when it has no
+/// flagged word and no words over that stretch; otherwise the first, flagged
+/// when it is read. A loop never becomes text a reader is not warned about. A first
 /// answer with no suspected loop is returned untouched, so such a chunk is
 /// decoded once, as before `r0-v2`.
 ///
@@ -1390,7 +1390,6 @@ where
         return Ok(KeptAnswer::as_is(first, first_raw));
     };
     Ok(match loops.judge(&retried) {
-        LoopRetryVerdict::KeepRetry => KeptAnswer::as_is(retried, second_raw),
         LoopRetryVerdict::KeepRetryWithGap => {
             let dropped_loop = loops.flagged_stretches();
             KeptAnswer {
