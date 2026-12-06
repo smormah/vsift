@@ -283,6 +283,22 @@ wrote only exclamation marks at 5 dB, which the word count records as 0 words (L
 3. **Words written over noise alone ([L-199](known-limits.md#l-199))** are decided in
    cycle 3, after the real-media set has measured them.
 
+## Decoding profile `r0-v2` (2026-12-06, #678, Q7)
+
+Run 47588541198 on `e3d132fa` (#681), `base` and `base_q5_1` on ubuntu-24.04 and windows-2025. `r0-v2` decodes every
+chunk with `r0-v1`'s arguments and decodes a chunk the loop rule flags once more (ADR 0017's note of 2026-12-05 on
+`0.4.1`); the report lists each second decoding (`second_decodings`). Every gate is met.
+
+- **Ubuntu** ran on an Intel Xeon 6975P-C, the CPU of both `r0-v1` runs it is compared with (47177092040 and
+  46352899871). No chunk was decoded twice, and for both models every field of the report but its timings and
+  download size is identical to 47177092040's (46352899871 predates the critical-term recall field): `base` clean pooled
+  4.06% (5 of 123), critical-term recall 33 of 35, F08 61.53%, and the noisy-speech set 4.90%, 5.33%, 4.47% and 7.24%
+  with the same terms. A chunk the rule does not flag decodes exactly as before.
+- **Windows** ran on an AMD EPYC 9V45, not the 7763 of the `r0-v1` runs. One chunk was decoded twice: `base_q5_1`'s
+  noise-only clip at 10 dB (no speech), whose kept answer is the one word every other run wrote there. No speech clip was
+  decoded twice. Clean pooled 4.06% and the 10 dB level's 41 of 49 terms (EN04 "K-204" missed) differ from the `r0-v1`
+  runs (3.25%, 42 of 49) and equal the `-mc 0` run 47573206684 on an AMD EPYC 9V74: the CPU, not the profile.
+
 ## Seam finding and fix
 
 Running the local-ASR checkpoint with `base_q5_1` lost F07's whole sentence from the

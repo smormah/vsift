@@ -1486,6 +1486,12 @@ Counts: 1 high, 63 medium, 172 low (236 entries), recounted on 2026-12-05 from t
 - **Next step:** real-noise evidence from the real-media set (#363).
 - **Owner:** unscheduled (R0 backlog). **Issue:** [#150](https://github.com/smormah/vsift/issues/150).
   **Status:** accepted residual. **Review:** accepted 2026-10-20 by the maintainer (the gate, recorded on #150).
+- **2026-12-06 (`0.4.1`, story Q7, #678):** decoding profile `r0-v2` (a chunk the loop rule flags is decoded once more)
+  leaves the gated rates unchanged: on Ubuntu, on the same CPU as the `r0-v1` runs, no clip was decoded twice and every
+  rate is identical; on Windows one noise-only clip was, and the speech rates moved only as another CPU moves them (P07
+  run 47588541198, [P07 ASR record](p07-asr-qualification.md) note of 2026-12-06). Real noise: on RM05, a rally
+  recorded through a field microphone, every flagged loop became text or a stated gap
+  ([`real-media-set.md`](real-media-set.md) 14.11, [L-276](#l-276)).
 
 ### L-021
 

@@ -920,3 +920,35 @@ RM05 has 65 flagged segments, RM03 one. **RM01, RM06, RM07, RM10 and RM11 have n
 so nothing needs explaining on the clean items. The brief's condition is met. `vsift <video>` ended `partial` on RM05,
 RM03 and RM11 and `complete` on the others; each of the three also has a stretch of speech not placed (RM05 at 7:49.7 to
 7:55.0, RM03 at 2:03.8 to 2:05.0, RM11 at 18:18.7 to 18:20.0), which predates Q6 (RM03's since 28 Oct).
+
+### 14.11 Decoding profile `r0-v2` on the campaign (#678, Q7, hosted, 2026-12-06)
+
+Run 47588576906 on `e3d132fa` (Q7's branch, #681; mode `campaign`, `base`; the same seven items as 14.10). Its runner
+was an Intel Xeon 6975P-C; the control 47543800868 of 14.10 ran on an AMD EPYC 7763, and whisper.cpp recognises
+differently by CPU (14.4, [L-200](known-limits.md#l-200)), so the two are compared by counts, ranges and gaps, and only
+an item that came out the same on both CPUs can show that nothing changed. The run exited 1 on the advisory seams
+check only, as in 14.7 and 14.10.
+
+| Item | Flagged segments (control) | Gaps of a dropped loop | Segments (control) | Seam recall (control) | Transcription |
+| --- | --- | --- | --- | --- | --- |
+| RM05 | 0 (65) | 4.0 to 25.0, 55.0 to 75.0, 302.5 to 325.0 s | 85 (155) | 0.788 (0.565) | 180 s (246 s) |
+| RM03 | 0 (1) | none | 272 (267) | 0.904 (0.912) | 213 s (330 s) |
+| RM01 | 0 (0) | none | 31 (31), byte-identical | 0.953 (0.953) | 22 s (35 s) |
+| RM06 | 0 (0) | none | 167 (167), 24 differ | 0.963 (0.962) | 103 s (163 s) |
+| RM07 | 0 (0) | none | 137 (137), 2 differ | 0.948 (0.956) | 96 s (155 s) |
+| RM10 | 0 (0) | none | 41 (41), 1 differs | 0.989 (0.989) | 30 s (49 s) |
+| RM11 | 0 (0) | none | 89 (88), 9 differ | 0.973 (0.973) | 74 s (121 s) |
+
+- **RM05:** every flagged loop is gone. Three became gaps, each inside the control's flagged range (4.0 to 26.0, 55.0
+  to 76.0, 302.5 to 330.0 s), 63.5 s in all; the other two (259 to 278 s and 456 to 468 s) were replaced by text. The
+  control's stretch of speech not placed at 7:49.7 to 7:55.0 is gone. The clean items ran at 0.61 to 0.63 of the
+  control's time on this CPU, which puts RM05 at about 153 s without the second decodings: they cost about 27 s.
+- **RM03:** the loop over 75 to 100 s is replaced by text (rule 1), with no gap. Two seam findings appear inside that
+  stretch, 15 words at 75 to 80 s and 13 at 86.08 to 91.08 s (shifted run), which the loop had covered; the first is the
+  finding of 14.6. The text and both seams are for A1's listener.
+- **Clean items:** no gap and no flag that the control did not have; RM11's one stretch of speech not placed
+  (18:18.72 to 18:20.0) is the control's. RM01 is byte-identical; the others differ by as many segments as two CPUs
+  make (14.4: RM06 is the item most sensitive to the CPU). This pair cannot show more; P07 on Ubuntu, on the same CPU
+  as its `r0-v1` runs, recognised every clip exactly as before ([`p07-asr-qualification.md`](p07-asr-qualification.md),
+  note of 2026-12-06). RM11 has one more advisory seam finding (8 words at 1095 to 1100 s).
+
