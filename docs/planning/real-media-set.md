@@ -938,9 +938,32 @@ and Japanese tokens) where English was spoken, unflagged, so the read was comple
 chunk starts at 61.08 s, heard the same stretch as English. The planner dropped the branch on 2026-12-06: a loop now
 becomes a gap or stays flagged. RM05's revised gate is fewer flagged segments than the control's 65, every new gap
 inside the control's flagged ranges, and no flagged range lost without a gap; RM03's chunk 3 stays flagged or becomes a
-gap. That is measured by one campaign on RM05 and RM03 at the amended head (below, when it has run). The same run's
+gap. That is measured by one campaign on RM05 and RM03 at the amended head (run 47610791238, next). The same run's
 count (section 7) read 48 recogniser runs, 1 second decoding and 47 transcribed chunks in the whole run, 45, 0 and 45
 in the shifted one.
+
+**The amended rule on the campaign: run 47610791238 on `9c963c88`** (mode `campaign`, `base`, RM05 and RM03; an AMD
+EPYC 7763, the CPU of the control 47543800868; the code of `ae5af933`, which only rebases it onto `0.4.0-rc.1`, so the
+planner counts it at that head). It exited 1 on the advisory seams check only. **The revised gate is met on both items.**
+
+- **RM05:** 26 flagged segments (the control's 65), in two ranges, 259.42 to 277.88 s and 456.74 to 467.72 s: the two
+  loops whose second answers wrote words over them now stay flagged. The other three became gaps, 4.0 to 25.0, 55.0 to
+  75.0 and 302.5 to 325.0 s, each inside the control's flagged range; the control's 302.5 to 330.0 s range runs 5 s
+  past its chunk, and those 5 s hold the next chunk's words, unflagged in this run. No flagged range is lost without a
+  gap. The fourth stretch not placed, 469.72 to 475.0 s, is the control's own (7:49.7 to 7:55.0, 14.10). 112 segments
+  (155). Counted: 43 recogniser runs, 5 second decodings and 38 transcribed chunks in the whole run, 41, 7 and 34 in the
+  shifted one (which lists three stretches not placed, 313.82 to 337.82, 349.3 to 358.82 and 538.3 to 538.82 s).
+  Transcription took 308 s against the control's 246 s.
+- **RM03:** chunk 3 stays flagged: one flagged segment, 75.0 to 100.02 s, as in the control. Its one second decoding (48
+  recogniser runs, 47 transcribed chunks; the shifted run 45, 0 and 45) was not kept. No gap of a dropped loop; the one
+  stretch not placed, 123.8 to 125.0 s, is the control's own. 267 segments (267). Transcription took 376 s (330 s).
+- **Seams (advisory):** RM05 at 275 to 280 s (about 275.1 to 280.8 s), 125 to 130 s (about 122.1 to 131.9 s) and 150 to
+  155 s (about 147.9 to 157.6 s); RM03 at 825 to 830 s (about 825.7 to 829.7 s) and, in the shifted run, 761.08 to
+  766.08 s (about 760.9 to 763.9 s). RM03's two findings inside 75 to 100 s under the first form are gone with it: the
+  loop holds that stretch again.
+- `vsift <video>` ended `partial` on both (RM05 four stretches not transcribed, RM03 one).
+- The times of the gaps, flagged ranges and seam findings went to A1 for the maintainer's listening clips, with no
+  transcript text.
 
 Run 47588576906 on `e3d132fa` (Q7's branch, #681; mode `campaign`, `base`; the same seven items as 14.10). Its runner
 was an Intel Xeon 6975P-C; the control 47543800868 of 14.10 ran on an AMD EPYC 7763, and whisper.cpp recognises

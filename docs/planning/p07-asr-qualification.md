@@ -299,6 +299,20 @@ chunk with `r0-v1`'s arguments and decodes a chunk the loop rule flags once more
   decoded twice. Clean pooled 4.06% and the 10 dB level's 41 of 49 terms (EN04 "K-204" missed) differ from the `r0-v1`
   runs (3.25%, 42 of 49) and equal the `-mc 0` run 47573206684 on an AMD EPYC 9V74: the CPU, not the profile.
 
+**At the amended rule (2026-12-06):** run 47610818986 on `9c963c88` (the code of `ae5af933`), both systems on an AMD EPYC
+7763. Every gate is met. Run 47588541198 above measured the first form of the keep rule, whose dropped branch kept the
+Windows 10 dB clip's second answer.
+
+- **Windows** ran on the CPU of the `r0-v1` run 47177092040, and every field of the report but its timings, memory and
+  download size is identical to it except one: `base_q5_1`'s noise-only clip at 5 dB (`noise-only-snr05.m4a`), the one
+  chunk decoded twice. Under `r0-v1` it looped (five words, one token repeated). Its second answer was kept, and under
+  the amended rule a second answer is kept only with no words over the loop, so the loop's stretch became a gap and the
+  clip writes one word beside it. The 10 dB clip decoded twice on the AMD EPYC 9V45 was not flagged on this CPU and
+  wrote the one word it writes under `r0-v1`.
+- **Ubuntu** decoded no chunk twice. `base`: clean pooled 3.25% (4 of 123), critical-term recall 33 of 35, F08 61.53%,
+  and the noisy-speech set 4.90%, 5.33%, 4.47% and 7.24%, the same as Windows on this CPU (the `r0-v1` Ubuntu runs, on an
+  Intel Xeon 6975P-C, read 4.06%: the CPU).
+
 ## Seam finding and fix
 
 Running the local-ASR checkpoint with `base_q5_1` lost F07's whole sentence from the
