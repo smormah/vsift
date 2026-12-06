@@ -19,7 +19,7 @@ use vsift_domain::{
     AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider, AsrProviderBuild,
     CheckpointOutcome, ChunkCheckpoint, ChunkPlan, ChunkTime, CueText, LanguageTag, MediaTime,
     PlannedChunk, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind,
-    RecognitionKey, Sha256Hex, SourceSegment, SourceSegmentId,
+    RecognitionKey, Sha256Hex, SourceSegment, SourceSegmentId, TimeRange,
 };
 
 use super::{
@@ -222,6 +222,13 @@ async fn run(recogniser: &Recogniser) -> Built<Result<AsrTranscription, super::A
     .await)
 }
 
+fn stretch(from_seconds: u64, to_seconds: u64) -> Built<TimeRange> {
+    Ok(TimeRange::new(
+        MediaTime::from_micros(from_seconds * SECOND),
+        MediaTime::from_micros(to_seconds * SECOND),
+    )?)
+}
+
 fn texts(transcription: &AsrTranscription) -> Vec<String> {
     transcription
         .segments
@@ -255,17 +262,18 @@ async fn a_better_second_answer_replaces_a_looped_first_one() -> TestResult {
         texts(&kept),
         ["thank you all for coming out tonight", OVER_THE_LOOP]
     );
+    assert_eq!(kept.unplaced, []);
     Ok(())
 }
 
 #[tokio::test]
-async fn a_second_answer_that_only_drops_the_loop_leaves_the_first_standing() -> TestResult {
+async fn a_second_answer_that_only_drops_the_loop_is_kept_with_the_loop_as_a_gap() -> TestResult {
     let recogniser = Recogniser::new(Shape::Loop, Second::Answers(Shape::NothingOverTheLoop));
     let kept = run(&recogniser).await??;
     assert_eq!(recogniser.asked(), (1, 1));
-    let first = first_answer_alone(Shape::Loop).await?;
-    assert!(first.iter().any(|text| text == LOOPED));
-    assert_eq!(texts(&kept), first);
+    assert_eq!(texts(&kept), ["thank you all for coming out tonight"]);
+    // The loop's stretch, and only it, is recorded as words no segment holds.
+    assert_eq!(kept.unplaced, [stretch(10, 14)?]);
     Ok(())
 }
 
@@ -275,6 +283,7 @@ async fn the_same_loop_again_leaves_the_first_answer_standing() -> TestResult {
     let kept = run(&recogniser).await??;
     assert_eq!(recogniser.asked(), (1, 1));
     assert_eq!(texts(&kept), first_answer_alone(Shape::Loop).await?);
+    assert_eq!(kept.unplaced, []);
     Ok(())
 }
 
@@ -401,6 +410,57 @@ async fn the_checkpoint_stores_the_kept_answer_and_a_resume_decodes_nothing() ->
     assert_eq!(*output, answer(Shape::TextOverTheLoop)?);
 
     let resumed = Recogniser::new(Shape::Loop, Second::Answers(Shape::TextOverTheLoop));
+    let (second_run, used) =
+        transcribe_range_checkpointed(request, scope, &Audio, &resumed, &Never).await?;
+    assert_eq!(used.reused, 1);
+    assert_eq!(resumed.asked(), (0, 0));
+    assert_eq!(second_run, first_run);
+    Ok(())
+}
+
+/// A dropped loop's gap is stored with the kept answer, so a resume records
+/// the same gap without asking the recognizer anything.
+#[tokio::test]
+async fn a_resume_keeps_the_gap_of_a_dropped_loop() -> TestResult {
+    let source = source()?;
+    let expected = identity()?;
+    let request = TranscribeRangeRequest {
+        source_segment: &source,
+        range: source.range(),
+        plan: ChunkPlan::R0,
+        audio_stream: 1,
+        expected: &expected,
+    };
+    let checkpoints = Checkpoints::default();
+    let key = RecognitionKey::new(Sha256Hex::parse(DIGEST)?);
+    let scope = CheckpointScope {
+        checkpoints: &checkpoints,
+        key: &key,
+        progress: &crate::NoProgress,
+        observer: &crate::NoObserver,
+        stopwatch: &crate::StoppedStopwatch,
+        seed: None,
+        gate: None,
+    };
+    let recogniser = Recogniser::new(Shape::Loop, Second::Answers(Shape::NothingOverTheLoop));
+    let (first_run, _) =
+        transcribe_range_checkpointed(request, scope, &Audio, &recogniser, &Never).await?;
+    assert_eq!(first_run.unplaced, [stretch(10, 14)?]);
+    let CheckpointRead::Found(stored) = checkpoints.load(0) else {
+        return Err("the chunk's checkpoint was not stored".into());
+    };
+    let CheckpointOutcome::Recognised {
+        output,
+        dropped_loop,
+        ..
+    } = stored.outcome()
+    else {
+        return Err("the stored outcome is not a recognised answer".into());
+    };
+    assert_eq!(*output, answer(Shape::NothingOverTheLoop)?);
+    assert_eq!(*dropped_loop, [stretch(10, 14)?]);
+
+    let resumed = Recogniser::new(Shape::Loop, Second::Answers(Shape::NothingOverTheLoop));
     let (second_run, used) =
         transcribe_range_checkpointed(request, scope, &Audio, &resumed, &Never).await?;
     assert_eq!(used.reused, 1);

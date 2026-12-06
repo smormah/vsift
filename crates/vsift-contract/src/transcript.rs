@@ -1025,16 +1025,19 @@ fn gap_read(
 /// that such a file exists nor that it covers the range.
 pub const PROVIDER_CHUNKS_REJECTED_WARNING: &str = "For some audio the recogniser's answer could not be used, so this run did not transcribe it: the result lists those time ranges as untranscribed. It is not silence. Earlier text that reaches into them is kept whole as it was, unless this run's own text overlaps it; any other words said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript.";
 
-/// Fixed prose of the warning `provider_segments_rejected` when some of the
-/// segments it counts were words that no kept segment holds (#359): the
-/// revision lists where they may lie (`local_asr.unplaced_ranges`), which
-/// the count cannot. It says what a search does with those stretches (they are
+/// Fixed prose of the warning `provider_segments_rejected` when the revision
+/// lists stretches where the recogniser wrote words that no kept segment holds
+/// (`local_asr.unplaced_ranges`): words of rejected segments, where they may
+/// lie (#359), which the count cannot say, or since `0.4.1` a suspected loop
+/// that a chunk's second decoding dropped (#678). The revision does not record
+/// which cause a stretch has, so the prose names both and does not claim that
+/// the rejected segments' words are among them. It says what a search does with those stretches (they are
 /// untranscribed, so a word said there cannot be found, which is the only way
 /// a reader can act on it), that the stretch is an upper bound (the words took
 /// part of it), and what can cover it: the same two things as for a chunk whose
 /// answer could not be used. It does not say the run is incomplete, because the
 /// run's status is not changed by it.
-pub const PROVIDER_SEGMENTS_UNPLACED_WARNING: &str = "Some recognised segments had times outside their audio and were not used, and for some of them the recogniser wrote words that no kept segment holds. The revision lists the stretches where those words may lie (local_asr.unplaced_ranges, an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript.";
+pub const PROVIDER_SEGMENTS_UNPLACED_WARNING: &str = "Some recognised segments had times outside their audio and were not used. The revision lists the stretches where the recogniser wrote words that no kept segment holds (local_asr.unplaced_ranges: words whose times could not be placed, or a suspected loop that a second decoding dropped; an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript.";
 
 /// Fixed prose for the envelope `warnings` of an import, one per warning kind.
 ///

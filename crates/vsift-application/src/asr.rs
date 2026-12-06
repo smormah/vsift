@@ -1199,11 +1199,18 @@ fn stored_result(
         // now reject is damaged or forged: it is removed and recognised
         // again, never taken for the chunk's verdict. The verdict of an
         // answer that was refused has a kind of its own, below (#353).
-        CheckpointOutcome::Recognised { audio, output } => {
-            validate_chunk_output(chunk, audio, bounds, output)
-                .ok()
-                .map(|validated| ChunkResult::Transcribed { audio, validated })
-        }
+        // A dropped loop's gap is recorded again, so a resumed run keeps the
+        // gap the first run recorded (#678).
+        CheckpointOutcome::Recognised {
+            audio,
+            output,
+            dropped_loop,
+        } => validate_chunk_output(chunk, audio, bounds, output)
+            .ok()
+            .map(|validated| ChunkResult::Transcribed {
+                audio,
+                validated: validated.with_dropped_loop(&dropped_loop, bounds),
+            }),
         CheckpointOutcome::Unusable { audio, error } => {
             Some(ChunkResult::Unusable { audio, error })
         }
@@ -1283,7 +1290,12 @@ where
             ));
         }
     };
-    let (validated, raw) = retried_after_a_loop(
+    // Boxed: the second decoding holds the first answer, its raw output and
+    // the second answer across an await, and inline that state would make
+    // every caller's future larger than the hosts' futures may grow (Clippy's
+    // `large_futures`). It runs once per flagged chunk, so one allocation
+    // there costs nothing that matters.
+    let kept = Box::pin(retried_after_a_loop(
         chunk,
         bounds,
         decoded,
@@ -1292,32 +1304,54 @@ where
         cancellation,
         validated,
         raw,
-    )
+    ))
     .await?;
     Ok((
         ChunkResult::Transcribed {
             audio: decoded,
-            validated,
+            validated: kept.validated,
         },
         CheckpointOutcome::Recognised {
             audio: decoded,
-            output: raw,
+            output: kept.raw,
+            dropped_loop: kept.dropped_loop,
         },
     ))
 }
 
+/// The answer a chunk keeps after [`retried_after_a_loop`]: validated, its raw
+/// output for the checkpoint, and the stretches of a dropped loop, already
+/// recorded in `validated` and stored so that a resume records them again.
+struct KeptAnswer {
+    validated: ValidatedChunk,
+    raw: ProviderChunkOutput,
+    dropped_loop: Vec<TimeRange>,
+}
+
+impl KeptAnswer {
+    const fn as_is(validated: ValidatedChunk, raw: ProviderChunkOutput) -> Self {
+        Self {
+            validated,
+            raw,
+            dropped_loop: Vec::new(),
+        }
+    }
+}
+
 /// The answer a chunk keeps when its first answer holds a suspected loop
 /// (decoding profile `r0-v2`, #678): the chunk is decoded once more with the
-/// recognizer's second setting, and [`ChunkLoops::judge`] keeps the second
-/// answer only when it has fewer flagged words and puts text over the loop.
-/// A first answer with no suspected loop is returned untouched, so such a chunk
-/// is decoded once, as before `r0-v2`.
+/// recognizer's second setting, and [`ChunkLoops::judge`] decides which answer
+/// is kept: the second when it has fewer flagged words and puts text over the
+/// loop; the second with the loop's stretch recorded as a gap when it has no
+/// flagged word and no words over that stretch; otherwise the first. A first
+/// answer with no suspected loop is returned untouched, so such a chunk is
+/// decoded once, as before `r0-v2`.
 ///
 /// The second decoding can only improve the chunk, so its failure does not fail
 /// the run: a second answer that the rules refuse, or a recognizer error, leaves
 /// the first answer standing, flagged when it is read. A cancellation still ends
-/// the run. The kept answer's raw output is what the checkpoint stores, so a
-/// resume reuses it and never decodes the chunk a third time.
+/// the run. The kept answer's raw output and any gap are what the checkpoint
+/// stores, so a resume reuses them and never decodes the chunk a third time.
 #[allow(
     clippy::too_many_arguments,
     reason = "the chunk's own inputs, each needed once; a struct would only rename them"
@@ -1331,34 +1365,42 @@ async fn retried_after_a_loop<R, C>(
     cancellation: &C,
     first: ValidatedChunk,
     first_raw: ProviderChunkOutput,
-) -> Result<(ValidatedChunk, ProviderChunkOutput), AsrFailure>
+) -> Result<KeptAnswer, AsrFailure>
 where
     R: SpeechRecognizer,
     C: AsrCancellation,
 {
     let loops = ChunkLoops::of(&first);
     if !loops.calls_for_a_retry() {
-        return Ok((first, first_raw));
+        return Ok(KeptAnswer::as_is(first, first_raw));
     }
     stop_if_cancelled(cancellation, AsrStage::Recognition)?;
     let second = match recognizer.recognize_again(chunk, pcm).await {
         Ok(Some(second)) => second,
-        Ok(None) => return Ok((first, first_raw)),
         Err(SpeechRecognitionError::Cancelled) => {
             return Err(AsrFailure::at(
                 AsrStage::Recognition,
                 SpeechRecognitionError::Cancelled.into(),
             ));
         }
-        Err(_) => return Ok((first, first_raw)),
+        Ok(None) | Err(_) => return Ok(KeptAnswer::as_is(first, first_raw)),
     };
     let second_raw = second.clone();
-    match validate_chunk_output(chunk, decoded, bounds, second) {
-        Ok(retried) if loops.judge(&retried) == LoopRetryVerdict::KeepRetry => {
-            Ok((retried, second_raw))
+    let Ok(retried) = validate_chunk_output(chunk, decoded, bounds, second) else {
+        return Ok(KeptAnswer::as_is(first, first_raw));
+    };
+    Ok(match loops.judge(&retried) {
+        LoopRetryVerdict::KeepRetry => KeptAnswer::as_is(retried, second_raw),
+        LoopRetryVerdict::KeepRetryWithGap => {
+            let dropped_loop = loops.flagged_stretches();
+            KeptAnswer {
+                validated: retried.with_dropped_loop(&dropped_loop, bounds),
+                raw: second_raw,
+                dropped_loop,
+            }
         }
-        Ok(_) | Err(_) => Ok((first, first_raw)),
-    }
+        LoopRetryVerdict::KeepFirst => KeptAnswer::as_is(first, first_raw),
+    })
 }
 
 /// Whether the recognizer was asked for this chunk: its answer was kept or

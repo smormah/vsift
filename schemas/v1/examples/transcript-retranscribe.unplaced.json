@@ -77,6 +77,6 @@
   "schema_version": "1",
   "status": "complete",
   "warnings": [
-    "Some recognised segments had times outside their audio and were not used, and for some of them the recogniser wrote words that no kept segment holds. The revision lists the stretches where those words may lie (local_asr.unplaced_ranges, an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript."
+    "Some recognised segments had times outside their audio and were not used. The revision lists the stretches where the recogniser wrote words that no kept segment holds (local_asr.unplaced_ranges: words whose times could not be placed, or a suspected loop that a second decoding dropped; an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript."
   ]
 }

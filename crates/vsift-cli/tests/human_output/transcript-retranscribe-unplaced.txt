@@ -4,7 +4,7 @@ Local ASR: whisper_cpp, model base, decoding r0-v2, 4 threads
   Model sha256: 60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe
   Executable sha256: 95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d
   Chunks: 2 (2 transcribed, 0 silent, 0 without audio)
-Speech was heard in these stretches, but its words could not be placed in time and are missing from the transcript. Each stretch is the longest they could cover (they probably took less), and a search counts it as not transcribed. A transcript file for the video, if you have one, can fill them in (ingest the video again with --transcript):
+Words were heard in these stretches, but they are missing from the transcript: their times could not be placed, or they were one phrase written again and again, which a second try dropped. Each stretch is the longest they could cover (they probably took less), and a search counts it as not transcribed. A transcript file for the video, if you have one, can fill them in (ingest the video again with --transcript):
   00:00:01.000000 to 00:00:03.000000 (--from 1000000 --to 3000000)
 Segments carried from earlier revisions: 0
 Revision warning: provider_segments_rejected (count 1, first at cue 1)
@@ -15,4 +15,4 @@ Read its segments: vsift transcript get ses_0123456789abcdef0123456789abcdef --r
 
 Operation: op_4f0c2b8e9a1d3c5e7f60718293a4b5c6
 Lifecycle: ephemeral, expires 2026-09-25T00:00:00Z
-Warning: Some recognised segments had times outside their audio and were not used, and for some of them the recogniser wrote words that no kept segment holds. The revision lists the stretches where those words may lie (local_asr.unplaced_ranges, an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript.
+Warning: Some recognised segments had times outside their audio and were not used. The revision lists the stretches where the recogniser wrote words that no kept segment holds (local_asr.unplaced_ranges: words whose times could not be placed, or a suspected loop that a second decoding dropped; an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript.

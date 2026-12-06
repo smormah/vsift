@@ -22,7 +22,10 @@
 //! (`examples/cli/cli.cpp` parses it with `std::stof` into `entropy_thold`,
 //! default 2.40; `src/whisper.cpp` fails a pass longer than 32 tokens whose last
 //! 32 tokens have an entropy under it, and decodes that pass again at the next
-//! temperature). v1.9.5 adds exit status 3 (model file missing) and 11 (an input or
+//! temperature). The same decoding passes `-bs 1` after the first list's
+//! `-bs 5`: the command line parses its arguments in order into one set of
+//! parameters, so the later value is the one used (checked in the same source),
+//! and a beam size of one or less selects greedy decoding. v1.9.5 adds exit status 3 (model file missing) and 11 (an input or
 //! output file failed), which the adapter reads like any other non-zero exit.
 //! Translation (`-tr`) is never requested: evidence stays in the spoken language.
 
@@ -683,7 +686,7 @@ pub enum WhisperDecoding {
     AfterALoop,
 }
 
-/// What the second decoding adds to the first's arguments.
+/// What the second decoding adds to the first's arguments: `-et 2.80 -bs 1`.
 ///
 /// whisper.cpp fails a pass longer than 32 tokens whose last 32 tokens have an
 /// entropy under `-et`, and decodes it again at the next temperature (0.2, 0.4,
@@ -691,11 +694,18 @@ pub enum WhisperDecoding {
 /// short sentence written again and again in one pass: each copy carries its own
 /// timestamp tokens, and they differ, which can hold the entropy just above
 /// 2.40. 2.80 is meant to catch such a pass, while 32 tokens of ordinary speech, mostly
-/// distinct, stay well above it. It is passed only on a chunk already flagged,
-/// so no other chunk decodes differently. Sampling is seeded: whisper.cpp seeds
-/// each decoder's generator with its index on every call, and each chunk is its
-/// own process, so the same chunk gives the same answer on the same system.
-pub const SECOND_DECODING_ARGUMENTS: [&str; 2] = ["-et", "2.80"];
+/// distinct, stay well above it. `-bs 1` replaces the first list's beam of five
+/// with greedy decoding at temperature 0: beam search keeps the likeliest
+/// sequence, and on crowd noise that is often the loop itself. Of the four
+/// candidates measured on 2026-12-05 (P14 run 47582206280, counts only), this
+/// one left no chunk-level loop in the real rally recording that loops most
+/// and was the cheapest of the two that came closest; ADR 0017's `r0-v2` note
+/// has the figures. It is passed only on a chunk already flagged, so no other
+/// chunk decodes differently. Sampling at a higher temperature is seeded:
+/// whisper.cpp seeds each decoder's generator with its index on every call, and
+/// each chunk is its own process, so the same chunk gives the same answer on
+/// the same system (every candidate gave the same answer twice in that run).
+pub const SECOND_DECODING_ARGUMENTS: [&str; 4] = ["-et", "2.80", "-bs", "1"];
 
 /// The [`SpeechRecognizer`] port over one whisper.cpp CLI and work directory.
 #[derive(Clone, Debug)]

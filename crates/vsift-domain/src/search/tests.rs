@@ -1127,6 +1127,46 @@ fn with_unplaced(
     }))
 }
 
+/// #678, decoding profile `r0-v2`: where a chunk's second decoding dropped a
+/// first decoding's loop and put no words there, the loop's stretch is
+/// recorded as unplaced. A read of it is partial and lists the stretch as
+/// untranscribed, and nothing there is flagged as repetition: the loop is gone
+/// and the gap says the run has no words for the audio under it.
+#[test]
+fn the_stretch_of_a_dropped_loop_is_read_as_a_gap() -> TestResult {
+    let all_read = [
+        AsrChunkOutcome::Transcribed {
+            audio: range(0, 30 * SECOND)?,
+        },
+        AsrChunkOutcome::Transcribed {
+            audio: range(25 * SECOND, 55 * SECOND)?,
+        },
+        AsrChunkOutcome::Transcribed {
+            audio: range(50 * SECOND, 70 * SECOND)?,
+        },
+    ];
+    let starts = [0, 25 * SECOND, 50 * SECOND];
+    // The second answer of chunk 0: speech before and after, nothing over the
+    // loop the first answer wrote at 10 to 14 s.
+    let kept = local_asr(
+        run(range(0, 70 * SECOND)?, &all_read)?,
+        &[
+            (0, 0, 4 * SECOND, "thank you all for coming out tonight"),
+            (0, 20 * SECOND, 24 * SECOND, "and that is why we are here"),
+        ],
+        &starts,
+    )?;
+    let revision = with_unplaced(&kept, &[(10, 14)])??;
+    let searched = Some(range(0, 30 * SECOND)?);
+    let coverage = SearchCoverage::of(&revision, searched);
+    assert!(!coverage.is_complete());
+    assert_eq!(coverage.untranscribed(), [range(10 * SECOND, 14 * SECOND)?]);
+    assert_eq!(coverage.repetition_suspected(), []);
+    // Without the gap the same answer would read as complete coverage.
+    assert!(SearchCoverage::of(&kept, searched).is_complete());
+    Ok(())
+}
+
 /// #359: a window the run transcribed does not cover a stretch where the
 /// recogniser wrote words that no segment holds. The stretch is untranscribed
 /// unless a segment of the revision covers it, or a window the run found silent

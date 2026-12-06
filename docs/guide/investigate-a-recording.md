@@ -120,7 +120,7 @@ still there once, but the stretch it covered then has no segment). Separately, t
 words whose times do not fit its audio (a backwards range, say, or one that runs past its audio). Those words are dropped and
 counted (`provider_segments_rejected`), and when one has a word in it and the recogniser wrote something after it, the
 result lists the stretch where those words may lie, from where the dropped segment says it starts to where the next segment
-starts, under a line that begins `Speech was heard in these stretches`, which says each stretch is the longest the words could cover. The
+starts, under a line that begins `Words were heard in these stretches`, which says each stretch is the longest the words could cover. The
 words took only part of it, and some are not listed at all (those with an empty range, or none after them). The run is still
 `complete`, because it read everything; but `search` lists that stretch as not transcribed, so a word said there cannot be
 found and you are told, and a `transcript get` over it is `partial` and lists it too. Transcribing that stretch again may give the same stretch; a transcript file you already have

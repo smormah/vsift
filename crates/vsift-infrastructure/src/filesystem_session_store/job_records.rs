@@ -385,6 +385,15 @@ struct StoredSegment {
 struct StoredOutput {
     language: Option<String>,
     segments: Vec<StoredSegment>,
+    /// The stretches a first decoding's suspected loop took, which this
+    /// output, the chunk's second decoding, left with no words (decoding
+    /// profile `r0-v2`, #678). Written only when there is one, so every other
+    /// checkpoint is written as before; inside the payload, so its digest
+    /// guards it like the output. A release before `0.4.1` reads a checkpoint
+    /// that has it as damaged and recognises the chunk again, which it would
+    /// do anyway: the decoding profile is part of the recognition key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    dropped_loop: Vec<StoredRange>,
 }
 
 /// `chunks/<ordinal>.json` v1.
@@ -436,8 +445,13 @@ pub(super) fn encode_checkpoint(checkpoint: &ChunkCheckpoint) -> Option<Vec<u8>>
             Some(StoredRange::of(*audio)),
             Some(error.identifier().to_owned()),
         ),
-        CheckpointOutcome::Recognised { audio, output } => {
+        CheckpointOutcome::Recognised {
+            audio,
+            output,
+            dropped_loop,
+        } => {
             let stored = StoredOutput {
+                dropped_loop: dropped_loop.iter().copied().map(StoredRange::of).collect(),
                 language: output.language.as_ref().map(|tag| tag.as_str().to_owned()),
                 segments: output
                     .segments
@@ -499,9 +513,11 @@ pub(super) fn decode_checkpoint(bytes: &[u8], ordinal: u32) -> Option<ChunkCheck
             if stored.payload_sha256.as_deref() != Some(sha256_hex(payload.as_bytes()).as_str()) {
                 return None;
             }
+            let (output, dropped_loop) = decode_output(&payload)?;
             CheckpointOutcome::Recognised {
                 audio: audio.range()?,
-                output: decode_output(&payload)?,
+                output,
+                dropped_loop,
             }
         }
         ("unusable", Some(audio), Some(payload)) => {
@@ -523,11 +539,22 @@ pub(super) fn decode_checkpoint(bytes: &[u8], ordinal: u32) -> Option<ChunkCheck
     ))
 }
 
-fn decode_output(payload: &str) -> Option<ProviderChunkOutput> {
+/// The raw output and the dropped loop's stretches of a `recognised`
+/// payload, or `None` for one that is not valid. A chunk has at most as many
+/// flagged stretches as segments, so more stretches than
+/// [`MAX_PROVIDER_SEGMENTS`] is damage.
+fn decode_output(payload: &str) -> Option<(ProviderChunkOutput, Vec<TimeRange>)> {
     let stored: StoredOutput = serde_json::from_str(payload).ok()?;
-    if stored.segments.len() > MAX_PROVIDER_SEGMENTS {
+    if stored.segments.len() > MAX_PROVIDER_SEGMENTS
+        || stored.dropped_loop.len() > MAX_PROVIDER_SEGMENTS
+    {
         return None;
     }
+    let dropped_loop = stored
+        .dropped_loop
+        .into_iter()
+        .map(StoredRange::range)
+        .collect::<Option<Vec<TimeRange>>>()?;
     let language = match stored.language {
         Some(tag) => Some(LanguageTag::parse(tag).ok()?),
         None => None,
@@ -563,7 +590,7 @@ fn decode_output(payload: &str) -> Option<ProviderChunkOutput> {
             tokens,
         });
     }
-    Some(ProviderChunkOutput { language, segments })
+    Some((ProviderChunkOutput { language, segments }, dropped_loop))
 }
 
 /// Decodes a job record (`job.json` v1) of `job_id` in `session_id`, exactly
@@ -664,6 +691,7 @@ mod tests {
                         },
                     ],
                 },
+                dropped_loop: Vec::new(),
             },
         ))
     }
@@ -675,6 +703,51 @@ mod tests {
         let bytes = encode_checkpoint(&checkpoint).ok_or("not encoded")?;
         assert_eq!(decode_checkpoint(&bytes, 1), Some(checkpoint));
         assert_eq!(decode_checkpoint(&bytes, 2), None);
+        Ok(())
+    }
+
+    /// #678: the stretches of a dropped loop round-trip inside the payload,
+    /// under its digest, and an empty list is not written, so every other
+    /// checkpoint is stored as before.
+    #[test]
+    fn a_dropped_loop_round_trips_under_the_payload_digest() -> TestResult {
+        let plain = recognised()?;
+        let plain_bytes = encode_checkpoint(&plain).ok_or("not encoded")?;
+        assert!(!String::from_utf8(plain_bytes)?.contains("dropped_loop"));
+        let CheckpointOutcome::Recognised { audio, output, .. } = plain.outcome().clone() else {
+            return Err("not recognised".into());
+        };
+        let dropped_loop = vec![
+            TimeRange::new(
+                MediaTime::from_micros(4_000_000),
+                MediaTime::from_micros(9_000_000),
+            )?,
+            TimeRange::new(
+                MediaTime::from_micros(12_000_000),
+                MediaTime::from_micros(14_000_000),
+            )?,
+        ];
+        let window = TimeRange::new(
+            MediaTime::from_micros(0),
+            MediaTime::from_micros(30_000_000),
+        )?;
+        let chunk = PlannedChunk::new(SourceSegmentId::parse("sgm_0123456789abcdef")?, 0, window);
+        let checkpoint = ChunkCheckpoint::new(
+            RecognitionKey::new(Sha256Hex::parse("a".repeat(64))?),
+            &chunk,
+            CheckpointOutcome::Recognised {
+                audio,
+                output,
+                dropped_loop,
+            },
+        );
+        let bytes = encode_checkpoint(&checkpoint).ok_or("not encoded")?;
+        assert_eq!(decode_checkpoint(&bytes, 1), Some(checkpoint));
+        // A stretch changed without its digest is damage, not a shorter gap.
+        let text = String::from_utf8(bytes)?;
+        let forged = text.replacen("12000000", "13000000", 1);
+        assert_ne!(forged, text);
+        assert_eq!(decode_checkpoint(forged.as_bytes(), 1), None);
         Ok(())
     }
 

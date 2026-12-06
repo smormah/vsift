@@ -1088,24 +1088,40 @@ supplied transcript is never flagged and ends a run.
 
 Amends section 2. The 2026-12-05 note on `0.4.0` flags recogniser loops when a transcript is read; this note has most of
 them replaced by text before they are stored.
-**The decision (the planner's rulings of 2026-12-05 on Q7's design note and on its first measurement):** a chunk whose
-first answer the reading rule flags is decoded once more with a second setting, and the run keeps the better answer by a
-fixed rule. The decoding profile becomes `r0-v2`. Every other chunk decodes with `r0-v1`'s arguments, unchanged, and
+**The decision (the planner's rulings of 2026-12-05 on Q7's design note, on its first measurement and on the
+measurement of four second settings):** a chunk whose first answer the reading rule flags is decoded once more with a
+second setting, and the run keeps an answer by a fixed rule. The decoding profile becomes `r0-v2`. Every other chunk decodes with `r0-v1`'s arguments, unchanged, and
 everything else in section 2 is unchanged.
 
 **What `r0-v2` is.**
 - The first decoding of every chunk uses `r0-v1`'s closed argument list (`WhisperCli::argv` with
   `WhisperDecoding::First`).
 - When the reading rule of the `0.4.0` note (`ChunkLoops`, the same code as `SearchCoverage`'s flag) flags any segment of
-  that answer, the chunk is decoded once more with `SECOND_DECODING_ARGUMENTS` added (`-et 2.80`;
+  that answer, the chunk is decoded once more with `SECOND_DECODING_ARGUMENTS` added (`-et 2.80 -bs 1`;
   `WhisperDecoding::AfterALoop`).
-- **The second answer is kept only when it has fewer flagged words and at least one segment that is not flagged, has
-  words, and overlaps the stretch the first answer flagged** (`ChunkLoops::judge`). Otherwise the first answer stands,
-  and a read still flags it. A loop may be replaced by text, never by nothing: an answer that only dropped the loop
-  would read as complete coverage of noise that may hold speech, and no gap would say so.
+- **Which answer is kept** (`ChunkLoops::judge`), per flagged chunk:
+  1. The second answer has fewer flagged words **and** at least one segment that is not flagged, has words, and
+     overlaps the stretch the first answer flagged: the second answer is kept.
+  2. The second answer has **no** flagged word **and no** segment with words over that stretch: the second answer is
+     kept, and the first answer's flagged stretch, and only it, is recorded as a gap (`ValidatedChunk::with_dropped_loop`)
+     in the revision's existing record of stretches where the recogniser wrote words that no segment holds
+     (`local_asr.unplaced_ranges`, the 2026-10-26 note on #359). A read of it is `partial` and lists it as
+     untranscribed. The rest of the chunk keeps the second answer's segments.
+  3. Otherwise the first answer stands, and a read still flags it.
+
+  A loop is never replaced by nothing that reads as complete: the noise under it may hold speech, and the gap says the
+  run has no words for it. **A gap may hold real crowd speech** that neither decoding gave; L-276 says so, and the
+  release's listening check (A1) hears RM05's gaps.
+- **The identifier** (the planner's ruling: an existing one where it honestly fits). `unusable` is an outcome of a whole
+  chunk and stores no range, so it cannot name a stretch inside one. An unplaced stretch is words the recogniser wrote
+  that no segment holds, which the dropped loop is; the merge takes out what another chunk's kept segments cover and
+  drops a stretch no longer than half a second, as for every unplaced stretch. The record schema is unchanged.
 - A second decoding that fails (a deadline, a provider failure, an answer the rules refuse) leaves the first answer
   standing: it can only improve the chunk, so it does not fail the run. A cancellation still ends the run.
-- The kept answer is what the chunk's checkpoint stores, so a resume reuses it and never decodes the chunk again.
+- The kept answer is what the chunk's checkpoint stores, with any gap of rule 2 (`dropped_loop`, inside the checkpoint's
+  digested payload, written only when there is one), so a resume reuses both and never decodes the chunk again. A
+  release before `0.4.1` reads a checkpoint with a gap as damaged and recognises the chunk again; it would anyway, since
+  the profile is part of the recognition key.
 - A recogniser a library host supplies has no second setting unless it implements `recognize_again`; its chunks are
   decoded once, as before.
 
@@ -1120,14 +1136,37 @@ everything else in section 2 is unchanged.
 - whisper.cpp's own guard fails a pass longer than 32 tokens whose last 32 tokens have an entropy under `-et` (2.40), and
   decodes it again at the next temperature (0.2, 0.4 and so on to 1.0, sampling the best of five). Each copy of a looped
   sentence carries its own timestamp tokens, which differ, and they can hold the entropy just above 2.40. `-et 2.80` is
-  meant to catch such a pass, while 32 tokens of ordinary speech, mostly distinct, stay above it. It is passed only on a
-  chunk already flagged, so no other chunk decodes differently.
+  meant to catch such a pass, while 32 tokens of ordinary speech, mostly distinct, stay above it. `-bs 1` replaces the
+  beam of five with greedy decoding at temperature 0 (the command line reads its arguments in order, so the later
+  `-bs` is the one used, and a beam of one or less selects greedy decoding): beam search keeps the likeliest sequence,
+  and on crowd noise that is often the loop. Both are passed only on a chunk already flagged, so no other chunk decodes
+  differently.
+- **The measurement that chose the setting** (P14 run 47582206280 at the throwaway commit `ee8ee572`, counts only, RM05
+  and RM03, each candidate run twice; RM05's flagged segments under the first keep rule, without rule 2):
+
+  | Second setting | RM05 flagged (baseline 68) | RM05 chunks whose second answer had no loop | Time of the second decodings | Slowest chunk |
+  |---|---|---|---|---|
+  | C1 `-et 2.80` | 42 | 4 of 5 | 30.1 s | 8.0 s |
+  | C2 `-tp 0.2` (decoding starts at temperature 0.2) | 39 | 3 of 5 | 20.1 s | 7.0 s |
+  | C3 `-bs 1` | 39 | 4 of 5 | 14.4 s | 4.5 s |
+  | C4 `-et 2.80 -bs 1` | 39 | 5 of 5 | 15.2 s | 4.4 s |
+
+  C3 and C4 also left RM03's whole-window loop with no flagged segment and 31 unflagged words over it. Under rule 2, C4
+  records RM05's three remaining chunk-level loops as gaps (chunks 0, 2 and 12), and C3 two of them (its chunk 0 loops
+  again). Estimated from the per-chunk counts at about nine words a flagged segment (the two kept chunks removed 29
+  segments for 262 flagged words): about 4 flagged segments with C4, about 13 with C3. Chunk overlap and the merge's
+  repeat rule can move a segment between chunks, so these are estimates; the campaign on the final code is the
+  measurement. C4 was chosen (the planner's ruling).
 - **Determinism:** whisper.cpp seeds each decoder's random generator with its index on every call, and each chunk is its
-  own process, so the same chunk with the same build, model and threads gives the same answer.
-- **Cost:** at most one more decoding per flagged chunk.
+  own process, so the same chunk with the same build, model and threads gives the same answer. In the run above every
+  candidate gave the same answer twice on every chunk.
+- **Cost:** at most one more decoding per flagged chunk: about 15 s for RM05's five flagged chunks with C4 on a hosted
+  runner, the slowest 4.4 s.
 
 **What it does not change.** RM03's loop is one pass over a whole window, in a language the recording does not speak
-([L-188](../planning/known-limits.md#l-188)). If its second answer is no better, it stays as it was, flagged.
+([L-188](../planning/known-limits.md#l-188)). The measurement above replaced it with 31 unflagged words; whether they are
+what was said is the listening check's to hear (A1). Where a second answer is no better, the chunk stays as it was,
+flagged.
 
 **Not taken for `0.4.1`:**
 - **Voice activity detection** (whisper.cpp's `--vad` with a Silero model). It is a new pinned download on three systems,
@@ -1155,13 +1194,18 @@ between decodings):
 **Tests:**
 - `whisper_arguments_are_the_reviewed_closed_list` (both decodings' lists: the first is `r0-v1`'s, the second adds
   `SECOND_DECODING_ARGUMENTS` only);
-- `loop_retry` in `vsift-domain` (which chunks are decoded again, and each branch of the keep rule: fewer flagged words
-  with text over the loop is kept; the loop only dropped, another loop over it, as many flagged words, or text only
-  beside it is not);
+- `loop_retry` in `vsift-domain` (which chunks are decoded again, and each rule: fewer flagged words with text over the
+  loop is kept; the loop only dropped, or words only beside it, is kept with the loop's stretch as a gap, cut to the
+  chunk's window, and the gap survives the merge; another loop over it, as many flagged words, or a smaller loop
+  elsewhere with nothing over the first is not kept);
+- `the_stretch_of_a_dropped_loop_is_read_as_a_gap` (`search`: the read is `partial`, the stretch is untranscribed and
+  nothing there is flagged; without the gap the same answer reads as complete);
 - `loop_retry_tests` in `vsift-application` (an unflagged chunk is decoded once; a better second answer replaces the
-  first; a worse, refused or failed one leaves it; a cancellation ends the run; the checkpoint stores the kept answer
-  and a resume decodes nothing). They fail when the retry is removed, and the "only dropped" one fails when every valid
-  second answer is kept;
+  first; one that only drops the loop is kept with the gap; a worse, refused or failed one leaves the first; a
+  cancellation ends the run; the checkpoint stores the kept answer and its gap, and a resume decodes nothing and keeps
+  the gap);
+- `a_dropped_loop_round_trips_under_the_payload_digest` (the checkpoint's `dropped_loop`, under the payload digest, not
+  written when empty);
 - `each_decoding_profile_round_trips_and_an_unknown_one_is_damage` (`local_asr_store`);
 - `both_decoding_profiles_are_published_and_no_other` (`local_asr_contract`, every schema member, `r0-v3` refused);
 - the fingerprint test of `local_asr_verification`, now with both profiles.

@@ -514,8 +514,10 @@ pub enum AsrDecodingProfile {
     /// [`Self::R0V1`]'s arguments, plus one further decoding of a chunk whose
     /// first answer the reading rule flags as a recogniser loop (#678): the
     /// second decoding adds the recogniser's second setting, and
-    /// [`ChunkLoops::judge`] keeps its answer only when it has fewer flagged
-    /// words and puts text over the loop. A chunk that is not flagged decodes
+    /// [`ChunkLoops::judge`] keeps its answer when it has fewer flagged words
+    /// and puts text over the loop, or keeps it with the loop's stretch as an
+    /// unplaced gap when it has no flagged word and no words there; otherwise
+    /// the first answer stands. A chunk that is not flagged decodes
     /// exactly as under [`Self::R0V1`] (ADR 0017, 2026-12-05 note on `0.4.1`).
     /// Since `0.4.1`.
     R0V2,
@@ -1369,11 +1371,43 @@ impl ValidatedChunk {
     }
 
     /// The stretches of this chunk's audio in which words the recogniser wrote
-    /// down may lie, which were rejected and so are in no segment (#359): see
-    /// [`ChunkSegments::unplaced`]. Empty when nothing of the kind was rejected.
+    /// down may lie, which were rejected and so are in no segment (#359), and
+    /// the stretch of a dropped loop ([`Self::with_dropped_loop`], #678): see
+    /// [`ChunkSegments::unplaced`]. Empty when there is neither.
     #[must_use]
     pub fn unplaced(&self) -> &[TimeRange] {
         &self.unplaced
+    }
+
+    /// This answer with `stretches` recorded as [`Self::unplaced`]: the time a
+    /// first decoding's suspected loop took, which this answer, a second
+    /// decoding of the same audio, left with no words (decoding profile
+    /// `r0-v2`, [`crate::LoopRetryVerdict::KeepRetryWithGap`], #678).
+    ///
+    /// The loop's words were written by the recogniser and no segment holds
+    /// them, which is what an unplaced stretch is; and the audio under them,
+    /// often crowd noise, may hold real speech that neither answer gave. So
+    /// the stretch is read as untranscribed, never as complete coverage, and
+    /// is subject to everything an unplaced stretch is: what another chunk's
+    /// kept segments cover is taken out, and a stretch no longer than
+    /// [`SEAM_COVERAGE_TOLERANCE_MICROS`] is not reported ([`merge_chunks`]).
+    /// Each stretch is cut to the chunk's window and `source`, by the same
+    /// limits a stored revision accepts (the one definition the record check
+    /// uses), because a stretch may come from a stored checkpoint; one with
+    /// nothing left is dropped.
+    #[must_use]
+    pub fn with_dropped_loop(mut self, stretches: &[TimeRange], source: TimeRange) -> Self {
+        let Some(limits) = unplaced_limits(self.chunk.window(), source) else {
+            return self;
+        };
+        self.unplaced.extend(stretches.iter().filter_map(|stretch| {
+            TimeRange::new(
+                stretch.start().max(limits.start()),
+                stretch.end().min(limits.end()),
+            )
+            .ok()
+        }));
+        self
     }
 
     /// Counted rejections, trims and removed markers.
@@ -1857,8 +1891,10 @@ pub struct ChunkSegments {
     /// the stretch of the chunk's audio from its start (or, for a start in the
     /// padding past the audio, the start of the latest segment before it that
     /// starts inside the audio) to the next segment's start or the audio's end.
-    /// An upper bound on where the words were said, not a measurement.
-    /// [`merge_chunks`] takes the parts of it that kept segments cover out and
+    /// An upper bound on where the words were said, not a measurement. Since
+    /// decoding profile `r0-v2` (#678) also the stretch a first decoding's
+    /// suspected loop took, where the kept second decoding wrote no words
+    /// ([`ValidatedChunk::with_dropped_loop`]). [`merge_chunks`] takes the parts of it that kept segments cover out and
     /// reports what is left, if it is longer than the tolerance
     /// ([`SEAM_COVERAGE_TOLERANCE_MICROS`]), as [`MergedTranscript::unplaced`].
     pub unplaced: Vec<TimeRange>,
@@ -1886,8 +1922,8 @@ pub struct MergedTranscript {
     /// longer than [`SEAM_COVERAGE_TOLERANCE_MICROS`]. Each lies inside the
     /// audio of the chunks and outside every segment above, and at most
     /// [`crate::MAX_UNPLACED_STRETCHES`] are listed (the nearest are joined
-    /// beyond that). Empty for a run whose rejected segments (if any) left
-    /// nothing the kept segments do not cover.
+    /// beyond that). Empty for a run whose rejected segments and dropped loops
+    /// (if any) left nothing the kept segments do not cover.
     pub unplaced: Vec<TimeRange>,
 }
 

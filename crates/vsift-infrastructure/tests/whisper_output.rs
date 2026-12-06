@@ -408,7 +408,7 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
         .chain(SECOND_DECODING_ARGUMENTS.map(str::to_owned))
         .collect::<Vec<_>>();
     assert_eq!(second, expected_second);
-    assert_eq!(SECOND_DECODING_ARGUMENTS, ["-et", "2.80"]);
+    assert_eq!(SECOND_DECODING_ARGUMENTS, ["-et", "2.80", "-bs", "1"]);
     assert!(
         !second
             .iter()

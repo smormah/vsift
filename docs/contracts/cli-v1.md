@@ -1123,8 +1123,12 @@ and confidence is the mean token probability, `provider_uncalibrated` (example
 (`local_asr`, a segment's `alignment`, `inherited[].provenance.local_asr`, the stored record). `r0-v1` is beam search 5,
 best-of 5, language detection, non-speech tokens suppressed, on the CPU, one decoding of each chunk. `r0-v2` decodes every
 chunk with the same arguments, and decodes a chunk whose answer the reading rule flags as a loop once more with
-whisper.cpp's repetition guard set stricter; the second answer is kept only when it has fewer flagged words and puts text
-that is not flagged over the loop (ADR 0017, note of 2026-12-05 on `0.4.1`). Every run since `0.4.1` records `r0-v2`; a revision an earlier
+whisper.cpp's repetition guard set stricter and greedy decoding (`-et 2.80 -bs 1`). The second answer is kept when it has
+fewer flagged words and puts text that is not flagged over the loop; it is also kept when it has no flagged word and no
+words over the loop, and the loop's stretch is then listed in `local_asr.unplaced_ranges` (above: a search counts it as
+untranscribed, and only its time is recorded, never the loop's words); otherwise the first answer stands, flagged (ADR
+0017, note of 2026-12-05 on `0.4.1`). The fixed texts over unplaced stretches (the search warning, the
+`provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. Every run since `0.4.1` records `r0-v2`; a revision an earlier
 release recorded keeps `r0-v1`, read or carried, so one revision may hold segments of both, each naming its own. The value
 list grew within v1 (as the chunk outcome `unusable` did in `0.2.1`): a consumer that refuses unknown values must accept
 `r0-v2`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`;

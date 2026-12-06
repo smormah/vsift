@@ -6123,14 +6123,21 @@ arrived.**
 - **Owner:** `0.4.1`. **Issue:** [#678](https://github.com/smormah/vsift/issues/678). **Status:** open. **Review:** rescheduled (2026-12-05, the maintainer's "Yes, add it": flagging in `0.4.0`, prevention in `0.4.1`; #678 stays open for the prevention).
 - **Next step:** the `0.4.1` prevention part of #678 (decoding profile `r0-v2`, the dated note below, measured on RM05 and the clean items), then widen the flag to the shapes above if the real-media campaign finds them.
 - **2026-12-05 (`0.4.1`, story Q7, the planner's rulings):** prevention is decoding profile `r0-v2`: a chunk whose first
-  answer this rule flags is decoded once more with whisper.cpp's repetition guard set stricter (`-et 2.80`), and the second
-  answer is kept only when it has fewer flagged words and puts text that is not flagged over the loop; otherwise the first
-  stands, flagged ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of the same day). Every other chunk
-  decodes as under `r0-v1`. The first form of `r0-v2`, no prompting with earlier text (`-mc 0`), was measured and dropped:
-  RM05 kept 75 flagged segments (P14 run 47573242803; 65 in the `0.4.0` control). The flag stays: it still marks what
-  prevention misses and every `r0-v1` revision. **Not taken for `0.4.1`:** voice activity detection (a new pinned download on three systems, and no labelled set yet to prove that it never
-  hides speech as silence) is recorded for `1.0` beside L-188; a lower no-speech threshold was rejected because a pass it
-  drops is recorded as neither text nor a gap. The hosted measurement on the real-media campaign is in
+  answer this rule flags is decoded once more with whisper.cpp's repetition guard set stricter and greedy decoding
+  (`-et 2.80 -bs 1`, chosen from four settings measured on RM05 and RM03 in P14 run 47582206280). **What a loop now
+  becomes:** (1) when the second answer has fewer flagged words and puts text that is not flagged over the loop, that
+  text; (2) when it has no flagged word and no words over the loop, a gap: the loop's stretch is listed in
+  `local_asr.unplaced_ranges`, so a read or search over it is `partial` and lists it as untranscribed, and only its
+  time is recorded, never the loop's words; (3) otherwise the loop, flagged as before
+  ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of the same day). **A gap may hold real crowd
+  speech** (a chant, a shouted line) that neither decoding gave: the person can listen to it (`vsift audio`), and the
+  listening check A1 hears RM05's gaps and the 31 words that replaced RM03's loop. Text of rule 1 is still recognised
+  text from noisy audio and is not flagged. Every other chunk decodes as under `r0-v1`. The first form of `r0-v2`, no
+  prompting with earlier text (`-mc 0`), was measured and dropped: RM05 kept 75 flagged segments (P14 run 47573242803;
+  65 in the `0.4.0` control). The flag stays: it still marks what prevention misses and every `r0-v1` revision. **Not
+  taken for `0.4.1`:** voice activity detection (a new pinned download on three systems, and no labelled set yet to prove
+  that it never hides speech as silence) is recorded for `1.0` beside L-188; a lower no-speech threshold was rejected
+  because a pass it drops is recorded as neither text nor a gap. The hosted measurement on the real-media campaign is in
   [`real-media-set.md`](real-media-set.md).
 
 ### L-277

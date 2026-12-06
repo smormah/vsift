@@ -143,7 +143,7 @@ fn many_unplaced_stretches_are_cut_where_a_search_cuts_its_ranges() -> TestResul
     for jargon in ["recogniser", "segment", "upper bound"] {
         let label = text
             .lines()
-            .find(|line| line.starts_with("Speech was heard"));
+            .find(|line| line.starts_with("Words were heard in these stretches"));
         assert!(
             label.is_some_and(|line| !line.contains(jargon)),
             "{jargon}: {text}"

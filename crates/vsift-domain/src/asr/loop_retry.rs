@@ -8,12 +8,19 @@
 //! the same rule flags is decoded once more with the recogniser's second
 //! setting, and this module decides which of the two answers the run keeps.
 //!
-//! **The second answer is kept only when it is better on both counts:** it has
-//! fewer flagged words, and it puts words that are not flagged over the stretch
-//! the first answer flagged. Otherwise the first answer stands, still flagged
-//! when it is read. A loop may be replaced by text, never by nothing: an
-//! answer that only dropped the loop would read as complete coverage of a
-//! stretch of crowd noise that may hold real speech, and no gap would say so.
+//! **Which answer is kept** ([`ChunkLoops::judge`]):
+//!
+//! 1. The second answer has fewer flagged words **and** puts words that are
+//!    not flagged over the stretch the first answer flagged: it replaces the
+//!    first.
+//! 2. The second answer has **no** flagged words **and no** words over that
+//!    stretch: it replaces the first, and the stretch is recorded as a gap,
+//!    words the recogniser wrote that no segment holds
+//!    ([`ValidatedChunk::with_dropped_loop`], read as untranscribed like the
+//!    stretches of #359). A loop is never replaced by nothing that reads as
+//!    complete: the crowd noise under it may hold real speech, and the gap
+//!    says the run has no words for it.
+//! 3. Otherwise the first answer stands, still flagged when it is read.
 //!
 //! The rule is the reading rule itself, applied to the chunk's own segments in
 //! provider order, so a chunk retried for a loop is a chunk whose loop a reader
@@ -21,9 +28,9 @@
 //! exactly as before `r0-v2`.
 
 use crate::{
-    ValidatedChunk,
+    TimeRange, ValidatedChunk,
     search::flagged_in_order,
-    spans::{Span, merged, overlaps_any, span},
+    spans::{Span, merged, overlaps_any, span, to_ranges},
 };
 
 use super::normalized_words;
@@ -35,6 +42,10 @@ pub enum LoopRetryVerdict {
     KeepFirst,
     /// The second answer replaces the first.
     KeepRetry,
+    /// The second answer replaces the first, which it left with no words over
+    /// the stretch the first answer flagged: that stretch is recorded as a gap
+    /// ([`ChunkLoops::flagged_stretches`], [`ValidatedChunk::with_dropped_loop`]).
+    KeepRetryWithGap,
 }
 
 /// The suspected loops of one chunk answer, by the reading rule (#678).
@@ -80,35 +91,49 @@ impl ChunkLoops {
     }
 
     /// Which answer the run keeps, `self` being the first answer's loops and
-    /// `retry` the second answer.
+    /// `retry` the second answer (the module lists the three rules).
     ///
-    /// [`LoopRetryVerdict::KeepRetry`] only when `retry` has fewer flagged
-    /// words **and** at least one segment that is not flagged, has words, and
-    /// overlaps the stretch the first answer flagged (the module says why).
+    /// [`LoopRetryVerdict::KeepRetry`] when `retry` has fewer flagged words
+    /// **and** at least one segment that is not flagged, has words, and
+    /// overlaps the stretch the first answer flagged;
+    /// [`LoopRetryVerdict::KeepRetryWithGap`] when `retry` has no flagged word
+    /// and no segment with words over that stretch; otherwise
+    /// [`LoopRetryVerdict::KeepFirst`].
     #[must_use]
     pub fn judge(&self, retry: &ValidatedChunk) -> LoopRetryVerdict {
         if !self.calls_for_a_retry() {
             return LoopRetryVerdict::KeepFirst;
         }
         let (words, flagged) = judged(retry);
-        let flagged_words: usize = words
-            .iter()
-            .zip(&flagged)
-            .filter(|(_, flagged)| **flagged)
-            .map(|(segment_words, _)| segment_words.len())
-            .sum();
-        let text_over_the_loop = retry.segments().iter().zip(&words).zip(&flagged).any(
-            |((segment, segment_words), flagged)| {
-                !flagged
-                    && !segment_words.is_empty()
-                    && overlaps_any(&self.flagged, span(segment.range()))
-            },
-        );
+        let mut flagged_words = 0_usize;
+        let mut text_over_the_loop = false;
+        let mut words_over_the_loop = false;
+        for ((segment, segment_words), flagged) in retry.segments().iter().zip(&words).zip(&flagged)
+        {
+            if *flagged {
+                flagged_words = flagged_words.saturating_add(segment_words.len());
+            }
+            if !segment_words.is_empty() && overlaps_any(&self.flagged, span(segment.range())) {
+                words_over_the_loop = true;
+                text_over_the_loop |= !flagged;
+            }
+        }
         if flagged_words < self.flagged_words && text_over_the_loop {
             LoopRetryVerdict::KeepRetry
+        } else if flagged_words == 0 && !words_over_the_loop {
+            LoopRetryVerdict::KeepRetryWithGap
         } else {
             LoopRetryVerdict::KeepFirst
         }
+    }
+
+    /// The stretch the first answer flagged, in start order and merged: the
+    /// time of its flagged segments. Under
+    /// [`LoopRetryVerdict::KeepRetryWithGap`] it is the gap, and only it: the
+    /// rest of the chunk keeps the second answer's segments.
+    #[must_use]
+    pub fn flagged_stretches(&self) -> Vec<TimeRange> {
+        to_ranges(&self.flagged)
     }
 }
 

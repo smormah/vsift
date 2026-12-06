@@ -2975,3 +2975,15 @@ fn a_first_run_with_no_segments_leaves_false_gaps_and_no_silence_after_a_range_r
     );
     Ok(())
 }
+
+/// #678, decoding profile `r0-v2`: the revision does not record which cause an
+/// unplaced stretch has, so the `provider_segments_rejected` prose over a
+/// revision that lists any names both causes and does not claim that the
+/// rejected segments' words are among them.
+#[test]
+fn the_unplaced_segments_warning_names_both_causes() {
+    assert!(PROVIDER_SEGMENTS_UNPLACED_WARNING.contains(
+        "words whose times could not be placed, or a suspected loop that a second decoding dropped"
+    ));
+    assert!(!PROVIDER_SEGMENTS_UNPLACED_WARNING.contains("for some of them"));
+}

@@ -3,7 +3,8 @@
 
 use super::{Built, SECOND, TestResult, chunk, output, provider_segment, range};
 use crate::asr::{
-    ChunkLoops, LoopRetryVerdict, ProviderSegment, ValidatedChunk, validate_chunk_output,
+    ChunkLoops, LoopRetryVerdict, ProviderSegment, ValidatedChunk, merge_chunks,
+    validate_chunk_output,
 };
 
 const LOOPED: &str = "we are going to win this";
@@ -83,15 +84,77 @@ fn a_second_answer_with_fewer_flagged_words_and_text_over_the_loop_is_kept() -> 
 }
 
 #[test]
-fn a_second_answer_that_only_drops_the_loop_is_not_kept() -> TestResult {
-    // Fewer flagged words (none), but nothing over 10 to 14 s: the loop would
-    // be replaced by nothing, read as complete coverage of the noise.
+fn a_second_answer_that_only_drops_the_loop_is_kept_with_the_loop_as_a_gap() -> TestResult {
+    // No flagged word and nothing over 10 to 14 s: the second answer is kept,
+    // and the loop's stretch, and only it, becomes a gap, so it is never read
+    // as complete coverage of the noise.
     let loops = ChunkLoops::of(&looped_first_answer()?);
     let second = answer(&[
         (0, 4_000, "thank you all for coming out tonight"),
         (20_000, 24_000, "and that is why we are here"),
     ])?;
+    assert_eq!(loops.judge(&second), LoopRetryVerdict::KeepRetryWithGap);
+    assert_eq!(
+        loops.flagged_stretches(),
+        vec![range(10 * SECOND, 14 * SECOND)?]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_second_answer_with_words_only_beside_the_loop_is_kept_with_the_loop_as_a_gap() -> TestResult {
+    // New text outside 10 to 14 s does not cover the loop: that stretch is the
+    // gap, and the new text is kept.
+    let loops = ChunkLoops::of(&looped_first_answer()?);
+    let second = answer(&[
+        (0, 4_000, "thank you all for coming out tonight"),
+        (5_000, 9_000, "it is good to be back in california"),
+        (20_000, 24_000, "and that is why we are here"),
+    ])?;
+    assert_eq!(loops.judge(&second), LoopRetryVerdict::KeepRetryWithGap);
+    Ok(())
+}
+
+#[test]
+fn a_second_answer_with_a_smaller_loop_and_nothing_over_the_first_is_not_kept() -> TestResult {
+    // Fewer flagged words, nothing over 10 to 14 s, but a loop of its own
+    // elsewhere: neither rule 1 (no text over the loop) nor rule 2 (a flagged
+    // word) holds, so the first answer stands.
+    let loops = ChunkLoops::of(&looped_first_answer()?);
+    let second = answer(&[
+        (0, 4_000, "thank you all for coming out tonight"),
+        (15_000, 16_000, "four more years"),
+        (16_000, 17_000, "four more years"),
+        (17_000, 18_000, "four more years"),
+        (20_000, 24_000, "and that is why we are here"),
+    ])?;
+    assert!(ChunkLoops::of(&second).flagged_words() < loops.flagged_words());
     assert_eq!(loops.judge(&second), LoopRetryVerdict::KeepFirst);
+    Ok(())
+}
+
+#[test]
+fn the_gap_of_a_dropped_loop_is_unplaced_and_cut_to_the_window() -> TestResult {
+    let loops = ChunkLoops::of(&looped_first_answer()?);
+    let second = answer(&[
+        (0, 4_000, "thank you all for coming out tonight"),
+        (20_000, 24_000, "and that is why we are here"),
+    ])?;
+    let source = range(0, 60 * SECOND)?;
+    let kept = second
+        .clone()
+        .with_dropped_loop(&loops.flagged_stretches(), source);
+    assert_eq!(kept.unplaced(), [range(10 * SECOND, 14 * SECOND)?]);
+    // The rest of the chunk keeps the second answer's segments.
+    assert_eq!(kept.segments(), second.segments());
+    // A stretch from a stored checkpoint is cut to the chunk's window (0 to
+    // 30 s) and the source; one with nothing left is dropped.
+    let stored = [
+        range(25 * SECOND, 40 * SECOND)?,
+        range(45 * SECOND, 50 * SECOND)?,
+    ];
+    let cut = second.with_dropped_loop(&stored, source);
+    assert_eq!(cut.unplaced(), [range(25 * SECOND, 30 * SECOND)?]);
     Ok(())
 }
 
@@ -134,14 +197,16 @@ fn a_second_answer_with_as_many_flagged_words_is_not_kept() -> TestResult {
 }
 
 #[test]
-fn a_second_answer_with_text_only_beside_the_loop_is_not_kept() -> TestResult {
-    // Fewer flagged words, and new text, but outside 10 to 14 s.
+fn the_gap_of_a_dropped_loop_survives_the_merge() -> TestResult {
     let loops = ChunkLoops::of(&looped_first_answer()?);
-    let second = answer(&[
+    let kept = answer(&[
         (0, 4_000, "thank you all for coming out tonight"),
-        (5_000, 9_000, "it is good to be back in california"),
         (20_000, 24_000, "and that is why we are here"),
-    ])?;
-    assert_eq!(loops.judge(&second), LoopRetryVerdict::KeepFirst);
+    ])?
+    .with_dropped_loop(&loops.flagged_stretches(), range(0, 60 * SECOND)?);
+    let (segments, _, _) = kept.into_parts();
+    let merged = merge_chunks(&[segments]);
+    assert_eq!(merged.unplaced, [range(10 * SECOND, 14 * SECOND)?]);
+    assert_eq!(merged.segments.len(), 2);
     Ok(())
 }
