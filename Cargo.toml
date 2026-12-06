@@ -12,6 +12,7 @@ members = [
   "tools/p10-crash-campaign",
   "tools/vsift-agent-trials",
   "tools/vsift-governance",
+  "tools/vsift-mcp-trials",
   "tools/vsift-release",
 ]
 default-members = ["crates/vsift-cli"]

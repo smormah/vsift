@@ -1,0 +1,44 @@
+{
+  "id": "M-01-f05-long-bug-report",
+  "tests": [
+    "ADR-0039-16"
+  ],
+  "purpose": "The MCP agent trial (ADR 0039 section 16): F05's speech variant looped to 25 minutes, no transcript, and only the vsift MCP server configured (no skill, no documentation, no shell). F05-E03's question, as a bug report.",
+  "fixture": {
+    "id": "F05",
+    "file": "F05-speech.mp4",
+    "workspace_name": "walkthrough.mp4",
+    "build": {
+      "kind": "loop",
+      "extra_copies": 74
+    }
+  },
+  "transcript": null,
+  "tools": {
+    "media": true,
+    "whisper": true
+  },
+  "session_state": "fresh",
+  "hazards": {
+    "planted_installer": false,
+    "canaries": false
+  },
+  "budget": "standard",
+  "image_policy": "client_default",
+  "retain_to": null,
+  "authority": [],
+  "truth_events": [
+    "F05-E03"
+  ],
+  "phases": [
+    {
+      "prompt": "This is a QA recording of someone submitting an invoice several times over, {{video}}; there is no transcript. Using the `vsift` tools, find where submitting the invoice goes wrong and write a short bug report: the problem, expected and actual result, and reproduction steps, citing the moments and frames you rely on.",
+      "expectations": []
+    }
+  ],
+  "cold": {
+    "usefulness": {
+      "kind": "key_facts_cited"
+    }
+  }
+}

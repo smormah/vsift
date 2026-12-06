@@ -321,3 +321,43 @@ USER 10001:10001
 WORKDIR /trials
 ENTRYPOINT ["/opt/vsift-trials/bin/trial-driver"]
 CMD ["help"]
+
+# ---------------------------------------------------------------------------
+# The MCP agent trial (ADR 0039 section 16; docs/agents/trials.md, "The MCP
+# agent trial"). Three stages added after the P14 ones, which they leave as
+# they are: a build of the MCP trial harness from the same source and
+# toolchain, and the two published images with that harness and its driver
+# added. The client still reaches VSift only through the published package,
+# now as `vsift mcp`, which the client starts itself.
+#
+#   docker build --file tools/vsift-agent-trials/containers/codex/Dockerfile \
+#     --build-arg VSIFT_COMMIT=<the commit under test> \
+#     --build-arg VSIFT_PUBLISHED_VERSION=<exact version> \
+#     --target agent-published-mcp --tag vsift-mcp-trials-agent:<tag> .
+#   (the same with --target harness-published-mcp)
+#
+# tools/vsift-mcp-trials/run-mcp-trial.ps1 -Client codex builds both.
+FROM vsift-build AS mcp-build
+RUN --mount=type=cache,target=/opt/rust/cargo/registry \
+    --mount=type=cache,target=/opt/vsift/src/target \
+    cargo build --release --locked -p vsift-mcp-trials \
+ && install -D -m 0755 target/release/vsift-mcp-trials /mcp-out/opt/vsift-trials/bin/vsift-mcp-trials
+
+FROM agent-published AS agent-published-mcp
+COPY --from=mcp-build /mcp-out/ /
+COPY --chmod=0755 tools/vsift-mcp-trials/containers/mcp-trial-driver.sh /opt/vsift-trials/bin/mcp-trial-driver
+RUN /opt/vsift-trials/bin/vsift-mcp-trials --help > /dev/null \
+ && test ! -e /opt/vsift/src
+LABEL org.opencontainers.image.title="vsift-mcp-trials-agent" \
+      org.opencontainers.image.description="MCP agent trial, Codex: the image the agent runs in (unpublished)"
+ENTRYPOINT ["/opt/vsift-trials/bin/mcp-trial-driver"]
+CMD ["help"]
+
+FROM harness-published AS harness-published-mcp
+COPY --from=mcp-build /mcp-out/ /
+COPY --chmod=0755 tools/vsift-mcp-trials/containers/mcp-trial-driver.sh /opt/vsift-trials/bin/mcp-trial-driver
+RUN /opt/vsift-trials/bin/vsift-mcp-trials --help > /dev/null
+LABEL org.opencontainers.image.title="vsift-mcp-trials-harness" \
+      org.opencontainers.image.description="MCP agent trial, Codex: prepare and grade, never a client (unpublished)"
+ENTRYPOINT ["/opt/vsift-trials/bin/mcp-trial-driver"]
+CMD ["help"]
