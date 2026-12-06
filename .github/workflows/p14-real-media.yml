@@ -232,11 +232,6 @@ jobs:
         if: inputs.mode == 'campaign' || inputs.mode == 'both'
         run: |
           set -euo pipefail
-          # #678 (Q7): strace counts each item's second decodings (decoding
-          # profile r0-v2); the campaign deletes each trace once it is read.
-          if ! command -v strace >/dev/null; then
-            sudo apt-get install --yes --no-install-recommends strace
-          fi
           # One whole campaign per chosen profile: base under work/ as before,
           # any other under work-<profile>/ (reported under report/<profile>/).
           for profile in $MODEL_PROFILES; do
@@ -258,7 +253,7 @@ jobs:
               --ffprobe "$(command -v ffprobe)" \
               --whisper "$VSIFT_TEST_WHISPER_CLI" \
               --model "$model" \
-              --strace "$(command -v strace)" \
+              --count-decodings \
               --available-only \
               $ITEM_ARGUMENTS $KEEP_ARGUMENTS
           done

@@ -315,11 +315,13 @@ the SHA-256 of its text, so two runs can be compared segment by segment from the
   read a seam finding without a local run. **Only for a public, openly licensed item**, by the rule that keeps crops: never a
   private item's (the campaign refuses `--keep-segments` with `--private-manifest`, and a test drives a private item and one
   without an open licence and finds nothing written).
-  Since Q7 (#678) the hosted campaign runs both retranscriptions of each item under `strace -f --seccomp-bpf -e
-  trace=execve` (`--strace`; installed on the runner when it is missing) and reports, in `transcription.decodings` and
-  `shifted_transcription.decodings`, how many times the recogniser ran and how many of those runs were a chunk's second
-  decoding (decoding profile `r0-v2`), with a line per item in `summary.md`. Only the executable's base name and the
-  second setting's arguments are read; the trace is deleted as soon as it is read and never uploaded.
+  Since Q7 (#678) the hosted campaign counts decodings (`--count-decodings`, Linux and macOS): vsift is given a small
+  shell script in place of whisper-cli, which writes `first` or `second` (`-et 2.80`, decoding profile `r0-v2`) to a log
+  and then becomes the real whisper-cli, so recognition runs at full speed. The report gives, in
+  `transcription.decodings` and `shifted_transcription.decodings`, how many times the recogniser ran in each
+  retranscription and how many of those runs were a chunk's second decoding, with a line per item in `summary.md`. The
+  log holds those two words only. Tracing whisper-cli with strace was tried first and is not used: it slowed RM03's
+  chunks past the 120 s chunk deadline (run 47603301019, `DEADLINE_EXCEEDED` after 4 chunks).
   With `-f mode=speakers` (0.4.0, #660; [`real-media-speakers.cjs`](../../tools/p14-campaigns/real-media-speakers.cjs)) it
   runs, instead of the campaign, `vsift transcript speakers` **through the CLI** on ranges that end while someone is still
   speaking, which `0.3.0` refused with `MISSING_CAPABILITY`. For RM06 and RM11 (the default when `items` is empty) it labels
@@ -964,10 +966,10 @@ check only, as in 14.7 and 14.10.
 - **Clean items, what proves the retry never touched them:** that none of their chunks was decoded a second time. A
   chunk the reading rule does not flag is decoded once with `r0-v1`'s arguments, so an item with no second decoding
   recognised exactly as under `r0-v1` on the same CPU. This run did not record second decodings (its log and report
-  hold no count). Since Q7 the campaign counts them: with `--strace`, which the hosted workflow passes, each
-  retranscription runs under `strace -e trace=execve`, and the report's `transcription.decodings` and
-  `shifted_transcription.decodings` give the recogniser runs and the second decodings among them (the trace is read
-  and deleted at once). Which answer a second decoding kept (rule 1 or 2) is decided inside vsift and is not counted;
-  a kept gap shows in `unplaced`. The evidence for the clean items is a same-CPU pair on LOKI (`0.4.0` against Q7's
-  head, RM01, RM06, RM07, RM10 and RM11), with the count; #681 merges after it.
+  hold no count). Since Q7 the campaign counts them (`--count-decodings`, section 7), and the report's
+  `transcription.decodings` and `shifted_transcription.decodings` give the recogniser runs and the second decodings
+  among them. Which answer a second decoding kept (rule 1 or 2) is decided inside vsift and is not counted; a kept gap
+  shows in `unplaced`. The evidence for the clean items is a same-CPU pair, one hosted job that builds `bf16791d` (the
+  Q6 merge Q7 branched from) and Q7's head and runs RM01, RM06, RM07, RM10 and RM11 with each, counting decodings
+  (the planner's ruling of 6 Dec); #681 merges after it.
 
