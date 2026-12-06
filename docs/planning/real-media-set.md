@@ -949,8 +949,9 @@ planner counts it at that head). It exited 1 on the advisory seams check only. *
 - **RM05:** 26 flagged segments (the control's 65), in two ranges, 259.42 to 277.88 s and 456.74 to 467.72 s: the two
   loops whose second answers wrote words over them now stay flagged. The other three became gaps, 4.0 to 25.0, 55.0 to
   75.0 and 302.5 to 325.0 s, each inside the control's flagged range; the control's 302.5 to 330.0 s range runs 5 s
-  past its chunk, and those 5 s hold the next chunk's words, unflagged in this run. No flagged range is lost without a
-  gap. The fourth stretch not placed, 469.72 to 475.0 s, is the control's own (7:49.7 to 7:55.0, 14.10). 112 segments
+  past its chunk, and those 5 s hold the next chunk's words: that chunk decoded the stretch on its own, and the reading
+  rule, applied to the whole revision, flags none of them, so they are ordinary recognised text, not a range lost
+  without a gap (the planner's ruling). No flagged range is lost without a gap. The fourth stretch not placed, 469.72 to 475.0 s, is the control's own (7:49.7 to 7:55.0, 14.10). 112 segments
   (155). Counted: 43 recogniser runs, 5 second decodings and 38 transcribed chunks in the whole run, 41, 7 and 34 in the
   shifted one (which lists three stretches not placed, 313.82 to 337.82, 349.3 to 358.82 and 538.3 to 538.82 s).
   Transcription took 308 s against the control's 246 s.
