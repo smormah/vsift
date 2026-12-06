@@ -948,12 +948,14 @@ check only, as in 14.7 and 14.10.
   to 76.0, 302.5 to 330.0 s), 63.5 s in all; the other two (259 to 278 s and 456 to 468 s) were replaced by text. The
   control's stretch of speech not placed at 7:49.7 to 7:55.0 is gone. The clean items ran at 0.61 to 0.63 of the
   control's time on this CPU, which puts RM05 at about 153 s without the second decodings: they cost about 27 s.
-  A1 listens to the three gaps: the crowd noise under a dropped loop may hold speech the run now has no words for.
+  The maintainer listens to the three gaps, from clips A1 prepares with their times and the online video's link: the
+  crowd noise under a dropped loop may hold speech the run now has no words for.
 - **RM03:** the loop over 75 to 100 s is replaced by text (rule 1), with no gap. Removing the loop uncovered two seam
   findings inside that stretch, 15 words at 75 to 80 s and 13 at 86.08 to 91.08 s (shifted run): while the loop held
-  the stretch, the seam check had no words of its own there to compare. The first is the finding of 14.6. A1 listens to
-  the words that replaced the loop (31 in the experiment of the ADR 0017 note) and to both seam stretches: the loop was
-  a pass heard in the wrong language, and only an ear can say whether the new words are what was said.
+  the stretch, the seam check had no words of its own there to compare. The first is the finding of 14.6. The maintainer
+  listens, from A1's clips, to the words that replaced the loop (31 in the experiment of the ADR 0017 note) and to both
+  seam stretches: the loop was a pass heard in the wrong language, and only an ear can say whether the new words are
+  what was said.
 - **Clean items:** no gap and no flag that the control did not have; RM11's one stretch of speech not placed
   (18:18.72 to 18:20.0) is the control's. RM01 is byte-identical; the others differ by as many segments as two CPUs
   make (14.4: RM06 is the item most sensitive to the CPU). This pair cannot show more; P07 on Ubuntu, on the same CPU

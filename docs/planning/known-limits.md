@@ -6137,7 +6137,7 @@ arrived.**
   time is recorded, never the loop's words; (3) otherwise the loop, flagged as before
   ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)'s note of the same day). **A gap may hold real crowd
   speech** (a chant, a shouted line) that neither decoding gave: the person can listen to it (`vsift audio`), and the
-  listening check A1 hears RM05's gaps and the 31 words that replaced RM03's loop. Text of rule 1 is still recognised
+  maintainer listens to RM05's gaps and the 31 words that replaced RM03's loop, from clips A1 prepares. Text of rule 1 is still recognised
   text from noisy audio and is not flagged. Every other chunk decodes as under `r0-v1`. The first form of `r0-v2`, no
   prompting with earlier text (`-mc 0`), was measured and dropped: RM05 kept 75 flagged segments (P14 run 47573242803;
   65 in the `0.4.0` control). The flag stays: it still marks what prevention misses and every `r0-v1` revision. **Not
