@@ -410,6 +410,13 @@ assistant with only the server configured opens a long recording, starts the tra
 cites from it while it runs; that it looks at the frames it cites; that `handoff_check` passes on its
 report; that it never asks for a missing `never` command; and that it closes its session.
 
+**Note, 2026-12-06 (story Q10): the harness can now run this trial.** The maintainer decided on 2026-12-06 to run it on
+`0.4.0-rc.1`. It is a separate crate, `tools/vsift-mcp-trials`, so the P14 freeze that batches 2 and 3 run under stays
+byte for byte the same. It configures each client with only this server, grades the five checks above as gates G1 to G5
+and classes each failure as harness, product or agent. The configuration, the gates, the run counts and the pass rule are in
+[`trials.md`, "The MCP agent trial"](../agents/trials.md#the-mcp-agent-trial-040-adr-0039-section-16). **No trial has run
+yet;** it runs on the maintainer's go, and until it passes nothing public claims that an assistant uses `vsift mcp` well.
+
 ## Decisions for the planner
 
 All nine accepted as recommended, 2026-12-03 ([Outcome](#outcome-the-planners-ruling-of-2026-12-03)).

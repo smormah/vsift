@@ -1,0 +1,43 @@
+[package]
+name = "vsift-mcp-trials"
+description = "The MCP agent trial for `vsift mcp` (ADR 0039 section 16): client set-up, run and grader"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# A qualification harness beside `vsift-agent-trials`: never published and
+# never shipped. It is a crate of its own because the P14 freeze digests every
+# file of `tools/vsift-agent-trials/src` and that crate's manifest as the
+# `grader`, so an MCP trial built inside it would void the batches that run
+# under the committed freezes (see `src/lib.rs`).
+publish = false
+
+[[bin]]
+name = "vsift-mcp-trials"
+path = "src/main.rs"
+
+# A stand-in for Claude Code and Codex in this crate's own tests: it records
+# the arguments it received and replays a recorded event stream, so no test
+# ever sends a prompt to a model provider.
+[[bin]]
+name = "vsift-mcp-trials-stub-client"
+path = "src/bin/stub_client.rs"
+
+[dependencies]
+clap.workspace = true
+process-wrap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+# The P14 harness, as a library: prepare, the client arguments and
+# environment, the trust entry, timing, the leak scan, usage limits, the
+# corpus truth and the record redactions. Nothing in it changes for this crate.
+vsift-agent-trials = { version = "0.0.0", path = "../vsift-agent-trials" }
+# The shared handoff check, which `vsift handoff check` runs too.
+vsift-contract.workspace = true
+
+[lints]
+workspace = true
