@@ -2,6 +2,8 @@
 
 As of 2026-12-06 (**the release candidate `0.4.0-rc.1` is cut on `main` by brief C13's pull request; it is not tagged, branched or published, and those steps are the maintainer's (`docs/operations/release.md` 6.29).** Every `0.4.0` story is merged (Q1 to Q6), and story Q8 (#683, planned for `0.4.1`) is in it by the planner's decision of 2026-12-06; Q7's #681 is not; the cut changes versions and records only, keeps Q2's agent-trial freeze as the final freeze of `0.4.0`, and leaves the README unchanged until the stable. `release-evidence --complete-for 0.4.0-rc.1` names 17 of 20 items. **`0.3.0` is the stable release** (tag `v0.3.0` at `4fed0a5b` on `release/0.3.x`, published 2026-12-02; npm `latest` `0.3.0`, `next` `0.3.0-rc.4`, deprecated; read 2026-12-05), and `release/0.3.x` keeps its security fixes until `0.4.0` is published. History of the `0.3.0` candidates: `docs/planning/release-0.3.0.md` and `release.md` 6.24 to 6.28.)
 
+**2026-12-07:** `main` takes serde_json 1.0.157 (RUSTSEC-2026-0649 and -0650, story C14). `release/0.4.x`, created at `89e8df02`, takes the same bump next; `v0.4.0-rc.1` is not tagged until then.
+
 ## In plain English
 
 VSift is a Rust command-line tool that gives anyone, and their AI assistant, local,

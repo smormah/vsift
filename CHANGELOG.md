@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- **serde_json moves from 1.0.151 to 1.0.157 (RUSTSEC-2026-0649 and RUSTSEC-2026-0650; for `0.4.0`): the JSON parser is updated.** It moves in `Cargo.lock` and `fuzz/Cargo.lock`, and no other package does. `release/0.4.x` takes the same bump before `v0.4.0-rc.1` is tagged.
+
 ## [0.4.0-rc.1] - 2026-12-06
 
 **This is a release candidate, under qualification.** It is the first candidate for `0.4.0`, the minor release after `0.3.0`, cut from `main` once every story of `0.4.0` was merged and the checks before the cut passed. It is cut in this change and is **not tagged or published here**: when the maintainer publishes it, it goes to npm under the tag `next` and never under `latest` (`latest` stays `0.3.0` on all four packages, so `npm install vsift-cli` with no tag still installs `0.3.0`), it is made on a new release branch, `release/0.4.x`, and nothing is announced. The plan is [`docs/planning/release-0.4.0.md`](docs/planning/release-0.4.0.md) and the runbook [`docs/operations/release.md`](docs/operations/release.md) 6.29.
