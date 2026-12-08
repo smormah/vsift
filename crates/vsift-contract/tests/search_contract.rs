@@ -881,3 +881,16 @@ fn the_full_result_and_the_stream_are_unchanged_by_the_brief_view() -> TestResul
     assert!(page.json["data"].get("view").is_none());
     Ok(())
 }
+
+/// #678, decoding profile `r0-v2`: an unplaced stretch can be a suspected loop
+/// that a second decoding dropped, so the fixed warning over such stretches
+/// names that cause beside words whose time could not be placed, and names
+/// no words.
+#[test]
+fn the_unplaced_words_warning_names_both_causes() {
+    assert!(UNPLACED_WORDS_SEARCH_WARNING.contains("could not place in time"));
+    assert!(
+        UNPLACED_WORDS_SEARCH_WARNING
+            .contains("or wrote as a suspected loop that a second decoding dropped")
+    );
+}

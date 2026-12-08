@@ -71,6 +71,14 @@ pub enum CheckpointOutcome {
         audio: TimeRange,
         /// The recognizer's raw, unvalidated output.
         output: ProviderChunkOutput,
+        /// The stretches a first decoding's suspected loop took, which this
+        /// output, the chunk's second decoding, left with no words (decoding
+        /// profile `r0-v2`, #678): recorded again as unplaced when the
+        /// checkpoint is reused ([`crate::ValidatedChunk::with_dropped_loop`]),
+        /// so a resumed run keeps the gap the first run recorded. Empty for
+        /// every other answer. It is stored and not judged again because the
+        /// first answer, from which it was judged, is not stored.
+        dropped_loop: Vec<TimeRange>,
     },
     /// Audio was decoded and recognised, and the domain's output rules refused
     /// the answer as a whole

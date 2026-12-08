@@ -145,7 +145,7 @@
             "executable_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
             "model_profile": { "enum": ["base", "base_q5_1", "small", "small_q5_1"] },
             "model_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-            "decoding_profile": { "enum": ["r0-v1"] }
+            "decoding_profile": { "enum": ["r0-v1", "r0-v2"] }
           }
         }
       ]

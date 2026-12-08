@@ -105,7 +105,7 @@ pub const UNTRANSCRIBED_SEARCH_WARNING: &str = "Part of the searched range has n
 /// exists nor that it covers the range. The plain text stays, word for word,
 /// for every search whose gaps are all of other causes, so a client that reads
 /// it is answered as before.
-pub const UNPLACED_WORDS_SEARCH_WARNING: &str = "Part of the searched range has no transcript, so words said there cannot be found; coverage lists the gaps. Some of them are stretches where the recogniser wrote words VSift could not place in time (the revision's local_asr.unplaced_ranges); each is an upper bound, because the words took only part of it. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may fill it, but it may give the same stretch back; a transcript file you already have is the sure way: open the video with ingest --transcript.";
+pub const UNPLACED_WORDS_SEARCH_WARNING: &str = "Part of the searched range has no transcript, so words said there cannot be found; coverage lists the gaps. Some of them are stretches where the recogniser wrote words VSift could not place in time, or wrote as a suspected loop that a second decoding dropped (the revision's local_asr.unplaced_ranges); each is an upper bound, because the words took only part of it. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may fill it, but it may give the same stretch back; a transcript file you already have is the sure way: open the video with ingest --transcript.";
 
 /// The warning of a search that is not complete: the one for unplaced words
 /// when a gap overlaps a stretch the revision lists as unplaced, else the plain

@@ -1083,3 +1083,139 @@ supplied transcript is never flagged and ends a run.
   job step statuses do not carry the flag. Tests: the domain's `search::tests::repetition` (an RM05-shaped
   run, a sentence said twice, copies with another sentence between, an RM03-shaped loop, the clipping and a
   run seen whole, supplied cues), `repetition_contract`, and `watch_output`'s marked line.
+
+## 2026-12-05 note: decoding profile `r0-v2`, a flagged chunk decoded once more (0.4.1, Q7, #678)
+
+Amends section 2. The 2026-12-05 note on `0.4.0` flags recogniser loops when a transcript is read; this note has a
+flagged chunk decoded once more, and a loop whose second answer drops it is stored as a stated gap. A loop never becomes
+text a reader is not warned about (amended 2026-12-06, below).
+**The decision (the planner's rulings of 2026-12-05 on Q7's design note, on its first measurement and on the
+measurement of four second settings):** a chunk whose first answer the reading rule flags is decoded once more with a
+second setting, and the run keeps an answer by a fixed rule. The decoding profile becomes `r0-v2`. Every other chunk decodes with `r0-v1`'s arguments, unchanged, and
+everything else in section 2 is unchanged.
+
+**What `r0-v2` is.**
+- The first decoding of every chunk uses `r0-v1`'s closed argument list (`WhisperCli::argv` with
+  `WhisperDecoding::First`).
+- When the reading rule of the `0.4.0` note (`ChunkLoops`, the same code as `SearchCoverage`'s flag) flags any segment of
+  that answer, the chunk is decoded once more with `SECOND_DECODING_ARGUMENTS` added (`-et 2.80 -bs 1`;
+  `WhisperDecoding::AfterALoop`).
+- **Which answer is kept** (`ChunkLoops::judge`), per flagged chunk:
+  - The second answer has **no** flagged word **and no** segment with words over the stretch the first answer
+    flagged: the second answer is kept, and that stretch, and only it, is recorded as a gap
+    (`ValidatedChunk::with_dropped_loop`) in the revision's existing record of stretches where the recogniser wrote
+    words that no segment holds (`local_asr.unplaced_ranges`, the 2026-10-26 note on #359). A read of it is `partial`
+    and lists it as untranscribed. The rest of the chunk keeps the second answer's segments.
+  - Otherwise the first answer stands, and a read still flags it.
+
+  A loop becomes a gap or stays flagged. It is never replaced by nothing that reads as complete: the noise under it may
+  hold speech, and the gap says the run has no words for it. **A gap may hold real crowd speech** that neither decoding
+  gave; L-276 says so, and the maintainer listens to RM05's gaps from clips A1 prepared.
+- **Amended 2026-12-06 (the planner's ruling on rule 1):** the first form of this rule had a third branch, before the
+  two above: a second answer with fewer flagged words that put unflagged words over the loop was kept. It is dropped
+  before release (`r0-v2` was never published, so the identifier stands). On RM03, hosted run 47605767769 (AMD EPYC
+  7763) kept such an answer for chunk 3 (75 to 105 s): 14 segments of mixed-language nonsense where English was spoken,
+  unflagged, so the read was complete there; the seams-shifted run heard the same stretch as English. VSift may give
+  wrong text, but it must not take away a warning the reader would otherwise have had. A condition on the answer's
+  language is left for after the launch (drafted as an issue).
+- **The identifier** (the planner's ruling: an existing one where it honestly fits). `unusable` is an outcome of a whole
+  chunk and stores no range, so it cannot name a stretch inside one. An unplaced stretch is words the recogniser wrote
+  that no segment holds, which the dropped loop is; the merge takes out what another chunk's kept segments cover and
+  drops a stretch no longer than half a second, as for every unplaced stretch. The record schema is unchanged.
+- A second decoding that fails (a deadline, a provider failure, an answer the rules refuse) leaves the first answer
+  standing: it can only improve the chunk, so it does not fail the run. A cancellation still ends the run.
+- The kept answer is what the chunk's checkpoint stores, with any gap of rule 2 (`dropped_loop`, inside the checkpoint's
+  digested payload, written only when there is one), so a resume reuses both and never decodes the chunk again. A
+  release before `0.4.1` reads a checkpoint with a gap as damaged and recognises the chunk again; it would anyway, since
+  the profile is part of the recognition key.
+- A recogniser a library host supplies has no second setting unless it implements `recognize_again`; its chunks are
+  decoded once, as before.
+
+**Why the loops arose, and why this setting (checked in whisper.cpp v1.9.5's and v1.9.2's `src/whisper.cpp` and
+`examples/cli/cli.cpp` on 2026-12-05).**
+- Each chunk is its own `whisper-cli` run, so no chunk is ever prompted with another's text. Inside a chunk, whisper.cpp
+  decodes in passes, and prompts a pass with up to 224 tokens of the text decoded so far.
+- The first measurement turned that prompt off (`-mc 0`, the first form of `r0-v2`, at `289fc57f`). RM05 still had 75
+  flagged segments in the same places (P14 run 47573242803; 65 in the `0.4.0` control run 47543800868), and P07 lost one
+  critical term on Windows at 10 dB (run 47573206684). The loops are therefore not the prompt's: they are a sentence
+  written again and again inside one pass. `-mc 0` was dropped.
+- whisper.cpp's own guard fails a pass longer than 32 tokens whose last 32 tokens have an entropy under `-et` (2.40), and
+  decodes it again at the next temperature (0.2, 0.4 and so on to 1.0, sampling the best of five). Each copy of a looped
+  sentence carries its own timestamp tokens, which differ, and they can hold the entropy just above 2.40. `-et 2.80` is
+  meant to catch such a pass, while 32 tokens of ordinary speech, mostly distinct, stay above it. `-bs 1` replaces the
+  beam of five with greedy decoding at temperature 0 (the command line reads its arguments in order, so the later
+  `-bs` is the one used, and a beam of one or less selects greedy decoding): beam search keeps the likeliest sequence,
+  and on crowd noise that is often the loop. Both are passed only on a chunk already flagged, so no other chunk decodes
+  differently.
+- **The measurement that chose the setting** (P14 run 47582206280 at the throwaway commit `ee8ee572`, counts only, RM05
+  and RM03, each candidate run twice; RM05's flagged segments under the first keep rule, without rule 2):
+
+  | Second setting | RM05 flagged (baseline 68) | RM05 chunks whose second answer had no loop | Time of the second decodings | Slowest chunk |
+  |---|---|---|---|---|
+  | C1 `-et 2.80` | 42 | 4 of 5 | 30.1 s | 8.0 s |
+  | C2 `-tp 0.2` (decoding starts at temperature 0.2) | 39 | 3 of 5 | 20.1 s | 7.0 s |
+  | C3 `-bs 1` | 39 | 4 of 5 | 14.4 s | 4.5 s |
+  | C4 `-et 2.80 -bs 1` | 39 | 5 of 5 | 15.2 s | 4.4 s |
+
+  C3 and C4 also left RM03's whole-window loop with no flagged segment and 31 unflagged words over it. Under rule 2, C4
+  records RM05's three remaining chunk-level loops as gaps (chunks 0, 2 and 12), and C3 two of them (its chunk 0 loops
+  again). Estimated from the per-chunk counts at about nine words a flagged segment (the two kept chunks removed 29
+  segments for 262 flagged words): about 4 flagged segments with C4, about 13 with C3. Chunk overlap and the merge's
+  repeat rule can move a segment between chunks, so these are estimates; the campaign on the final code is the
+  measurement. C4 was chosen (the planner's ruling). These counts are of the first form, whose dropped branch kept RM05's
+  two chunks with text over the loop and RM03's 31 words; under the amended rule those chunks stay flagged, unless their
+  second answer drops the loop entirely.
+- **Determinism:** whisper.cpp seeds each decoder's random generator with its index on every call, and each chunk is its
+  own process, so the same chunk with the same build, model and threads gives the same answer. In the run above every
+  candidate gave the same answer twice on every chunk.
+- **Cost:** at most one more decoding per flagged chunk: about 15 s for RM05's five flagged chunks with C4 on a hosted
+  runner, the slowest 4.4 s.
+
+**What it does not change.** RM03's loop is one pass over a whole window, in a language the recording does not speak
+([L-188](../planning/known-limits.md#l-188)). A second decoding that writes words there keeps the wrong language, so the
+loop stays flagged, or becomes a gap if the second answer has no words over it. Where a second answer is no better, the
+chunk stays as it was, flagged.
+
+**Not taken for `0.4.1`:**
+- **Voice activity detection** (whisper.cpp's `--vad` with a Silero model). It is a new pinned download on three systems,
+  and there is no labelled set yet to prove that it never hides speech as silence. whisper.cpp also rejoins and re-times
+  the audio it keeps, which meets the provider-time rules of the 2026-10-08 note in new ways. It is recorded for `1.0`
+  beside L-188 (L-276's dated note).
+- **A lower no-speech threshold.** It drops a whole pass, and nothing records the dropped pass as text or as a gap.
+- **A higher entropy threshold for every chunk.** It would change chunks that hold no loop; on a flagged chunk alone it
+  is the second setting.
+- **`-mc 0`.** Measured above: no gain, and one critical term lost.
+
+**Where the profile is written** (a profile names how its text was decoded: the arguments, and the rule that chose
+between decodings):
+- **A new run's revision** (`local_asr`) and **its segments' `alignment`:** `r0-v2`. They come from `WhisperCli::recognizer_identity`, which states `AsrDecodingProfile::CURRENT` for the decodings `WhisperCli::argv` builds. A segment of an unflagged chunk was decoded exactly as under `r0-v1`, but the profile is the run's: the run applied `r0-v2`'s rule to every chunk. A host-supplied recogniser states its own profile.
+- **`inherited[].provenance.local_asr`** and **a carried segment's `alignment`:** the profile of the run that decoded the text, so `r0-v1` for text an earlier release recognised. Nothing is rewritten: the carried text was decoded under `r0-v1`.
+- **The stored record:** each run stores its own (`transcript_record`, `r0-v1` or `r0-v2`).
+- **A supplied transcript** has no decoding profile. Alignment of supplied cues runs no recogniser.
+
+**What the change means for earlier revisions and for `transcript retranscribe`:**
+- The decoding profile is part of the recognition key and the seed key (`vsift.recognition.v1`, `vsift.recognition-seed.v1`), of the revision identity, and of the local-ASR verification fingerprint. An `r0-v2` run never reuses an `r0-v1` chunk answer, as a seed or on resume, and a setup check passed under `0.4.0` is run again (the fingerprint also binds the VSift version).
+- A bounded retranscription over an `r0-v1` revision fills its range with `r0-v2` segments and carries the rest under section 5's rules. One revision can then hold both profiles, each segment naming its own. Every revision stays readable.
+- A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`; L-044's dated note).
+- **A job interrupted before the upgrade is not continued** (the planner's ruling of 2026-12-05). `job resume` re-runs the job's recorded request; under `r0-v2` that request names another job. Until `0.4.1` the resume then started that fresh job beside the one asked for, or, when the job had published part of its revision, answered `BUSY` as if it were running. Since `0.4.1`, `job resume` checks the job its request names before anything is recognised. When that is another job, it refuses with `INVALID_ARGUMENT` (`JobRecordedWithAnotherRecognizer`), the code it gives every job it cannot continue, and suggests `job cancel`. That seals what the job published as stopped, and the original command then starts afresh. The same holds for any recogniser change (a build, a model, the threads). `transcript retranscribe` in the same case still answers `BUSY`, with a remediation sentence that says how to tell; that is L-277. Tests: `a_job_of_another_recogniser_is_refused_and_cancelling_it_lets_the_command_run` (`engine_jobs`; it failed with the check removed) and `a_resume_of_a_job_of_another_recogniser_says_to_cancel_and_start_again` (the CLI's answer: code, exit 2, message, `affected_ids`, remediation and command).
+
+**Tests:**
+- `whisper_arguments_are_the_reviewed_closed_list` (both decodings' lists: the first is `r0-v1`'s, the second adds
+  `SECOND_DECODING_ARGUMENTS` only);
+- `loop_retry` in `vsift-domain` (which chunks are decoded again, and each rule: the loop only dropped, or words only
+  beside it, is kept with the loop's stretch as a gap, cut to the chunk's window, and the gap survives the merge; new
+  unflagged text over the loop, another loop over it, as many flagged words, or a smaller loop elsewhere with nothing
+  over the first is not kept);
+- `the_stretch_of_a_dropped_loop_is_read_as_a_gap` (`search`: the read is `partial`, the stretch is untranscribed and
+  nothing there is flagged; without the gap the same answer reads as complete);
+- `loop_retry_tests` in `vsift-application` (an unflagged chunk is decoded once; a second answer with new text over
+  the loop leaves the first; one that only drops the loop is kept with the gap; a worse, refused or failed one leaves
+  the first; a cancellation ends the run; the checkpoint stores the kept answer and its gap, and a resume decodes
+  nothing and keeps the gap);
+- `a_dropped_loop_round_trips_under_the_payload_digest` (the checkpoint's `dropped_loop`, under the payload digest, not
+  written when empty);
+- `each_decoding_profile_round_trips_and_an_unknown_one_is_damage` (`local_asr_store`);
+- `both_decoding_profiles_are_published_and_no_other` (`local_asr_contract`, every schema member, `r0-v3` refused);
+- the fingerprint test of `local_asr_verification`, now with both profiles.
+
+The examples a new run produces say `r0-v2`. The F01 examples of `0.1.0` keep `r0-v1`, because their read is pinned to the published bytes. The measurement on the real-media campaign and P07 is in `real-media-set.md` and the P07 record.

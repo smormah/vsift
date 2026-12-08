@@ -32,6 +32,7 @@ use crate::{
 };
 
 mod bounded_cut;
+mod loop_retry;
 mod settled;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;

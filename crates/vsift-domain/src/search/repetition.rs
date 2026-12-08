@@ -75,6 +75,28 @@ pub(crate) fn suspected_repetition(revision: &TranscriptRevision) -> SuspectedRe
             SegmentOrigin::ImportedCue { .. } => None,
         })
         .collect();
+    let flagged = flagged_in_order(&words);
+    let mut suspected = SuspectedRepetition::default();
+    let mut spans = Vec::new();
+    for (segment, _) in segments
+        .iter()
+        .zip(&flagged)
+        .filter(|(_, flagged)| **flagged)
+    {
+        suspected.segments.insert(segment.id().clone());
+        spans.push(span(segment.range()));
+    }
+    suspected.spans = merged(spans);
+    suspected
+}
+
+/// Which of `words` the rule flags, one answer for each: the words of each
+/// local-recognition segment in start order, `None` for a supplied cue.
+///
+/// The one home of rules (a) and (b), so a revision that is read and a chunk
+/// whose first answer is judged for a retry (decoding profile `r0-v2`,
+/// [`crate::ChunkLoops`]) are judged alike.
+pub(crate) fn flagged_in_order(words: &[Option<Vec<String>>]) -> Vec<bool> {
     let mut flagged: Vec<bool> = words
         .iter()
         .map(|segment_words| segment_words.as_deref().is_some_and(words_loop))
@@ -103,16 +125,5 @@ pub(crate) fn suspected_repetition(revision: &TranscriptRevision) -> SuspectedRe
         }
         start = end;
     }
-    let mut suspected = SuspectedRepetition::default();
-    let mut spans = Vec::new();
-    for (segment, _) in segments
-        .iter()
-        .zip(&flagged)
-        .filter(|(_, flagged)| **flagged)
-    {
-        suspected.segments.insert(segment.id().clone());
-        spans.push(span(segment.range()));
-    }
-    suspected.spans = merged(spans);
-    suspected
+    flagged
 }

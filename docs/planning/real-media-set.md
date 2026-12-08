@@ -315,6 +315,13 @@ the SHA-256 of its text, so two runs can be compared segment by segment from the
   read a seam finding without a local run. **Only for a public, openly licensed item**, by the rule that keeps crops: never a
   private item's (the campaign refuses `--keep-segments` with `--private-manifest`, and a test drives a private item and one
   without an open licence and finds nothing written).
+  Since Q7 (#678) the hosted campaign counts decodings (`--count-decodings`, Linux and macOS): vsift is given a small
+  shell script in place of whisper-cli, which writes `first` or `second` (`-et 2.80`, decoding profile `r0-v2`) to a log
+  and then becomes the real whisper-cli, so recognition runs at full speed. The report gives, in
+  `transcription.decodings` and `shifted_transcription.decodings`, how many times the recogniser ran in each
+  retranscription and how many of those runs were a chunk's second decoding, with a line per item in `summary.md`. The
+  log holds those two words only. Tracing whisper-cli with strace was tried first and is not used: it slowed RM03's
+  chunks past the 120 s chunk deadline (run 47603301019, `DEADLINE_EXCEEDED` after 4 chunks).
   With `-f mode=speakers` (0.4.0, #660; [`real-media-speakers.cjs`](../../tools/p14-campaigns/real-media-speakers.cjs)) it
   runs, instead of the campaign, `vsift transcript speakers` **through the CLI** on ranges that end while someone is still
   speaking, which `0.3.0` refused with `MISSING_CAPABILITY`. For RM06 and RM11 (the default when `items` is empty) it labels
@@ -920,3 +927,91 @@ RM05 has 65 flagged segments, RM03 one. **RM01, RM06, RM07, RM10 and RM11 have n
 so nothing needs explaining on the clean items. The brief's condition is met. `vsift <video>` ended `partial` on RM05,
 RM03 and RM11 and `complete` on the others; each of the three also has a stretch of speech not placed (RM05 at 7:49.7 to
 7:55.0, RM03 at 2:03.8 to 2:05.0, RM11 at 18:18.7 to 18:20.0), which predates Q6 (RM03's since 28 Oct).
+
+### 14.11 Decoding profile `r0-v2` on the campaign (#678, Q7, hosted, 2026-12-06)
+
+**Amended the same day: this run measured the first form of `r0-v2`'s keep rule.** It had a branch that kept a second
+answer with new, unflagged words over the loop (RM05's chunks at 259 to 278 s and 456 to 468 s, and RM03's chunk 3
+below). Run 47605767769 (RM03 with `keep_segments` RM03:75-100, on an AMD EPYC 7763) showed what that branch can keep:
+chunk 3's second answer, 14 segments over 75 to 100 s, was mixed-language nonsense (Turkish-like, with Polish, Russian
+and Japanese tokens) where English was spoken, unflagged, so the read was complete there; the seams-shifted run, whose
+chunk starts at 61.08 s, heard the same stretch as English. The planner dropped the branch on 2026-12-06: a loop now
+becomes a gap or stays flagged. RM05's revised gate is fewer flagged segments than the control's 65, every new gap
+inside the control's flagged ranges, and no flagged range lost without a gap; RM03's chunk 3 stays flagged or becomes a
+gap. That is measured by one campaign on RM05 and RM03 at the amended head (run 47610791238, next). The same run's
+count (section 7) read 48 recogniser runs, 1 second decoding and 47 transcribed chunks in the whole run, 45, 0 and 45
+in the shifted one.
+
+**The amended rule on the campaign: run 47610791238 on `9c963c88`** (mode `campaign`, `base`, RM05 and RM03; an AMD
+EPYC 7763, the CPU of the control 47543800868; the code of `ae5af933`, which only rebases it onto `0.4.0-rc.1`, so the
+planner counts it at that head). It exited 1 on the advisory seams check only. **The revised gate is met on both items.**
+
+- **RM05:** 26 flagged segments (the control's 65), in two ranges, 259.42 to 277.88 s and 456.74 to 467.72 s: the two
+  loops whose second answers wrote words over them now stay flagged. The other three became gaps, 4.0 to 25.0, 55.0 to
+  75.0 and 302.5 to 325.0 s, each inside the control's flagged range; the control's 302.5 to 330.0 s range runs 5 s
+  past its chunk, and those 5 s hold the next chunk's words: that chunk decoded the stretch on its own, and the reading
+  rule, applied to the whole revision, flags none of them, so they are ordinary recognised text, not a range lost
+  without a gap (the planner's ruling). No flagged range is lost without a gap. The fourth stretch not placed, 469.72 to 475.0 s, is the control's own (7:49.7 to 7:55.0, 14.10). 112 segments
+  (155). Counted: 43 recogniser runs, 5 second decodings and 38 transcribed chunks in the whole run, 41, 7 and 34 in the
+  shifted one (which lists three stretches not placed, 313.82 to 337.82, 349.3 to 358.82 and 538.3 to 538.82 s).
+  Transcription took 308 s against the control's 246 s.
+- **RM03:** chunk 3 stays flagged: one flagged segment, 75.0 to 100.02 s, as in the control. Its one second decoding (48
+  recogniser runs, 47 transcribed chunks; the shifted run 45, 0 and 45) was not kept. No gap of a dropped loop; the one
+  stretch not placed, 123.8 to 125.0 s, is the control's own. 267 segments (267). Transcription took 376 s (330 s).
+- **Seams (advisory):** RM05 at 275 to 280 s (about 275.1 to 280.8 s), 125 to 130 s (about 122.1 to 131.9 s) and 150 to
+  155 s (about 147.9 to 157.6 s); RM03 at 825 to 830 s (about 825.7 to 829.7 s) and, in the shifted run, 761.08 to
+  766.08 s (about 760.9 to 763.9 s). RM03's two findings inside 75 to 100 s under the first form are gone with it: the
+  loop holds that stretch again.
+- `vsift <video>` ended `partial` on both (RM05 four stretches not transcribed, RM03 one).
+- The times of the gaps, flagged ranges and seam findings went to A1 for the maintainer's listening clips, with no
+  transcript text.
+
+Run 47588576906 on `e3d132fa` (Q7's branch, #681; mode `campaign`, `base`; the same seven items as 14.10). Its runner
+was an Intel Xeon 6975P-C; the control 47543800868 of 14.10 ran on an AMD EPYC 7763, and whisper.cpp recognises
+differently by CPU (14.4, [L-200](known-limits.md#l-200)), so the two are compared by counts, ranges and gaps, and only
+an item that came out the same on both CPUs can show that nothing changed. The run exited 1 on the advisory seams
+check only, as in 14.7 and 14.10.
+
+| Item | Flagged segments (control) | Gaps of a dropped loop | Segments (control) | Seam recall (control) | Transcription |
+| --- | --- | --- | --- | --- | --- |
+| RM05 | 0 (65) | 4.0 to 25.0, 55.0 to 75.0, 302.5 to 325.0 s | 85 (155) | 0.788 (0.565) | 180 s (246 s) |
+| RM03 | 0 (1) | none | 272 (267) | 0.904 (0.912) | 213 s (330 s) |
+| RM01 | 0 (0) | none | 31 (31), byte-identical | 0.953 (0.953) | 22 s (35 s) |
+| RM06 | 0 (0) | none | 167 (167), 24 differ | 0.963 (0.962) | 103 s (163 s) |
+| RM07 | 0 (0) | none | 137 (137), 2 differ | 0.948 (0.956) | 96 s (155 s) |
+| RM10 | 0 (0) | none | 41 (41), 1 differs | 0.989 (0.989) | 30 s (49 s) |
+| RM11 | 0 (0) | none | 89 (88), 9 differ | 0.973 (0.973) | 74 s (121 s) |
+
+- **RM05:** every flagged loop is gone. Three became gaps, each inside the control's flagged range (4.0 to 26.0, 55.0
+  to 76.0, 302.5 to 330.0 s), 63.5 s in all; the other two (259 to 278 s and 456 to 468 s) were replaced by text, by
+  the branch since dropped. The
+  control's stretch of speech not placed at 7:49.7 to 7:55.0 is gone. The clean items ran at 0.61 to 0.63 of the
+  control's time on this CPU, which puts RM05 at about 153 s without the second decodings: they cost about 27 s.
+  The maintainer listens to the three gaps, from clips A1 prepares with their times and the online video's link: the
+  crowd noise under a dropped loop may hold speech the run now has no words for.
+- **RM03:** the loop over 75 to 100 s is replaced by text (the branch since dropped), with no gap. Removing the loop
+  uncovered two seam findings inside that stretch, 15 words at 75 to 80 s and 13 at 86.08 to 91.08 s (shifted run):
+  while the loop held the stretch, the seam check had no words of its own there to compare. The first is the finding of
+  14.6. The maintainer listens, from A1's clips, to both seam stretches; with the branch dropped, the words that replaced
+  the loop are no longer kept, and run 47605767769 showed them to be nonsense on another CPU.
+- **Clean items:** no gap and no flag that the control did not have; RM11's one stretch of speech not placed
+  (18:18.72 to 18:20.0) is the control's. RM01 is byte-identical; the others differ by as many segments as two CPUs
+  make (14.4: RM06 is the item most sensitive to the CPU). This pair cannot show more; P07 on Ubuntu, on the same CPU
+  as its `r0-v1` runs, recognised every clip exactly as before ([`p07-asr-qualification.md`](p07-asr-qualification.md),
+  note of 2026-12-06). RM11 has one more advisory seam finding (8 words at 1095 to 1100 s).
+- **Clean items, what proves the retry never touched them:** that none of their chunks was decoded a second time. A
+  chunk the reading rule does not flag is decoded once with `r0-v1`'s arguments, so an item with no second decoding
+  recognised exactly as under `r0-v1` on the same CPU. This run did not record second decodings (its log and report
+  hold no count). Since Q7 the campaign counts them (`--count-decodings`, section 7), and the report's
+  `transcription.decodings` and `shifted_transcription.decodings` give the recogniser runs and the second decodings
+  among them. Whether a second decoding was kept (with its gap) is decided inside vsift and is not counted; a kept gap
+  shows in `unplaced`. The evidence for the clean items is a same-CPU pair, one hosted job that builds `bf16791d` (the
+  Q6 merge Q7 branched from) and Q7's head and runs RM01, RM06, RM07, RM10 and RM11 with each, counting decodings
+  (the planner's ruling of 6 Dec). **It passed:** run 47601389454, on a throwaway branch with the pair mode, built
+  `bf16791d` as (a) and Q7's code at `439184a5` as (b) (before rule 1 was dropped, which acts only after a second
+  decoding; the planner accepted it as (b)), both on one AMD EPYC 9V74, counting decodings by tracing whisper-cli's
+  starts (strace; every clean item's chunks still finished inside their deadline under it). On every item, whole and shifted,
+  (b) decoded no chunk twice and left no count unread, its recogniser runs equal its transcribed chunks (RM01 6 and 5,
+  RM06 25 and 25, RM07 23 and 23, RM10 8 and 7, RM11 21 and 19), and its segment fingerprints (times, chunk and a
+  digest of the text) are identical to (a)'s. A chunk the rule does not flag decodes exactly as before.
+

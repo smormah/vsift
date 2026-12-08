@@ -20,10 +20,10 @@ use std::{error::Error, fmt, future::Future, num::NonZeroU16, num::NonZeroU32, t
 use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile,
     AsrProviderBuild, AsrRun, AsrRunParts, CarriedFrom, CheckpointOutcome, ChunkCheckpoint,
-    ChunkPlan, ChunkPlanError, EarlierTextRule, InheritedRevision, LanguageTag, MediaTime,
-    MergedSegment, PlannedChunk, ProgressStage, ProgressUpdate, ProviderChunkOutput,
-    ProviderOutputError, RecognitionKey, SegmentOrigin, SessionId, SourceId, SourceSegment,
-    TimeRange, TranscriptProvenance, TranscriptRevision, TranscriptRevisionError,
+    ChunkLoops, ChunkPlan, ChunkPlanError, EarlierTextRule, InheritedRevision, LanguageTag,
+    LoopRetryVerdict, MediaTime, MergedSegment, PlannedChunk, ProgressStage, ProgressUpdate,
+    ProviderChunkOutput, ProviderOutputError, RecognitionKey, SegmentOrigin, SessionId, SourceId,
+    SourceSegment, TimeRange, TranscriptProvenance, TranscriptRevision, TranscriptRevisionError,
     TranscriptRevisionId, TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentParts,
     TranscriptWarningKind, TranscriptWarnings, ValidatedChunk, decoded_audio_range,
     is_below_recognition_floor, is_silent_pcm, merge_chunks, plan_chunks, settled_merge,
@@ -184,6 +184,25 @@ pub trait SpeechRecognizer: Send + Sync {
         chunk: &PlannedChunk,
         pcm: &SpeechPcm,
     ) -> impl Future<Output = Result<ProviderChunkOutput, SpeechRecognitionError>> + Send;
+
+    /// Recognizes `pcm` once more with the recognizer's second decoding
+    /// setting, for a chunk whose first answer holds a suspected loop
+    /// (decoding profile `r0-v2`, #678; [`ChunkLoops`] decides which answer
+    /// is kept).
+    ///
+    /// `Ok(None)` means the recognizer has no second setting and the first
+    /// answer stands. That is the default, so a recognizer a library host
+    /// supplies, or a stand-in, is asked once per chunk as before; the
+    /// whisper.cpp adapter overrides it.
+    fn recognize_again(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+    ) -> impl Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>> + Send
+    {
+        let _ = (chunk, pcm);
+        async { Ok(None) }
+    }
 }
 
 /// Caller-controlled cancellation observed between stages.
@@ -458,6 +477,12 @@ pub struct AsrTranscription {
 /// only when more than half of the chunks the recognizer answered are like it
 /// ([`unusable_chunks_end_the_run`]): the failure is then
 /// [`AsrFailureReason::MalformedOutput`], naming how many and the first.
+///
+/// A chunk whose answer the reading rule flags as a recogniser loop is decoded
+/// once more ([`SpeechRecognizer::recognize_again`], decoding profile `r0-v2`,
+/// #678), and the second answer replaces the first only when
+/// [`ChunkLoops::judge`] says so. A recognizer without a second setting is
+/// asked once per chunk.
 ///
 /// Nothing is returned unless the run finished: a failure or cancellation
 /// discards all work, so a caller never commits part of a run.
@@ -1174,11 +1199,18 @@ fn stored_result(
         // now reject is damaged or forged: it is removed and recognised
         // again, never taken for the chunk's verdict. The verdict of an
         // answer that was refused has a kind of its own, below (#353).
-        CheckpointOutcome::Recognised { audio, output } => {
-            validate_chunk_output(chunk, audio, bounds, output)
-                .ok()
-                .map(|validated| ChunkResult::Transcribed { audio, validated })
-        }
+        // A dropped loop's gap is recorded again, so a resumed run keeps the
+        // gap the first run recorded (#678).
+        CheckpointOutcome::Recognised {
+            audio,
+            output,
+            dropped_loop,
+        } => validate_chunk_output(chunk, audio, bounds, output)
+            .ok()
+            .map(|validated| ChunkResult::Transcribed {
+                audio,
+                validated: validated.with_dropped_loop(&dropped_loop, bounds),
+            }),
         CheckpointOutcome::Unusable { audio, error } => {
             Some(ChunkResult::Unusable { audio, error })
         }
@@ -1243,19 +1275,10 @@ where
     // run's failure: whether the run fails is a share of all its chunks, judged
     // by the caller (#353). The verdict is stored so a resume neither asks the
     // recognizer about the chunk again nor takes the refused answer for good.
-    Ok(
-        match validate_chunk_output(chunk, decoded, bounds, output) {
-            Ok(validated) => (
-                ChunkResult::Transcribed {
-                    audio: decoded,
-                    validated,
-                },
-                CheckpointOutcome::Recognised {
-                    audio: decoded,
-                    output: raw,
-                },
-            ),
-            Err(error) => (
+    let validated = match validate_chunk_output(chunk, decoded, bounds, output) {
+        Ok(validated) => validated,
+        Err(error) => {
+            return Ok((
                 ChunkResult::Unusable {
                     audio: decoded,
                     error,
@@ -1264,9 +1287,119 @@ where
                     audio: decoded,
                     error,
                 },
-            ),
+            ));
+        }
+    };
+    // Boxed: the second decoding holds the first answer, its raw output and
+    // the second answer across an await, and inline that state would make
+    // every caller's future larger than the hosts' futures may grow (Clippy's
+    // `large_futures`). It runs once per flagged chunk, so one allocation
+    // there costs nothing that matters.
+    let kept = Box::pin(retried_after_a_loop(
+        chunk,
+        bounds,
+        decoded,
+        &pcm,
+        recognizer,
+        cancellation,
+        validated,
+        raw,
+    ))
+    .await?;
+    Ok((
+        ChunkResult::Transcribed {
+            audio: decoded,
+            validated: kept.validated,
         },
-    )
+        CheckpointOutcome::Recognised {
+            audio: decoded,
+            output: kept.raw,
+            dropped_loop: kept.dropped_loop,
+        },
+    ))
+}
+
+/// The answer a chunk keeps after [`retried_after_a_loop`]: validated, its raw
+/// output for the checkpoint, and the stretches of a dropped loop, already
+/// recorded in `validated` and stored so that a resume records them again.
+struct KeptAnswer {
+    validated: ValidatedChunk,
+    raw: ProviderChunkOutput,
+    dropped_loop: Vec<TimeRange>,
+}
+
+impl KeptAnswer {
+    const fn as_is(validated: ValidatedChunk, raw: ProviderChunkOutput) -> Self {
+        Self {
+            validated,
+            raw,
+            dropped_loop: Vec::new(),
+        }
+    }
+}
+
+/// The answer a chunk keeps when its first answer holds a suspected loop
+/// (decoding profile `r0-v2`, #678): the chunk is decoded once more with the
+/// recognizer's second setting, and [`ChunkLoops::judge`] decides which answer
+/// is kept: the second with the loop's stretch recorded as a gap when it has no
+/// flagged word and no words over that stretch; otherwise the first, flagged
+/// when it is read. A loop never becomes text a reader is not warned about. A first
+/// answer with no suspected loop is returned untouched, so such a chunk is
+/// decoded once, as before `r0-v2`.
+///
+/// The second decoding can only improve the chunk, so its failure does not fail
+/// the run: a second answer that the rules refuse, or a recognizer error, leaves
+/// the first answer standing, flagged when it is read. A cancellation still ends
+/// the run. The kept answer's raw output and any gap are what the checkpoint
+/// stores, so a resume reuses them and never decodes the chunk a third time.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the chunk's own inputs, each needed once; a struct would only rename them"
+)]
+async fn retried_after_a_loop<R, C>(
+    chunk: &PlannedChunk,
+    bounds: TimeRange,
+    decoded: TimeRange,
+    pcm: &SpeechPcm,
+    recognizer: &R,
+    cancellation: &C,
+    first: ValidatedChunk,
+    first_raw: ProviderChunkOutput,
+) -> Result<KeptAnswer, AsrFailure>
+where
+    R: SpeechRecognizer,
+    C: AsrCancellation,
+{
+    let loops = ChunkLoops::of(&first);
+    if !loops.calls_for_a_retry() {
+        return Ok(KeptAnswer::as_is(first, first_raw));
+    }
+    stop_if_cancelled(cancellation, AsrStage::Recognition)?;
+    let second = match recognizer.recognize_again(chunk, pcm).await {
+        Ok(Some(second)) => second,
+        Err(SpeechRecognitionError::Cancelled) => {
+            return Err(AsrFailure::at(
+                AsrStage::Recognition,
+                SpeechRecognitionError::Cancelled.into(),
+            ));
+        }
+        Ok(None) | Err(_) => return Ok(KeptAnswer::as_is(first, first_raw)),
+    };
+    let second_raw = second.clone();
+    let Ok(retried) = validate_chunk_output(chunk, decoded, bounds, second) else {
+        return Ok(KeptAnswer::as_is(first, first_raw));
+    };
+    Ok(match loops.judge(&retried) {
+        LoopRetryVerdict::KeepRetryWithGap => {
+            let dropped_loop = loops.flagged_stretches();
+            KeptAnswer {
+                validated: retried.with_dropped_loop(&dropped_loop, bounds),
+                raw: second_raw,
+                dropped_loop,
+            }
+        }
+        LoopRetryVerdict::KeepFirst => KeptAnswer::as_is(first, first_raw),
+    })
 }
 
 /// Whether the recognizer was asked for this chunk: its answer was kept or
@@ -1978,3 +2111,6 @@ mod tests;
 
 #[cfg(test)]
 mod chain_tests;
+
+#[cfg(test)]
+mod loop_retry_tests;

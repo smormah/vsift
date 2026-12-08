@@ -98,10 +98,16 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   15 words at one join of a real talk). A loop of another kind still can.
   **The cost of the fix is mostly repeats, not holes; both are in the transcript.** The cause was worked out from the
   times in a report, not from the recogniser's own output of the recordings, and the fix has not been tried on them.
-- **Repeated text is flagged, not prevented (0.4.0 and later, [L-276](../planning/known-limits.md#l-276)).** On noisy
-  audio the recogniser can write words that were never said, again and again. VSift flags three or more pieces in a row with
+- **Repeated text is flagged, and since 0.4.1 decoded again ([L-276](../planning/known-limits.md#l-276)).** On noisy
+  audio the recogniser can write words that were never said, again and again. Since 0.4.1 a 30 s piece of the recording
+  where it did is decoded once more (decoding profile `r0-v2`). When the new try has no repeats and no words where the
+  repeats were, the repeats' stretch becomes a gap: a read or search over it is `partial` and lists it as not
+  transcribed, and the audio there, often crowd noise, may hold real speech, such as a chant, so listen to it if it
+  matters. Otherwise the repeats stay, flagged. New words where the repeats were are never kept in their place: on a
+  talk they were another language's nonsense, and they would have looked like a complete transcript. A transcript made by an earlier version keeps its
+  repeats until you transcribe it again. VSift flags three or more pieces in a row with
   the same words, and a piece that says one to four words eight times or more in a row: a read or search over them is
-  `partial` and tells you to listen first. It does not stop the recogniser writing them (that is planned for `0.4.1`), and it
+  `partial` and tells you to listen first. The flag
   misses loops of other shapes: a sentence repeated with another piece between the copies, copies that differ in more than
   one word, or a sentence written just twice. A real chant is flagged too. Bundle search, `handoff` citations and job
   results do not carry the flag; the `.srt` of `vsift <video>` does not mark it (its `.txt` does).

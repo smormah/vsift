@@ -519,6 +519,8 @@ enum StoredModelProfile {
 enum StoredDecodingProfile {
     #[serde(rename = "r0-v1")]
     R0V1,
+    #[serde(rename = "r0-v2")]
+    R0V2,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -716,6 +718,7 @@ impl StoredAsrRun {
             model_sha256: run.model().sha256().as_str().to_owned(),
             decoding_profile: match run.decoding() {
                 AsrDecodingProfile::R0V1 => StoredDecodingProfile::R0V1,
+                AsrDecodingProfile::R0V2 => StoredDecodingProfile::R0V2,
             },
             window_us: run.plan().window_us(),
             overlap_us: run.plan().overlap_us(),
@@ -797,6 +800,7 @@ impl StoredAsrRun {
             ),
             decoding: match self.decoding_profile {
                 StoredDecodingProfile::R0V1 => AsrDecodingProfile::R0V1,
+                StoredDecodingProfile::R0V2 => AsrDecodingProfile::R0V2,
             },
             plan: ChunkPlan::new(self.window_us, self.overlap_us).ok()?,
             threads: NonZeroU16::new(self.threads)?,

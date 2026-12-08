@@ -688,6 +688,7 @@ fn checkpoints_read_back_and_damaged_ones_are_removed() -> TestResult {
         CheckpointOutcome::Recognised {
             audio: chunks[1].window(),
             output: words(&chunks[1]).map_err(|_| "no words")?,
+            dropped_loop: Vec::new(),
         },
     );
     owner.store(&checkpoint)?;

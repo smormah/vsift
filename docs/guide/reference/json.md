@@ -488,7 +488,7 @@ The content of a retained bundle artifact whose bundle.json kind is transcript_r
 | `run.executable_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `run.model_profile` | "base" \| "base_q5_1" \| "small" \| "small_q5_1" \| "unreviewed" | yes |  |
 | `run.model_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
-| `run.decoding_profile` | "r0-v1" | yes |  |
+| `run.decoding_profile` | "r0-v1" \| "r0-v2" | yes |  |
 | `run.window_us` | integer | yes | 1 to 30000000 |
 | `run.overlap_us` | integer | yes | 0 to 14999999 |
 | `run.threads` | integer | yes | 1 to 65535 |
@@ -509,7 +509,7 @@ The content of a retained bundle artifact whose bundle.json kind is transcript_r
 | `carried_untranscribed[].start_us` | integer | yes | at least 0 |
 | `carried_untranscribed[].end_us` | integer | yes | at least 1 |
 | `published_until_us` | integer | no | Since 0.3.0 (ADR 0033): present only on a stopped revision, the time its run had published until when it was cancelled or failed in a way it could not resume from; its chunks it never reached are not_reached. Omitted from every other record, so they are written as before; a release before 0.3.0 reads this member, and the outcome not_reached, as damage.; at least 0 |
-| `unplaced_ranges` | array of object | no | Since 0.2.1 (#359): the stretches of this record's own run where the recogniser wrote words that no segment holds, in start order, merged, inside the source and inside the range the run covered. See local_asr.unplaced_ranges of the revision summary for what a stretch is. Omitted when empty, which is every record whose run rejected nothing of the kind, so such a record is written as before and is read by a release before 0.2.1; a release before it reads this member as damage, as it reads carried_untranscribed.; 1 to 1024 items |
+| `unplaced_ranges` | array of object | no | Since 0.2.1 (#359): the stretches of this record's own run where the recogniser wrote words that no segment holds, in start order, merged, inside the source and inside the range the run covered. See local_asr.unplaced_ranges of the revision summary for what a stretch is. Omitted when empty, which is every record whose run rejected nothing of the kind, so such a record is written as before and is read by a release before 0.2.1; a release before it reads this member as damage, as it reads carried_untranscribed. Since 0.4.1 (#678) it also holds the stretch of a suspected loop that a chunk's second decoding dropped without writing words there; see local_asr.unplaced_ranges.; 1 to 1024 items |
 | `unplaced_ranges[].start_us` | integer | yes | at least 0 |
 | `unplaced_ranges[].end_us` | integer | yes | at least 1 |
 | `inherited` | array of object | no | 1 to 256 items |
@@ -527,7 +527,7 @@ The content of a retained bundle artifact whose bundle.json kind is transcript_r
 | `inherited[].provenance.local_asr.executable_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `inherited[].provenance.local_asr.model_profile` | "base" \| "base_q5_1" \| "small" \| "small_q5_1" \| "unreviewed" | yes |  |
 | `inherited[].provenance.local_asr.model_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
-| `inherited[].provenance.local_asr.decoding_profile` | "r0-v1" | yes |  |
+| `inherited[].provenance.local_asr.decoding_profile` | "r0-v1" \| "r0-v2" | yes |  |
 | `inherited[].provenance.local_asr.window_us` | integer | yes | 1 to 30000000 |
 | `inherited[].provenance.local_asr.overlap_us` | integer | yes | 0 to 14999999 |
 | `inherited[].provenance.local_asr.threads` | integer | yes | 1 to 65535 |
@@ -3089,7 +3089,7 @@ Identity, alignment and outcome of one immutable transcript revision. Warnings a
 | `local_asr.executable_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `local_asr.model_profile` | "base" \| "base_q5_1" \| "small" \| "small_q5_1" | yes |  |
 | `local_asr.model_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
-| `local_asr.decoding_profile` | "r0-v1" | yes |  |
+| `local_asr.decoding_profile` | "r0-v1" \| "r0-v2" | yes |  |
 | `local_asr.window_us` | integer | yes | 1 to 30000000 |
 | `local_asr.overlap_us` | integer | yes | 0 to 14999999 |
 | `local_asr.threads` | integer | yes | 1 to 65535 |
@@ -3104,7 +3104,7 @@ Identity, alignment and outcome of one immutable transcript revision. Warnings a
 | `local_asr.unusable_chunks` | integer | no | Chunks whose recognised output was unusable as a whole. Absent when there are none, so a revision with none is presented exactly as before 0.2.1.; 1 to 1024 |
 | `local_asr.pending_chunks` | integer | no | Since 0.3.0 (ADR 0033): chunks an open revision has not published yet. Absent when there are none.; 1 to 1024 |
 | `local_asr.not_reached_chunks` | integer | no | Since 0.3.0 (ADR 0033): chunks a stopped run never reached. Like an unusable chunk it is no transcript of this run and not silence, and the earlier text it would have replaced is kept. Absent when there are none.; 1 to 1024 |
-| `local_asr.unplaced_ranges` | array of object | no | Since 0.2.1 (#359): the stretches of this run where the recogniser wrote words that no segment of the revision holds, in start order and merged. A segment the recogniser wrote whose times could not be placed in its audio is rejected and counted by the warning provider_segments_rejected, which carries no time; when it has a letter or digit in its text, the stretch of its chunk's audio from its start (never before it, whatever its end says; for a start at or after the audio's end, the start of the latest segment before it that starts inside the audio, or the audio's start) to the next segment's start, or to the audio's end when no segment after it starts inside the audio, is where its words may lie (an upper bound: the words took part of it). Since 0.2.3 (#383) that includes an empty range, a start in the padding past the audio and a chunk's last segment, which were only counted before; a segment with no letter or digit has no stretch. What is listed is that stretch less everything a kept segment of any chunk covers, where what is left is longer than half a second (the edge margin of the merge, a figure derived for one configuration of the chunk plan, kept after a measurement on real speech (#381); the same length that the merge leaves uncovered at the end of a kept copy). A search of the revision does not count such a stretch as transcribed unless a segment of the revision or a window the run found silent covers it, so a word said there cannot be found and the search says so. The run's own status is unchanged by it. Absent when there are none, which is every revision whose run rejected nothing of the kind, so such a revision is presented exactly as before 0.2.1. At most 1024; where there would be more the nearest are joined, which marks more and never less.; 1 to 1024 items |
+| `local_asr.unplaced_ranges` | array of object | no | Since 0.2.1 (#359): the stretches of this run where the recogniser wrote words that no segment of the revision holds, in start order and merged. A segment the recogniser wrote whose times could not be placed in its audio is rejected and counted by the warning provider_segments_rejected, which carries no time; when it has a letter or digit in its text, the stretch of its chunk's audio from its start (never before it, whatever its end says; for a start at or after the audio's end, the start of the latest segment before it that starts inside the audio, or the audio's start) to the next segment's start, or to the audio's end when no segment after it starts inside the audio, is where its words may lie (an upper bound: the words took part of it). Since 0.2.3 (#383) that includes an empty range, a start in the padding past the audio and a chunk's last segment, which were only counted before; a segment with no letter or digit has no stretch. What is listed is that stretch less everything a kept segment of any chunk covers, where what is left is longer than half a second (the edge margin of the merge, a figure derived for one configuration of the chunk plan, kept after a measurement on real speech (#381); the same length that the merge leaves uncovered at the end of a kept copy). A search of the revision does not count such a stretch as transcribed unless a segment of the revision or a window the run found silent covers it, so a word said there cannot be found and the search says so. The run's own status is unchanged by it. Absent when there are none, which is every revision whose run rejected nothing of the kind, so such a revision is presented exactly as before 0.2.1. At most 1024; where there would be more the nearest are joined, which marks more and never less. Since 0.4.1 (#678, decoding profile r0-v2) a stretch can also be where a chunk's first decoding wrote a suspected loop (the reading rule of transcript_coverage.repetition_suspected_ranges) and its second decoding wrote no words: the stretch the loop's segments took, less what kept segments cover, as above. Only the time is recorded, never the loop's words, and the audio there may hold speech neither decoding gave.; 1 to 1024 items |
 | `local_asr.unplaced_ranges[].from_us` | integer | yes | at least 0 |
 | `local_asr.unplaced_ranges[].to_us` | integer | yes | at least 1 |
 | `supersedes` | string or null | no | The revision this one superseded (the session's newest when the run started), or null when the session had no transcript.; pattern `^trv_[a-z0-9]{16,64}$` |
@@ -3216,7 +3216,7 @@ One citable, timestamped transcript segment. Each record names its own revision,
 | `alignment.executable_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `alignment.model_profile` | "base" \| "base_q5_1" \| "small" \| "small_q5_1" | yes |  |
 | `alignment.model_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
-| `alignment.decoding_profile` | "r0-v1" | yes |  |
+| `alignment.decoding_profile` | "r0-v1" \| "r0-v2" | yes |  |
 | `cue` | object or null | yes | Where an imported cue was written in the supplied file: its timed-cue ordinal and the line of its timing. Null for a local-ASR segment. |
 | `cue.ordinal` | integer | yes | at least 1 |
 | `cue.line` | integer | yes | at least 1 |

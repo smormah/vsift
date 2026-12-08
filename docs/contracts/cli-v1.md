@@ -1112,13 +1112,28 @@ holds `session_id`, `requested_range` (null for the whole video), the new `revis
 `recognised_segment_count`, `untranscribed_ranges` (since `0.2.1`, only when part of the range has no
 transcript: see the unusable chunk above) and, since P10 PR 2, `job` (below). A local-ASR revision summary has `alignment.origin`
 `local_asr`, `sidecar: null`, `local_asr` (provider and model by SHA-256, the pinned
-profile, decoding profile `r0-v1`, chunk plan, threads, audio stream, covered range and
+profile, decoding profile (`r0-v2` for every run since `0.4.1`; `r0-v1` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
 chunk counts: `transcribed_chunks`, `silent_chunks`, `no_audio_chunks` and, only when not zero,
 `unusable_chunks`, and, only when there is any, `unplaced_ranges`), `supersedes`, `replaced_range` and `carried_segment_count`. A local-ASR
 segment has `alignment` with its chunk, the chunk's decoded audio range, the provider's
 chunk-relative times, whether the end was trimmed, and the recognizer; `cue` is `null`
 and confidence is the mean token probability, `provider_uncalibrated` (example
 [`transcript-get.asr.json`](../../schemas/v1/examples/transcript-get.asr.json)).
+**Decoding profiles (`0.4.1`, #678).** `decoding_profile` names how a run's text was decoded, wherever it appears
+(`local_asr`, a segment's `alignment`, `inherited[].provenance.local_asr`, the stored record). `r0-v1` is beam search 5,
+best-of 5, language detection, non-speech tokens suppressed, on the CPU, one decoding of each chunk. `r0-v2` decodes every
+chunk with the same arguments, and decodes a chunk whose answer the reading rule flags as a loop once more with
+whisper.cpp's repetition guard set stricter and greedy decoding (`-et 2.80 -bs 1`). The second answer is kept only when
+it has no flagged word and no words over the loop, and the loop's stretch is then listed in `local_asr.unplaced_ranges`
+(above: a search counts it as untranscribed, and only its time is recorded, never the loop's words); otherwise the first
+answer stands, flagged. A loop becomes a gap or stays flagged, never unflagged text (ADR 0017, note of 2026-12-05 on
+`0.4.1`, amended 2026-12-06). The fixed texts over unplaced stretches (the search warning, the
+`provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. Every run since `0.4.1` records `r0-v2`; a revision an earlier
+release recorded keeps `r0-v1`, read or carried, so one revision may hold segments of both, each naming its own. The value
+list grew within v1 (as the chunk outcome `unusable` did in `0.2.1`): a consumer that refuses unknown values must accept
+`r0-v2`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`;
+[L-044](../planning/known-limits.md#l-044)).
+
 **A trimmed end** (`end_trimmed` true, counted as the warning `provider_end_trimmed`) means
 the recogniser ended a segment that starts inside the chunk's audio **past that audio, as far
 as the padded 30 s window it works in**, and the segment's `end_us` is the audio's end;
@@ -1307,6 +1322,7 @@ member of the status is unchanged; `session list`, `renew` and `close` do not li
 | No session of the root holds the job (also a missing root) | `INVALID_ARGUMENT` (fixed remediation) |
 | `job resume` of a succeeded, failed or cancelled job | `INVALID_ARGUMENT` (the job in `affected_ids`) |
 | `job resume` of a job whose session is closed or expired | `INVALID_ARGUMENT` (the session and job in `affected_ids`; a closed or expired session cannot be renewed, so open a new session with `ingest` and run the request there) |
+| `job resume` of a job recorded with another recogniser: the whisper.cpp build, the model, the decoding profile or the threads changed since it was recorded, as after the upgrade to `0.4.1` (`r0-v2`) (`0.4.1`) | `INVALID_ARGUMENT` (exit 2; the session and job in `affected_ids`; nothing is recognised or changed; the suggested command is the job's `job cancel`, which seals what it published as stopped, then the original command starts afresh). Before `0.4.1` such a resume started a fresh job beside it, or answered `BUSY` as if the job were running |
 | `job resume` of a job a process owns now | `BUSY` (the job in `affected_ids`, `retry_after_ms` 2000) |
 | `job resume` interrupted by Ctrl-C/`SIGTERM` | `CANCELLED` (exit 6; the session and job named, `job resume` suggested again) |
 | `job cancel` while an owner appeared meanwhile, or the state lock stayed busy | `BUSY` |

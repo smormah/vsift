@@ -44,7 +44,7 @@ use vsift_infrastructure::{
     ExecutableResolver, FfmpegMedia, FilesystemSessionStore, FixtureAsrVerifier,
     FixtureMediaToolVerifier, HostIsolation, MediaError, MediaProviderConformance,
     ProcessCancellation, ProcessWorkingDirectory, SourceSnapshot, TrustedExecutable, WhisperCli,
-    WhisperError, WhisperSpeechRecognizer, reviewed_compatibility_policy,
+    WhisperDecoding, WhisperError, WhisperSpeechRecognizer, reviewed_compatibility_policy,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -190,7 +190,13 @@ async fn a_recognizer_starts_for_a_chunk_folder_deeper_than_max_path() -> TestRe
     let workspace = ProcessWorkingDirectory::new(&chunks)?;
 
     let recognized = whisper
-        .transcribe_chunk(&workspace, 0, &[0_i16; 1600], ProcessCancellation::new())
+        .transcribe_chunk(
+            WhisperDecoding::First,
+            &workspace,
+            0,
+            &[0_i16; 1600],
+            ProcessCancellation::new(),
+        )
         .await;
 
     assert!(
