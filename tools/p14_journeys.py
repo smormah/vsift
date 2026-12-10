@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import os
 from pathlib import Path
@@ -669,13 +670,27 @@ def import_pinned_tools(tests_root: Path) -> Any:
     return p07_local_asr_tools
 
 
+def stage_base_models(staging: Any, pinned: Path) -> dict[str, Path]:
+    """The two pinned base models, through the `stage_models` of the tests' own checkout.
+
+    The driver comes from the workflow ref, but the staging module comes from
+    `tests_root`, which is the tag's checkout when the tag has the binary override.
+    #659 (0.4.0) gave `stage_models` a required `larger` parameter; earlier tags such
+    as 0.3.0 take only the folder. The journeys need the base models only, so they ask
+    for no larger model wherever the parameter exists.
+    """
+    if "larger" in inspect.signature(staging.stage_models).parameters:
+        return staging.stage_models(pinned, [])
+    return staging.stage_models(pinned)
+
+
 def stage_windows(work: Path, state: dict[str, Any]) -> dict[str, Any]:
     """The pinned builds the repository's Windows jobs use, hash-checked."""
     staging = import_pinned_tools(Path(state["tests_root"]))
     pinned = work / "pinned"
     pinned.mkdir(parents=True, exist_ok=False)
     ffmpeg_bin, whisper = staging.stage_windows(pinned)
-    models = staging.stage_models(pinned, [])
+    models = stage_base_models(staging, pinned)
     return {
         "provenance": "pinned: the repository's reviewed Windows builds, each checked against "
                       "its recorded size and SHA-256 (tools/p07_local_asr_tools.py)",
@@ -721,7 +736,7 @@ def stage_macos(work: Path, state: dict[str, Any]) -> dict[str, Any]:
     staging = import_pinned_tools(Path(state["tests_root"]))
     pinned = work / "pinned"
     pinned.mkdir(parents=True, exist_ok=False)
-    models = staging.stage_models(pinned, [])
+    models = stage_base_models(staging, pinned)
     model = models["base"]
     return {
         "provenance": "homebrew: formulae `ffmpeg` and `whisper.cpp` as Homebrew's bottles "
