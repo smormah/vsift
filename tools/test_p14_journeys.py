@@ -9,6 +9,8 @@ compiled, and how a result is classified and reported.
 from __future__ import annotations
 
 import argparse
+import ast
+import inspect
 import io
 import json
 import os
@@ -16,6 +18,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
+from typing import Any
 import unittest
 from unittest import mock
 
@@ -212,6 +216,106 @@ class SourceSelectionTests(unittest.TestCase):
                 workflow_source=str(base / "workflow"), tests_from="auto")
             with self.assertRaises(Failure):
                 journeys.command_select_source(arguments)
+
+
+class PinnedToolsCallTests(unittest.TestCase):
+    """Every call the driver makes into the pinned-tools module fits that module.
+
+    The stagers import tools/p07_local_asr_tools.py at run time and call into it on
+    Windows and macOS runners only, so a signature change there (#659 made `larger`
+    a required parameter of `stage_models`) is otherwise found only when a hosted
+    journeys run fails in "Stage the tools" (#693). The module comes from the tests'
+    checkout, which may be an older tag's, so `stage_models` goes through one helper
+    that accepts the signature before #659 and the one after it.
+    """
+
+    def driver(self) -> ast.Module:
+        return ast.parse(Path(journeys.__file__).read_text(encoding="utf-8"))
+
+    def module_calls(self, tree: ast.Module) -> list[ast.Call]:
+        # The names the driver binds the module to: what `import_pinned_tools(...)`
+        # returns, and the module's own name.
+        names = {"p07_local_asr_tools"}
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+                    and isinstance(node.value.func, ast.Name)
+                    and node.value.func.id == "import_pinned_tools"):
+                names.update(target.id for target in node.targets if isinstance(target, ast.Name))
+        # The helper's calls are written for two signatures on purpose; the tests
+        # below hold them to each, and to this checkout's own.
+        helper = {id(node) for node in ast.walk(self.helper(tree))}
+        return [node for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name) and node.func.value.id in names
+                and id(node) not in helper]
+
+    def helper(self, tree: ast.Module) -> ast.FunctionDef:
+        helpers = [node for node in ast.walk(tree)
+                   if isinstance(node, ast.FunctionDef) and node.name == "stage_base_models"]
+        self.assertEqual(len(helpers), 1)
+        return helpers[0]
+
+    def test_each_call_binds_to_the_signature_of_the_function_it_names(self) -> None:
+        staging = journeys.import_pinned_tools(Path(__file__).resolve().parent.parent)
+        calls = self.module_calls(self.driver())
+        self.assertIn("stage_windows", {call.func.attr for call in calls})
+        for call in calls:
+            with self.subTest(function=call.func.attr, line=call.lineno):
+                function = getattr(staging, call.func.attr, None)
+                self.assertTrue(callable(function),
+                                f"the pinned-tools module has no function {call.func.attr}")
+                self.assertFalse(any(isinstance(argument, ast.Starred) for argument in call.args)
+                                 or any(keyword.arg is None for keyword in call.keywords),
+                                 "a call that unpacks its arguments cannot be checked")
+                arguments = [object() for _ in call.args]
+                keywords = {keyword.arg: object() for keyword in call.keywords}
+                try:
+                    inspect.signature(function).bind(*arguments, **keywords)
+                except TypeError as error:
+                    self.fail(f"line {call.lineno}: {call.func.attr} does not accept the "
+                              f"driver's arguments: {error}")
+
+    def test_stage_models_is_called_only_through_the_helper_that_reads_its_signature(self) -> None:
+        tree = self.driver()
+        inside = {id(node) for node in ast.walk(self.helper(tree))}
+        calls = [node for node in ast.walk(tree)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                 and node.func.attr == "stage_models"]
+        self.assertTrue(calls)
+        for call in calls:
+            self.assertIn(id(call), inside, f"line {call.lineno} calls stage_models directly")
+
+    def staged_through(self, stage_models: Any) -> tuple[dict[str, Path], list[tuple[Any, ...]]]:
+        received: list[tuple[Any, ...]] = []
+
+        def recording(*arguments: Any) -> dict[str, Path]:
+            received.append(arguments)
+            return {"base": Path("base.bin"), "base_q5_1": Path("base-q5_1.bin")}
+
+        stage_models.side_effect = recording
+        models = journeys.stage_base_models(SimpleNamespace(stage_models=stage_models), Path("pinned"))
+        return models, received
+
+    def test_a_tag_after_659_is_asked_for_no_larger_model(self) -> None:
+        def stage_models(work: Path, larger: list[str]) -> dict[str, Path]:
+            raise AssertionError("replaced by the recording side effect")
+
+        models, received = self.staged_through(mock.create_autospec(stage_models))
+        self.assertEqual(received, [(Path("pinned"), [])])
+        self.assertEqual(set(models), {"base", "base_q5_1"})
+
+    def test_a_tag_before_659_is_called_with_the_folder_only(self) -> None:
+        def stage_models(work: Path) -> dict[str, Path]:
+            raise AssertionError("replaced by the recording side effect")
+
+        models, received = self.staged_through(mock.create_autospec(stage_models))
+        self.assertEqual(received, [(Path("pinned"),)])
+        self.assertEqual(set(models), {"base", "base_q5_1"})
+
+    def test_this_checkouts_stage_models_accepts_what_the_helper_passes(self) -> None:
+        staging = journeys.import_pinned_tools(Path(__file__).resolve().parent.parent)
+        _models, received = self.staged_through(mock.create_autospec(staging.stage_models))
+        self.assertEqual(len(received), 1)
 
 
 class ResultsTests(unittest.TestCase):
