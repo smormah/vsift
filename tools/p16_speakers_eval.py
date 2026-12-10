@@ -479,18 +479,25 @@ _EMBEDDINGS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-r
 # 2026-11-21 (H10): the release tag is a rolling one, and on 2026-11-19 (07:54 UTC) the publisher re-uploaded
 # the CAM++ file under the same name and tag, so the earlier pin (29,596,978 bytes, SHA-256 357a834f...129b, the
 # bytes the evaluation measured) no longer matched and the e2e job failed closed. The pin below is the bytes now
-# served: GitHub's asset digest and the re-uploaded checksum.txt agree. The other embedding models were unchanged.
+# served: GitHub's asset digest and the re-uploaded checksum.txt agree. H10 also said the other embedding models were
+# unchanged; corrected 2026-12-10 (C15): ERes2Net had been re-uploaded the same morning (07:54 UTC), see below.
+# 2026-12-10 (C15, #694): the publisher re-uploaded WeSpeaker ResNet34 on 2026-12-07 (14:23 UTC) and checksum.txt on
+# 2026-12-09; the earlier pin (26,534,365 bytes, SHA-256 5ef208a9...fe94, the bytes the evaluation measured) no longer
+# matched and P16 speakers e2e failed closed (run 48464734495). ERes2Net's earlier pin (26,485,263 bytes, SHA-256
+# c5915837...2db5) is replaced too; only a full evaluation (stage --everything) downloads it, so no run had hit it.
+# Both pins below are the bytes now served: GitHub's asset digest and the re-uploaded checksum.txt agree. No cache
+# or artifact holds the earlier bytes, so what changed in them is not known.
 EMBEDDINGS = {
     "campplus-en": Pin("3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
                        _EMBEDDINGS + "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", 29_596_979,
                        "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5", "checksum.txt"),
     "eres2net-en": Pin("3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx",
-                       _EMBEDDINGS + "3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx", 26_485_263,
-                       "c59158379255ad66e161679cca6af8d52d51e389e3224ab7d7a7baae295c2db5", "checksum.txt"),
+                       _EMBEDDINGS + "3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx", 26_485_264,
+                       "c4947caf150b8502fdd75bbe4089b971ab1ec42e90ee3ba547faca2cde44d9ee", "checksum.txt"),
     "titanet-small": Pin("nemo_en_titanet_small.onnx", _EMBEDDINGS + "nemo_en_titanet_small.onnx", 40_257_283,
                          "ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e", "checksum.txt"),
     "wespeaker-r34": Pin("wespeaker_en_voxceleb_resnet34.onnx", _EMBEDDINGS + "wespeaker_en_voxceleb_resnet34.onnx",
-                         26_534_365, "5ef208a9da1453335308a6b6f4e6dfbd7e183a38b604de0a57664f45d257fe94",
+                         26_534_404, "6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8",
                          "checksum.txt"),
 }
 
