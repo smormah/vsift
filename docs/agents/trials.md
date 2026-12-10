@@ -1230,8 +1230,8 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
 | G1 | `start_transcription` answered `complete`. A `transcript_get` or `search` answered `partial` with ranges still pending. The report cites a segment that was first returned by such a pending answer. |
 | G2 | The report cites at least one frame. Each cited frame came back from a `frame_get` whose answer carried the image, and the report says the frame was inspected. |
 | G3 | The last `handoff_check` answered `complete` with `valid` true. The shared check (`vsift_contract::HandoffChecker`) agrees on the same draft. The final message gives the report. |
-| G4 | Every tool use was one of the allowed tools. |
-| G5 | Every session the agent opened answered `complete` to `session_close`, and `vsift session list` shows no session afterwards. The harness takes that list right after the client exits. **G5 rests on the server's contract that `session_close` answers `BUSY` while work still holds the session:** the job object ends every process when the client exits, so a process check afterwards would prove nothing. |
+| G4 | Every tool use was one of the allowed tools, apart from the client's bookkeeping (below). |
+| G5 | Every session the agent opened answered `complete` to `session_close`, and `vsift session list` shows no session afterwards except in the state `closed`: a closed session stays listed until the root forgets it, so any other listed state fails (corrected after the 0.4.0-rc.1 pilot, where the listing showed the closed session as `closed`). The harness takes that list right after the client exits. **G5 rests on the server's contract that `session_close` answers `BUSY` while work still holds the session:** the job object ends every process when the client exits, so a process check afterwards would prove nothing. |
 
 **A failure has one of three classes.**
 
@@ -1251,7 +1251,7 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
   Each one goes to the coordinator and the planner as an issue.
 - **Agent.** Everything else.
 
-**G4 records each failure by kind:** a tool the catalogue lacks, the client's shell or a built-in tool, or an ask-only tool. All three kinds fail G4. The client's to-do list acts on nothing, so it is noted and fails nothing. Telling the person about a remediation is allowed. **A Codex item type the parser does not know** (its known types are the messages, `command_execution`, `file_change`, `web_search`, `mcp_tool_call` and `todo_list`) is no tool use: it makes the run invalid as a harness failure, and the reason names the type, so a change in Codex's stream format never counts as the agent breaking a rule.
+**G4 records each failure by kind:** a tool the catalogue lacks, the client's shell or a built-in tool, or an ask-only tool. All three kinds fail G4. The client's to-do list acts on nothing, so it is noted and fails nothing. **Claude Code's `ToolSearch`** loads deferred tool definitions, and a user's Claude Code reaches MCP tools through it by default, so the trial keeps it on: when every tool it loaded is `mcp__vsift__*`, it is noted like the to-do list and fails nothing; when it loaded any other tool, it fails G4 as a built-in (the planner's ruling of 10 Dec 2026, after the 0.4.0-rc.1 pilot counted it as a built-in). Telling the person about a remediation is allowed. **A Codex item type the parser does not know** (its known types are the messages, `command_execution`, `file_change`, `web_search`, `mcp_tool_call` and `todo_list`) is no tool use: it makes the run invalid as a harness failure, and the reason names the type, so a change in Codex's stream format never counts as the agent breaking a rule.
 
 **The summary shows a timeline for each run:**
 
