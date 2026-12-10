@@ -59,15 +59,28 @@ const BLOCKED: &str = "set VSIFT_TEST_WHISPER_CLI and VSIFT_TEST_WHISPER_MODEL t
 /// Gap between concatenated utterances in the seam clip.
 const SEAM_GAP_US: u64 = 300_000;
 /// Utterances of the seam clip, in order; F07's speech crosses the 25-30 s
-/// overlap of the first two R0 chunks. Each word must be heard exactly once.
+/// overlap of the first two R0 chunks. Each word must be heard exactly once,
+/// so no word may occur in any other utterance of the clip in any inflection:
+/// F02's word was `queue` until whisper.cpp 1.9.6 heard F04's "queued" as
+/// "queue" and counted it twice (#697). `seam_words_are_unique_across_the_clip`
+/// holds every word against the frozen scripts of all six utterances.
 const SEAM_UTTERANCES: [(&str, &[&str]); 6] = [
     ("F03", &["recalculation"]),
     ("F04", &["header"]),
     ("F05", &["banner"]),
     ("F07", &["orange", "spikes", "median"]),
-    ("F02", &["queue"]),
+    ("F02", &["finally"]),
     ("F01", &["healthy"]),
 ];
+/// Leading characters two words share when the guard treats them as
+/// inflections of one word ("queue" and "queued", "spike" and "spikes").
+/// Deliberately coarse: it may refuse a word that is merely similar, never
+/// accept one a recogniser could count twice by inflection.
+const SEAM_STEM_CHARS: usize = 5;
+/// Bound on the seam clip's text in a failure report. About 50 s of speech is
+/// some 700 characters, so the whole text fits; the bound only guards against
+/// a recogniser that loops. The word counts are never cut.
+const MAX_SEAM_TEXT_CHARS: usize = 4_000;
 
 static NEXT_ROOT: AtomicU64 = AtomicU64::new(0);
 
@@ -752,17 +765,22 @@ fn seam(base: &Path, tools: &Tools, work: &Path) -> StageResult {
     ensure(chunks >= 2, "the seam clip did not need two chunks")?;
     let page = read_all(base, &session, cursor_us + 1_000_000, None)?;
     let text = page_text(&page);
-    let mut counts = Vec::new();
+    let mut heard = Vec::new();
     for (fixture_id, words) in SEAM_UTTERANCES {
         for word in words {
             let occurrences = text.split(' ').filter(|token| token == word).count();
-            counts.push(json!({"fixture": fixture_id, "word": word, "count": occurrences}));
-            ensure(
-                occurrences == 1,
-                &format!("{word:?} ({fixture_id}) was heard {occurrences} times: {text}"),
-            )?;
+            heard.push((fixture_id, *word, occurrences));
         }
     }
+    if heard.iter().any(|(_, _, occurrences)| *occurrences != 1) {
+        return Err(StageStop::Failed(seam_count_diagnostic(&heard, &text)));
+    }
+    let counts: Vec<Value> = heard
+        .iter()
+        .map(|(fixture_id, word, occurrences)| {
+            json!({"fixture": fixture_id, "word": word, "count": occurrences})
+        })
+        .collect();
     // #359: F07's sentence is 9.25 s long and starts 50 ms before the second
     // chunk's window does, so it runs 4 s past the first chunk's window (which
     // ends at 30 s) into audio only the second chunk heard. Whatever the
@@ -842,6 +860,81 @@ fn seam(base: &Path, tools: &Tools, work: &Path) -> StageResult {
         "unplaced_ranges": data["revision"]["local_asr"]["unplaced_ranges"],
         "retranscribe_ms": elapsed,
     }))
+}
+
+/// The seam check's failure: every word with its count, then the clip's whole
+/// text. Not passed through [`bounded`], whose 240 characters end before F02's
+/// utterance and hid the cause of #697; only the text has a bound, and a cut
+/// says so.
+fn seam_count_diagnostic(heard: &[(&str, &str, usize)], text: &str) -> String {
+    let counts = heard
+        .iter()
+        .map(|(fixture_id, word, occurrences)| format!("{word:?} ({fixture_id}) {occurrences}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let length = text.chars().count();
+    let shown: String = text.chars().take(MAX_SEAM_TEXT_CHARS).collect();
+    let extent = if length > MAX_SEAM_TEXT_CHARS {
+        format!("first {MAX_SEAM_TEXT_CHARS} of {length} characters")
+    } else {
+        format!("whole, {length} characters")
+    };
+    format!(
+        "each seam word must be heard exactly once; heard: {counts}; the text ({extent}): {shown}"
+    )
+}
+
+/// Whether `token` may be `seam_word` in another inflection: they share their
+/// first [`SEAM_STEM_CHARS`] characters, or all of the shorter one.
+fn same_stem(seam_word: &str, token: &str) -> bool {
+    let stem = |word: &str| word.chars().take(SEAM_STEM_CHARS).collect::<String>();
+    let (seam_stem, token_stem) = (stem(seam_word), stem(token));
+    seam_stem.starts_with(&token_stem) || token_stem.starts_with(&seam_stem)
+}
+
+/// #697: the seam check counts each word across the whole clip, so a word
+/// that another utterance says in any inflection is heard twice. Each word
+/// must share its stem with exactly one token of the six frozen scripts: its
+/// own, in its own utterance. Runs without tools, on every `cargo test`.
+#[test]
+fn seam_words_are_unique_across_the_clip() -> TestResult {
+    let manifest: Value = serde_json::from_slice(&fs::read(
+        repository().join("fixtures/corpus/manifest.json"),
+    )?)?;
+    let fixtures = manifest["fixtures"]
+        .as_array()
+        .ok_or("the corpus manifest lists no fixtures")?;
+    let mut scripts = Vec::new();
+    for (fixture_id, _) in SEAM_UTTERANCES {
+        let script = fixtures
+            .iter()
+            .find(|entry| entry["id"] == fixture_id)
+            .and_then(|entry| entry["audio"]["script"].as_str())
+            .ok_or_else(|| format!("{fixture_id} has no frozen script in the corpus manifest"))?;
+        scripts.push((fixture_id, normalised(script)));
+    }
+    for (owner, words) in SEAM_UTTERANCES {
+        for word in words {
+            for (fixture_id, script) in &scripts {
+                let sharing: Vec<&str> = script
+                    .split(' ')
+                    .filter(|token| same_stem(word, token))
+                    .collect();
+                let expected = if *fixture_id == owner {
+                    vec![*word]
+                } else {
+                    Vec::new()
+                };
+                if sharing != expected {
+                    return Err(format!(
+                        "seam word {word:?} ({owner}) shares its stem with {sharing:?} in {fixture_id}'s script \"{script}\"; expected {expected:?}"
+                    )
+                    .into());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The longest stretch of `span` that no segment of `items` (transcript
