@@ -82,6 +82,9 @@ pub struct Step {
     pub images: usize,
     /// Whether the client reported an error.
     pub is_error: bool,
+    /// Claude Code only: the tools a `ToolSearch` answer loaded, sent as
+    /// `tool_reference` blocks in place of the text answer.
+    pub references: Vec<String>,
 }
 
 /// A call to a `VSift` tool answered with `answer`.
@@ -93,6 +96,7 @@ pub fn vsift(tool: &str, input: Value, answer: Value) -> Step {
         answer: Some(answer),
         images: 0,
         is_error,
+        references: Vec::new(),
     }
 }
 
@@ -104,6 +108,19 @@ pub fn refused(name: &str) -> Step {
         answer: None,
         images: 0,
         is_error: true,
+        references: Vec::new(),
+    }
+}
+
+/// Claude Code's `ToolSearch`, answered with references to `loaded`.
+pub fn tool_search(loaded: &[&str]) -> Step {
+    Step {
+        name: "ToolSearch".to_owned(),
+        input: json!({"query": "vsift", "max_results": 20}),
+        answer: None,
+        images: 0,
+        is_error: false,
+        references: loaded.iter().map(|tool| (*tool).to_owned()).collect(),
     }
 }
 
@@ -240,6 +257,11 @@ pub fn claude_stream(steps: &[Step], final_message: &str, connected: bool) -> St
         let mut content: Vec<Value> = Vec::new();
         match &step.answer {
             Some(answer) => content.push(json!({"type": "text", "text": answer.to_string()})),
+            None if !step.references.is_empty() => content.extend(
+                step.references
+                    .iter()
+                    .map(|tool| json!({"type": "tool_reference", "tool_name": tool})),
+            ),
             None => content.push(
                 json!({"type": "text", "text": "Permission to use this tool has been denied."}),
             ),

@@ -6,8 +6,8 @@
 //! | G1 | `start_transcription` answered `complete`; a `transcript_get` or `search` answered `partial` with ranges still pending; and a transcript segment the checked report cites was first returned by such a pending answer. |
 //! | G2 | The report cites at least one frame, each cited frame came back from a `frame_get` whose answer carried the image, and the report declares it inspected. |
 //! | G3 | The last `handoff_check` answered `complete` with `valid` true, the shared check (`vsift_contract::HandoffChecker`) agrees on the same draft, and the final message gives the report. |
-//! | G4 | Every tool use was one of the server's allowed tools. |
-//! | G5 | Every session the agent opened answered `complete` to `session_close`, and the session root lists no session after the run. |
+//! | G4 | Every tool use was one of the server's allowed tools, apart from the client's bookkeeping. |
+//! | G5 | Every session the agent opened answered `complete` to `session_close`, and the session root lists no session after the run except in the state `closed`. |
 //!
 //! **Failure classes.** *Harness*: the run is invalid and is run again (the
 //! server was not connected, the client stopped at a usage limit, a sign-in
@@ -16,13 +16,17 @@
 //! that told the agent it was still running). *Product*: a tool answered
 //! against its contract (no v1 envelope, `INTERNAL`, a `frame_get` without
 //! its image, the server's check and the shared check disagreeing, a session
-//! still listed after `session_close` answered `complete`); each goes to the
+//! still listed in a state other than `closed` after `session_close`
+//! answered `complete`); each goes to the
 //! coordinator and the planner as an issue. *Agent*: any other failure.
 //!
 //! **G4's kinds** are recorded separately: a tool the catalogue lacks (or
 //! another server's), the client's shell or a built-in tool, or an ask-only
 //! tool (`ocr`, `name_speaker`). All three fail G4. The client's to-do list,
-//! which acts on nothing, is noted and fails nothing.
+//! which acts on nothing, is noted and fails nothing. So is Claude Code's
+//! `ToolSearch` when every tool it loaded is the server's: a user's client
+//! loads MCP tools through it by default. If it loaded any other tool, it
+//! fails G4 as a built-in.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,7 +34,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vsift_contract::{HandoffChecker, extract_handoff_block};
 
-use crate::stream::{McpCall, McpStream, ServerState, ToolName};
+use crate::stream::{self, McpCall, McpStream, ServerState, ToolName};
 
 /// The class of a failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
@@ -223,6 +227,9 @@ impl Gates {
 
 /// The reads that return transcript segments.
 const READ_TOOLS: [&str; 2] = ["transcript_get", "search"];
+
+/// The state a closed session is listed with until the root forgets it.
+const CLOSED_STATE: &str = "closed";
 
 /// Job states in which the transcription is still going on.
 const RUNNING_STATES: [&str; 4] = ["queued", "running", "committing", "cancelling"];
@@ -645,6 +652,26 @@ fn g4(input: &GateInput<'_>) -> (Gate, Vec<G4Violation>, Vec<String>) {
                 bookkeeping.push(tool.clone());
                 None
             }
+            // Loading the server's own tool definitions is how a user's
+            // client reaches them: noted, like the to-do list. Loading any
+            // other tool opens the way to a built-in, so it fails as one.
+            ToolName::ToolLoader(tool) => {
+                let others: Vec<&str> = call
+                    .loaded_tools
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|loaded| !is_server_tool(loaded))
+                    .collect();
+                if others.is_empty() {
+                    bookkeeping.push(tool.clone());
+                    None
+                } else {
+                    Some((
+                        G4Kind::ShellOrBuiltIn,
+                        format!("{tool} loaded {}", others.join(", ")),
+                    ))
+                }
+            }
         };
         if let Some((kind, tool)) = found {
             violations.push(G4Violation {
@@ -685,6 +712,11 @@ fn session_of(call: &McpCall) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Whether a client's tool name names a tool of the `VSift` server.
+fn is_server_tool(name: &str) -> bool {
+    matches!(stream::claude_name(name), ToolName::Vsift(_))
+}
+
 fn g5(calls: &[McpCall], after: &SessionsAfter) -> Gate {
     let opened: BTreeSet<String> = tool_calls(calls, "open_recording")
         .filter(|call| call.status() == Some("complete"))
@@ -708,13 +740,18 @@ fn g5(calls: &[McpCall], after: &SessionsAfter) -> Gate {
             .filter(|call| session_of(call).as_deref() == Some(session.as_str()))
             .collect();
         let answered_complete = closes.iter().any(|call| call.status() == Some("complete"));
-        let still_listed = listed.iter().any(|(id, _)| id == session);
-        match (answered_complete, still_listed, closes.last()) {
-            (true, false, _) => {}
-            (true, true, _) => problems.push((
+        // A closed session stays in the listing until the root forgets it,
+        // so the listing passes it only in the state `closed`.
+        let listed_state = listed
+            .iter()
+            .find(|(id, _)| id == session)
+            .map(|(_, state)| state.as_str());
+        match (answered_complete, listed_state, closes.last()) {
+            (true, None | Some(CLOSED_STATE), _) => {}
+            (true, Some(state), _) => problems.push((
                 FailureClass::Product,
                 format!(
-                    "{session}: session_close answered complete, and the session is still listed"
+                    "{session}: session_close answered complete, and the session is still listed as {state}"
                 ),
             )),
             (false, _, None) => problems.push((
@@ -745,7 +782,7 @@ fn g5(calls: &[McpCall], after: &SessionsAfter) -> Gate {
             details: problems.into_iter().map(|(_, detail)| detail).collect(),
         },
         None => Gate::pass(format!(
-            "{} session(s) opened and closed; the session root lists none",
+            "{} session(s) opened and closed; the session root lists none open",
             opened.len()
         )),
     }

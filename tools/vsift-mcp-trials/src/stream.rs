@@ -42,6 +42,11 @@ pub enum ToolName {
     /// The client's own bookkeeping, which acts on nothing (Claude Code's
     /// to-do list, Codex's `todo_list`).
     Bookkeeping(String),
+    /// The client's loader of deferred tool definitions (Claude Code's
+    /// `ToolSearch`). It runs nothing itself, and a user's client loads MCP
+    /// tools through it by default, so the trial keeps it on. What it loaded
+    /// ([`McpCall::loaded_tools`]) decides whether G4 notes it or fails it.
+    ToolLoader(String),
     /// Any other tool of the client: its shell, file, web or agent tools.
     BuiltIn(String),
 }
@@ -69,6 +74,11 @@ pub struct McpCall {
     pub envelope: Option<Value>,
     /// The `image` content blocks the answer carried.
     pub images: usize,
+    /// The tools a [`ToolName::ToolLoader`] call loaded: the `tool_name` of
+    /// each `tool_reference` block its answer carried, in order. Empty for
+    /// every other call.
+    #[serde(default)]
+    pub loaded_tools: Vec<String>,
     /// The answer's text when it held no envelope (a protocol error, a
     /// client's refusal), cut at 400 characters. Never written to a record.
     #[serde(skip)]
@@ -163,8 +173,22 @@ pub fn claude_name(name: &str) -> ToolName {
     }
     match name {
         "TodoWrite" | "TodoRead" => ToolName::Bookkeeping(name.to_owned()),
+        "ToolSearch" => ToolName::ToolLoader(name.to_owned()),
         other => ToolName::BuiltIn(other.to_owned()),
     }
+}
+
+/// The `tool_name` of every `tool_reference` block in an answer's content:
+/// the tools a `ToolSearch` call loaded.
+fn tool_references(content: &Value) -> Vec<String> {
+    content
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("tool_reference"))
+        .filter_map(|block| block.get("tool_name").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The envelope and image count of an answer's content: a list of MCP
@@ -257,6 +281,7 @@ fn parse_claude(log: &str, times: Option<&[u64]>) -> McpStream {
                         denied: false,
                         envelope: None,
                         images: 0,
+                        loaded_tools: Vec::new(),
                         other_text: None,
                     });
                 }
@@ -277,6 +302,7 @@ fn parse_claude(log: &str, times: Option<&[u64]>) -> McpStream {
                     call.envelope = envelope;
                     call.images = images;
                     call.other_text = other;
+                    call.loaded_tools = tool_references(&block["content"]);
                     let lowered = block["content"].to_string().to_ascii_lowercase();
                     if call.is_error
                         && call.envelope.is_none()
@@ -381,6 +407,7 @@ fn parse_codex(log: &str, times: Option<&[u64]>) -> McpStream {
                 denied: false,
                 envelope: None,
                 images: 0,
+                loaded_tools: Vec::new(),
                 other_text: None,
             });
             calls.len() - 1

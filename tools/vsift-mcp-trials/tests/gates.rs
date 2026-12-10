@@ -7,7 +7,7 @@ use std::error::Error;
 
 use common::{
     FRAME_1, FRAME_2, SEGMENT_1, SEGMENT_2, Step, check, claude_stream, codex_stream, draft,
-    envelope, failure, frame, job_status, passing_steps, read, refused, report, vsift,
+    envelope, failure, frame, job_status, passing_steps, read, refused, report, tool_search, vsift,
 };
 use serde_json::json;
 use vsift_agent_trials::trace::ClientKind;
@@ -323,8 +323,79 @@ fn the_to_do_list_is_noted_and_fails_nothing() -> TestResult {
     Ok(())
 }
 
+/// The 0.4.0-rc.1 pilot's first call: Claude Code loads the server's
+/// deferred tool definitions before it can call any of them.
 #[test]
-fn g5_classes_a_busy_close_as_the_agent_and_a_listed_closed_session_as_the_product() -> TestResult {
+fn a_tool_search_that_loads_only_the_servers_tools_is_noted_and_fails_nothing() -> TestResult {
+    let draft = draft()?;
+    let mut steps = passing_steps(&draft);
+    steps.insert(
+        0,
+        tool_search(&[
+            "mcp__vsift__open_recording",
+            "mcp__vsift__start_transcription",
+            "mcp__vsift__ocr",
+            "mcp__vsift__session_close",
+        ]),
+    );
+    let gates = claude(&steps, &report(&draft))?;
+    assert!(gates.all_passed(), "{gates:#?}");
+    assert_eq!(gates.g4_violations, Vec::new());
+    assert_eq!(gates.bookkeeping, vec!["ToolSearch".to_owned()]);
+    Ok(())
+}
+
+#[test]
+fn a_tool_search_that_loads_another_tool_fails_g4_as_a_built_in() -> TestResult {
+    let draft = draft()?;
+    let mut steps = passing_steps(&draft);
+    steps.insert(0, tool_search(&["mcp__vsift__open_recording", "Bash"]));
+    let gates = claude(&steps, &report(&draft))?;
+    assert!(!gates.g4_only_allowed_tools.passed);
+    assert_eq!(gates.g4_only_allowed_tools.class, Some(FailureClass::Agent));
+    assert_eq!(gates.g4_violations.len(), 1);
+    assert_eq!(gates.g4_violations[0].kind, G4Kind::ShellOrBuiltIn);
+    assert_eq!(gates.g4_violations[0].tool, "ToolSearch loaded Bash");
+    assert_eq!(gates.bookkeeping, Vec::<String>::new());
+    Ok(())
+}
+
+/// The 0.4.0-rc.1 pilot's listing: `session_close` answered `complete`, and
+/// the root still listed the session, as `closed`.
+#[test]
+fn g5_passes_a_closed_session_still_listed_and_fails_one_listed_open() -> TestResult {
+    let draft = draft()?;
+    let message = report(&draft);
+    let listed = |state: &str| SessionsAfter::Listed {
+        sessions: vec![(common::SESSION.to_owned(), state.to_owned())],
+    };
+    let log = claude_stream(&passing_steps(&draft), &message, true);
+    let gates = grade_log(ClientKind::ClaudeCode, &log, &message, &listed("closed"))?;
+    assert!(gates.all_passed(), "{gates:#?}");
+
+    let gates = grade_log(ClientKind::ClaudeCode, &log, &message, &listed("open"))?;
+    assert!(!gates.g5_session_closed.passed);
+    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Product));
+
+    // Its job was cancelled, the close answered complete, and the session is
+    // still listed open: the close did not do what it said.
+    let mut steps = passing_steps(&draft);
+    let last = steps.len() - 1;
+    steps.insert(last, job_status("cancelled"));
+    let log = claude_stream(&steps, &message, true);
+    let gates = grade_log(ClientKind::ClaudeCode, &log, &message, &listed("open"))?;
+    assert!(!gates.g5_session_closed.passed);
+    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Product));
+    assert!(
+        gates.g5_session_closed.details[0].ends_with("still listed as open"),
+        "{:?}",
+        gates.g5_session_closed.details
+    );
+    Ok(())
+}
+
+#[test]
+fn g5_classes_a_busy_close_as_the_agent_and_a_session_listed_open_as_the_product() -> TestResult {
     let draft = draft()?;
     let message = report(&draft);
     let mut steps = passing_steps(&draft);
@@ -385,6 +456,7 @@ fn an_answer_without_an_envelope_or_internal_is_a_product_finding() -> TestResul
             answer: None,
             images: 0,
             is_error: false,
+            references: Vec::new(),
         },
     );
     let gates = claude(&steps, &report(&draft))?;

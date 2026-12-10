@@ -127,9 +127,10 @@ fn summarize_call(call: &stream::McpCall) -> CallSummary {
         index: call.index,
         tool: match &call.name {
             ToolName::Vsift(tool) => format!("vsift/{tool}"),
-            ToolName::OtherServer(tool) | ToolName::Bookkeeping(tool) | ToolName::BuiltIn(tool) => {
-                tool.clone()
-            }
+            ToolName::OtherServer(tool)
+            | ToolName::Bookkeeping(tool)
+            | ToolName::ToolLoader(tool)
+            | ToolName::BuiltIn(tool) => tool.clone(),
         },
         status: call.status().map(str::to_owned),
         error_code: call.error_code().map(str::to_owned),
