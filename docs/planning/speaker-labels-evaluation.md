@@ -62,7 +62,7 @@ VSift ships with a managed install, as whisper.cpp's model does today.
 | Windows x64 | `...-win-x64-shared-MT-Release.tar.bz2`, 24,805,859 bytes (run, section 6) | `polyvoice-windows-x86_64.exe`, 5,895,168 bytes (run) |
 | macOS arm64 | `...-osx-arm64-shared.tar.bz2`, 20,314,448 bytes (run); `osx-x64` and `universal2` also exist | `polyvoice-macos-arm64`, 3,816,912 bytes (run); no Intel build |
 | Checksums | **No publisher checksum file and no attestation** for the engine archives: GitHub's release-asset SHA-256 only. The embedding models have the release's own `checksum.txt` (SHA-256); the segmentation model has Hugging Face's LFS SHA-256 at a pinned revision | GitHub's release-asset SHA-256 for the binaries; no attestation. Its own manifest pins every model by SHA-256 **and a minisign signature** |
-| Models | segmentation 5,992,913 bytes; TitaNet small 40,257,283; WeSpeaker ResNet34 26,534,365 (CAM++ 29,596,978 when measured, 29,596,979 since 2026-11-19, see the note below; ERes2Net 26,485,263) | 8,414,314 bytes for the INT8 pair, plus about 267 KB of PLDA parameters |
+| Models | segmentation 5,992,913 bytes; TitaNet small 40,257,283; WeSpeaker ResNet34 26,534,365 when measured, 26,534,404 since 2026-12-07 (CAM++ 29,596,978 when measured, 29,596,979 since 2026-11-19; ERes2Net 26,485,263 when measured, 26,485,264 since 2026-11-19; see the notes below) | 8,414,314 bytes for the INT8 pair, plus about 267 KB of PLDA parameters |
 | A managed install would hold | about 33 MB of tool and runtime plus 46 to 67 MB of models | about 14 MB |
 
 Every pin is in `tools/p16_speakers_eval.py` (`SHERPA_ARCHIVES`, `SEGMENTATION`, `EMBEDDINGS`, `POLYVOICE`,
@@ -75,6 +75,19 @@ SHA-256 `357a834f...129b`). On 2026-11-19 sherpa-onnx's rolling `speaker-recongi
 matching and `P16 speakers e2e` failed closed until the pin was updated. The tool now pins the new bytes; the CAM++
 numbers above were not re-measured on them. TitaNet small, the model [ADR 0031](../decisions/0031-speaker-labels.md)
 chose and the only embedding model VSift installs, is unchanged (same asset date, size and digest).
+
+**Note of 2026-12-10 (C15, #694).** The WeSpeaker ResNet34 results in this evaluation were measured on the earlier
+bytes (26,534,365 bytes, SHA-256 `5ef208a9...fe94`). On 2026-12-07 the same rolling release re-uploaded
+`wespeaker_en_voxceleb_resnet34.onnx` (now 26,534,404 bytes, SHA-256 `6928c40c...7c31f8`), and `checksum.txt` was
+re-uploaded on 2026-12-09; GitHub's digest and that file agree. The pinned size and digest stopped matching and
+`P16 speakers e2e` failed closed (run 48464734495). The tool now pins the new bytes. The e2e downloads them and checks
+their size and digest but runs only TitaNet, so WeSpeaker's new bytes are first run by the next full evaluation; the
+WeSpeaker numbers above were not re-measured on them. The note of 2026-11-21 was wrong that the other embedding models
+were unchanged: ERes2Net had been re-uploaded on 2026-11-19 too (now 26,485,264 bytes, SHA-256 `c4947caf...44d9ee`,
+measured here on 26,485,263 bytes, `c5915837...2db5`). It is re-pinned on GitHub's digest and `checksum.txt`
+agreeing; no hosted download checks it until the next full evaluation (`stage --everything`), which then checks it,
+or fails closed if it changes again. No cache or artifact still holds either model's earlier bytes, so what changed in
+them can't be explained. TitaNet small is unchanged upstream since 2024-10-14.
 
 ## 5. How it was measured
 
