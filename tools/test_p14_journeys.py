@@ -9,6 +9,8 @@ compiled, and how a result is classified and reported.
 from __future__ import annotations
 
 import argparse
+import ast
+import inspect
 import io
 import json
 import os
@@ -212,6 +214,52 @@ class SourceSelectionTests(unittest.TestCase):
                 workflow_source=str(base / "workflow"), tests_from="auto")
             with self.assertRaises(Failure):
                 journeys.command_select_source(arguments)
+
+
+class PinnedToolsCallTests(unittest.TestCase):
+    """Every call the driver makes into the pinned-tools module fits that module.
+
+    The stagers import tools/p07_local_asr_tools.py at run time and call into it on
+    Windows and macOS runners only, so a signature change there (#659 made `larger`
+    a required parameter of `stage_models`) is otherwise found only when a hosted
+    journeys run fails in "Stage the tools" (#693). Reading the driver's source finds
+    every such call, whichever system runs it, without the network or a runner.
+    """
+
+    def module_calls(self) -> list[ast.Call]:
+        tree = ast.parse(Path(journeys.__file__).read_text(encoding="utf-8"))
+        # The names the driver binds the module to: what `import_pinned_tools(...)`
+        # returns, and the module's own name.
+        names = {"p07_local_asr_tools"}
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+                    and isinstance(node.value.func, ast.Name)
+                    and node.value.func.id == "import_pinned_tools"):
+                names.update(target.id for target in node.targets if isinstance(target, ast.Name))
+        return [node for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name) and node.func.value.id in names]
+
+    def test_each_call_binds_to_the_signature_of_the_function_it_names(self) -> None:
+        tests_root = Path(__file__).resolve().parent.parent
+        staging = journeys.import_pinned_tools(tests_root)
+        calls = self.module_calls()
+        self.assertTrue({"stage_windows", "stage_models"} <= {call.func.attr for call in calls})
+        for call in calls:
+            with self.subTest(function=call.func.attr, line=call.lineno):
+                function = getattr(staging, call.func.attr, None)
+                self.assertTrue(callable(function),
+                                f"the pinned-tools module has no function {call.func.attr}")
+                self.assertFalse(any(isinstance(argument, ast.Starred) for argument in call.args)
+                                 or any(keyword.arg is None for keyword in call.keywords),
+                                 "a call that unpacks its arguments cannot be checked")
+                arguments = [object() for _ in call.args]
+                keywords = {keyword.arg: object() for keyword in call.keywords}
+                try:
+                    inspect.signature(function).bind(*arguments, **keywords)
+                except TypeError as error:
+                    self.fail(f"line {call.lineno}: {call.func.attr} does not accept the "
+                              f"driver's arguments: {error}")
 
 
 class ResultsTests(unittest.TestCase):

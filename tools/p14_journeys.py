@@ -675,7 +675,7 @@ def stage_windows(work: Path, state: dict[str, Any]) -> dict[str, Any]:
     pinned = work / "pinned"
     pinned.mkdir(parents=True, exist_ok=False)
     ffmpeg_bin, whisper = staging.stage_windows(pinned)
-    models = staging.stage_models(pinned)
+    models = staging.stage_models(pinned, [])
     return {
         "provenance": "pinned: the repository's reviewed Windows builds, each checked against "
                       "its recorded size and SHA-256 (tools/p07_local_asr_tools.py)",
@@ -721,7 +721,7 @@ def stage_macos(work: Path, state: dict[str, Any]) -> dict[str, Any]:
     staging = import_pinned_tools(Path(state["tests_root"]))
     pinned = work / "pinned"
     pinned.mkdir(parents=True, exist_ok=False)
-    models = staging.stage_models(pinned)
+    models = staging.stage_models(pinned, [])
     model = models["base"]
     return {
         "provenance": "homebrew: formulae `ffmpeg` and `whisper.cpp` as Homebrew's bottles "
