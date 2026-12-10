@@ -135,10 +135,11 @@ pub struct ReviewedPublisherArtifact {
     /// use the system proxy settings.
     #[cfg(any(test, feature = "install-test-hooks"))]
     test_proxy: Option<Url>,
-    /// A shorter no-progress limit for a loopback test route, so a test of
-    /// a stalled transfer need not wait [`STALL_DEADLINE`].
-    #[cfg(any(test, feature = "install-test-hooks"))]
-    test_stall: Option<Duration>,
+    /// The no-progress limit of this transfer: [`STALL_DEADLINE`], or a
+    /// shorter one that `with_test_stall` sets on a loopback test route so a
+    /// test of a stalled transfer need not wait 30 s. It is present in every
+    /// build, so `stall_deadline` reads `self` with or without the test hooks.
+    stall: Duration,
 }
 
 /// A URL in reviewed source is not an immutable publisher artifact route.
@@ -198,8 +199,7 @@ impl ReviewedPublisherArtifact {
             integrity,
             #[cfg(any(test, feature = "install-test-hooks"))]
             test_proxy: None,
-            #[cfg(any(test, feature = "install-test-hooks"))]
-            test_stall: None,
+            stall: STALL_DEADLINE,
         })
     }
 
@@ -235,7 +235,7 @@ impl ReviewedPublisherArtifact {
             origin: PublisherOrigin::Loopback,
             integrity,
             test_proxy,
-            test_stall: None,
+            stall: STALL_DEADLINE,
         })
     }
 
@@ -246,18 +246,14 @@ impl ReviewedPublisherArtifact {
     #[must_use]
     pub fn with_test_stall(mut self, stall: Duration) -> Self {
         if self.origin == PublisherOrigin::Loopback {
-            self.test_stall = Some(stall);
+            self.stall = stall;
         }
         self
     }
 
     /// The no-progress limit of this transfer.
     fn stall_deadline(&self) -> Duration {
-        #[cfg(any(test, feature = "install-test-hooks"))]
-        if let Some(stall) = self.test_stall {
-            return stall;
-        }
-        STALL_DEADLINE
+        self.stall
     }
 
     /// Whole-artifact bytes and SHA-256 which the transport must verify.
