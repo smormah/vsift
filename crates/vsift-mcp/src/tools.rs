@@ -18,6 +18,34 @@ use vsift_contract::CommandName;
 /// command runs.
 pub(crate) const MAX_DRAFT_BYTES: usize = 128 * 1024;
 
+/// How the report `handoff_check` writes for the CLI opens its one block: the
+/// fence and info string `handoff check` looks for.
+const DRAFT_REPORT_OPEN: &[u8] = b"```vsift-handoff\n";
+
+/// How that report closes its block.
+const DRAFT_REPORT_CLOSE: &[u8] = b"\n```\n";
+
+/// The report `handoff check` reads for `draft` (#703): the draft as compact
+/// JSON, the one fenced `vsift-handoff` block of a report that holds nothing
+/// else, so the command checks it as it checks a person's report and stays
+/// the only checker. Compact JSON is one line that starts with `{` (serde
+/// escapes every line break inside a string), so nothing in the draft can
+/// close the fence. The bound is the draft's own, serialised, as the tool's
+/// description states; the fence's few bytes beyond it meet the command's own
+/// limit and its own refusal.
+fn draft_report(draft: Map<String, Value>) -> Result<Vec<u8>, Refusal> {
+    let json = serde_json::to_vec(&Value::Object(draft)).map_err(|_| Refusal::Schema)?;
+    if json.len() > MAX_DRAFT_BYTES {
+        return Err(Refusal::DraftTooLarge);
+    }
+    let mut report =
+        Vec::with_capacity(DRAFT_REPORT_OPEN.len() + json.len() + DRAFT_REPORT_CLOSE.len());
+    report.extend_from_slice(DRAFT_REPORT_OPEN);
+    report.extend_from_slice(&json);
+    report.extend_from_slice(DRAFT_REPORT_CLOSE);
+    Ok(report)
+}
+
 /// The longest range one `speakers` call labels: 60 minutes of the recording,
 /// in microseconds. Diarization takes about a twelfth of the range on a hosted
 /// runner (`docs/planning/speaker-labels-evaluation.md` section 6.4), so an
@@ -53,7 +81,8 @@ pub enum ToolName {
     NameSpeaker,
     /// `handoff skeleton <session>`.
     HandoffSkeleton,
-    /// `handoff check --session <session>`, the draft on standard input.
+    /// `handoff check --session <session>`, the draft on standard input as
+    /// the one block of a report.
     HandoffCheck,
     /// `session status <session>`.
     SessionStatus,
@@ -205,14 +234,19 @@ impl ToolName {
                  prepare job's id (data.job.job_id); it never waits for the transcript. While it runs, \
                  read and search what is already transcribed with transcript_get and search (the \
                  answer is partial and says what is still pending), and follow its progress with \
-                 job_status. first_from_us and first_to_us (at most 30 minutes apart) transcribe the \
-                 moment the person asked about first. mode queued waits its turn behind other \
+                 job_status. In the default watched mode the transcript starts after the video's visual \
+                 index, which can take minutes on a long recording; until its first part is published a \
+                 read is refused naming the job: call job_status and read again once its transcript \
+                 stream is running. first_from_us and first_to_us (at most 30 minutes apart) transcribe \
+                 the moment the person asked about first. mode queued waits its turn behind other \
                  recordings. Call it once per session."
             }
             Self::JobStatus => {
                 "How far a transcription job is: its state, how much of the recording is published \
-                 (published_until_us), the speed and an estimate of the time left. Read-only. Poll it \
-                 at a modest pace; there are no progress notifications."
+                 (published_until_us), the speed and an estimate of the time left. data.streams lists \
+                 the job's steps in the order they run (first, visual, transcript); the transcript \
+                 stream is not_started until the steps before it end. Read-only. Poll it at a modest \
+                 pace; there are no progress notifications."
             }
             Self::TranscriptGet => {
                 "Read transcript segments between from_us and to_us (microseconds of the recording), \
@@ -220,16 +254,19 @@ impl ToolName {
                  Run search first and read around its hits. While the transcription runs the answer is \
                  partial: pending_ranges are not yet transcribed and are not silence, and \
                  data.since.since_token (on the last page) passed as since returns only what was \
-                 published after it. view defaults to brief (each segment's ids, times and text); \
-                 view full adds every field. Cite segments by their ids and times."
+                 published after it. Before the transcript's first part is published the read is \
+                 refused naming the job in affected_ids: call job_status and read again. view defaults \
+                 to brief (each segment's ids, times and text); view full adds every field. Cite \
+                 segments by their ids and times."
             }
             Self::Search => {
                 "Search the transcript for literal words (at most 256 bytes; never a pattern). Whole \
                  words match first; part of a hyphenated name or code is found too, after them (ZX \
                  finds ZX-5, match part); it is never a substring search. Pages of 20 by default and \
                  100 at most (limit), followed by cursor; an optional from_us and to_us range; since follows a \
-                 transcription that is still running (the answer is then partial). view defaults to \
-                 brief. Read the hits' surroundings with transcript_get before citing them."
+                 transcription that is still running (the answer is then partial), and before its first \
+                 part is published the search is refused as transcript_get is. view defaults to brief. \
+                 Read the hits' surroundings with transcript_get before citing them."
             }
             Self::FrameGet => {
                 "Get the exact video frame at at_us (microseconds; select at-or-after, the default, or \
@@ -283,11 +320,14 @@ impl ToolName {
                  writing the JSON from scratch, then check it with handoff_check. Read-only."
             }
             Self::HandoffCheck => {
-                "Check a draft handoff report (draft, a JSON object of at most 128 KiB) against the \
-                 handoff schema and the session: every cited segment and evidence id must exist in it, \
-                 and a claim that rests on visual evidence needs a citation whose pixels_inspected is \
-                 true. Fix what it reports and check again before you give the report to the person. \
-                 Read-only."
+                "Check a draft handoff (draft: the handoff JSON object, as handoff_skeleton gives it in \
+                 data.handoff, filled in; at most 128 KiB) against the handoff schema and the session: \
+                 every cited segment and evidence id must exist in it, and a claim that rests on visual \
+                 evidence needs a citation whose pixels_inspected is true. It checks the JSON as the \
+                 report's vsift-handoff block, so a finding's line is that block's line; the prose you \
+                 write around the block is not checked, so keep local paths, links and hidden characters \
+                 out of it too. Fix what it reports and check again before you give the report to the \
+                 person. Read-only."
             }
             Self::SessionStatus => {
                 "The session's state, its source, its transcript revisions and its jobs. Call it first \
@@ -421,7 +461,7 @@ impl ToolName {
             Self::HandoffCheck => (
                 json!({
                     "session": session_property(),
-                    "draft": {"type": "object", "description": "The whole draft handoff report, as JSON (at most 128 KiB)."}
+                    "draft": {"type": "object", "description": "The handoff JSON object: handoff_skeleton's data.handoff, filled in (at most 128 KiB serialised)."}
                 }),
                 vec!["session", "draft"],
             ),
@@ -527,7 +567,8 @@ pub(crate) struct Invocation {
     pub(crate) tool: ToolName,
     /// The command words, `--json`, the flags, `--` and the positionals.
     pub(crate) arguments: CommandLine,
-    /// The bytes for the command's standard input (`handoff_check`'s draft).
+    /// The bytes for the command's standard input (`handoff_check`'s draft,
+    /// as a report).
     pub(crate) input: Option<Vec<u8>>,
 }
 
@@ -944,12 +985,7 @@ pub(crate) fn invocation(
             let request: HandoffCheck = decode(arguments)?;
             let mut line = CommandLine::new(&["handoff", "check"]);
             line.flag("session", &request.session)?;
-            let draft =
-                serde_json::to_vec(&Value::Object(request.draft)).map_err(|_| Refusal::Schema)?;
-            if draft.len() > MAX_DRAFT_BYTES {
-                return Err(Refusal::DraftTooLarge);
-            }
-            input = Some(draft);
+            input = Some(draft_report(request.draft)?);
             line
         }
         ToolName::SessionStatus | ToolName::SessionClose => {

@@ -580,7 +580,11 @@ command. A running or queued job is looked up first among the session's `prepare
 succeeded does not count, and with none the fixed remediation above is unchanged (the
 library reports the former as `EngineError::TranscriptPending`). No field is added; the
 example is [`transcript-get.pending-transcription.json`](../../schemas/v1/examples/transcript-get.pending-transcription.json).
-A job waiting in the root's queue is reported as waiting; its place in the queue is not in the fixed text: the suggested `job status` shows it as `queue_position`. A malformed
+A job waiting in the root's queue is reported as waiting; its place in the queue is not in the fixed text: the suggested `job status` shows it as `queue_position`. **Since `0.4.0-rc.2` (#704)** the running and queued
+remediations also say that the read was early, not wrong (the code's `retryable` is false and cannot say
+so), that a watched run starts the transcript after the visual index (and any first window), and, for an
+assistant over MCP, that the `job_status` tool runs the suggested command; read again once the job's
+`transcript` stream runs or the job ends. Code, `retryable`, message and command are unchanged. A malformed
 `--revision` is a parse error. `transcript get` never runs a provider. With `--events
 jsonl` the page is streamed as one evidence event per segment followed by one
 terminal event (below). Since `0.2.1` the page also takes `--view brief` ("Views of a
@@ -1493,7 +1497,13 @@ ends the runner too). A runner that does not hold the job within 10 s is ended a
 call fails (below); the job waits for `job resume`, which runs it in the foreground.
 
 **Following it.** `job status` of a `prepare` job adds `request.mode` and `streams`, one
-entry a started stream (`transcript`): the stream's own `job_id` once it has one, its
+entry for each stream the job runs, in the order it runs them (`first` only when one was asked for,
+then `visual`, then `transcript`). **Changed in `0.4.0-rc.2` (#704):** every one is listed from the
+start; a stream not begun yet is `not_started`, with `job_id`, `stage`, the chunk counts,
+`published_until_us` and `media` all `null`, so a reader sees what runs before the transcript. A job that
+failed or was cancelled before a stream began lists that stream as `not_started` too. Until `0.4.0-rc.1`
+only the streams already begun were listed, so a watched job showed no `transcript` entry until its visual
+index ended. Each entry has the stream's own `job_id` once it has one, its
 `state` (that job's, or `not_started`), `stage`, `chunks_done` and `chunks_total`,
 `published_until_us` (how far its revision is published) and `media`: `done_us` of
 `total_us` microseconds of the recording, `elapsed_ms`, `speed` (media seconds a wall

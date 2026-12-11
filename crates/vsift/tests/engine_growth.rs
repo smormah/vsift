@@ -41,8 +41,8 @@ use vsift::{
     SpeechRecognitionError, SpeechRecognizer, TranscriptQuery, UserConfigurationLocation,
 };
 use vsift::{
-    JobMode, JobResumeRequest, JobStartRequest, JobStartState, JobState, PrepareStream,
-    SessionPhase,
+    EngineError, JobMode, JobProgress, JobResumeRequest, JobStartRequest, JobStartState, JobState,
+    PendingTranscription, PrepareStream, ProgressStage, SessionPhase,
 };
 use vsift_domain::RevisionState;
 
@@ -488,6 +488,190 @@ async fn a_watched_job_reports_its_progress_while_it_publishes() -> TestResult {
     let again = other.job_start(&request)?;
     assert_eq!(again.start(), JobStartState::Done);
     assert_eq!(again.job_id(), &job);
+    Ok(())
+}
+
+/// A progress observer that holds the runner at the visual stream's first
+/// report until the test lets it go. An observer must not block (it runs on
+/// the runner's own task); this one does on purpose, only here, to stop the
+/// runner at the one moment an assistant met in the MCP trial (#704): the
+/// `prepare` job live, its visual stream begun, its transcript not.
+///
+/// The wait is made off the runtime ([`wait_off_the_runtime`]): a plain sleep
+/// on the worker stalled the test's own timers at times, so the test waited
+/// forever (nightly run 48689235750 hung its step; locally one run in five).
+#[derive(Clone, Default)]
+struct VisualHold {
+    reached: Arc<AtomicBool>,
+    released: Arc<AtomicBool>,
+}
+
+impl VisualHold {
+    fn observer(&self) -> ProgressObserver {
+        let (reached, released) = (Arc::clone(&self.reached), Arc::clone(&self.released));
+        ProgressObserver::new(move |progress: &JobProgress| {
+            if progress.update.stage == ProgressStage::AnalysingVideo {
+                reached.store(true, Ordering::SeqCst);
+                wait_off_the_runtime(|| {
+                    while !released.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                });
+            }
+        })
+    }
+
+    /// Waits, a minute at most, until the runner holds at the visual stream.
+    async fn until_reached(&self) -> TestResult {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !self.reached.load(Ordering::SeqCst) {
+            if Instant::now() > deadline {
+                return Err("the run never reached the visual stream".into());
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        Ok(())
+    }
+}
+
+/// Lets every hold go when dropped, so a test that fails while the runner is
+/// held ends instead of waiting for the held runner forever.
+struct LetGo(Vec<Arc<AtomicBool>>);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        for released in &self.0 {
+            released.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+/// Runs `wait`, a blocking wait, without holding up an async worker: on a
+/// worker of a multi-threaded runtime (every test here) it runs in
+/// [`tokio::task::block_in_place`], which first hands the worker's other
+/// tasks and duties to another thread, as the session store's own waits do.
+/// Anywhere else it runs as it is.
+fn wait_off_the_runtime(wait: impl FnOnce()) {
+    let flavor = tokio::runtime::Handle::try_current().map(|handle| handle.runtime_flavor());
+    if matches!(flavor, Ok(tokio::runtime::RuntimeFlavor::MultiThread)) {
+        tokio::task::block_in_place(wait);
+    } else {
+        wait();
+    }
+}
+
+/// #704 (ADR 0033 section 6, ADR 0039 section 6): what an assistant meets
+/// when it reads early. While a watched `prepare` job indexes the video, the
+/// read and the search are refused naming the running job, and `job status`
+/// lists the transcript stream as not begun after the visual stream that runs;
+/// once the transcript publishes, the same read answers partial, with what is
+/// pending, and `job status` shows the transcript running and published.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires FFmpeg and FFprobe on PATH"]
+async fn an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let recogniser = HeldRecogniser::default();
+    let runner = Arc::new(engine(&root, &recogniser));
+    let clip = looped_clip(&root)?;
+    let session_id = session(&runner, &clip).await?;
+    let plan = runner.job_start(&JobStartRequest {
+        session: session_id.clone(),
+        mode: Some(JobMode::Watched),
+        first: None,
+    })?;
+    let job = plan.job_id().clone();
+    let hold = VisualHold::default();
+    let _let_go = LetGo(vec![
+        Arc::clone(&hold.released),
+        Arc::clone(&recogniser.released),
+    ]);
+    let running = {
+        let runner = Arc::clone(&runner);
+        let request = JobResumeRequest {
+            progress: hold.observer(),
+            ..resumed(&job)
+        };
+        tokio::spawn(async move { runner.job_resume(request).await })
+    };
+    hold.until_reached().await?;
+
+    // The early read: refused, naming the running job (#517).
+    let reader = engine(&root, &recogniser);
+    let early = reader
+        .transcript(whole(&session_id, None))
+        .err()
+        .ok_or("a transcript was read before one was published")?;
+    assert_eq!(
+        early,
+        EngineError::TranscriptPending {
+            session: session_id.clone(),
+            job: job.clone(),
+            progress: PendingTranscription::Running,
+        }
+    );
+    let searched = reader
+        .search(SearchRequest {
+            session: session_id.clone(),
+            query: "sentence".to_owned(),
+            revision: None,
+            range: None,
+            limit: Some(100),
+            cursor: None,
+            since: None,
+            speaker: None,
+        })
+        .err()
+        .ok_or("a search found a transcript before one was published")?;
+    assert_eq!(searched, early);
+    // `job status`: the visual stream runs, and the transcript is listed after
+    // it, not begun.
+    let status = reader.job_status(&job)?;
+    assert!(status.live());
+    let [visual, transcript] = status.streams() else {
+        return Err("not two streams".into());
+    };
+    assert_eq!(visual.stream(), PrepareStream::Visual);
+    assert_eq!(visual.state(), Some(JobState::Running));
+    assert_eq!(transcript.stream(), PrepareStream::Transcript);
+    assert_eq!(transcript.state(), None, "the transcript is not_started");
+    assert_eq!(transcript.job_id(), None);
+    assert_eq!(transcript.published_until_us(), None);
+    assert!(transcript.media().is_none());
+
+    // The visual index ends; the transcript publishes until its held chunk.
+    hold.released.store(true, Ordering::SeqCst);
+    until_held(&recogniser).await?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let later = loop {
+        match reader.transcript(whole(&session_id, None)) {
+            Ok(read) => break read,
+            Err(EngineError::TranscriptPending { .. }) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    };
+    assert_eq!(later.revision().state(), RevisionState::Open);
+    assert!(!later.coverage().is_complete(), "the later read is partial");
+    assert_ne!(later.coverage().pending().len(), 0, "nothing is pending");
+    // The runner records its progress at most once a second.
+    tokio::time::sleep(vsift::PROGRESS_RECORD_INTERVAL * 2).await;
+    let status = reader.job_status(&job)?;
+    let [visual, transcript] = status.streams() else {
+        return Err("not two streams".into());
+    };
+    assert_eq!(visual.state(), Some(JobState::Succeeded));
+    assert_eq!(transcript.state(), Some(JobState::Running));
+    assert!(transcript.job_id().is_some());
+    assert!(
+        transcript
+            .published_until_us()
+            .is_some_and(|until| until > 0)
+    );
+
+    recogniser.released.store(true, Ordering::SeqCst);
+    let report = running.await??;
+    assert_eq!(report.status().state(), JobState::Succeeded);
     Ok(())
 }
 

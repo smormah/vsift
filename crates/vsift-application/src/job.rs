@@ -58,8 +58,8 @@ use crate::{
 
 pub use prepare::{
     JobProgressLog, PrepareError, PrepareOutcome, PrepareProgress, PrepareStreams, StreamEnd,
-    StreamPhase, StreamProgress, StreamStop, prepare_operation_key, prepare_request_digest,
-    prepare_spec, run_prepare,
+    StreamPhase, StreamProgress, StreamStop, planned_streams, prepare_operation_key,
+    prepare_request_digest, prepare_spec, run_prepare,
 };
 pub use publish::{
     Publication, PublishingStopped, part_operation_id, seal_stopped, seal_stopped_now,

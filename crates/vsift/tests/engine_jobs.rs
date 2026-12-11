@@ -36,13 +36,13 @@ use vsift::{
     CandidatesRange, CandidatesRequest, ChunkTime, Clock, ClockError, CueText, Engine,
     EngineConfig, EngineError, EnginePorts, FailureCode, FrameGetRequest, FrameSelection,
     FrameTarget, HostIsolation, IdentifierGenerationError, IdentifierSource, IngestRequest,
-    JobCancelOutcome, JobId, JobProgress, JobResumeRequest, JobState, LanguageTag,
-    LocalAsrVerification, LocalAsrVerifier, ManagedRootLocation, MediaToolVerification,
-    MediaToolVerifier, OperationId, PendingTranscription, PlannedChunk, ProgressObserver,
-    ProgressStage, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind,
-    RecognizerIdentity, RetranscribeRange, RetranscribeRequest, RuntimeDependency, SearchRequest,
-    SessionId, SessionRootLocation, Sha256Hex, SpeechPcm, SpeechRecognitionError, SpeechRecognizer,
-    TranscriptQuery, UserConfigurationLocation,
+    JobCancelOutcome, JobId, JobMode, JobProgress, JobResumeRequest, JobStartRequest, JobState,
+    LanguageTag, LocalAsrVerification, LocalAsrVerifier, ManagedRootLocation,
+    MediaToolVerification, MediaToolVerifier, OperationId, PendingTranscription, PlannedChunk,
+    PrepareStream, ProgressObserver, ProgressStage, ProviderChunkOutput, ProviderSegment,
+    ProviderToken, ProviderTokenKind, RecognizerIdentity, RetranscribeRange, RetranscribeRequest,
+    RuntimeDependency, SearchRequest, SessionId, SessionRootLocation, Sha256Hex, SpeechPcm,
+    SpeechRecognitionError, SpeechRecognizer, TranscriptQuery, UserConfigurationLocation,
 };
 use vsift_application::{
     AsrCancellation, CommitGuard, JobChange, JobOwner as _, JobRequest, JobSpec, JobStore as _,
@@ -1387,6 +1387,108 @@ async fn a_real_whisper_run_interrupted_after_its_first_checkpoint_resumes() -> 
         resumed.revision().id(),
         control.revision().id(),
         "the same identities give the same revision"
+    );
+    Ok(())
+}
+
+/// The streams `job status` lists for `job`: each one's name, state, own job,
+/// published end and whether it has media figures.
+type ListedStream = (PrepareStream, Option<JobState>, bool, Option<u64>, bool);
+
+fn listed_streams(engine: &Engine, job: &JobId) -> Built<Vec<ListedStream>> {
+    Ok(engine
+        .job_status(job)?
+        .streams()
+        .iter()
+        .map(|stream| {
+            (
+                stream.stream(),
+                stream.state(),
+                stream.job_id().is_some(),
+                stream.published_until_us(),
+                stream.media().is_some(),
+            )
+        })
+        .collect())
+}
+
+/// #704: a `prepare` job lists every stream it will run from the start, in
+/// the order they run, each one not begun shown with no state (presented as
+/// `not_started`) and no figures; so an assistant that reads `job status`
+/// before the transcript begins sees that it is coming. A job with no first
+/// window does not list one; one with a first window lists it first. A
+/// cancelled job still lists the streams that never began.
+#[tokio::test]
+async fn a_prepare_job_lists_the_streams_it_will_run_before_any_begins() -> TestResult {
+    let harness = Harness::new(Recognizer::default())?;
+    let engine = harness.engine();
+    harness.stand_in_tools(&engine)?;
+    let not_begun = |stream| (stream, None, false, None, false);
+
+    let source = harness.root.path("original.mp4");
+    fs::write(&source, PLACEHOLDER_SOURCE)?;
+    let session = harness.session(&engine, source).await?;
+    let plan = engine.job_start(&JobStartRequest {
+        session: session.clone(),
+        mode: Some(JobMode::Watched),
+        first: None,
+    })?;
+    let job = plan.job_id().clone();
+    assert_eq!(
+        listed_streams(&engine, &job)?,
+        vec![
+            not_begun(PrepareStream::Visual),
+            not_begun(PrepareStream::Transcript)
+        ]
+    );
+    // The early read still names the job (#517), so the assistant follows it.
+    let refused = engine
+        .transcript(TranscriptQuery {
+            session: session.clone(),
+            revision: None,
+            from_micros: 0,
+            to_micros: 60 * SECOND,
+            limit: None,
+            cursor: None,
+            since: None,
+        })
+        .err()
+        .ok_or("a transcript was read before one was published")?;
+    assert_eq!(refused.affected_job(), Some(&job));
+
+    // A cancelled job never ran its streams: they stay listed, not begun.
+    engine.job_cancel(&job)?;
+    assert_eq!(engine.job_status(&job)?.state(), JobState::Cancelled);
+    assert_eq!(
+        listed_streams(&engine, &job)?,
+        vec![
+            not_begun(PrepareStream::Visual),
+            not_begun(PrepareStream::Transcript)
+        ]
+    );
+
+    // A job with a first window runs it first, so it lists it first.
+    let harness = Harness::new(Recognizer::default())?;
+    let engine = harness.engine();
+    harness.stand_in_tools(&engine)?;
+    let source = harness.root.path("original.mp4");
+    fs::write(&source, PLACEHOLDER_SOURCE)?;
+    let session = harness.session(&engine, source).await?;
+    let plan = engine.job_start(&JobStartRequest {
+        session,
+        mode: Some(JobMode::Watched),
+        first: Some(RetranscribeRange {
+            from_micros: 0,
+            to_micros: 30 * SECOND,
+        }),
+    })?;
+    assert_eq!(
+        listed_streams(&engine, plan.job_id())?,
+        vec![
+            not_begun(PrepareStream::FirstWindow),
+            not_begun(PrepareStream::Visual),
+            not_begun(PrepareStream::Transcript)
+        ]
     );
     Ok(())
 }

@@ -399,8 +399,45 @@ fn session_and_handoff_tools_answer_what_their_commands_answer() -> TestResult {
 
     let draft = skeleton["data"]["handoff"].clone();
     assert!(draft.is_object(), "{skeleton}");
-    let checked = client.envelope("handoff_check", json!({"session": SESSION, "draft": draft}))?;
+    let checked = client.envelope(
+        "handoff_check",
+        json!({"session": SESSION, "draft": draft.clone()}),
+    )?;
     assert_eq!(checked["status"], "complete", "{checked}");
+    // #703: the draft is checked as the one block of a report, so a valid
+    // draft passes, exactly as `handoff check` answers that report.
+    assert_eq!(checked["data"]["valid"], true, "{checked}");
+    assert_eq!(checked["data"]["errors"], json!([]), "{checked}");
+    let report = root.path("report.md");
+    fs::write(
+        &report,
+        format!(
+            "```vsift-handoff\n{}\n```\n",
+            serde_json::to_string(&draft)?
+        ),
+    )?;
+    let report = report.to_str().ok_or("the report path is not UTF-8")?;
+    assert_eq!(
+        checked,
+        root.cli(&["handoff", "check", "--session", SESSION, "--file", report])?
+    );
+    // An invalid draft is refused for what is wrong in it, never for a
+    // missing block.
+    let mut invalid = draft;
+    invalid["handoff_version"] = json!("2");
+    let refused = client.envelope(
+        "handoff_check",
+        json!({"session": SESSION, "draft": invalid}),
+    )?;
+    assert_eq!(refused["data"]["valid"], false, "{refused}");
+    let rules: Vec<&str> = refused["data"]["errors"]
+        .as_array()
+        .ok_or("no errors")?
+        .iter()
+        .filter_map(|finding| finding["rule"].as_str())
+        .collect();
+    assert!(!rules.is_empty(), "{refused}");
+    assert!(!rules.contains(&"handoff_block_missing"), "{refused}");
 
     let closed = client.envelope("session_close", json!({"session": SESSION}))?;
     assert_eq!(closed["status"], "complete", "{closed}");
