@@ -1148,5 +1148,20 @@ fn a_read_with_no_transcript_while_one_runs_names_the_job() -> TestResult {
     assert!(TRANSCRIPT_INTERRUPTED_REMEDIATION.contains("job resume"));
     assert!(TRANSCRIPT_RUNNING_REMEDIATION.contains("job status"));
     assert!(TRANSCRIPT_QUEUED_REMEDIATION.contains("job status"));
+    // #704: an early read is not the caller's mistake, and an assistant over
+    // MCP follows the job with its own tool (ADR 0039, note of 2026-12-11).
+    for remediation in [
+        TRANSCRIPT_RUNNING_REMEDIATION,
+        TRANSCRIPT_QUEUED_REMEDIATION,
+    ] {
+        for needle in [
+            "The read was not wrong",
+            "the job_status tool",
+            "transcript stream",
+        ] {
+            assert!(remediation.contains(needle), "{needle}: {remediation}");
+        }
+    }
+    assert!(TRANSCRIPT_RUNNING_REMEDIATION.contains("visual index"));
     Ok(())
 }

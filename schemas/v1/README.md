@@ -553,7 +553,9 @@ already has both). `crop`, `audio` and `candidates` answer the same way. It is c
 no transcript to read yet while a transcription job of it is running (#517, since 0.3.0): the same code
 (`INVALID_ARGUMENT`), `retryable` and message as the plain answer, with the session and the job in
 `affected_ids`, a remediation that says not to start another transcription, and the job's `job status` as its
-command (`job resume` for an interrupted job, which has its own remediation text); no field is added. It is
+command (`job resume` for an interrupted job, which has its own remediation text); no field is added. Since
+`0.4.0-rc.2` (#704) the running and queued texts say the read was early, not wrong, and name the `job_status`
+tool for an assistant over MCP. It is
 checked by `navigation_contract`, by a unit test of the CLI and by `engine_jobs` and `job_cli_contract`.
 `frame-get.busy-transcription.json` is the same refusal when a transcription of the same session is
 running (#370, since 0.2.2): the same code, `retryable`, message and `retry_after_ms`, with the session

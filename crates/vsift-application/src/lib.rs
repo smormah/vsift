@@ -79,7 +79,7 @@ pub use job::{
     RecognitionScope, Reconciled, RequestDigest, Resumability, RetranscriptionOutcome,
     RetranscriptionPorts, RetranscriptionRun, RetryTimer, RevisionStore, SessionHead, StreamEnd,
     StreamPhase, StreamProgress, StreamStop, cancel_job, commit_operation_id, job_id, job_status,
-    lookup_operation, observed_state, part_operation_id, prepare_operation_key,
+    lookup_operation, observed_state, part_operation_id, planned_streams, prepare_operation_key,
     prepare_request_digest, prepare_spec, recognition_key, reconcile, resumable_request,
     retranscribe_operation_key, retranscribe_request_digest, run_prepare, run_retranscription,
     seal_stopped, seal_stopped_now, seed_key, stop_operation_id, worker_step_operation_id,

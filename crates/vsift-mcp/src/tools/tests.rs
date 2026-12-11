@@ -215,6 +215,8 @@ fn unknown_members_wrong_types_and_nul_characters_are_refused() {
     );
 }
 
+/// #703: `handoff check` reads a report, so the draft goes to it as the one
+/// `vsift-handoff` block of a report, within the CLI's limit.
 #[test]
 fn a_draft_goes_to_standard_input_within_the_cli_limit() -> TestResult {
     let call = invocation(
@@ -224,7 +226,7 @@ fn a_draft_goes_to_standard_input_within_the_cli_limit() -> TestResult {
     .map_err(|refusal| format!("{refusal:?}"))?;
     assert_eq!(
         call.input.as_deref(),
-        Some(&br#"{"handoff_version":"1"}"#[..])
+        Some(&b"```vsift-handoff\n{\"handoff_version\":\"1\"}\n```\n"[..])
     );
     let large = "x".repeat(MAX_DRAFT_BYTES);
     assert!(matches!(
@@ -340,4 +342,28 @@ fn speakers_ends_after_the_cli_s_own_deadline_for_its_longest_range() {
     for tool in [ToolName::Speakers, ToolName::NameSpeaker] {
         assert!(!tool.read_only() && !tool.destructive());
     }
+}
+
+/// #703: the report's one block reads back as the draft itself, even when a
+/// string of the draft holds a line break and a fence of its own: compact JSON
+/// keeps the whole draft on one line, so nothing in it closes the block.
+#[test]
+fn a_draft_stays_inside_its_block_whatever_its_strings_hold() -> TestResult {
+    let draft = json!({
+        "handoff_version": "1",
+        "question": "Line one\n```\n```vsift-handoff\n{}\n```\nafter the fence",
+        "items": ["```", "\r\n```\r\n"]
+    });
+    let call = invocation(
+        ToolName::HandoffCheck,
+        arguments(json!({"session": "ses_x", "draft": draft.clone()})),
+    )
+    .map_err(|refusal| format!("{refusal:?}"))?;
+    let input = call.input.ok_or("no standard input")?;
+    let report = String::from_utf8(input)?;
+    assert_eq!(report.lines().count(), 3, "{report}");
+    let block =
+        vsift_contract::extract_handoff_block(&report).map_err(|finding| format!("{finding:?}"))?;
+    assert_eq!(block, draft);
+    Ok(())
 }

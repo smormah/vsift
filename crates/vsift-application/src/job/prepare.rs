@@ -174,6 +174,16 @@ pub struct StreamProgress {
     pub update: Option<ProgressUpdate>,
 }
 
+/// The streams a `prepare` job runs, in the order it runs them: the first
+/// window only when the job names one, then the visual index, then the
+/// transcript. The runner runs exactly these, and `job status` lists exactly
+/// these, each not begun until its runner records it (#704).
+pub fn planned_streams(first: Option<TimeRange>) -> impl Iterator<Item = PrepareStream> {
+    PrepareStream::ALL
+        .into_iter()
+        .filter(move |stream| *stream != PrepareStream::FirstWindow || first.is_some())
+}
+
 /// Where a `prepare` job's streams are, as its runner last recorded it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PrepareProgress {
@@ -391,10 +401,7 @@ where
     }
     let first = owner.record().request.first();
     let mut last = None;
-    for stream in PrepareStream::ALL {
-        if stream == PrepareStream::FirstWindow && first.is_none() {
-            continue;
-        }
+    for stream in planned_streams(first) {
         match streams.run(stream, first).await {
             // The job records its transcript's commit: the whole one, which
             // runs last and supersedes the first window's.
