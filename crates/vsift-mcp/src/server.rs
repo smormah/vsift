@@ -25,7 +25,10 @@ pub const INSTRUCTIONS: &str = "VSift turns a local recording into cited evidenc
 open_recording with the absolute path the person gave; start_transcription, which answers at once; \
 while it runs, search and transcript_get read what is already transcribed (a partial answer lists \
 what is pending, which is not silence; since reads on from an earlier answer), and job_status says \
-how far it is; frame_get shows the frames you will cite. Cite every claim by segment ids and times, \
+how far it is; frame_get shows the frames you will cite. In a watched run the transcript starts \
+after the video's visual index: until its first part is published a read is refused naming the job, \
+which is not your mistake: call job_status, whose transcript stream is not_started until then, and \
+read again once it runs. Cite every claim by segment ids and times, \
 or by evidence ids, never without them. Set a visual citation's pixels_inspected to true only for a \
 frame whose image you looked at; handoff_check rests on that declaration. Start the report with \
 handoff_skeleton, check it with handoff_check, and close the session with session_close when done. \

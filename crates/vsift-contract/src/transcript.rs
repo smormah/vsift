@@ -1159,19 +1159,25 @@ pub const NO_TRANSCRIPT_REMEDIATION: &str = "This session has no transcript yet.
 /// The failure code stays the one of [`NO_TRANSCRIPT_REMEDIATION`]. Starting
 /// another transcription would be refused as `BUSY` while this one runs, so the
 /// remediation names the job (in `affected_ids`, after the session) and its
-/// `job status` command instead. Fixed prose; it names no path, session, job
-/// or time.
-pub const TRANSCRIPT_RUNNING_REMEDIATION: &str = "This session has no transcript to read yet, but a transcription of it is running (the job in affected_ids). Do not start another one. Run the suggested job status command to see its progress, and read again as its parts are published or when it has finished.";
+/// `job status` command instead. Since `0.4.0-rc.2` (#704) it also says that
+/// the read was early, not wrong (the code's `retryable` cannot say so), why
+/// the transcript can start late in a watched run, and, for an assistant over
+/// MCP, the `job_status` tool that runs that command (ADR 0039's note of
+/// 2026-12-11 under section 4). Fixed prose; it names no path, session, job or
+/// time.
+pub const TRANSCRIPT_RUNNING_REMEDIATION: &str = "This session has no transcript to read yet, but a transcription of it is running (the job in affected_ids). The read was not wrong: it answers, partial, once the transcript's first part is published. Do not start another one. A watched run starts the transcript after the visual index (and any first window), which can take minutes. Follow the job with the suggested job status command (over MCP, the job_status tool); read again once its transcript stream runs or the job ends.";
 
 /// Remediation when a session has no transcript to read yet, but a
 /// transcription of it is recorded and waiting for its turn, in the root's
 /// queue or not yet started (#517, ADR 0033).
 ///
 /// The place in the queue is not in the text, which is fixed prose: `job
-/// status` reports it as `queue_position`.
+/// status` reports it as `queue_position`. Since `0.4.0-rc.2` (#704) it says
+/// the read was early, not wrong, and names the `job_status` tool for an
+/// assistant over MCP, as [`TRANSCRIPT_RUNNING_REMEDIATION`] does.
 ///
 /// Fixed prose; it names no path, session, job or time.
-pub const TRANSCRIPT_QUEUED_REMEDIATION: &str = "This session has no transcript to read yet, but a transcription of it is waiting for its turn in the queue (the job in affected_ids). Do not start another one. Run the suggested job status command to see its place in the queue, and read again when it has finished.";
+pub const TRANSCRIPT_QUEUED_REMEDIATION: &str = "This session has no transcript to read yet, but a transcription of it is waiting for its turn in the queue (the job in affected_ids). The read was not wrong: it answers once the transcript's first part is published. Do not start another one. Follow the job with the suggested job status command (over MCP, the job_status tool), which shows its place in the queue; read again once its transcript stream runs or the job ends.";
 
 /// Remediation when a session has no transcript to read yet, but a
 /// transcription of it was interrupted and can be continued (#517, ADR 0033).

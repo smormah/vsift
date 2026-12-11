@@ -140,6 +140,9 @@ server's name in front (Claude Code shows `mcp__vsift__search`).
 
 *(Note, 2026-12-05: two tools are added, `speakers` and `name_speaker`; [the Q3b amendment](#amendment-2026-12-05-speaker-labels-and-names-over-mcp-q3b).)*
 
+*(Note, 2026-12-11: `handoff_check` writes the draft to standard input as the one `vsift-handoff` block of a
+report, because `handoff check` reads a report; [the notes of 2026-12-11](#notes-2026-12-11-the-two-fixes-of-040-rc2-q11).)*
+
 That is the brief's seven operations, plus `job_status` (the progress half of the transcription),
 `handoff_skeleton`, and the two session calls that keep the disposable lifecycle in the agent's hands
 (decision D4). Every other command stays reachable from the CLI and the skill only (section 11).
@@ -177,6 +180,11 @@ annotations as hints; the gate is section 7.
 - **No `outputSchema` in this layer** (section 11): the envelope and its per-command data schemas are
   already published in `schemas/v1`.
 
+*(Note, 2026-12-11, #704: a remediation whose action is the assistant's own, not the person's, may name
+the tool beside the CLI command, in the CLI's one text. The first case is a read with no transcript yet
+while a transcription runs: "the suggested job status command (over MCP, the job_status tool)". The
+server still maps nothing; [the notes of 2026-12-11](#notes-2026-12-11-the-two-fixes-of-040-rc2-q11).)*
+
 ### 5. Frames as images
 
 `frame_get` adds one MCP `image` content block (`image/png`, base64) for each file in `data.files`, after
@@ -205,6 +213,12 @@ No tool waits for a transcription to end. The flow the descriptions and instruct
 3. `transcript_get` or `search` with `since` gives only what was published after the token.
 4. `job_status` says how far it is, how fast, and the estimate of time left.
 5. `frame_get` works while the transcription runs (the watched mode leaves capacity free for it).
+
+*(Note, 2026-12-11, #704: step 2 has an exception this section did not state. Until the transcript stream
+publishes its first part, a read is refused as the CLI refuses it (#517): `INVALID_ARGUMENT`, the job in
+`affected_ids`. In a watched run that lasts while the visual index runs. `job_status` now lists the
+transcript stream as `not_started` from the start, and the refusal, the descriptions and the instructions
+say to read again; [the notes of 2026-12-11](#notes-2026-12-11-the-two-fixes-of-040-rc2-q11).)*
 
 **MCP progress notifications are not in this layer** (decision D5, L-267). A notification needs the call
 to stay open, which is the blocking shape this design avoids. A later tool may stream progress on top of
@@ -670,3 +684,48 @@ catalogue `schemas/mcp-v1/tools.json` and [`mcp-v1.md`](../contracts/mcp-v1.md) 
 naming, a search by the name and clearing it, and the missing engine, each equal to the CLI);
 `growing_read_cli_contract.rs` (`over_mcp_speakers_refuses_an_open_revision_as_the_cli_does`); and
 `skill_contract.rs` (`the_mcp_tools_follow_the_command_policy`, with the allow list).
+
+## Notes, 2026-12-11: the two fixes of 0.4.0-rc.2 (Q11)
+
+The MCP agent trial on `0.4.0-rc.1` (story Q10) found two faults. The maintainer decided on 10 Dec to
+fix both in `0.4.0-rc.2` ("Yes, rc.2 first"); the planner accepted the design on 11 Dec
+(`Q11-design-note.md`). Neither changes a decision of this record, and neither is an amendment.
+
+**`handoff_check` (#703).** `handoff check` reads a report and looks for its one fenced `vsift-handoff`
+block; the server wrote the bare draft object, so every check answered `handoff_block_missing`, and the
+contract test did not assert `valid`. The server now writes a report that holds only that block, with
+the draft as compact JSON on one line (section 3's row). The CLI, its envelope and `handoff check` as
+the one checker are unchanged. Compact JSON starts with `{` and holds no line break, so nothing in the
+draft can close the fence. The report-text checks still run over the block, so a hidden character, a
+link or a local path in any string of the draft is found; their `line` is the block's line, not a line
+of the report the assistant writes, and the prose around the block is not checked (L-284). The two
+other ways were not chosen: a CLI that also accepts a bare object adds an input form for every reader
+of cli-v1, and a tool that takes report text changes `draft`'s type (MCP contract 2) and leaves the
+fence to the assistant.
+
+**The early read (#704).** In a watched run the transcript stream starts after the video's visual index
+(cli-v1, the `prepare` job's steps). Until it publishes, `transcript_get` and `search` are refused with
+`INVALID_ARGUMENT` and `retryable: false` (#517), and `job_status` listed only the streams already
+begun. Both pilots stopped reading there. What changed:
+
+- `job status` lists every stream the job runs from the start, in the order they run; one not begun is
+  `not_started` (a value its schema already had). Nothing in the runner or the order changed.
+- The running and queued remediations say the read was early, not wrong, when to read again and, for an
+  assistant, the `job_status` tool (the note under section 4). Code, `retryable`, message and command
+  stay: `retryable` comes from the code, which stays.
+- The `start_transcription`, `job_status`, `transcript_get` and `search` descriptions and the
+  instructions say the same (description text is within MCP contract 1, as Q3b's was).
+
+Not chosen: a `partial` read before the first part (the read's `revision` member is required, so not
+additive), and a server that maps the refusal to `retryable: true` over MCP (an amendment of "nothing is
+mapped twice"; the answer would stop being the CLI's). The refusal staying `retryable: false` is L-285.
+Starting the transcript before or beside the visual index is intake, not `0.4.0`.
+
+**Tests:** `mcp_cli_contract.rs` (`session_and_handoff_tools_answer_what_their_commands_answer`: the
+skeleton's handoff answers `valid: true`, equal to `handoff check` of the same report; an invalid one is
+refused for its content); `vsift-mcp` unit tests (`a_draft_goes_to_standard_input_within_the_cli_limit`,
+`a_draft_stays_inside_its_block_whatever_its_strings_hold`); `engine_jobs.rs`
+(`a_prepare_job_lists_the_streams_it_will_run_before_any_begins`); `engine_growth.rs`
+(`an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet`, with FFmpeg: the early read,
+`job status`, then a partial read); `navigation_contract` and `job_cli_contract` for the texts and a
+failed job's streams.

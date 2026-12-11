@@ -9,7 +9,7 @@
 use vsift_application::{
     CancelOutcome, JobLiveness, JobProgressLog as _, JobRecord, JobRequest, JobStore, JobView,
     Resumability, StreamPhase, cancel_job, job_status as job_status_query, observed_state,
-    resumable_request,
+    planned_streams, resumable_request,
 };
 use vsift_domain::{
     AdmissionWait, AttemptFailure, JobId, JobKind, JobMode, JobState, MediaProgress, OperationId,
@@ -132,7 +132,10 @@ impl StreamStatus {
     }
 
     /// Where the runner recorded the stream to be; [`StreamPhase::Skipped`]
-    /// for a stream that had nothing to do (a source without video).
+    /// for a stream that had nothing to do (a source without video). A stream
+    /// not begun yet, which the runner has not recorded, is
+    /// [`StreamPhase::Running`] with no [`StreamStatus::state`]: the state,
+    /// not the phase, says it has not started (#704).
     #[must_use]
     pub const fn phase(&self) -> StreamPhase {
         self.phase
@@ -514,7 +517,7 @@ impl Engine {
         let mut report = JobStatusReport::from_view(view, state, open);
         if kind == JobKind::Prepare {
             let prepare = (report.state(), report.live());
-            report.streams = stream_statuses(&store, &session, job, prepare, now)?;
+            report.streams = stream_statuses(&store, &session, job, report.first(), prepare, now)?;
             // A queued job that has not started says where it stands (ADR 0033
             // section 6).
             if report.mode == Some(JobMode::Queued)
@@ -784,22 +787,33 @@ impl Engine {
     }
 }
 
-/// Where each started stream of the `prepare` job `job` is: its progress
-/// record for the figures, the stream's own job for its state, and the
-/// session's open revision for what is published.
+/// Where each stream of the `prepare` job `job` is: its progress record for
+/// the figures of a stream that has begun, the stream's own job for its state,
+/// and the session's open revision for what is published.
+///
+/// Every stream the job runs ([`planned_streams`] of its `first` window) is
+/// listed from the start, in the order they run (#704): one its runner has not
+/// begun has no state (`not_started`) and no figures, so a reader sees that
+/// the transcript is coming and what runs before it. A job that ended before
+/// a stream began lists that stream the same way.
 fn stream_statuses(
     store: &FilesystemSessionStore,
     session: &SessionId,
     job: &JobId,
+    first: Option<TimeRange>,
     (prepare_state, prepare_live): (JobState, bool),
     now: u64,
 ) -> Result<Vec<StreamStatus>, EngineError> {
-    let Some(progress) = store.read_progress(session, job)? else {
-        return Ok(Vec::new());
-    };
+    let recorded = store
+        .read_progress(session, job)?
+        .map(|progress| progress.streams)
+        .unwrap_or_default();
     let open = store.read_open_transcript(session, now).ok().flatten();
-    let mut streams = Vec::with_capacity(progress.streams.len());
-    for stream in progress.streams {
+    let not_begun: Vec<PrepareStream> = planned_streams(first)
+        .filter(|planned| !recorded.iter().any(|entry| entry.stream == *planned))
+        .collect();
+    let mut streams = Vec::with_capacity(recorded.len() + not_begun.len());
+    for stream in recorded {
         let view = match &stream.job {
             Some(id) => store.job(session, id)?,
             None => None,
@@ -852,6 +866,18 @@ fn stream_statuses(
             phase: stream.phase,
         });
     }
+    streams.extend(not_begun.into_iter().map(|stream| StreamStatus {
+        stream,
+        job_id: None,
+        state: None,
+        stage: None,
+        chunks_done: None,
+        chunks_total: None,
+        media: None,
+        published_until_us: None,
+        live: false,
+        phase: StreamPhase::Running,
+    }));
     Ok(streams)
 }
 

@@ -42,9 +42,17 @@ tool runs one CLI command with `--json`:
 | `speakers` | `transcript speakers --from=<from_us> --to=<to_us> -- <session>` | `session`, `from_us` and `to_us` (both required, at most 60 minutes apart), `speakers` (1 to 16), `revision` |
 | `name_speaker` | `transcript name-speaker --label=<label> (--name=<name> \| --clear) -- <session>` | `session`, `label`, either `name` or `clear` `true` (exactly one), `revision` |
 | `handoff_skeleton` | `handoff skeleton --question=<question> -- <session>` | `session`, `question` |
-| `handoff_check` | `handoff check --session=<session>`, the draft on standard input | `session`, `draft` (a JSON object, at most 128 KiB serialised) |
+| `handoff_check` | `handoff check --session=<session>`, the draft on standard input as the one `vsift-handoff` block of a report | `session`, `draft` (the handoff JSON object, at most 128 KiB serialised) |
 | `session_status` | `session status -- <session>` | `session` |
 | `session_close` | `session close -- <session>` | `session` |
+
+**`handoff_check`'s draft (since `0.4.0-rc.2`, #703).** `handoff check` reads a report, so the server writes
+one that holds only the draft's block: a line `` ```vsift-handoff ``, the draft as compact JSON on one line,
+and a closing fence. The answer is `handoff check`'s for that report. Its report-text checks (local paths,
+links, raw hidden or control characters) run over the block, so they find what any string of the draft
+holds; a finding's `line` is the block's line (2), not a line of the report the assistant writes, and the
+prose the assistant writes around the block is never checked (L-284). In `0.4.0-rc.1` the server wrote
+the bare object, and every check answered `handoff_block_missing`.
 
 Each member maps to the command's flag of the same meaning, written `--name=value`; positionals follow
 `--`. A member's value is never read as an option or a command. Values the command validates (ranges,
@@ -128,6 +136,16 @@ job, without waiting for the transcript. `transcript_get` and `search` then answ
 published: `status` `partial`, `data.transcript_coverage.pending_ranges`, and `data.since` on the last
 page, whose `since_token` passed as `since` returns only what was published after it. `job_status`
 gives progress and the estimate. There are no MCP progress notifications (L-267).
+
+**Before the transcript's first part** (stated since `0.4.0-rc.2`, #704). In a watched run the
+transcript stream starts after the video's visual index (and after the first window, when one was asked
+for), which can take minutes on a long recording. Until it publishes, `transcript_get` and `search`
+answer the CLI's refusal: `INVALID_ARGUMENT`, `retryable` false (the code's), the job in `affected_ids`,
+and a remediation that says the read was early, not wrong, and to follow the job with the `job_status`
+tool and read again once its transcript stream runs (L-285). `job_status`'s `data.streams` lists every
+stream the job runs from the start, in the order they run; one not begun yet is `not_started`. The
+`start_transcription`, `job_status`, `transcript_get` and `search` descriptions and the instructions
+say the same.
 
 ## Changes
 
