@@ -169,9 +169,12 @@ jobs:
       # because this test crate's features are refused in a release build. Since
       # 0.4.0-rc.2 (#704) the step also runs `engine_growth`: reads while a
       # transcription publishes, the `prepare` job's streams and the early read
-      # (ADR 0033), on the same FFmpeg and stand-in recogniser.
+      # (ADR 0033), on the same FFmpeg and stand-in recogniser. The step takes
+      # about a minute (FFmpeg's install included); 15 minutes ends a hung test
+      # long before the job's own limit (run 48689235750 waited 72 minutes).
       - name: Run vsift <video> on real FFmpeg (Linux)
         if: runner.os == 'Linux'
+        timeout-minutes: 15
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends ffmpeg

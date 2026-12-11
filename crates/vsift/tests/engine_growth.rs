@@ -496,6 +496,10 @@ async fn a_watched_job_reports_its_progress_while_it_publishes() -> TestResult {
 /// the runner's own task); this one does on purpose, only here, to stop the
 /// runner at the one moment an assistant met in the MCP trial (#704): the
 /// `prepare` job live, its visual stream begun, its transcript not.
+///
+/// The wait is made off the runtime ([`wait_off_the_runtime`]): a plain sleep
+/// on the worker stalled the test's own timers at times, so the test waited
+/// forever (nightly run 48689235750 hung its step; locally one run in five).
 #[derive(Clone, Default)]
 struct VisualHold {
     reached: Arc<AtomicBool>,
@@ -508,9 +512,11 @@ impl VisualHold {
         ProgressObserver::new(move |progress: &JobProgress| {
             if progress.update.stage == ProgressStage::AnalysingVideo {
                 reached.store(true, Ordering::SeqCst);
-                while !released.load(Ordering::SeqCst) {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
+                wait_off_the_runtime(|| {
+                    while !released.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                });
             }
         })
     }
@@ -537,6 +543,20 @@ impl Drop for LetGo {
         for released in &self.0 {
             released.store(true, Ordering::SeqCst);
         }
+    }
+}
+
+/// Runs `wait`, a blocking wait, without holding up an async worker: on a
+/// worker of a multi-threaded runtime (every test here) it runs in
+/// [`tokio::task::block_in_place`], which first hands the worker's other
+/// tasks and duties to another thread, as the session store's own waits do.
+/// Anywhere else it runs as it is.
+fn wait_off_the_runtime(wait: impl FnOnce()) {
+    let flavor = tokio::runtime::Handle::try_current().map(|handle| handle.runtime_flavor());
+    if matches!(flavor, Ok(tokio::runtime::RuntimeFlavor::MultiThread)) {
+        tokio::task::block_in_place(wait);
+    } else {
+        wait();
     }
 }
 
