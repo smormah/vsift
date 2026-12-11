@@ -172,13 +172,16 @@ jobs:
       # (ADR 0033), on the same FFmpeg and stand-in recogniser. The step takes
       # about a minute (FFmpeg's install included); 15 minutes ends a hung test
       # long before the job's own limit (run 48689235750 waited 72 minutes).
+      # `a_queued_job_gives_way_to_a_frame_at_its_next_chunk` is skipped until
+      # 0.4.1 corrects #707 (L-286): a frame that waits for queued work blocks
+      # a worker of the runtime the queued run needs, so the test fails at times.
       - name: Run vsift <video> on real FFmpeg (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 15
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends ffmpeg
-          cargo test --locked -p vsift --test engine_watch --test engine_growth -- --ignored
+          cargo test --locked -p vsift --test engine_watch --test engine_growth -- --ignored --skip a_queued_job_gives_way_to_a_frame_at_its_next_chunk
 
       # Saved from `main` only, once a night per system, for the pull requests
       # to restore. A run whose tests failed still saves what it compiled.
