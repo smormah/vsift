@@ -16,7 +16,7 @@
     ],
     "remediation": [
       {
-        "summary": "This session has no transcript to read yet, but a transcription of it is running (the job in affected_ids). Do not start another one. Run the suggested job status command to see its progress, and read again as its parts are published or when it has finished.",
+        "summary": "This session has no transcript to read yet, but a transcription of it is running (the job in affected_ids). The read was not wrong: it answers, partial, once the transcript's first part is published. Do not start another one. A watched run starts the transcript after the visual index (and any first window), which can take minutes. Follow the job with the suggested job status command (over MCP, the job_status tool); read again once its transcript stream runs or the job ends.",
         "required_authority": "none",
         "command": {
           "executable": "vsift",
