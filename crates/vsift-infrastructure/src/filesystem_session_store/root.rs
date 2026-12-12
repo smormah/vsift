@@ -991,11 +991,18 @@ pub(super) fn acquire_admission_observed(
 }
 
 /// Waits, demanding capacity, for queued work to give back the slots it holds.
-/// The wait blocks the calling thread: it happens only while queued work holds
+/// The wait sleeps the calling thread: it happens only while queued work holds
 /// the root's capacity, and is bounded. It serves the session's own writes
 /// (a generation, an artifact) and the media adapter's admission; a
 /// recognition waits in the application instead, where it is announced
 /// (`RevisionStore::demand_capacity`).
+///
+/// **The wait is made off the runtime** (`off_the_runtime`, once around the
+/// whole wait), because most callers are async code on a runtime's worker:
+/// the media adapter's frames, probes and visual windows, on-screen text,
+/// speakers, an ingest copy and the evidence and artifact commits. Sleeping
+/// there held up the worker's other tasks, and the queued run among them
+/// could then never reach the boundary where it gives way (#707).
 ///
 /// **The window.** The slots are found taken, and only afterwards is the queued
 /// work's marker read. Queued work can give both back between the two: reading
@@ -1022,24 +1029,26 @@ fn wait_for_queued_work(
         // slots are free now: one more attempt, answered as it answers.
         return acquire_slots(root, capacity, weight);
     }
-    let _demand = super::queue::demand_capacity(&coordination);
-    let started = std::time::Instant::now();
-    loop {
-        std::thread::sleep(vsift_domain::QUEUED_YIELD_POLL);
-        match acquire_slots(root, capacity, weight) {
-            Err(SessionStorageError::Busy) => {}
-            other => return other,
+    super::off_the_runtime(|| {
+        let _demand = super::queue::demand_capacity(&coordination);
+        let started = std::time::Instant::now();
+        loop {
+            std::thread::sleep(vsift_domain::QUEUED_YIELD_POLL);
+            match acquire_slots(root, capacity, weight) {
+                Err(SessionStorageError::Busy) => {}
+                other => return other,
+            }
+            after_busy();
+            if !super::queue::queued_work_holds(&coordination) {
+                // Given back between the attempt and the look: the same reading.
+                return acquire_slots(root, capacity, weight);
+            }
+            // The wait is over: the caller is refused, as for any contention.
+            if started.elapsed() >= vsift_domain::QUEUED_YIELD_WAIT {
+                return Err(SessionStorageError::Busy);
+            }
         }
-        after_busy();
-        if !super::queue::queued_work_holds(&coordination) {
-            // Given back between the attempt and the look: the same reading.
-            return acquire_slots(root, capacity, weight);
-        }
-        // The wait is over: the caller is refused, as for any contention.
-        if started.elapsed() >= vsift_domain::QUEUED_YIELD_WAIT {
-            return Err(SessionStorageError::Busy);
-        }
-    }
+    })
 }
 
 /// Takes `weight` free slots of the root's `capacity`, or none.
