@@ -183,7 +183,13 @@ impl<'a> FfmpegMedia<'a> {
 
     /// Reserves `weight` units for one operation, unless the caller's
     /// reservation covers it. A weight beyond the root's whole capacity is
-    /// a capacity error, as is contention: the adapter never waits.
+    /// a capacity error, as is contention with ordinary work, which is
+    /// refused at once. While queued work holds the capacity, the store's
+    /// admission waits, up to [`vsift_domain::QUEUED_YIELD_WAIT`], for it to
+    /// give the capacity back at its next chunk boundary (ADR 0033 section
+    /// 6). The store makes that wait off the async runtime (#707), so an
+    /// async media call that meets queued work leaves its worker's other
+    /// tasks, the queued run's among them, to the runtime while it waits.
     fn admit(
         &self,
         weight: NonZeroU16,

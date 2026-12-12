@@ -522,6 +522,52 @@ mod tests {
         Ok(())
     }
 
+    /// #707 (L-286): a caller that waits for queued work on a worker of a
+    /// multi-threaded runtime leaves that worker's tasks to the runtime while
+    /// it waits. The queued work here is a task the waiting caller's own
+    /// worker spawned just before the wait, so it sits in that worker's LIFO
+    /// slot, which no other worker may take. Before the correction the wait
+    /// slept on the worker, the queued work never reached its boundary, and
+    /// the caller was refused after 120 s although a second worker was idle.
+    /// A hang fails in 30 s, and the runtime is shut down without waiting for
+    /// a worker still asleep.
+    #[test]
+    fn a_wait_for_queued_work_leaves_the_runtime_to_the_queued_work() -> TestResult {
+        let fixture = Fixture::new()?;
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_time()
+            .build()?;
+        let path = fixture.path.clone();
+        let outcome = runtime.block_on(async move {
+            let caller = tokio::spawn(async move {
+                let holder = FilesystemSessionStore::open_existing(&path).map_err(|_| "open")?;
+                let queued = holder.try_admit_queued(4).map_err(|_| "queued admission")?;
+                // Spawned from this worker, the queued work goes into its LIFO
+                // slot: only this worker runs it, once it is free.
+                let gives_way = tokio::spawn(async move {
+                    while !holder.capacity_demanded() {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                    // Its chunk boundary: it gives the capacity back.
+                    drop(queued);
+                });
+                let store = FilesystemSessionStore::open_existing(&path).map_err(|_| "open")?;
+                let admitted = store.try_admit(1).map(drop).map_err(|_| "refused");
+                Ok::<_, &'static str>((admitted, gives_way))
+            });
+            let Ok(joined) = tokio::time::timeout(Duration::from_secs(30), caller).await else {
+                return Err("still waiting after 30 s: the queued work never ran".into());
+            };
+            let (admitted, gives_way) = joined??;
+            gives_way.await?;
+            Ok::<_, Box<dyn std::error::Error>>(admitted)
+        });
+        runtime.shutdown_background();
+        assert_eq!(outcome?, Ok(()));
+        Ok(())
+    }
+
     /// ADR 0033 section 6, the window between "the slots are taken" and "who
     /// holds them": queued work that yields at exactly that instant, at the
     /// first look, must not leave the caller refused with the slots free. The

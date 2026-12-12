@@ -829,18 +829,34 @@ fn take_writer_lock(
     }
 }
 
-/// Sleeps the calling thread for `pause` without holding up an async worker:
-/// on a worker of a multi-threaded Tokio runtime (the command line's), the
-/// sleep runs in [`tokio::task::block_in_place`], which first moves the
-/// worker's other tasks to another thread. Anywhere else (a blocking thread,
-/// a thread with no runtime, a current-thread runtime, where
-/// `block_in_place` is not allowed) it is a plain sleep.
+/// Sleeps the calling thread for `pause` without holding up an async worker
+/// ([`off_the_runtime`]).
 fn pause_off_the_runtime(pause: std::time::Duration) {
+    off_the_runtime(|| std::thread::sleep(pause));
+}
+
+/// Runs `blocking`, a bounded wait that sleeps the calling thread, without
+/// holding up an async worker: on a worker of a multi-threaded Tokio runtime
+/// (the command line's), it runs in [`tokio::task::block_in_place`], which
+/// first hands the worker's other tasks, the one in its LIFO slot included,
+/// to another thread. Without that hand-off a task the worker woke just
+/// before the wait, which no other worker may take, waits for the wait to
+/// end, even when other workers are idle (#707). Anywhere else (a blocking
+/// thread, a thread with no runtime, a current-thread runtime, where
+/// `block_in_place` is not allowed) it runs as it is, on the calling thread
+/// (L-287).
+///
+/// One corner is not guarded: a thread that has entered a multi-threaded
+/// runtime's handle (`Handle::enter`) while it runs inside another runtime's
+/// `block_on`, a current-thread one for example, reads as on a
+/// multi-threaded runtime here, and `block_in_place` panics there. No caller
+/// of the store does that.
+fn off_the_runtime<T>(blocking: impl FnOnce() -> T) -> T {
     let flavor = tokio::runtime::Handle::try_current().map(|handle| handle.runtime_flavor());
     if matches!(flavor, Ok(tokio::runtime::RuntimeFlavor::MultiThread)) {
-        tokio::task::block_in_place(|| std::thread::sleep(pause));
+        tokio::task::block_in_place(blocking)
     } else {
-        std::thread::sleep(pause);
+        blocking()
     }
 }
 
