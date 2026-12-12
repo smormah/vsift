@@ -1163,6 +1163,16 @@ candidate (`-Version 0.4.0-rc.1`, batch 3 with `-AllowGraderChange`, on the capp
 `--strict-mcp-config` and no server, so such a trial needs its own change first), or a waiver of RQ-15 and RQ-16 for `0.4.0` are the maintainer's decision
 ([`release-0.4.0.md`](../planning/release-0.4.0.md); [`release.md`](../operations/release.md) 6.29 step 8).
 
+### The freeze of `0.4.0-rc.2` (the cut, 2026-12-12)
+
+**The fourteenth candidate, `0.4.0-rc.2` (cut 2026-12-12 on `release/0.4.x`, the second candidate of `0.4.0`), keeps `0.4.0-rc.1`'s freeze byte for byte:** whole-freeze digest
+`99088d63ec8e74fc1bd411178c7fcca34b609712af4796ee1a962d914114f534`. Nothing under `skills/`, `tools/vsift-agent-trials/` or `docs/planning/p14-agent-trials/` differs from
+`v0.4.0-rc.1`, both `freeze check` runs answered `nothing frozen has changed` for the cut (2026-12-12), and `CUT_FREEZE_SHA256` is unchanged. `vsift mcp`'s tool descriptions and
+two remediation texts changed (#706), and none of them is a frozen input. **The cut moves no records:** `batch-2/` and `batch-3/` hold only the freeze. **No batch ran on
+`0.4.0-rc.1`, and none has run on `0.4.0-rc.2`:** batches 2 and 3 (RQ-15, RQ-16) move to the published `0.4.0-rc.2`, each on the maintainer's explicit go (`-Version 0.4.0-rc.2`,
+batch 3 with `-AllowGraderChange`), and the MCP agent trial (story Q10) runs on the published `0.4.0-rc.2` with a freeze of its own
+([`release.md`](../operations/release.md) 6.30; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The second candidate").
+
 ## Usage capture (P14)
 
 P12 recorded no tokens. Each record now carries `reported_usage`: input, output, cached and cache-write tokens,
