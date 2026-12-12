@@ -1,5 +1,8 @@
 //! Public command-line contract tests against the compiled executable.
 
+#[path = "support/stage_program.rs"]
+mod stage_program;
+
 use assert_cmd::Command;
 use serde_json::Value;
 use std::{
@@ -938,7 +941,7 @@ fn read_only_tool_install_is_selectable_without_write_access()
     std::fs::create_dir_all(install)?;
     let source = std::path::PathBuf::from(Command::cargo_bin("vsift")?.get_program());
     let tool = install.join(source.file_name().ok_or("binary has no file name")?);
-    std::fs::copy(&source, &tool)?;
+    stage_program::stage_program(&source, &tool)?;
     set_read_only(&tool, true)?;
     let result = (|| {
         let before = std::fs::metadata(&tool)?;

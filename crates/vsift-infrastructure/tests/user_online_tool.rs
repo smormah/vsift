@@ -3,6 +3,9 @@
 //! takes its behaviour from (`<tool>-<behaviour>`, see the stand-in's
 //! documentation). Nothing here reaches a network.
 
+#[path = "support/stage_program.rs"]
+mod stage_program;
+
 use std::{
     env,
     error::Error,
@@ -50,7 +53,7 @@ impl Folder {
     /// The stand-in staged as `<name>`, which selects its behaviour.
     fn stage(&self, name: &str) -> Result<TrustedExecutable, Box<dyn Error>> {
         let path = self.0.join(format!("{name}{}", env::consts::EXE_SUFFIX));
-        fs::copy(FIXTURE_TOOL, &path)?;
+        stage_program::stage_program(FIXTURE_TOOL, &path)?;
         Ok(TrustedExecutable::explicit(path)?)
     }
 

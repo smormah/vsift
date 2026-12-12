@@ -15,6 +15,9 @@
 //! minutes, `scribble` writes a file beside itself and answers like a healthy
 //! tool.
 
+#[path = "support/stage_program.rs"]
+mod stage_program;
+
 use std::{
     env,
     error::Error,
@@ -76,7 +79,7 @@ impl Staged {
             file_name.push(extension);
         }
         let path = self.tools().join(file_name);
-        fs::copy(FIXTURE_TOOL, &path)?;
+        stage_program::stage_program(FIXTURE_TOOL, &path)?;
         Ok(path)
     }
 

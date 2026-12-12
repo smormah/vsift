@@ -8,6 +8,9 @@
 //! through a file beside it, and reads what it was given from another, which
 //! goes when the test's folder is removed.
 
+#[path = "support/stage_program.rs"]
+mod stage_program;
+
 use std::{
     env,
     error::Error,
@@ -79,7 +82,7 @@ impl OwnedRoot {
         let path = self
             .tools()
             .join(format!("{name}{}", env::consts::EXE_SUFFIX));
-        fs::copy(STAND_IN, &path)?;
+        stage_program::stage_program(STAND_IN, &path)?;
         Ok(TrustedExecutable::explicit(path)?)
     }
 

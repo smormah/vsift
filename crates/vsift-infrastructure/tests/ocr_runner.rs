@@ -4,6 +4,9 @@
 
 mod support;
 
+#[path = "support/stage_program.rs"]
+mod stage_program;
+
 use std::{
     fs,
     num::NonZeroU16,
@@ -34,7 +37,7 @@ const SMOKE_FIXTURE: &str = env!("CARGO_BIN_EXE_vsift-smoke-fixture");
 fn runner(staging: &PrivateStaging, behaviour: &str) -> Built<OcrRunner> {
     let name = format!("ocr-{behaviour}{}", std::env::consts::EXE_SUFFIX);
     let path: PathBuf = staging.path().join(name);
-    fs::copy(STAND_IN, &path)?;
+    stage_program::stage_program(STAND_IN, &path)?;
     Ok(OcrRunner::new(
         TrustedExecutable::explicit(&path)?,
         NonZeroU16::MIN,
@@ -259,7 +262,7 @@ async fn media_runs_end_with_their_call() -> TestResult {
     let hanging = tools
         .path()
         .join(format!("ffprobe-hang{}", std::env::consts::EXE_SUFFIX));
-    fs::copy(SMOKE_FIXTURE, &hanging)?;
+    stage_program::stage_program(SMOKE_FIXTURE, &hanging)?;
     let hanging = TrustedExecutable::explicit(&hanging)?;
     let conformance = MediaProviderConformance::r0(hanging.clone(), hanging);
 
