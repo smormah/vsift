@@ -1,6 +1,6 @@
 # The minor release 0.4.0: the plan
 
-Status: **the plan for the minor release `0.4.0` and the record of its evidence. Position on 2026-12-06: the first candidate, `0.4.0-rc.1`, is being cut by the pull request "The release candidate 0.4.0-rc.1" into `main`. It is not branched, tagged or published, and no evidence is recorded for it yet.** It is a normal cut by [`release.md`](../operations/release.md) 6.18, on a new release line, `release/0.4.x`; the maintainer's runbook for it is `release.md` 6.29. `0.3.0` stays npm `latest` until the stable `0.4.0` is published; nothing is announced.
+Status: **the plan for the minor release `0.4.0` and the record of its evidence. Position on 2026-12-12: the first candidate, `0.4.0-rc.1`, was published on 2026-12-10 from `release/0.4.x` (npm `next`). The MCP agent trial on it found two faults, so the second candidate, `0.4.0-rc.2`, is being cut by the pull request "The release candidate 0.4.0-rc.2" into `release/0.4.x` ("The second candidate", at the end). It is not tagged or published, and no evidence is recorded for either candidate yet.** (Position on 2026-12-06: the first candidate was being cut by the pull request "The release candidate 0.4.0-rc.1" into `main`.) It is a normal cut by [`release.md`](../operations/release.md) 6.18, on a new release line, `release/0.4.x`; the maintainer's runbook for it is `release.md` 6.29. `0.3.0` stays npm `latest` until the stable `0.4.0` is published; nothing is announced.
 
 ## What this release is, and why
 
@@ -139,3 +139,53 @@ These are not decided by this page or the cut. Each needs the maintainer's word 
 ## The evidence on 0.4.0-rc.1
 
 Not yet recorded. The records pull request into `release/0.4.x` adds this section after the runs of the route, from what each run computed and never earlier (6.29 step 9).
+
+## The second candidate (cut 2026-12-12)
+
+**Why.** `0.4.0-rc.1` was published on 2026-12-10 from `release/0.4.x` (tag `v0.4.0-rc.1` at `8cb9fa94`, the merge of the window fix #690; Release run 48161216997; `P14 verify release` 48462806035 passed). The MCP agent trial on it (story Q10) found two faults in `vsift mcp`: `handoff_check` refused every draft (#703), and an assistant that read before the transcript's first part was published stopped there (#704). **The maintainer decided on 2026-12-10: "Yes, rc.2 first"**: a second candidate carries the two fixes, the MCP agent trial runs again on it, and the stable `0.4.0` waits for that trial. The public launch stays on `0.4.1`. Q11 made the fixes (#706 into `release/0.4.x`, `b5f5d43f`; #705 its counterpart on `main`, `061b6a36`). Q11's nightly dispatch found a third fault, which has existed since `0.3.0` (#707, [L-286](known-limits.md#l-286)). **On 2026-12-11 the maintainer decided "Yes, fix in 0.4.1"**, so this candidate does not carry #707's fix, and the nightly skips its test until then. #703, #704 and #707 stay open.
+
+**What it is.** **`0.4.0-rc.2` is `0.4.0-rc.1` plus exactly these four pull requests and the bump:**
+- **#696** (C15, `0ea5bb2b`): the journeys driver stages the base models under either `stage_models` signature, and the P16 speakers evaluation re-pins WeSpeaker and ERes2Net. Test tools only.
+- **#700** (C16, `0411f70a`): a reviewed transfer keeps its stall limit in a field present in every build, so the crates lane's clippy passes. No change in behaviour.
+- **#701** (C16, `84894027`): P07's seam check uses words no other utterance of the clip says. Test only.
+- **#706** (Q11, `b5f5d43f`): #703 and #704, and the nightly's skip for #707 (L-286).
+- **The bump:** the version text, runbook 6.30, this section and the pages that name the candidate.
+
+The production code that differs from `v0.4.0-rc.1` is exactly the eight files the planner read on 2026-12-11: `crates/vsift-mcp/src/tools.rs` and `server.rs` (`handoff_check`'s report framing, the tool descriptions and the instructions), `crates/vsift-contract/src/transcript.rs` (the running and queued remediation texts), `crates/vsift-application/src/job.rs`, `job/prepare.rs` and `lib.rs` (`planned_streams`, which the runner's loop now uses, with no change to what it runs), `crates/vsift/src/jobs.rs` (`job status` lists streams not begun as `not_started`) and `crates/vsift-infrastructure/src/publisher_artifact_transfer.rs` (the stall-limit field, with no change in behaviour), plus the version text. **No store, session or revision format, worker or admission code, install, upgrade or managed-catalogue code, media or FFmpeg code, ASR, speaker or OCR code, skill, fuzz target or seed, dependency, or `worker-host.md` differs** (`release.md` 6.30 has the diff count and the check). The cut is a pull request into `release/0.4.x`; `main` stays at `0.4.0-rc.1`.
+
+**The runs it gets** (each once, on the tag `v0.4.0-rc.2`, no sooner than 15 minutes after the publish job ends; `release.md` 6.30 has the command lines):
+
+| Run | Item |
+| --- | --- |
+| `P14 published artifacts`, `from_version` `0.3.0`, then `0.2.4` | RQ-01 to RQ-03, and RQ-04's upgrades |
+| `P14 journeys` with the tag's own tests (`tests_from` `auto`) | RQ-05: the first tag that carries #696's and #701's test fixes |
+| `P13 managed smoke`, published `0.4.0-rc.2`, then from the tag's source | RQ-06 and the catalogue row: the transfer code it reaches was touched |
+| `P14 scan reading`, then a short dated reading against rc.1's | RQ-13: a new High or critical finding on a supported path stops the release and goes to the planner |
+| `P16 speakers end to end` | the first tag with #696's re-pin |
+| `P14 verify release`, within seven days of the publish | RQ-19 |
+| `CI` at the cut's merge commit, the Governance job and the two `vsift mcp` start-bound tests included | RQ-18 and the start bound |
+
+**What carries over from `0.4.0-rc.1`: the planner's ruling of 2026-12-11.** The maintainer left the ruling to the planner on 2026-12-10 ("the planner rules which rc.1 evidence carries over once the merged diff is known"). It rests on the scope above: this candidate's production changes are a read-only status listing, two remediation texts, `vsift mcp`'s draft framing and descriptions, and two refactors with no change in behaviour (the runner's stream list and the reviewed transfer's field). None of them touches a store, session, revision, worker, admission, install, upgrade, media, ASR, speaker, OCR, fuzz or dependency path. These runs on `0.4.0-rc.1` carry to `0.4.0-rc.2`, with no new run:
+
+| Item | The run on `0.4.0-rc.1` | Why it carries |
+| --- | --- | --- |
+| RQ-04 `P14 compatibility` | 48572940318 | No store, session or revision format changed. The job-data change is additive: `not_started` was already a published state. |
+| RQ-04 `P14 local upgrade` | 48573332287 | No install or upgrade code changed. |
+| RQ-07 `Fuzz`, 3,600 s | 48575019142 | No target, seed or parser it reaches changed. `vsift mcp`'s tool arguments still parse against unchanged input schemas. |
+| RQ-08 `P14 stress` | 48588849306 | No lock, store or worker code changed. |
+| RQ-09 `P14 load` | 48654333866 | As RQ-08. |
+| RQ-11 `P13 managed power loss` | 48631895482 | No install, removal or rollback path changed. The transfer refactor keeps the same stall limit in every build. |
+| RQ-11 `P10 durability campaign` | 48633177451 | No store write path changed. |
+| RQ-12 `P14 runbook walk` | 48658079018 | `worker-host.md` and the worker are unchanged. |
+| RQ-10 `P14 malicious media` | 48550031860 | No media or FFmpeg code and no catalogue changed. |
+| `P07 local ASR` | 48549977507 | No ASR code changed. |
+| `P16 OCR runner` | 48464773736 | No OCR code changed. |
+| The real-media campaign (advisory) | 48549868495 | No ASR or media code changed. The listening items from it stay open. |
+| The real-media speaker cases (RM06, RM11) | 48549923592 | No speaker code changed. |
+
+**Not part of the cut:**
+- **The MCP agent trial runs on the published `0.4.0-rc.2`.** Q10 runs it with a new freeze, a new pilot, then the counted runs. The maintainer's go of 2026-12-10 stands.
+- **Agent-trial batches 2 and 3** (RQ-15, RQ-16) never ran on `0.4.0-rc.1`. They move to the published `0.4.0-rc.2`, each on the maintainer's explicit go. The batch freeze is `0.4.0-rc.1`'s, unchanged ([`trials.md`](../agents/trials.md), "The freeze of `0.4.0-rc.2`").
+- **RQ-14 and RQ-17:** the maintainer's decisions for `0.4.0` are still to be made ("For the maintainer: run or waive", above). The planner brings them to the maintainer before the stable.
+
+**The ledger does not change at this cut.** No run on `0.4.0-rc.1` or `0.4.0-rc.2` is recorded as evidence here. The records pull request after this candidate's runs records both candidates' runs, the carried ones with this ruling as their reason. RQ-14 and RQ-17 keep their standing waivers. `release-evidence --complete-for 0.4.0-rc.2 --commit b5f5d43f572aef3da7d8a451056819647868cb86` (the branch's head before the cut; run on 2026-12-12; a reading, not a gate) names the same **17 of the 20 items** as at the cut of `0.4.0-rc.1`. RQ-01 to RQ-06, RQ-13, RQ-18 and RQ-19 are `passed` for `0.3.0`, with 54 to 260 files of their scopes changed since. RQ-10 is `passed` for `0.3.0-rc.4`, with 131 files changed. RQ-07, RQ-08, RQ-09, RQ-11, RQ-12, RQ-15 and RQ-16 are `planned`.

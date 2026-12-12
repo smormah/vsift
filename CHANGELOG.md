@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0-rc.2] - 2026-12-12
+
+**This is a release candidate, under qualification.** It is the second candidate for `0.4.0` and it **supersedes the first, `0.4.0-rc.1`** (published on 2026-12-10, tag `v0.4.0-rc.1`), in which the MCP agent trial found two faults in `vsift mcp` ([#703](https://github.com/smormah/vsift/issues/703), [#704](https://github.com/smormah/vsift/issues/704)). The maintainer decided on 2026-12-10 "Yes, rc.2 first": the trial runs again on this candidate, and the stable `0.4.0` waits for it. It is cut on `release/0.4.x` and is **not tagged or published here**: when the maintainer publishes it, it goes to npm under the tag `next` and never under `latest` (`latest` stays `0.3.0`, so `npm install vsift-cli` with no tag still installs `0.3.0`), and nothing is announced. **It is `0.4.0-rc.1` plus exactly these changes and the bump:** #706 (the two fixes below, and the nightly's skip of one test for [#707](https://github.com/smormah/vsift/issues/707), [L-286](docs/planning/known-limits.md#l-286)), #700 (the stall limit of a reviewed transfer kept in a field, with no change in behaviour), and two pull requests that change tests and test tools only: #696 (the journeys driver and the P16 speakers evaluation's pins) and #701 (P07's seam check). The plan is [`docs/planning/release-0.4.0.md`](docs/planning/release-0.4.0.md) ("The second candidate") and the runbook [`docs/operations/release.md`](docs/operations/release.md) 6.30.
+
+### What changed since 0.4.0-rc.1, in plain English
+
+**`vsift mcp`'s `handoff_check` now checks your assistant's draft.** In `0.4.0-rc.1` it refused every draft as having no handoff block, so no assistant could finish a checked report over MCP.
+
+**A read that comes too early says so.** A transcript read before the first part of the transcript is published now says the read was early, not wrong, and tells the assistant to follow the job with the `job_status` tool and read again once the transcript runs.
+
+**`job status` lists every step from the start.** A `prepare` job shows each step it will run, the transcript included, from the moment it exists; a step not begun yet is `not_started`.
+
+**Not in this candidate:** the fix for [#707](https://github.com/smormah/vsift/issues/707) (a media call that waits for queued work can block an async worker, [L-286](docs/planning/known-limits.md#l-286)), which the maintainer put in `0.4.1` on 2026-12-11. #703, #704 and #707 stay open.
+
+### What this cut itself does
+
+- **The version** is `0.4.0-rc.2` in the five files that hold it (`Cargo.toml`, `Cargo.lock`, `fuzz/Cargo.toml`, `fuzz/Cargo.lock`, `npm/vsift-cli/package.json`), and only there; each is the branch's file with the version text `0.4.0-rc.1` replaced (`Cargo.lock`: the ten lines of the workspace crates; `fuzz/Cargo.lock`: five). No dependency version moved.
+- **The guide's first page** names `0.4.0-rc.2` as the candidate built from the release's code. `SECURITY.md`, the installation guide and the launcher's README say that `0.4.0-rc.1` is on `next` and that `0.4.0-rc.2` is cut, which stays true after its publish; a plain install still gets `0.3.0`.
+- **The agent-trial freeze is `0.4.0-rc.1`'s, unchanged** (whole-freeze digest `99088d63...`): nothing frozen changed, and both `freeze check` runs say `nothing frozen has changed`.
+- **The evidence ledger does not change.** The planner's ruling of 2026-12-11 on which runs on `0.4.0-rc.1` carry over to this candidate is recorded in the runbook and the plan; the records pull request after this candidate's runs records both candidates' runs. `release-evidence --complete-for 0.4.0-rc.2` names 17 of the 20 items, the same 17 as at the cut of `0.4.0-rc.1`.
+- **The runbook** is [`release.md`](docs/operations/release.md) 6.30; the plan gains "The second candidate"; the register's date line, L-108, L-133 and L-179 say where the two candidates stand.
+- **`main` stays at `0.4.0-rc.1`:** the bump is on the release branch only, until the records change after the stable release (6.18 step 5).
+
 ### Changed
 
 - **`0.4.0-rc.2`: `job status` of a `prepare` job lists every step it will run from the start, so you can see the transcript is coming ([#704](https://github.com/smormah/vsift/issues/704), story Q11).** `streams` lists each stream the job runs, in the order it runs them (`first` only when one was asked for, then `visual`, then `transcript`), from the moment the job exists; a stream not begun yet is `not_started` with every figure `null`. A job that failed or was cancelled before a stream began lists that stream as `not_started` too. Until `0.4.0-rc.1` only the streams already begun were listed, so a watched job showed no `transcript` entry until its visual index ended, and an assistant over MCP saw no sign that a transcript was coming. **Contract:** no schema shape changes (`not_started` was already a stream state); a consumer that counted the entries sees more of them earlier. Nothing in the runner or the order of the steps changed. **The tests:** `engine_jobs` (`a_prepare_job_lists_the_streams_it_will_run_before_any_begins`, with and without a first window, and cancelled), `engine_growth` (`an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet`, with FFmpeg) and `job_cli_contract` (a failed job's streams).

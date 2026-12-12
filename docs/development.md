@@ -830,6 +830,8 @@ passes; `--complete-for 0.2.4` no longer can, because the delta it reads is now 
 Since the cut of `0.4.0-rc.1` (2026-12-06) `--complete-for 0.4.0-rc.1` is the check of the first candidate of `0.4.0`. It names 17 items at its cut: the ten
 `passed` for `0.3.0` or `0.3.0-rc.4` whose scope `0.4.0` changed, and RQ-07, RQ-08, RQ-09, RQ-11, RQ-12, RQ-15 and RQ-16, `planned` again (their waivers for
 `0.3.0` are kept in each item's `prior`, L-179). `--complete-for 0.3.0` names those seven too from that cut.
+Since the cut of `0.4.0-rc.2` (2026-12-12, on `release/0.4.x`) `--complete-for 0.4.0-rc.2` is the check of the second candidate. It names the same 17 items at its cut;
+the cut changes no item, and the records pull request after its runs records both candidates' runs (`release.md` 6.30).
 
 - **The ledger's shape** (schema version 1; the Rust types in
   `tools/vsift-governance/src/release_evidence/schema.rs` are the schema, and every struct
@@ -904,7 +906,7 @@ node tools/guide/check-examples.cjs --binary target/debug/vsift
   `<candidate:3>` picks the third. A placeholder with no value yet fails the check rather than
   being guessed.
 - **A version bump re-checks the guide.** The guide names a release (`0.4.0`), not a
-  candidate: `0.4.0-rc.1` and `0.4.0` are the same release to these tools (and `0.3.0-rc.1` to `0.3.0-rc.4` and `0.3.0` were another, as `0.2.4-rc.1` and `0.2.4` were another, as `0.2.3-rc.1` and `0.2.3` were, as `0.2.2-rc.1` and `0.2.2` were, as `0.2.1-rc.1` to `0.2.1-rc.3` and `0.2.1` and `0.2.0-rc.1` to `0.2.0-rc.3` and `0.2.0` were), so the stable commit
+  candidate: `0.4.0-rc.1`, `0.4.0-rc.2` and `0.4.0` are the same release to these tools (and `0.3.0-rc.1` to `0.3.0-rc.4` and `0.3.0` were another, as `0.2.4-rc.1` and `0.2.4` were another, as `0.2.3-rc.1` and `0.2.3` were, as `0.2.2-rc.1` and `0.2.2` were, as `0.2.1-rc.1` to `0.2.1-rc.3` and `0.2.1` and `0.2.0-rc.1` to `0.2.0-rc.3` and `0.2.0` were), so the stable commit
   needs no guide change, which matters because it may differ from its accepted candidate only in
   version-string files, shipped documents and the work record, and the generated reference pages,
   which name the release, are in none of them ([release process, 6.8](operations/release.md)).
