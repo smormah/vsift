@@ -61,8 +61,14 @@ identifiers, the query's length) are validated by the command, with its own fail
 **Never exposed:** every command the skill classes `never` (including `watch`, `vsift <video>`, the
 setup door, `setup install`, `setup remove`, `setup rollback`, `skill install`, `job run`, `job batch`,
 `session init-workspace` and `mcp`), anything that installs or downloads (`setup configure`,
-`setup configure-model`, `ingest --url`), and every deletion except `session_close` of the session the
-assistant opened (`session clean` and `job cancel` are not exposed). Two tools run a command the skill
+`setup configure-model`, `ingest --url`), and anything that deletes (`session clean` and `job cancel`
+are not exposed). `session_close` deletes nothing: it runs `session close`, which stops the session's
+running work and ends the session for good, and the session's files stay until the person runs
+`vsift session clean` (since `0.4.1` the description says so; until then it wrongly said the close deleted
+the session's data, [ADR 0039](../decisions/0039-a-thin-mcp-server.md) section 7 as amended on
+2026-12-14). It is annotated `destructiveHint` true, because ending the session and its running work is
+not an additive change: a client that refuses such tools when nobody approves them cannot close a
+session, which then expires 24 hours after it was opened. Two tools run a command the skill
 classes `explicit`, each gated by its description: `ocr` runs only when the person asked for on-screen
 text, and `name_speaker` records only a name the person gave in the conversation, never one inferred from
 a voice, the screen or the words. `speakers` and `name_speaker` take no engine or model path: they use
@@ -128,6 +134,23 @@ readable and verified; L-266). The pixels are the video's own, never scaled.
 `handoff_check` never sees whether an image was looked at: it checks each visual citation's
 `pixels_inspected` declaration. The attached image is what lets an assistant make that declaration
 truthfully.
+
+### `handoff_skeleton`'s check image (since `0.4.1`, #711)
+
+After the envelope's text block, a text block that says what to do with the image, then one `image` block
+(`image/png`, base64): the skill's own check image, the same bytes `skill install` writes
+(`assets/image-check.png`). `handoff check` requires `capabilities.image_check_code` whenever
+`capabilities.image_access` is `verified`: an assistant that can see the image writes exactly the
+characters it shows; one whose client cannot show images leaves `image_access` `unavailable` and the code
+null. No text the server writes holds the code. A failed skeleton carries the envelope alone.
+
+### `handoff_check`'s checked block (since `0.4.1`)
+
+When the command answers `data.valid` true, a second text block follows the envelope's: a sentence, then
+the block exactly as the server wrote it for the command (`` ```vsift-handoff ``, the draft as compact JSON
+on one line, the closing fence). The assistant ends its final message with that block, unchanged; the
+instructions and the description say so. An invalid draft, and a failed check, add nothing. The verdict
+is the command's: the server only hands back what it sent.
 
 ### Reading while it transcribes
 

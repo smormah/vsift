@@ -15,6 +15,8 @@
   (the skill's command policy, which the server follows) and meets [ADR 0033](0033-progress-during-long-transcriptions.md)
   (`job start`, its modes, and reads of an open revision).
 - Amended 2026-12-05 by story Q3b (speaker labels and names over MCP; [below](#amendment-2026-12-05-speaker-labels-and-names-over-mcp-q3b)).
+- Amended 2026-12-14 by story Q14: section 7 and ruling condition 2 (`session_close` deletes nothing); with
+  notes on sections 3, 4 and 5 ([below](#notes-and-amendment-2026-12-14-the-mcp-experience-of-041-q14)).
 - Tracking: story Q3 of `0.4.0` (cut target 2026-12-11). Register entries L-266 to L-269 are proposed in
   section 13; each is added by the pull request that builds what it limits.
 
@@ -136,12 +138,16 @@ server's name in front (Claude Code shows `mcp__vsift__search`).
 | `handoff_skeleton` | `handoff skeleton <session> --question=<q>` | free | A valid handoff that states nothing yet, so no agent builds the JSON from a template (ADR 0038 section 1). |
 | `handoff_check` | `handoff check --session=<s>` | free | The draft is the tool's `draft` argument (a JSON object, at most 128 KiB serialised), written to the child's standard input. |
 | `session_status` | `session status <session>` | free | The first call after a context reset. |
-| `session_close` | `session close <session>` | free | Ends the investigation's own disposable session. |
+| `session_close` | `session close <session>` | free | Ends the investigation's own disposable session. *(Note, 2026-12-14: it deletes nothing; section 7 as amended.)* |
 
 *(Note, 2026-12-05: two tools are added, `speakers` and `name_speaker`; [the Q3b amendment](#amendment-2026-12-05-speaker-labels-and-names-over-mcp-q3b).)*
 
 *(Note, 2026-12-11: `handoff_check` writes the draft to standard input as the one `vsift-handoff` block of a
 report, because `handoff check` reads a report; [the notes of 2026-12-11](#notes-2026-12-11-the-two-fixes-of-040-rc2-q11).)*
+
+*(Note, 2026-12-14: `handoff_skeleton`'s answer attaches the skill's check image, and a valid `handoff_check`
+hands back the block it checked; the instructions say the reply ends with that block;
+[the notes of 2026-12-14](#notes-and-amendment-2026-12-14-the-mcp-experience-of-041-q14).)*
 
 That is the brief's seven operations, plus `job_status` (the progress half of the transcription),
 `handoff_skeleton`, and the two session calls that keep the disposable lifecycle in the agent's hands
@@ -159,7 +165,9 @@ them. The skill stays the full method; the instructions are the part an MCP-only
 **Annotations:** every tool has `openWorldHint` false. `job_status`, `transcript_get`, `search`,
 `ocr_search`, `handoff_skeleton`, `handoff_check` and `session_status` are `readOnlyHint` true;
 `session_close` is `destructiveHint` true; the others write only inside the session. Clients treat
-annotations as hints; the gate is section 7.
+annotations as hints; the gate is section 7. *(Note, 2026-12-14: `destructiveHint` stays true although the
+close deletes nothing: it stops running work and ends the session for good, which is not an additive change;
+section 7 as amended.)*
 
 ### 4. Results and failures
 
@@ -185,6 +193,10 @@ the tool beside the CLI command, in the CLI's one text. The first case is a read
 while a transcription runs: "the suggested job status command (over MCP, the job_status tool)". The
 server still maps nothing; [the notes of 2026-12-11](#notes-2026-12-11-the-two-fixes-of-040-rc2-q11).)*
 
+*(Note, 2026-12-14: beside the envelope, which stays the first content block and `structuredContent`,
+unchanged, `handoff_skeleton` adds the check image and a valid `handoff_check` the block it checked, as
+`frame_get` adds its frames; [the notes of 2026-12-14](#notes-and-amendment-2026-12-14-the-mcp-experience-of-041-q14).)*
+
 ### 5. Frames as images
 
 `frame_get` adds one MCP `image` content block (`image/png`, base64) for each file in `data.files`, after
@@ -200,6 +212,10 @@ not so declared. Attaching the image is what lets an assistant set `pixels_inspe
 the check rests on that declaration, as it does for the skill. The `frame_get` description and the
 server's instructions say the same: set `pixels_inspected` true only for a frame whose image you looked
 at.
+
+*(Note, 2026-12-14, #711: `capabilities.image_check_code`, which `handoff_check` requires when image access is
+`verified`, had no source over MCP. `handoff_skeleton` now attaches the skill's check image; condition 1
+stands; [the notes of 2026-12-14](#notes-and-amendment-2026-12-14-the-mcp-experience-of-041-q14).)*
 
 ### 6. Reading while it transcribes
 
@@ -236,7 +252,9 @@ The server follows the skill's policy (ADR 0022 and ADR 0038):
   `session init-workspace`; and `mcp` itself.
 - **Nothing that installs or downloads is exposed, and nothing deletes anything except the session the
   assistant opened, through `session_close`** (planner's condition 2), which ends that disposable session
-  and removes its data as the skill's `free` `session close` does. Not exposed: `setup configure`,
+  and removes its data as the skill's `free` `session close` does. *(Amended 2026-12-14: `session_close`
+  deletes nothing, and the skill's `session close` never did; this sentence was wrong about the CLI too.
+  Nothing the server exposes deletes anything; [the amendment](#amendment-of-section-7-and-ruling-condition-2-session_close-deletes-nothing).)* Not exposed: `setup configure`,
   `setup configure-model`, `session clean` (every expired session of the root), `job cancel` (it removes
   saved progress) and `ingest --url` (it downloads).
 - **`explicit` commands are absent, except `ocr`** (decision D3). MCP gives the server no proof that the
@@ -384,7 +402,8 @@ in a recording's speech, its on-screen text or a file.
 - **Lifetime:** in-flight children end with the server; a background transcription continues, as from
   a terminal, and its session expires as any disposable session does.
 - **Installs and deletions:** no install or download is exposed; the only deletion is `session_close` of
-  the session the assistant opened (section 7).
+  the session the assistant opened (section 7). *(Amended 2026-12-14: nothing exposed deletes anything;
+  `session_close` ends the session and its files stay until the person's `vsift session clean`.)*
 
 ### 15. Tests (the implementation pull request)
 
@@ -457,7 +476,10 @@ into this record:
    draft's `pixels_inspected` declaration, which the image lets an assistant make truthfully. The
    instructions and `frame_get`'s description say so.
 2. **Section 7:** `session_close` deletes the assistant's own disposable session, and nothing else
-   deletes anything.
+   deletes anything. *(Amended by the planner, 2026-12-14: `session_close` ends the assistant's own
+   session and deletes nothing, and nothing the server exposes deletes anything; the condition's premise,
+   that `session close` deletes, was wrong on every path;
+   [the amendment](#amendment-of-section-7-and-ruling-condition-2-session_close-deletes-nothing).)*
 3. **Sections 2 and 15:** the server reads each child to its exit within the output bounds and a
    deadline, and a test on Windows, Linux and macOS holds that `start_transcription` answers within the
    10 s handshake bound while its runner is still alive.
@@ -729,3 +751,90 @@ refused for its content); `vsift-mcp` unit tests (`a_draft_goes_to_standard_inpu
 (`an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet`, with FFmpeg: the early read,
 `job status`, then a partial read); `navigation_contract` and `job_cli_contract` for the texts and a
 failed job's streams.
+
+## Notes and amendment, 2026-12-14: the MCP experience of 0.4.1 (Q14)
+
+The MCP agent trial on `0.4.0-rc.2` (story Q10) failed: Claude Code passed none of five counted runs and
+Codex was not measurable. The maintainer decided on 2026-12-14 to ship `0.4.0` with no public claim about
+MCP and to fix what the trial found in `0.4.1` ("Ship 0.4.0, fix in 0.4.1"); the planner accepted story
+Q14's design note the same day (`Q14-design-note.md`, outside the repository). This first pull request
+carries three of its four fixes; the fourth, the transcript stream run before the visual index, comes with
+the second pull request and its own note. The notes on sections 3, 4 and 5 change no decision; section 7
+and ruling condition 2 are amended.
+
+**The checked report is the reply (sections 3 and 4).** In four of six Claude Code runs and in the Codex
+pilot, `handoff_check` answered `valid: true` and the assistant's final message was then a prose rewrite,
+not the checked handoff. Nothing in the instructions said what the report is; the skill says it (its
+REPORT state: the reply is the checked report, whole and unchanged), but an MCP-only client never reads
+the skill. Now:
+
+- The instructions and `handoff_check`'s description say that the final message is the assistant's own
+  account followed, at its very end, by exactly one fenced `vsift-handoff` block holding the JSON that
+  `handoff_check` last found valid, unchanged; never a summary or rewrite in its place, and a new check
+  after any change. They also say to set `lifecycle.action` to `closed` before that check when the session
+  will be closed, then to close it.
+- When the command's own verdict, `data.valid`, is true, `handoff_check`'s answer adds one text block after
+  the envelope: a sentence, then the block exactly as the server wrote it for the command (the report of
+  the notes of 2026-12-11). An invalid draft adds nothing.
+
+This is presentation, not a second checker: the verdict stays the CLI's, the envelope and
+`structuredContent` are unchanged, and the block is the server's own construction from what the client
+sent, which has just passed the report-text checks. A CLI member echoing the draft was not chosen: on the
+CLI path the assistant already holds its report, and findings never repeat the draft (SEC-16). Exposing
+`handoff finish` (check and close in one call) was not chosen either: it closes, so it is not additive,
+and it widens the catalogue.
+
+**The check image over MCP (section 5, #711).** The handoff schema requires
+`capabilities.image_check_code` when `image_access` is `verified`: the characters read from the skill's
+check image, whose code exists only in its pixels and in the trial grader's table, so `handoff check`
+checks only its form. No MCP tool showed the image, and `handoff_skeleton` writes `unavailable`, so
+assistants that had seen frames either made a code up (`x` in four runs, `OK` in the pilot) or declared
+their image access `unavailable`, which cost one run its frames gate. Now `handoff_skeleton`'s answer
+adds, after the envelope, a short note and one `image` block: the skill's own check image, the bytes the
+binary already embeds for `skill install` (`vsift_contract::SKILL_FILES`). An assistant that can see it
+writes the code it shows; one whose client cannot show images leaves `unavailable`. The note and every
+other text the server writes never hold the code (`skill_contract.rs`,
+`no_text_of_the_mcp_server_holds_a_check_code`). Condition 1 stands: the check image shows that the client
+puts images before the model; each visual citation's `pixels_inspected` stays the declaration the check
+rests on. The image comes through the same channel as the frames (tool-result images), which tests the
+client better than the skill's file read. The two other ways in #711 were not chosen: an MCP attestation
+(a new value in the handoff schema's closed vocabulary, or a check that knows which frames were sent)
+attests delivery, not sight, which condition 1 rules out; relaxing the requirement on the MCP path would
+give `verified` two meanings and no proof. The handoff schema, `handoff check`, the CLI and the skill do not
+change.
+
+### Amendment of section 7 and ruling condition 2: `session_close` deletes nothing
+
+Section 7 said that `session_close` "ends that disposable session and removes its data as the skill's
+`free` `session close` does", and condition 2 that it "deletes the assistant's own disposable session".
+Neither was true on any path. `session close` asks the session's running jobs to cancel (waiting up to
+10 s, then answering `BUSY` if a runner still holds the session), publishes a closed generation and takes
+the session's jobs off the root's queue (`filesystem_session_store/lifecycle.rs`, `close_session`); the
+files stay until a later `vsift session clean`, which needs the session closed or expired
+(`docs/guide/clean-up-and-uninstall.md` sections 1 and 3; cli-v1: "physical cleanup requires a later
+`clean` invocation; no daemon or secure deletion is promised"). The old sentence was wrong about the CLI
+too. The tool's description repeated it ("This deletes the session's disposable data").
+
+**As amended:** `session_close` runs `session close`: it stops the session's running work and ends the
+session for good (no tool can read it again), and its files stay until the person runs
+`vsift session clean`, which the server never exposes. Nothing the server exposes deletes anything. The
+recording itself is never touched. The description, `mcp-v1.md` and `docs/agents/mcp.md` say so.
+
+**`destructiveHint` stays true.** The MCP specification gives `false` the meaning "only additive
+updates"; a close cancels a running transcription and permanently ends the session's use, which is not
+additive. **For a client that refuses such tools when nobody approves them** (Codex with
+`approval_policy="never"` refused it in the trial's pilot): it cannot close a VSift session over MCP; a
+background transcription it started runs to its end; the session stays open until it expires 24 hours
+after it was opened; and its files stay until `vsift session clean`. That is the client's own policy.
+
+**Not chosen: making it delete.** A close that also removed the session's folder would be a new
+storage-lifecycle operation (removal inside a close, a file another program holds open on Windows, a crash
+part-way), and it would make the MCP close differ from the skill's and the CLI's. Removing a closed
+session's files at close, on every path, is a product question of its own, outside `0.4.1`.
+
+**Tests:** `vsift-mcp` unit tests (`the_skeleton_attaches_the_skill_s_check_image_after_the_envelope`,
+`a_valid_check_hands_back_the_block_it_checked`); `mcp_cli_contract.rs`
+(`session_and_handoff_tools_answer_what_their_commands_answer`: the skeleton's check image equals the
+embedded file, a valid check hands back a block whose JSON is the draft and an invalid one does not, and a
+closed session stays listed until `session clean` removes it; the frozen catalogue with the three new
+descriptions); `skill_contract.rs` (`no_text_of_the_mcp_server_holds_a_check_code`).

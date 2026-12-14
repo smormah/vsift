@@ -14,7 +14,9 @@ works alongside it.
   subtitle file you supplied), and writes only VSift's own disposable sessions. It refuses a network
   share or device path (one that starts with two slashes or backslashes): copy such a recording to a
   local drive first, or run the VSift CLI on it yourself. It never deletes
-  anything but a session the assistant opened, and never your recording.
+  anything, and never touches your recording. When the assistant closes its session (`session_close`),
+  the session ends and its files stay until you run `vsift session clean`
+  ([clean up](../guide/clean-up-and-uninstall.md)).
 - It cannot install or download anything, change your setup, or write files beside your video
   (`vsift <video>` is for you to run).
 - **The transcript can be read while it is being made.** `start_transcription` answers at once; the
@@ -124,7 +126,20 @@ you about, not to run.
 
 The server also gives the assistant a short method when it connects: open the recording, start the
 transcription, read and search while it runs, look at the frames it cites, start the report from
-`handoff_skeleton`, check it with `handoff_check`, and close the session.
+`handoff_skeleton`, check it with `handoff_check`, close the session, and answer you with the checked
+report: its own account, ending with the `vsift-handoff` block that passed the check, unchanged. Since
+`0.4.1` a valid `handoff_check` hands that block back to the assistant for this.
+
+**The check image.** `handoff_skeleton`'s answer also shows VSift's check image, a short code drawn as a
+picture. An assistant that can see it writes that code in its report, which says the frames it cites
+really reached it as images. If your client does not show images to the assistant, the assistant cannot
+read the code and leaves its image access `unavailable`; its report then cannot claim it inspected any
+frame. That is the honest answer, not a fault.
+
+**Closing.** `session_close` is marked as a change that is not merely additive (it stops any transcription
+still running and ends the session for good), so your client may ask you to approve it. A client set to
+refuse such tools when nobody is there to approve them cannot close the session: it then expires 24 hours
+after it was opened, and its files stay until `vsift session clean`.
 
 ## Limits
 

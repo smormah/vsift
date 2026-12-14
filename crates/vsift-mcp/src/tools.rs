@@ -173,8 +173,10 @@ impl ToolName {
         )
     }
 
-    /// Whether the tool deletes anything: only `session_close`, which ends
-    /// the session the assistant opened (ADR 0039 section 7).
+    /// Whether the tool may make a change that is not additive: only
+    /// `session_close`, which stops the session's running work and ends the
+    /// session the assistant opened for good (ADR 0039 section 7, amended
+    /// 2026-12-14: it deletes nothing; the files go at `session clean`).
     #[must_use]
     pub const fn destructive(self) -> bool {
         matches!(self, Self::SessionClose)
@@ -210,6 +212,18 @@ impl ToolName {
     /// Whether the answer's frames are attached as images (section 5).
     pub(crate) const fn attaches_frames(self) -> bool {
         matches!(self, Self::FrameGet)
+    }
+
+    /// Whether the answer attaches the skill's check image (#711): the
+    /// skeleton is where an assistant states its image access.
+    pub(crate) const fn attaches_check_image(self) -> bool {
+        matches!(self, Self::HandoffSkeleton)
+    }
+
+    /// Whether a valid answer hands back the block it checked, for the
+    /// assistant to end its reply with.
+    pub(crate) const fn returns_checked_block(self) -> bool {
+        matches!(self, Self::HandoffCheck)
     }
 
     /// The description an assistant reads: when to use the tool, what it
@@ -317,7 +331,10 @@ impl ToolName {
             Self::HandoffSkeleton => {
                 "Get a valid handoff report that states nothing yet, with the session's ids filled in, \
                  for the person's question (one line, at most 500 characters). Fill it in instead of \
-                 writing the JSON from scratch, then check it with handoff_check. Read-only."
+                 writing the JSON from scratch, then check it with handoff_check. The answer also shows \
+                 VSift's check image: if you can see it, set capabilities.image_access to verified and \
+                 capabilities.image_check_code to exactly the characters it shows; if you cannot see \
+                 it, leave image_access unavailable. Read-only."
             }
             Self::HandoffCheck => {
                 "Check a draft handoff (draft: the handoff JSON object, as handoff_skeleton gives it in \
@@ -326,17 +343,22 @@ impl ToolName {
                  evidence needs a citation whose pixels_inspected is true. It checks the JSON as the \
                  report's vsift-handoff block, so a finding's line is that block's line; the prose you \
                  write around the block is not checked, so keep local paths, links and hidden characters \
-                 out of it too. Fix what it reports and check again before you give the report to the \
-                 person. Read-only."
+                 out of it too. image_check_code is the code shown in the check image that \
+                 handoff_skeleton attaches. Fix what it reports and check again. When the draft is \
+                 valid, the answer gives the exact block it checked: end your final message with that \
+                 block, unchanged, after your own account of the findings, never a summary or a \
+                 rewrite in its place; check again after any change. Read-only."
             }
             Self::SessionStatus => {
                 "The session's state, its source, its transcript revisions and its jobs. Call it first \
                  after a context reset to find your place again. Read-only."
             }
             Self::SessionClose => {
-                "Close the session you opened with open_recording when the investigation is done. This \
-                 deletes the session's disposable data (never the recording itself). Close only your \
-                 own session."
+                "Close the session you opened with open_recording when the investigation is done, \
+                 after handoff_check found your report valid. Closing stops any transcription still \
+                 running in it and ends the session for good: no tool can read it again. Its files \
+                 stay on the disk until the person runs vsift session clean; the recording itself is \
+                 never touched. Close only your own session."
             }
         }
     }
@@ -522,6 +544,16 @@ pub(crate) enum Refusal {
 }
 
 impl Refusal {
+    /// Every refusal.
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Schema,
+        Self::RelativePath,
+        Self::NotLocalPath,
+        Self::NulCharacter,
+        Self::DraftTooLarge,
+        Self::SpeakerRangeTooLong,
+    ];
+
     /// The fixed remediation the failure carries.
     pub(crate) const fn remediation(self) -> &'static str {
         match self {

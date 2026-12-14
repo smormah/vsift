@@ -6346,7 +6346,7 @@ arrived.**
 - **Evidence:** `crates/vsift-mcp/src/tools.rs` (`draft_report`); `crates/vsift-contract/src/handoff/report_text.rs`; `mcp_cli_contract.rs` (`session_and_handoff_tools_answer_what_their_commands_answer`).
 - **Impact: low by the rubric:** the JSON carries every claim and citation the check is for; the tool's description tells the assistant to keep local paths, links and hidden characters out of its prose too.
 - **Why:** the server sees only the tool's arguments, and the `draft` member is an object (MCP contract 1); taking report text instead would change its type (contract 2).
-- **Mitigation:** the `handoff_check` description and `mcp-v1.md` say what is checked.
+- **Mitigation:** the `handoff_check` description and `mcp-v1.md` say what is checked. Since `0.4.1` (story Q14) a valid `handoff_check` hands back the exact block it checked, and the instructions say the reply ends with it unchanged, so the checked JSON is what reaches the person.
 - **Next step:** if a later contract takes the report text, check it whole.
 - **Owner:** unscheduled. **Issue:** #703. **Status:** open. **Review:** pending.
 
