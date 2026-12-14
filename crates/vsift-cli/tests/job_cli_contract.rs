@@ -1253,10 +1253,11 @@ fn job_start_hands_a_watched_job_to_a_background_runner() -> TestResult {
     assert_eq!(status["data"]["state"], "failed", "{status}");
     assert_eq!(status["data"]["failure"]["code"], "MISSING_CAPABILITY");
     let streams = status["data"]["streams"].as_array().ok_or("no streams")?;
-    // The visual stream runs first (D6) and failed before it analysed anything:
-    // the transcript never started, and is listed as not started (#704).
+    // The transcript runs first (D6, amended 2026-12-14) and failed before it
+    // had a job: the visual stream never started, and both are listed as not
+    // started (#704), in the order they run.
     assert_eq!(streams.len(), 2);
-    for (stream, name) in streams.iter().zip(["visual", "transcript"]) {
+    for (stream, name) in streams.iter().zip(["transcript", "visual"]) {
         assert_eq!(stream["stream"], name);
         assert_eq!(stream["state"], "not_started");
         assert_eq!(stream["job_id"], Value::Null);

@@ -5,6 +5,8 @@
   coordinator's on the maintainer's behalf. The implementation lands in five pull requests (section 11);
   until each lands, what it describes is a plan, not a feature.
 - Date: 2026-10-21
+- Amended: 2026-12-14 by story Q14: D6's order. The transcript runs before the visual index, and a resumed job
+  adopts a transcript an earlier run sealed ([the amendment of that date](#amendment-2026-12-14-the-transcript-before-the-visual-index-041-q14)).
 - Refines: [ADR 0017](0017-local-asr-through-whisper-cpp.md) (a revision appears only when a run ends),
   [ADR 0020](0020-recoverable-jobs-and-durable-publication.md) (jobs, checkpoints and the commit),
   [ADR 0021](0021-worker-and-batch-host.md) (progress events, admission, the worker's steps) and
@@ -214,7 +216,8 @@ tells agents: when the user names a moment, start with that window.
   (in the watched and queued modes) with its `job_id`. A `prepare` job tracks one sub-job a stream; the
   audio stream is an ordinary retranscribe job, so its checkpoints, resume and the worker's step mapping
   do not change. It is resumed and cancelled like any job.
-- **Order (D6): visual windows first, then audio, then on-screen text when asked.** Visual analysis runs
+- **Order (D6): visual windows first, then audio, then on-screen text when asked.** *(Amended 2026-12-14:
+  the audio runs first, then the visual windows; see [the amendment of that date](#amendment-2026-12-14-the-transcript-before-the-visual-index-041-q14).)* Visual analysis runs
   at about 29 to 67 media seconds a second, so 90 minutes take a few minutes; after it, `candidates` over
   the session is a warm read (no tool, no admission) for the whole transcription. Visual windows are
   published through the existing index revisions, a batch about every ten windows or 15 s, which keeps a
@@ -526,7 +529,7 @@ quick and watched modes, D4 and the skill.
 
 The fourth pull request implements section 4 (`--first`, D5) and the visual stream of section 5 (D6). A
 `prepare` job now runs three streams, in the order of `PrepareStream::ALL`: `first` (only with a window),
-`visual`, `transcript`.
+`visual`, `transcript` (since `0.4.1`, `first`, `transcript`, `visual`: [the amendment of 2026-12-14](#amendment-2026-12-14-the-transcript-before-the-visual-index-041-q14)).
 
 - **The first window.** `job start --first <from_us>:<to_us>` (at most `MAX_FIRST_WINDOW_MICROS`, 30
   minutes, which also bounds what is held for reuse); the window is part of the `prepare` job's identity and
@@ -646,6 +649,9 @@ All are taken (2026-10-21):
 - **D5** `--first` as one job that recognises the window once. *The moment you asked about comes first,
   with no extra work.*
 - **D6** Visual windows first, and the visual stream in 0.3.0. *Candidates are ready within minutes.*
+  *(Amended 2026-12-14 on the maintainer's 0.4.1 decision: the transcript first, then the visual windows.
+  The transcript is readable within about half a minute; candidates are ready once it seals. See
+  [the amendment of that date](#amendment-2026-12-14-the-transcript-before-the-visual-index-041-q14).)*
 - **D7** Publication at most every ~10 s, at most 64 parts a revision. *Fresh enough to follow, within
   the storage bounds.*
 - **D8** The estimate from the cumulative measured speed. *A steady estimate, labelled as one.*
@@ -802,3 +808,50 @@ machine's speed before the first run, because the speed that matters is the mode
 - **What a caller sees.** With the larger model a recording of three to ten minutes now runs watched: `job start` answers at
   once and the transcript is published as it goes, where it used to keep the caller waiting several minutes. The help text,
   the contract and the skill say so; the skill's change moves the agent-trial freeze for the skill.
+
+## Amendment, 2026-12-14: the transcript before the visual index (`0.4.1`, Q14)
+
+**Why.** The MCP agent trial on `0.4.0-rc.2` (2026-12-14) measured what D6 costs an assistant. On its 25-minute
+recording M-01, on the development machine, the visual stream took about 81 s, so the transcript stream started at
+about 81 s and its first part was readable at about 109 s. Assistants that read early were refused for close to two
+minutes, and some gave up there ([L-285](../planning/known-limits.md#l-285)). The maintainer's decision for `0.4.1`
+(2026-12-14) is that the transcript starts, and becomes readable, sooner. D6 was the coordinator's decision on the
+maintainer's behalf; D4 (one admission unit left free) is the maintainer's and stays.
+
+**What changes.**
+
+- **The order.** `PrepareStream::ALL` is `first`, `transcript`, `visual`, in every mode: the first window when one is
+  named (D5), then the whole transcript, then the visual index. The streams stay sequential, so the peak load and the
+  total work are what they were, and a watched recognition still leaves one unit free (D4). On M-01 the first part is
+  readable about 28 s after the transcript stream starts, where it was about 109 s after the job started. The visual
+  index takes as long as before, but starts when the transcript seals, so `candidates` stays a cold read (it analyses
+  the windows it needs, at most 30 a call, in the unit the recognition leaves free) until then. Over MCP nothing reads
+  the index: `candidates` is not a tool, and `frame_get` by time does not use it.
+- **The resume rule.** A transcript stream's job derives from the revision it builds on, so once the transcript has
+  sealed, running the stream again on a resume would be new work: a second whole transcription. `run_prepare` reads
+  the job's progress record once, before any stream runs, and adopts a `first` or `transcript` stream whose job the
+  record names and that the job store records as a retranscription of that stream's range that succeeded, with its
+  commit in the manifest chain (`sealed_stream`). The record is only a pointer; the job store and the chain decide. A
+  missing or damaged record, or a job that does not prove the seal, runs the stream again: it costs time, never a wrong
+  answer. An adopted transcript answers with its commit as a retry of its operation would (`replayed`). The visual
+  stream is never adopted; a resume analyses only the windows still missing, as before.
+- **A stop after the seal.** A cancel or a `session close` during the visual stream now leaves the sealed transcript
+  behind (the streams that committed before the request stand). A visual stop that a retry cannot get past fails the
+  job with the transcript sealed and readable ([L-289](../planning/known-limits.md#l-289)).
+- **`vsift watch`.** The transcript files grow from the start of the run; the screen changes and their frames are
+  written when the visual stream ends, now after the transcription ([ADR 0037](0037-vsift-video-the-action.md), note
+  of 2026-12-14).
+- **Texts.** The early read's remediation (`TRANSCRIPT_RUNNING_REMEDIATION`) says the transcript starts at once and
+  names `published_until_us` as the sign to read again; the MCP descriptions of `start_transcription` and
+  `job_status` and the server's instructions say the same ([ADR 0039](0039-a-thin-mcp-server.md), notes of
+  2026-12-14); the skill's `resume.md` no longer says the video is indexed first, so the P14 agent-trial freeze is
+  renewed. The schemas do not change: the stream identifiers, states and members are the same; only the order of
+  `streams[]` and of the work changes.
+- **Tests.** The domain order; the application's order of streams, the adoption of a sealed transcript and of a sealed
+  first window, and the twin that runs the stream again without proof (no record, a commit not in the chain, another
+  range); `engine_jobs` and `job_cli_contract` list the streams in the new order; opt-in with `FFmpeg`
+  (`engine_growth`): the early read names the job until the transcript publishes while the visual stream is
+  `not_started`, a first window, a source without video, and a job stopped while it indexes that resumes without
+  recognising anything again; and over `vsift mcp` (`mcp_transcript_first`, opt-in, run by the nightly workflow
+  beside `engine_growth`), `job_status` shows the transcript published and the visual stream not begun while
+  `transcript_get` and `search` answer partial.

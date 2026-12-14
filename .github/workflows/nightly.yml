@@ -169,9 +169,12 @@ jobs:
       # because this test crate's features are refused in a release build. Since
       # 0.4.0-rc.2 (#704) the step also runs `engine_growth`: reads while a
       # transcription publishes, the `prepare` job's streams and the early read
-      # (ADR 0033), on the same FFmpeg and stand-in recogniser. The step takes
-      # about a minute (FFmpeg's install included); 15 minutes ends a hung test
-      # long before the job's own limit (run 48689235750 waited 72 minutes).
+      # (ADR 0033), on the same FFmpeg and stand-in recogniser. Since 0.4.1 (Q14)
+      # it also runs `mcp_transcript_first`: an assistant over `vsift mcp` reads
+      # the transcript of a watched run before the video is indexed. The step
+      # takes a few minutes (FFmpeg's install and the CLI's test build included);
+      # 15 minutes ends a hung test long before the job's own limit (run
+      # 48689235750 waited 72 minutes).
       - name: Run vsift <video> on real FFmpeg (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 15
@@ -179,6 +182,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends ffmpeg
           cargo test --locked -p vsift --test engine_watch --test engine_growth -- --ignored
+          cargo test --locked -p vsift-cli --test mcp_transcript_first -- --ignored
 
       # Saved from `main` only, once a night per system, for the pull requests
       # to restore. A run whose tests failed still saves what it compiled.

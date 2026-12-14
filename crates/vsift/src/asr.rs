@@ -719,8 +719,9 @@ impl Engine {
     }
 
     /// The committed result of a succeeded job, returned again without
-    /// running or committing anything.
-    fn replayed(
+    /// running or committing anything: for a retry with its operation id, and
+    /// for a `prepare` job that adopts the transcript an earlier run sealed.
+    pub(crate) fn replayed(
         &self,
         store: &FilesystemSessionStore,
         requested: Option<TimeRange>,

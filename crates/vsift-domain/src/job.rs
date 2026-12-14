@@ -268,16 +268,19 @@ pub enum PrepareStream {
     /// a range retranscription on the whole run's chunk grid, sealed at once,
     /// whose chunks the whole transcript then reuses.
     FirstWindow,
-    /// The visual-candidate index of the whole source (D6), published in
-    /// batches of windows.
-    Visual,
-    /// The transcript: a whole-source retranscription.
+    /// The transcript: a whole-source retranscription, run before the
+    /// visual index so that a watched run's transcript is readable early
+    /// (D6, amended 2026-12-14).
     Transcript,
+    /// The visual-candidate index of the whole source (D6), published in
+    /// batches of windows, once the transcript is sealed.
+    Visual,
 }
 
 impl PrepareStream {
-    /// Every stream, in the order a `prepare` job runs them.
-    pub const ALL: [Self; 3] = [Self::FirstWindow, Self::Visual, Self::Transcript];
+    /// Every stream, in the order a `prepare` job runs them: the first
+    /// window, the transcript, then the visual index.
+    pub const ALL: [Self; 3] = [Self::FirstWindow, Self::Transcript, Self::Visual];
 
     /// Stable lowercase identifier used in stored records and contracts.
     #[must_use]
@@ -405,6 +408,15 @@ mod tests {
         for stream in PrepareStream::ALL {
             assert_eq!(PrepareStream::parse(stream.identifier()), Some(stream));
         }
+        // The transcript before the visual index (D6, amended 2026-12-14).
+        assert_eq!(
+            PrepareStream::ALL,
+            [
+                PrepareStream::FirstWindow,
+                PrepareStream::Transcript,
+                PrepareStream::Visual
+            ]
+        );
         assert_eq!(JobKind::parse("prepare"), Some(JobKind::Prepare));
         assert_eq!(JobMode::parse("queued"), Some(JobMode::Queued));
         assert_eq!(JobMode::parse("batch"), None);

@@ -584,7 +584,9 @@ A job waiting in the root's queue is reported as waiting; its place in the queue
 remediations also say that the read was early, not wrong (the code's `retryable` is false and cannot say
 so), that a watched run starts the transcript after the visual index (and any first window), and, for an
 assistant over MCP, that the `job_status` tool runs the suggested command; read again once the job's
-`transcript` stream runs or the job ends. Code, `retryable`, message and command are unchanged. A malformed
+`transcript` stream runs or the job ends. **Since `0.4.1`** the running remediation says instead that a
+watched run starts the transcript at once (after any first window) and publishes it in parts, and to read
+again once the `transcript` stream shows `published_until_us` or the job ends. Code, `retryable`, message and command are unchanged. A malformed
 `--revision` is a parse error. `transcript get` never runs a provider. With `--events
 jsonl` the page is streamed as one evidence event per segment followed by one
 terminal event (below). Since `0.2.1` the page also takes `--view brief` ("Views of a
@@ -1460,7 +1462,9 @@ vsift job status job_0123456789abcdef0123456789abcdef --json
 
 `--mode quick|watched` overrides the choice.
 
-**Its steps, in order (the `streams` of `job status`):**
+**Its steps, in order (the `streams` of `job status`).** **Changed in `0.4.1` (ADR 0033, D6 amended
+2026-12-14):** the transcript runs before the visual index, so a watched run's transcript is readable
+within about half a minute; until `0.4.0` the order was `first`, `visual`, `transcript`.
 
 1. **`first`**, with `--first <from_us>:<to_us>` (at most 30 minutes; an empty, reversed or
    longer window is a `parse` failure): the range the caller named, widened to whole chunks of
@@ -1468,17 +1472,25 @@ vsift job status job_0123456789abcdef0123456789abcdef --json
    that reaches its end) and retranscribed as a range, sealed at once as a revision of its own,
    whose id is in that stream's job's result. Its chunks' answers are kept in the runner's memory
    for the whole transcript (D5).
-2. **`visual`**: the source's visual-candidate index, analysed in batches of 10 windows (10
-   minutes of video), each committed as an index revision, until every window is indexed;
-   `candidates` is then a warm read. A source without video skips it (`state` `skipped`). It has
-   no job of its own: its `state` is `running` while the runner works on it, `succeeded` once every
-   window is indexed, and the `prepare` job's otherwise; a resume analyses only the windows still
-   missing. Its `media` counts windows of video (`published_until_us` is how far it is indexed).
-3. **`transcript`**: the whole-source retranscription. It takes the first window's answers for
+2. **`transcript`**: the whole-source retranscription. It takes the first window's answers for
    the chunks with the same window instead of recognising them again (`outcome.job.chunks_reused`
    counts them), so its revision is the one a run without `--first` makes. While it runs, a read of
    the window names the first window's revision in `pending_covered_by` for what it has not
    published yet.
+3. **`visual`**: the source's visual-candidate index, analysed in batches of 10 windows (10
+   minutes of video), each committed as an index revision, until every window is indexed;
+   `candidates` is then a warm read (before that, `candidates` analyses the windows it needs
+   itself). A source without video skips it (`state` `skipped`). It has
+   no job of its own: its `state` is `running` while the runner works on it, `succeeded` once every
+   window is indexed, and the `prepare` job's otherwise; a resume analyses only the windows still
+   missing. Its `media` counts windows of video (`published_until_us` is how far it is indexed).
+
+**A resume does not transcribe again** (since `0.4.1`). A `first` or `transcript` stream that an
+earlier run of the same job sealed is taken as it is: the job's progress record names the stream's
+job, and the job store and the manifest chain confirm that it succeeded and its commit landed.
+Without that proof the stream runs again. A visual stream that fails for a reason a retry cannot
+get past fails the job with the transcript sealed and readable
+([L-289](../planning/known-limits.md#l-289)).
 
 The job derives from the session, the mode, the first window and the sealed revision it starts
 from: asked again while it runs, `job start` finds it
@@ -1514,7 +1526,7 @@ call fails (below); the job waits for `job resume`, which runs it in the foregro
 
 **Following it.** `job status` of a `prepare` job adds `request.mode` and `streams`, one
 entry for each stream the job runs, in the order it runs them (`first` only when one was asked for,
-then `visual`, then `transcript`). **Changed in `0.4.0-rc.2` (#704):** every one is listed from the
+then `transcript`, then `visual`; until `0.4.0`, `visual` before `transcript`). **Changed in `0.4.0-rc.2` (#704):** every one is listed from the
 start; a stream not begun yet is `not_started`, with `job_id`, `stage`, the chunk counts,
 `published_until_us` and `media` all `null`, so a reader sees what runs before the transcript. A job that
 failed or was cancelled before a stream began lists that stream as `not_started` too. Until `0.4.0-rc.1`

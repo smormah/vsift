@@ -31,7 +31,7 @@
   },
   {
     "name": "start_transcription",
-    "description": "Start transcribing the whole recording in the background. It answers at once with the prepare job's id (data.job.job_id); it never waits for the transcript. While it runs, read and search what is already transcribed with transcript_get and search (the answer is partial and says what is still pending), and follow its progress with job_status. In the default watched mode the transcript starts after the video's visual index, which can take minutes on a long recording; until its first part is published a read is refused naming the job: call job_status and read again once its transcript stream is running. first_from_us and first_to_us (at most 30 minutes apart) transcribe the moment the person asked about first. mode queued waits its turn behind other recordings. Call it once per session.",
+    "description": "Start transcribing the whole recording in the background. It answers at once with the prepare job's id (data.job.job_id); it never waits for the transcript. While it runs, read and search what is already transcribed with transcript_get and search (the answer is partial and says what is still pending), and follow its progress with job_status. In the default watched mode the transcript runs first and is published in parts as it goes; until its first part is published a read is refused naming the job: call job_status and read again once its transcript stream shows published_until_us. The video's visual index is built after the transcript. first_from_us and first_to_us (at most 30 minutes apart) transcribe the moment the person asked about first. mode queued waits its turn behind other recordings. Call it once per session.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -72,7 +72,7 @@
   },
   {
     "name": "job_status",
-    "description": "How far a transcription job is: its state, how much of the recording is published (published_until_us), the speed and an estimate of the time left. data.streams lists the job's steps in the order they run (first, visual, transcript); the transcript stream is not_started until the steps before it end. Read-only. Poll it at a modest pace; there are no progress notifications.",
+    "description": "How far a transcription job is: its state, how much of the recording is published (published_until_us), the speed and an estimate of the time left. data.streams lists the job's steps in the order they run (first, transcript, visual); a stream is not_started until the steps before it end. Read-only. Poll it at a modest pace; there are no progress notifications.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

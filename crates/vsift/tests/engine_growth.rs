@@ -458,12 +458,13 @@ async fn a_watched_job_reports_its_progress_while_it_publishes() -> TestResult {
     let status = other.job_status(&job)?;
     assert!(status.live());
     assert_eq!(status.mode(), Some(JobMode::Watched));
-    // The video was indexed first (D6); the transcript runs.
-    let [visual, stream] = status.streams() else {
+    // The transcript runs first (D6, amended 2026-12-14); the video is
+    // indexed after it, so its stream has not begun.
+    let [stream, visual] = status.streams() else {
         return Err("not two streams".into());
     };
     assert_eq!(visual.stream(), PrepareStream::Visual);
-    assert_eq!(visual.state(), Some(JobState::Succeeded));
+    assert_eq!(visual.state(), None, "the visual stream is not_started");
     assert_eq!(stream.stream(), PrepareStream::Transcript);
     assert!(stream.live());
     assert_eq!(stream.state(), Some(JobState::Running));
@@ -481,9 +482,11 @@ async fn a_watched_job_reports_its_progress_while_it_publishes() -> TestResult {
     assert_eq!(report.status().state(), JobState::Succeeded);
     assert_eq!(report.outcome().revision().state(), RevisionState::Sealed);
     let status = other.job_status(&job)?;
-    assert_eq!(
-        status.streams().last().and_then(vsift::StreamStatus::state),
-        Some(JobState::Succeeded)
+    assert!(
+        status
+            .streams()
+            .iter()
+            .all(|stream| stream.state() == Some(JobState::Succeeded))
     );
     let again = other.job_start(&request)?;
     assert_eq!(again.start(), JobStartState::Done);
@@ -491,42 +494,55 @@ async fn a_watched_job_reports_its_progress_while_it_publishes() -> TestResult {
     Ok(())
 }
 
-/// A progress observer that holds the runner at the visual stream's first
-/// report until the test lets it go. An observer must not block (it runs on
-/// the runner's own task); this one does on purpose, only here, to stop the
-/// runner at the one moment an assistant met in the MCP trial (#704): the
-/// `prepare` job live, its visual stream begun, its transcript not.
+/// A progress observer that holds the runner at its first report (of `stage`,
+/// when one is given) until the test lets it go. An observer must not block (it runs on the runner's own
+/// task); this one does on purpose, only here, to stop the runner at the
+/// moment an assistant met in the MCP trial (#704): the `prepare` job live
+/// and its transcript stream begun, with nothing published yet.
 ///
 /// The wait is made off the runtime ([`wait_off_the_runtime`]): a plain sleep
 /// on the worker stalled the test's own timers at times, so the test waited
 /// forever (nightly run 48689235750 hung its step; locally one run in five).
 #[derive(Clone, Default)]
-struct VisualHold {
+struct ReportHold {
+    stage: Option<ProgressStage>,
     reached: Arc<AtomicBool>,
     released: Arc<AtomicBool>,
 }
 
-impl VisualHold {
+impl ReportHold {
+    /// Holds at the first report of `stage`.
+    fn at(stage: ProgressStage) -> Self {
+        Self {
+            stage: Some(stage),
+            ..Self::default()
+        }
+    }
+
     fn observer(&self) -> ProgressObserver {
         let (reached, released) = (Arc::clone(&self.reached), Arc::clone(&self.released));
+        let stage = self.stage;
         ProgressObserver::new(move |progress: &JobProgress| {
-            if progress.update.stage == ProgressStage::AnalysingVideo {
-                reached.store(true, Ordering::SeqCst);
-                wait_off_the_runtime(|| {
-                    while !released.load(Ordering::SeqCst) {
-                        std::thread::sleep(Duration::from_millis(10));
-                    }
-                });
+            if released.load(Ordering::SeqCst)
+                || stage.is_some_and(|stage| stage != progress.update.stage)
+            {
+                return;
             }
+            reached.store(true, Ordering::SeqCst);
+            wait_off_the_runtime(|| {
+                while !released.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            });
         })
     }
 
-    /// Waits, a minute at most, until the runner holds at the visual stream.
+    /// Waits, a minute at most, until the runner holds at its first report.
     async fn until_reached(&self) -> TestResult {
         let deadline = Instant::now() + Duration::from_secs(60);
         while !self.reached.load(Ordering::SeqCst) {
             if Instant::now() > deadline {
-                return Err("the run never reached the visual stream".into());
+                return Err("the run never reported anything".into());
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -560,15 +576,17 @@ fn wait_off_the_runtime(wait: impl FnOnce()) {
     }
 }
 
-/// #704 (ADR 0033 section 6, ADR 0039 section 6): what an assistant meets
-/// when it reads early. While a watched `prepare` job indexes the video, the
+/// #704 (ADR 0033 section 6, ADR 0039 section 6) and Q14: what an assistant
+/// meets when it reads early. A watched `prepare` job runs its transcript
+/// first (D6, amended 2026-12-14). Before its first part is published, the
 /// read and the search are refused naming the running job, and `job status`
-/// lists the transcript stream as not begun after the visual stream that runs;
+/// lists the transcript running and the visual stream not begun after it;
 /// once the transcript publishes, the same read answers partial, with what is
-/// pending, and `job status` shows the transcript running and published.
+/// pending, and `job status` shows the transcript published while the video
+/// is still not indexed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires FFmpeg and FFprobe on PATH"]
-async fn an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet() -> TestResult {
+async fn an_early_read_names_the_job_until_the_transcript_publishes() -> TestResult {
     let root = OwnedRoot::new()?;
     let recogniser = HeldRecogniser::default();
     let runner = Arc::new(engine(&root, &recogniser));
@@ -580,7 +598,7 @@ async fn an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet(
         first: None,
     })?;
     let job = plan.job_id().clone();
-    let hold = VisualHold::default();
+    let hold = ReportHold::default();
     let _let_go = LetGo(vec![
         Arc::clone(&hold.released),
         Arc::clone(&recogniser.released),
@@ -623,22 +641,22 @@ async fn an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet(
         .err()
         .ok_or("a search found a transcript before one was published")?;
     assert_eq!(searched, early);
-    // `job status`: the visual stream runs, and the transcript is listed after
-    // it, not begun.
+    // `job status`: the transcript runs, nothing of it published, and the
+    // visual stream is listed after it, not begun.
     let status = reader.job_status(&job)?;
     assert!(status.live());
-    let [visual, transcript] = status.streams() else {
+    let [transcript, visual] = status.streams() else {
         return Err("not two streams".into());
     };
-    assert_eq!(visual.stream(), PrepareStream::Visual);
-    assert_eq!(visual.state(), Some(JobState::Running));
     assert_eq!(transcript.stream(), PrepareStream::Transcript);
-    assert_eq!(transcript.state(), None, "the transcript is not_started");
-    assert_eq!(transcript.job_id(), None);
+    assert_eq!(transcript.state(), Some(JobState::Running));
     assert_eq!(transcript.published_until_us(), None);
-    assert!(transcript.media().is_none());
+    assert_eq!(visual.stream(), PrepareStream::Visual);
+    assert_eq!(visual.state(), None, "the visual stream is not_started");
+    assert_eq!(visual.job_id(), None);
+    assert!(visual.media().is_none());
 
-    // The visual index ends; the transcript publishes until its held chunk.
+    // The runner goes on; the transcript publishes until its held chunk.
     hold.released.store(true, Ordering::SeqCst);
     until_held(&recogniser).await?;
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -657,10 +675,14 @@ async fn an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet(
     // The runner records its progress at most once a second.
     tokio::time::sleep(vsift::PROGRESS_RECORD_INTERVAL * 2).await;
     let status = reader.job_status(&job)?;
-    let [visual, transcript] = status.streams() else {
+    let [transcript, visual] = status.streams() else {
         return Err("not two streams".into());
     };
-    assert_eq!(visual.state(), Some(JobState::Succeeded));
+    assert_eq!(
+        visual.state(),
+        None,
+        "the video is indexed after the transcript"
+    );
     assert_eq!(transcript.state(), Some(JobState::Running));
     assert!(transcript.job_id().is_some());
     assert!(
@@ -734,10 +756,89 @@ async fn session_close_stops_a_running_prepare_job() -> TestResult {
     Ok(())
 }
 
-/// ADR 0033 D5 and D6: a watched job with a first window seals that window as
-/// a revision of its own before anything else, then indexes the video (so
-/// `candidates` is a warm read), then transcribes the whole source, taking the
-/// window's chunk from the first run instead of recognising it again; a read of
+/// A recording of about 11 minutes and 20 seconds: longer than one batch of
+/// the visual stream ([`vsift::VISUAL_BATCH_WINDOWS`] windows of a minute), so
+/// a run can be stopped between two batches.
+fn longer_clip(root: &OwnedRoot) -> Built<PathBuf> {
+    let clip = root.path("longer.mp4");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-n", "-stream_loop", "33", "-i"])
+        .arg(fixture("F05-speech.mp4"))
+        .args(["-c", "copy"])
+        .arg(&clip)
+        .stdin(Stdio::null())
+        .status()?;
+    if !status.success() {
+        return Err("ffmpeg could not build the longer clip".into());
+    }
+    Ok(clip)
+}
+
+/// Q14 (ADR 0033 D6, amended 2026-12-14): a watched job stopped while it
+/// indexes the video, after its transcript sealed, resumes without
+/// transcribing again. It adopts the sealed transcript, answers with its
+/// commit, and indexes only what is missing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires FFmpeg and FFprobe on PATH"]
+async fn a_job_stopped_while_it_indexes_resumes_without_transcribing_again() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let recogniser = HeldRecogniser::default();
+    recogniser.released.store(true, Ordering::SeqCst);
+    let runner = Arc::new(engine(&root, &recogniser));
+    let clip = longer_clip(&root)?;
+    let session_id = session(&runner, &clip).await?;
+    let plan = runner.job_start(&JobStartRequest {
+        session: session_id.clone(),
+        mode: Some(JobMode::Watched),
+        first: None,
+    })?;
+    let job = plan.job_id().clone();
+    let hold = ReportHold::at(ProgressStage::AnalysingVideo);
+    let _let_go = LetGo(vec![Arc::clone(&hold.released)]);
+    let stop = Cancellation::new();
+    let running = {
+        let runner = Arc::clone(&runner);
+        let request = JobResumeRequest {
+            progress: hold.observer(),
+            cancellation: stop.clone(),
+            ..resumed(&job)
+        };
+        tokio::spawn(async move { runner.job_resume(request).await })
+    };
+    // The first batch of windows is indexed: the transcript sealed before it.
+    hold.until_reached().await?;
+    let heard = recogniser.calls.load(Ordering::SeqCst);
+    assert!(heard > 0, "the transcript ran before the video was indexed");
+    stop.cancel();
+    hold.released.store(true, Ordering::SeqCst);
+    // The stop answers the visual stream's own error; the job is resumable.
+    let stopped = running.await?;
+    assert!(stopped.is_err(), "the stopped run answered a report");
+    assert_eq!(runner.job_status(&job)?.state(), JobState::Interrupted);
+
+    let report = runner.job_resume(resumed(&job)).await?;
+    assert_eq!(report.status().state(), JobState::Succeeded);
+    assert_eq!(
+        recogniser.calls.load(Ordering::SeqCst),
+        heard,
+        "the resume recognised nothing again"
+    );
+    assert!(report.outcome().job().replayed());
+    assert_eq!(report.outcome().revision().state(), RevisionState::Sealed);
+    assert!(
+        report
+            .status()
+            .streams()
+            .iter()
+            .all(|stream| stream.state() == Some(JobState::Succeeded))
+    );
+    Ok(())
+}
+
+/// ADR 0033 D5 and D6 (amended 2026-12-14): a watched job with a first window
+/// seals that window as a revision of its own before anything else, then
+/// transcribes the whole source, taking the window's chunk from the first run
+/// instead of recognising it again, and indexes the video last; a read of
 /// the window while the whole run holds names the window's revision for what
 /// is still pending.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -776,25 +877,10 @@ async fn a_first_window_is_transcribed_first_and_heard_once() -> TestResult {
         reported,
         [
             (PrepareStream::FirstWindow, Some(JobState::Succeeded)),
-            (PrepareStream::Visual, Some(JobState::Succeeded)),
             (PrepareStream::Transcript, Some(JobState::Running)),
+            (PrepareStream::Visual, None),
         ]
     );
-    // The whole index is there: candidates analyse nothing.
-    let warm = other
-        .candidates(vsift::CandidatesRequest {
-            session: session_id.clone(),
-            range: vsift::CandidatesRange {
-                from_micros: 0,
-                to_micros: 140_000_000,
-            },
-            limit: Some(5),
-            cursor: None,
-            omission: vsift::CandidateOmission::Nothing,
-            cancellation: Cancellation::new(),
-        })
-        .await?;
-    assert_eq!(warm.analysed_now(), 0);
     // The window is read from the open whole run, and what it has not
     // published yet is covered by the window's own sealed revision.
     let window = other.transcript(TranscriptQuery {
@@ -852,8 +938,8 @@ async fn a_source_without_video_skips_the_visual_stream() -> TestResult {
     assert_eq!(
         phases,
         [
-            (PrepareStream::Visual, vsift::StreamPhase::Skipped),
             (PrepareStream::Transcript, vsift::StreamPhase::Done),
+            (PrepareStream::Visual, vsift::StreamPhase::Skipped),
         ]
     );
     Ok(())

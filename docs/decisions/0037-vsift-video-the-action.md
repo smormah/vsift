@@ -37,7 +37,8 @@ What exists (checked on 2026-10-27 in `main` at `f099ed5f`, by reading):
   its content: the source id is `src_sha256_` and the video's SHA-256 (`cli-v1.md`, identities).
 - **The `prepare` job** (ADR 0033, `crates/vsift/src/prepare.rs`) runs the visual stream first (the
   visual-candidate index, published in batches of ten 60-second windows), then a whole-source
-  transcription that publishes as it goes in the watched mode. `Engine::job_start` records it and
+  transcription that publishes as it goes in the watched mode. *(Since `0.4.1` the transcription runs
+  first and the visual stream after it: [the note of 2026-12-14](#note-2026-12-14-the-transcript-before-the-screen-changes-041-q14).)* `Engine::job_start` records it and
   `Engine::job_resume` runs it in the calling process with a `ProgressObserver`; `job status` gives per
   stream the time done, the time published, the total, the speed and an estimate of the time left
   (null until two fresh chunks and 20 s have run). The quick mode (under ten minutes) publishes only at
@@ -259,7 +260,8 @@ and copied from the session's content-addressed artifact, then checked against i
 Whether screen changes are cheap enough to run by default was a care point of the design note. By ADR
 0033's measurement the visual stream runs at about 29 to 67 seconds of media a second, so a 48-minute
 meeting takes one to two minutes before the transcription starts. The first pull request measures it,
-and the frame count, on the hosted real-media workflow (section 13).
+and the frame count, on the hosted real-media workflow (section 13). *(Since `0.4.1` the transcription
+starts at once and the screen changes follow it: [the note of 2026-12-14](#note-2026-12-14-the-transcript-before-the-screen-changes-041-q14).)*
 
 ### 7. Files that grow while it runs (the second pull request)
 
@@ -1051,3 +1053,22 @@ day; it did, through the same `Engine::transcript` read the action already uses.
 subtitles carry no mark (a player shows them over the audio, where the repetition is heard), the words are
 not changed, and the run's status and `data.outcome` do not change for it. Test:
 `a_line_suspected_of_repetition_says_so_in_the_transcript_and_not_in_the_subtitles`.
+
+## Note, 2026-12-14: the transcript before the screen changes (`0.4.1`, Q14)
+
+A `prepare` job now runs its transcript before the visual index ([ADR 0033](0033-progress-during-long-transcriptions.md),
+the amendment of 2026-12-14), and `vsift <video>` runs that job, so a person sees the order change:
+
+- **The transcript first.** The transcript and subtitle files grow from the start of the run instead of after the
+  video's index (section 7's snapshots, at most every `SNAPSHOT_INTERVAL_SECONDS`).
+- **The screens at the end.** The screen-change list and its frames are written when the visual stream ends, which is
+  now after the transcription; the run ends when it did before, because the same work is done.
+- **Ctrl-C mid-run.** A run stopped during the transcription leaves a partial transcript and no screens, where until
+  `0.4.0` it left the screens and no transcript; the same command continues it (section 8). A run stopped during the
+  visual stream keeps its sealed transcript, and the same command continues with the screens only: the job adopts the
+  sealed transcript instead of transcribing it again.
+- **A visual failure** after the transcript sealed leaves the transcript files written and no screens, and the run
+  ends failed ([L-289](../planning/known-limits.md#l-289)).
+
+Nothing in the action's code changes: it already writes what each stream publishes when that stream reports it. The
+CHANGELOG tells `vsift watch` users in one line.
