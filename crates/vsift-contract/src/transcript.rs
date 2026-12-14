@@ -1167,7 +1167,7 @@ pub const NO_TRANSCRIPT_REMEDIATION: &str = "This session has no transcript yet.
 /// so it says the transcript starts at once and names `published_until_us` as
 /// the sign to read again. Fixed prose; it names no path, session, job or
 /// time.
-pub const TRANSCRIPT_RUNNING_REMEDIATION: &str = "This session has no transcript to read yet, but a transcription of it is running (the job in affected_ids). The read was not wrong: it answers, partial, once the transcript's first part is published. Do not start another one. A watched run starts the transcript at once (after any first window) and publishes it in parts as it goes. Follow the job with the suggested job status command (over MCP, the job_status tool); read again once its transcript stream shows published_until_us or the job ends.";
+pub const TRANSCRIPT_RUNNING_REMEDIATION: &str = "This session has no transcript to read yet, but a transcription of it is running (the job in affected_ids). The read was not wrong: it answers, partial, once the transcript's first part is published. Do not start another one. A watched run starts the transcript at once (after any first window). Follow the job with the suggested job status command (over MCP, the job_status tool); read again once its transcript stream shows published_until_us or the job ends.";
 
 /// Remediation when a session has no transcript to read yet, but a
 /// transcription of it is recorded and waiting for its turn, in the root's

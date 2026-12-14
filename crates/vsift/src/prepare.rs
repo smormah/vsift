@@ -703,6 +703,54 @@ impl EngineStreams<'_> {
             .ok_or(StreamStop::Failed { failure: None })
     }
 
+    /// A stream an earlier run sealed, taken as it is ([`PrepareStreams::adopt`]):
+    /// recorded as done with its earlier figures, and for the transcript, its
+    /// sealed retranscription replayed from its commit.
+    fn adopted(
+        &self,
+        earlier: &StreamProgress,
+        commit: &JobCommit,
+    ) -> Result<StreamEnd, StreamStop> {
+        let stream = earlier.stream;
+        self.update(stream, |entry| {
+            entry.job.clone_from(&earlier.job);
+            entry.phase = StreamPhase::Done;
+            entry.update = earlier.update;
+        });
+        if stream == PrepareStream::Transcript {
+            // The job answers with the whole transcript's retranscription:
+            // the sealed one, replayed from its commit as a retry with its
+            // operation id would be.
+            let replayed = earlier
+                .job
+                .as_ref()
+                .and_then(|job| self.store.job(&self.session, job).ok().flatten())
+                .ok_or(EngineError::JobInvariant)
+                .and_then(|view| {
+                    self.engine.replayed(
+                        self.store,
+                        None,
+                        &view.record,
+                        commit.operation_id.clone(),
+                    )
+                });
+            match replayed {
+                Ok(outcome) => {
+                    if let Ok(mut slot) = self.outcome.lock() {
+                        *slot = Some(outcome);
+                    }
+                }
+                Err(error) => {
+                    let stop = self.stopped(stream, error);
+                    self.record();
+                    return Err(stop);
+                }
+            }
+        }
+        self.record();
+        Ok(StreamEnd::Committed(commit.clone()))
+    }
+
     /// Records how `stream` failed and answers how it stopped.
     fn stopped(&self, stream: PrepareStream, error: EngineError) -> StreamStop {
         let stop = self.stop_of(stream, &error);
@@ -764,49 +812,13 @@ impl PrepareStreams for EngineStreams<'_> {
         ended
     }
 
-    async fn adopt(
+    fn adopt(
         &self,
         earlier: &StreamProgress,
         commit: &JobCommit,
-    ) -> Result<StreamEnd, StreamStop> {
-        let stream = earlier.stream;
-        self.update(stream, |entry| {
-            entry.job.clone_from(&earlier.job);
-            entry.phase = StreamPhase::Done;
-            entry.update = earlier.update;
-        });
-        if stream == PrepareStream::Transcript {
-            // The job answers with the whole transcript's retranscription:
-            // the sealed one, replayed from its commit as a retry with its
-            // operation id would be.
-            let replayed = earlier
-                .job
-                .as_ref()
-                .and_then(|job| self.store.job(&self.session, job).ok().flatten())
-                .ok_or(EngineError::JobInvariant)
-                .and_then(|view| {
-                    self.engine.replayed(
-                        self.store,
-                        None,
-                        &view.record,
-                        commit.operation_id.clone(),
-                    )
-                });
-            match replayed {
-                Ok(outcome) => {
-                    if let Ok(mut slot) = self.outcome.lock() {
-                        *slot = Some(outcome);
-                    }
-                }
-                Err(error) => {
-                    let stop = self.stopped(stream, error);
-                    self.record();
-                    return Err(stop);
-                }
-            }
-        }
-        self.record();
-        Ok(StreamEnd::Committed(commit.clone()))
+    ) -> impl std::future::Future<Output = Result<StreamEnd, StreamStop>> + Send {
+        // Nothing to wait for: the stream's work is done and only recorded.
+        std::future::ready(self.adopted(earlier, commit))
     }
 
     async fn before_start(&self, mode: JobMode) -> Result<(), StreamStop> {

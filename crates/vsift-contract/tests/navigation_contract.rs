@@ -1166,6 +1166,10 @@ fn a_read_with_no_transcript_while_one_runs_names_the_job() -> TestResult {
             assert!(remediation.contains(needle), "{needle}: {remediation}");
         }
     }
-    assert!(TRANSCRIPT_RUNNING_REMEDIATION.contains("visual index"));
+    // Q14 (0.4.1): the transcript runs first, and the sign to read again is
+    // the stream's published_until_us (ADR 0033, D6 amended 2026-12-14).
+    assert!(TRANSCRIPT_RUNNING_REMEDIATION.contains("starts the transcript at once"));
+    assert!(TRANSCRIPT_RUNNING_REMEDIATION.contains("published_until_us"));
+    assert!(!TRANSCRIPT_RUNNING_REMEDIATION.contains("visual index"));
     Ok(())
 }
