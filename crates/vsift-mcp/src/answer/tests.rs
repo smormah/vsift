@@ -282,12 +282,12 @@ fn a_valid_check_hands_back_the_block_it_checked() -> TestResult {
     let valid = envelope_of("handoff.check", &json!({"valid": true}));
     let result = finished(ToolName::HandoffCheck, exited(&valid)?, Some(block));
     assert_eq!(result.structured_content.as_ref(), Some(&valid));
-    let texts = texts(&result);
-    assert_eq!(texts.len(), 2, "{texts:?}");
-    let first: Value = serde_json::from_str(texts.first().ok_or("no text")?)?;
+    let handed = texts(&result);
+    assert_eq!(handed.len(), 2, "{handed:?}");
+    let first: Value = serde_json::from_str(handed.first().ok_or("no text")?)?;
     assert_eq!(first, valid);
     let expected = format!("{CHECKED_BLOCK_LEAD}{}", std::str::from_utf8(block)?);
-    assert_eq!(texts.get(1), Some(&expected));
+    assert_eq!(handed.get(1), Some(&expected));
 
     let invalid = envelope_of("handoff.check", &json!({"valid": false}));
     let result = finished(ToolName::HandoffCheck, exited(&invalid)?, Some(block));
