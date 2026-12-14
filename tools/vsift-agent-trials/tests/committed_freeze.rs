@@ -60,7 +60,16 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// visible: changing this constant is the decision to cut another candidate and write a new freeze
 /// (`docs/operations/release.md` section 6.8), and it shows in the diff of a test, not only of a data file.
 ///
-/// **Q2's freeze (the larger speech model): `0.4.0` development freeze, written on #659's rebase onto #662's `main`
+/// **Q14's freeze (the transcript first): `0.4.1` development freeze, written on story Q14's second pull request
+/// (2026-12-14).** `references/resume.md` no longer says the video is indexed first: a `prepare` job runs its transcript
+/// before the visual index (ADR 0033, D6 amended 2026-12-14), and `candidates` analyses the windows it needs until the
+/// `visual` stream has succeeded. Only the `skill` component moved, `c17255f1...` to `8cea996e...`, and this digest
+/// `99088d63...` (Q2's, the final freeze of `0.4.0`) to the value below; the other six components are unchanged.
+/// `freeze write` with `--commit` `ff49bccd1af9f8c302cb7b2889ef9926c4992cc6`, PR 2 rebased onto #712's `main`; a further
+/// rebase writes it again. The `0.4.1` candidate's batches run against this freeze; batches 2 and 3 of `0.4.0` run at
+/// the release tag under Q2's (`docs/agents/trials.md`, "A `0.4.1` development freeze, Q14's").
+///
+/// The freeze before it, **Q2's (the larger speech model): `0.4.0` development freeze, written on #659's rebase onto #662's `main`
 /// (2026-12-04), and kept byte for byte as the final freeze of `0.4.0` at the cut of `0.4.0-rc.1` (2026-12-06), since
 /// nothing frozen changed after it (`docs/agents/trials.md`, "The freeze of `0.4.0-rc.1`").** The skill says a long recording, which `job start`
 /// runs in the background, is shorter with the larger speech model (`SKILL.md`, `references/resume.md` and
@@ -230,7 +239,7 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// in `batch-2-rc.3/` and `batch-3-rc.3/`); the first two candidates' was
 /// `1e89b5cc488e7245d1a6d63ec8809c1f8a5c137ee87f5ed05f9b692c2af6e392` (copies in `batch-2-rc.1/` and
 /// `batch-2-rc.2/`).
-const CUT_FREEZE_SHA256: &str = "99088d63ec8e74fc1bd411178c7fcca34b609712af4796ee1a962d914114f534";
+const CUT_FREEZE_SHA256: &str = "703a9b1486f98538551148d5e32d4d96ec0aae7b3d65541efd9837ad6acc2953";
 
 #[test]
 fn the_committed_freezes_are_the_ones_written_at_the_cut() -> TestResult {

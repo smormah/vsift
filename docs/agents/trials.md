@@ -1164,6 +1164,16 @@ candidate (`-Version 0.4.0-rc.1`, batch 3 with `-AllowGraderChange`, on the capp
 [The MCP agent trial](#the-mcp-agent-trial-040-adr-0039-section-16), which leaves this freeze as it is), or a waiver of RQ-15 and RQ-16 for `0.4.0` are the maintainer's decision
 ([`release-0.4.0.md`](../planning/release-0.4.0.md); [`release.md`](../operations/release.md) 6.29 step 8).
 
+### A `0.4.1` development freeze, Q14's (2026-12-14)
+
+**Story Q14's second pull request renews the freeze on `main`.** A `prepare` job now runs its transcript before the visual index
+([ADR 0033](../decisions/0033-progress-during-long-transcriptions.md), D6 amended 2026-12-14), so `references/resume.md` no longer says the
+video is indexed first: it says the transcript runs first and that `candidates` analyses the windows it needs until the `visual` stream has
+succeeded. Only the `skill` component moved, `c17255f1...` to `8cea996e...`, and the whole-freeze digest `99088d63...` (Q2's) to
+`703a9b14...`; `freeze write --commit ff49bccd1af9f8c302cb7b2889ef9926c4992cc6` on PR 2 rebased onto #712's `main`, both batch files the same
+bytes, and `CUT_FREEZE_SHA256` in `committed_freeze` changed with them. **The `0.4.1` candidate's batches run against this freeze.**
+Batches 2 and 3 of `0.4.0`, which run at the release tag, stay under Q2's freeze, which that tag holds.
+
 ## The MCP agent trial (0.4.0, ADR 0039 section 16)
 
 ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. No MCP trial has run yet;** it runs only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.

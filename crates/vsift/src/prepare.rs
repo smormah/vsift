@@ -653,9 +653,13 @@ impl EngineStreams<'_> {
             // The visual stream keeps every window it committed, so a stop a
             // retry can get past (a busy root, a deadline) leaves the job
             // resumable; one it cannot (a missing tool, an unusable source)
-            // ends it, and `job start` starts it again.
+            // ends it, and `job start` starts it again. A stop the runner was
+            // asked for is the first kind whatever step it cut short: a probe
+            // cancelled part way answers its own error (`SourceProbe`), and
+            // since the transcript runs first (D6, amended 2026-12-14) a job
+            // failed there would transcribe the whole recording again.
             _ if stream == PrepareStream::Visual => {
-                if failure.code.retryable() {
+                if failure.code.retryable() || self.cancellation.is_cancelled() {
                     StreamStop::Interrupted {
                         job: None,
                         failure: Some(failure),

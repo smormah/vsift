@@ -759,8 +759,8 @@ failed job's streams.
 The MCP agent trial on `0.4.0-rc.2` (story Q10) failed: Claude Code passed none of five counted runs and
 Codex was not measurable. The maintainer decided on 2026-12-14 to ship `0.4.0` with no public claim about
 MCP and to fix what the trial found in `0.4.1` ("Ship 0.4.0, fix in 0.4.1"); the planner accepted story
-Q14's design note the same day (`Q14-design-note.md`, outside the repository). This first pull request
-carries three of its four fixes; the fourth, the transcript stream run before the visual index, comes with
+Q14's design note the same day (`Q14-design-note.md`, outside the repository). The first pull request
+(#712) carries three of its four fixes; the fourth, the transcript stream run before the visual index, comes with
 the second pull request and its own note. The notes on sections 3, 4 and 5 change no decision; section 7
 and ruling condition 2 are amended.
 

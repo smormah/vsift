@@ -836,7 +836,10 @@ maintainer's behalf; D4 (one admission unit left free) is the maintainer's and s
   answer. An adopted transcript answers with its commit as a retry of its operation would (`replayed`). The visual
   stream is never adopted; a resume analyses only the windows still missing, as before.
 - **A stop after the seal.** A cancel or a `session close` during the visual stream now leaves the sealed transcript
-  behind (the streams that committed before the request stand). A visual stop that a retry cannot get past fails the
+  behind (the streams that committed before the request stand). A stop of the runner (Ctrl-C, a stopped host) during
+  the visual stream leaves the job `interrupted` whatever step it cuts short: a source probe cut short answered its own
+  error (`SourceProbe`), which failed the job until `0.4.0`, and would now make `job start` transcribe again. Found by
+  the opt-in test of the resume below. A visual stop that a retry cannot get past fails the
   job with the transcript sealed and readable ([L-289](../planning/known-limits.md#l-289)).
 - **`vsift watch`.** The transcript files grow from the start of the run; the screen changes and their frames are
   written when the visual stream ends, now after the transcription ([ADR 0037](0037-vsift-video-the-action.md), note
@@ -851,7 +854,7 @@ maintainer's behalf; D4 (one admission unit left free) is the maintainer's and s
   first window, and the twin that runs the stream again without proof (no record, a commit not in the chain, another
   range); `engine_jobs` and `job_cli_contract` list the streams in the new order; opt-in with `FFmpeg`
   (`engine_growth`): the early read names the job until the transcript publishes while the visual stream is
-  `not_started`, a first window, a source without video, and a job stopped while it indexes that resumes without
-  recognising anything again; and over `vsift mcp` (`mcp_transcript_first`, opt-in, run by the nightly workflow
+  `not_started`, a first window, a source without video, and a job stopped while it indexes that ends `interrupted` and
+  resumes without recognising anything again; and over `vsift mcp` (`mcp_transcript_first`, opt-in, run by the nightly workflow
   beside `engine_growth`), `job_status` shows the transcript published and the visual stream not begun while
   `transcript_get` and `search` answer partial.

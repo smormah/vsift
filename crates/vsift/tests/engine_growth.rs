@@ -539,7 +539,12 @@ impl ReportHold {
 
     /// Waits, a minute at most, until the runner holds at its first report.
     async fn until_reached(&self) -> TestResult {
-        let deadline = Instant::now() + Duration::from_secs(60);
+        self.until_reached_within(Duration::from_secs(60)).await
+    }
+
+    /// Waits, `bound` at most, until the runner holds at its first report.
+    async fn until_reached_within(&self, bound: Duration) -> TestResult {
+        let deadline = Instant::now() + bound;
         while !self.reached.load(Ordering::SeqCst) {
             if Instant::now() > deadline {
                 return Err("the run never reported anything".into());
@@ -805,8 +810,10 @@ async fn a_job_stopped_while_it_indexes_resumes_without_transcribing_again() -> 
         };
         tokio::spawn(async move { runner.job_resume(request).await })
     };
-    // The first batch of windows is indexed: the transcript sealed before it.
-    hold.until_reached().await?;
+    // The first batch of windows is indexed: the transcript of the whole
+    // recording (34 chunks) sealed before it, which takes longer than a minute
+    // on a slow runner.
+    hold.until_reached_within(Duration::from_secs(600)).await?;
     let heard = recogniser.calls.load(Ordering::SeqCst);
     assert!(heard > 0, "the transcript ran before the video was indexed");
     stop.cancel();
@@ -814,7 +821,11 @@ async fn a_job_stopped_while_it_indexes_resumes_without_transcribing_again() -> 
     // The stop answers the visual stream's own error; the job is resumable.
     let stopped = running.await?;
     assert!(stopped.is_err(), "the stopped run answered a report");
-    assert_eq!(runner.job_status(&job)?.state(), JobState::Interrupted);
+    assert_eq!(
+        runner.job_status(&job)?.state(),
+        JobState::Interrupted,
+        "{stopped:?}"
+    );
 
     let report = runner.job_resume(resumed(&job)).await?;
     assert_eq!(report.status().state(), JobState::Succeeded);
