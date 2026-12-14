@@ -424,6 +424,24 @@ assistant with only the server configured opens a long recording, starts the tra
 cites from it while it runs; that it looks at the frames it cites; that `handoff_check` passes on its
 report; that it never asks for a missing `never` command; and that it closes its session.
 
+**Note, 2026-12-14: the trial ran, and did not pass.** Story Q10 ran it on both candidates of `0.4.0`
+(the records: [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and
+`docs/planning/p14-agent-trials/mcp-0.4.0-rc.1/` and `mcp-0.4.0-rc.2/`). The checks above were its
+gates G1 to G5, and its pass rule was 4 of 5 counted runs per client with no G4 failure. On
+`0.4.0-rc.1` it was held after the pilots, because `handoff_check` refused every draft (#703). On
+`0.4.0-rc.2` Claude Code passed 0 of 5 counted runs (G1 1 of 5, G2 2 of 5, G3 0 of 5, G4 4 of 5, G5 4
+of 5), and Codex was not measurable: under `approval_policy="never"` it refused `session_close`, the
+one tool annotated destructive (L-293). The planner read most of the failure as this server's
+experience, not the agents': the transcript starts only after the visual index, nothing makes the
+checked handoff the expected final answer, and `handoff_check` asks for an image check code no tool
+gives (L-290, #711 stays open). The maintainer decided on 2026-12-14 to ship `0.4.0` with the server as
+it is ("Ship 0.4.0, fix in 0.4.1"). **So nothing public claims that an assistant uses `vsift mcp`
+well**, by this section's own rule. The fixes are `0.4.1`'s, and the trial runs again on a `0.4.1`
+candidate. Section 7 says that `session_close` deletes the assistant's own session; on this branch the
+close marks the session closed and deletes nothing (L-292; whether a close should remove the files is
+#714, which stays open). On `main`, #712 amends section 7's text. No decision of this record changes
+here.
+
 ## Decisions for the planner
 
 All nine accepted as recommended, 2026-12-03 ([Outcome](#outcome-the-planners-ruling-of-2026-12-03)).
