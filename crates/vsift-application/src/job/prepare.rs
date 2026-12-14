@@ -352,7 +352,9 @@ impl std::error::Error for PrepareError {}
 /// Runs (or resumes) the `prepare` job `job_id` of `session_id`: takes it
 /// over, reconciles it with the manifest chain, then runs its streams in
 /// order and records how they ended. A transcript stream an earlier run
-/// sealed is adopted, not run again ([`sealed_stream`]).
+/// sealed is adopted, not run again ([`PrepareStreams::adopt`]): only when
+/// the job store records its retranscription as succeeded and its commit is in
+/// the manifest chain, never on the progress record alone.
 ///
 /// The caller watches the job's cancellation request while it runs and stops
 /// the streams when it is made; a stream that stops while the request stands
