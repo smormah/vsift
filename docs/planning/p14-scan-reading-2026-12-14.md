@@ -17,7 +17,7 @@ RUSTSEC-2026-0649, -0650 and -0659. **FFmpeg:** 34 records were published in the
 in the pinned commit `b19b76de5528`. Ten High records among 28 in `libavfilter` are not fixed in the pinned build, and each names a filter VSift never builds into a graph (below).
 **The Node.js pins are behind (observation 1):** Node.js 22.24.0 and 24.24.0 (2026-12-07) are security releases that fix four High records. The pins, 22.23.5 in every test and check job
 and 24.22.3 in the publish job, are older. Node.js runs in CI and in the publish job only, nothing VSift ships contains it, and none of the four is reachable from those jobs. The planner
-ruled it an observation, not a stop (2026-12-14). Five observations follow, none a finding. **RQ-13 is `passed` for `0.4.0-rc.2`; the maintainer's acceptance of this reading is pending.**
+ruled it an observation, not a stop (2026-12-14). Five observations follow, none a finding. **RQ-13 is `passed` for `0.4.0-rc.2`; the maintainer accepted this reading on 2026-12-14** ("Accept it", the answer to the coordinator's question "Do you accept the 0.4.0 security scan reading: accept it, or not yet?", typed in the coordinator's chat at about 04:22 UTC; recorded by the stable commit of `0.4.0`).
 
 ## What changed in the tree since the last reading
 
@@ -158,7 +158,7 @@ and this records-only pull request changes no pin.
 
 Nothing was opened as an issue and no register entry was added by the reading. A High record on a path VSift uses would stop the release (`release.md` 6.30). The reading named the
 Node.js records for the planner, who ruled on 2026-12-14 that they are an observation, not a stop: Node.js does not ship in VSift, and none of the four is reachable from the CI or publish
-jobs. A comment on #526 (the same subject, open since `0.2.3`) is drafted for the maintainer; the pin move is `0.4.1` work on `main`. **The maintainer's acceptance of the reading is pending.**
+jobs. A comment on #526 (the same subject, open since `0.2.3`) is drafted for the maintainer; the pin move is `0.4.1` work on `main`. **The maintainer accepted the reading on 2026-12-14** ("Accept it", relayed by the coordinator; recorded by the stable commit of `0.4.0`): it accepts the reading as it stands, with its five observations, and changes no status.
 
 | Finding | Issue | Severity | Disposition |
 | --- | --- | --- | --- |
