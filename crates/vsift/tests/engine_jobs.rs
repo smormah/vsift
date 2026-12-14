@@ -1544,8 +1544,8 @@ async fn a_prepare_job_lists_the_streams_it_will_run_before_any_begins() -> Test
     assert_eq!(
         listed_streams(&engine, &job)?,
         vec![
-            not_begun(PrepareStream::Visual),
-            not_begun(PrepareStream::Transcript)
+            not_begun(PrepareStream::Transcript),
+            not_begun(PrepareStream::Visual)
         ]
     );
     // The early read still names the job (#517), so the assistant follows it.
@@ -1569,8 +1569,8 @@ async fn a_prepare_job_lists_the_streams_it_will_run_before_any_begins() -> Test
     assert_eq!(
         listed_streams(&engine, &job)?,
         vec![
-            not_begun(PrepareStream::Visual),
-            not_begun(PrepareStream::Transcript)
+            not_begun(PrepareStream::Transcript),
+            not_begun(PrepareStream::Visual)
         ]
     );
 
@@ -1593,8 +1593,8 @@ async fn a_prepare_job_lists_the_streams_it_will_run_before_any_begins() -> Test
         listed_streams(&engine, plan.job_id())?,
         vec![
             not_begun(PrepareStream::FirstWindow),
-            not_begun(PrepareStream::Visual),
-            not_begun(PrepareStream::Transcript)
+            not_begun(PrepareStream::Transcript),
+            not_begun(PrepareStream::Visual)
         ]
     );
     Ok(())

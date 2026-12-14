@@ -741,14 +741,16 @@ begun. Both pilots stopped reading there. What changed:
 Not chosen: a `partial` read before the first part (the read's `revision` member is required, so not
 additive), and a server that maps the refusal to `retryable: true` over MCP (an amendment of "nothing is
 mapped twice"; the answer would stop being the CLI's). The refusal staying `retryable: false` is L-285.
-Starting the transcript before or beside the visual index is intake, not `0.4.0`.
+Starting the transcript before or beside the visual index is intake, not `0.4.0`. *(Done in `0.4.1`: the
+transcript runs first, [the note of 2026-12-14](#the-transcript-before-the-visual-index-section-6-q14-the-second-pull-request).)*
 
 **Tests:** `mcp_cli_contract.rs` (`session_and_handoff_tools_answer_what_their_commands_answer`: the
 skeleton's handoff answers `valid: true`, equal to `handoff check` of the same report; an invalid one is
 refused for its content); `vsift-mcp` unit tests (`a_draft_goes_to_standard_input_within_the_cli_limit`,
 `a_draft_stays_inside_its_block_whatever_its_strings_hold`); `engine_jobs.rs`
 (`a_prepare_job_lists_the_streams_it_will_run_before_any_begins`); `engine_growth.rs`
-(`an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet`, with FFmpeg: the early read,
+(`an_early_read_names_the_job_whose_transcript_stream_is_not_started_yet`, since `0.4.1`
+`an_early_read_names_the_job_until_the_transcript_publishes`, with FFmpeg: the early read,
 `job status`, then a partial read); `navigation_contract` and `job_cli_contract` for the texts and a
 failed job's streams.
 
@@ -757,8 +759,8 @@ failed job's streams.
 The MCP agent trial on `0.4.0-rc.2` (story Q10) failed: Claude Code passed none of five counted runs and
 Codex was not measurable. The maintainer decided on 2026-12-14 to ship `0.4.0` with no public claim about
 MCP and to fix what the trial found in `0.4.1` ("Ship 0.4.0, fix in 0.4.1"); the planner accepted story
-Q14's design note the same day (`Q14-design-note.md`, outside the repository). This first pull request
-carries three of its four fixes; the fourth, the transcript stream run before the visual index, comes with
+Q14's design note the same day (`Q14-design-note.md`, outside the repository). The first pull request
+(#712) carries three of its four fixes; the fourth, the transcript stream run before the visual index, comes with
 the second pull request and its own note. The notes on sections 3, 4 and 5 change no decision; section 7
 and ruling condition 2 are amended.
 
@@ -838,3 +840,25 @@ session's files at close, on every path, is a product question of its own, outsi
 embedded file, a valid check hands back a block whose JSON is the draft and an invalid one does not, and a
 closed session stays listed until `session clean` removes it; the frozen catalogue with the three new
 descriptions); `skill_contract.rs` (`no_text_of_the_mcp_server_holds_a_check_code`).
+
+### The transcript before the visual index (section 6; Q14, the second pull request)
+
+**Why.** In the trial on `0.4.0-rc.2` the transcript stream of the 25-minute recording started about 81 s into the job,
+after the video's visual index, and was readable at about 109 s. An assistant that read early was refused for close to
+two minutes, and some stopped there (L-285). The maintainer's decision for `0.4.1` covers the transcript starting, and
+becoming readable, sooner.
+
+**What changes.** A `prepare` job runs `first` (when named), `transcript`, then `visual`
+([ADR 0033](0033-progress-during-long-transcriptions.md), the amendment of D6 of 2026-12-14). On the same recording the
+first part is readable about 28 s after the transcript stream starts. Over MCP nothing reads the visual index
+(`candidates` is not a tool, and `frame_get` by time does not use it), so the only thing an assistant sees is the order:
+`job_status` lists the transcript before `visual`, and `visual` stays `not_started` while the transcript runs. The
+`start_transcription` and `job_status` descriptions and the instructions say the transcript runs first and that a read
+answers once `published_until_us` shows its first part; the running remediation says the same. The frozen catalogue
+changes in those two descriptions only, within MCP contract 1. Nothing is mapped twice: the server forwards the CLI's
+answers as before.
+
+**Tests.** Opt-in with `FFmpeg`, `mcp_transcript_first.rs` (`an_assistant_reads_the_transcript_before_the_video_is_indexed`):
+a watched job runs in the test's process with a stand-in recogniser held at its fourth chunk, and a `vsift mcp` server on
+the same root sees `job_status` list `transcript` (running, published) before `visual` (`not_started`), and
+`transcript_get` and `search` answer `partial`. The nightly workflow runs it beside `engine_growth`.

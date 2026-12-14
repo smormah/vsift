@@ -481,6 +481,8 @@ struct Shared {
     /// The merge rules version the open revision reports, when not this
     /// build's: as if an earlier `VSift` had published it.
     open_merge_rules: Option<u32>,
+    /// The progress record of each `prepare` job, by job id.
+    progress: BTreeMap<String, crate::PrepareProgress>,
 }
 
 impl Shared {
@@ -742,6 +744,28 @@ impl JobStore for MemoryStore {
                 Ok(CancelRequest::Requested)
             }
         }
+    }
+}
+
+impl crate::JobProgressLog for MemoryStore {
+    fn record_progress(
+        &self,
+        _session_id: &SessionId,
+        job_id: &JobId,
+        progress: &crate::PrepareProgress,
+    ) -> Result<(), SessionStorageError> {
+        self.lock()?
+            .progress
+            .insert(job_id.as_str().to_owned(), progress.clone());
+        Ok(())
+    }
+
+    fn read_progress(
+        &self,
+        _session_id: &SessionId,
+        job_id: &JobId,
+    ) -> Result<Option<crate::PrepareProgress>, SessionStorageError> {
+        Ok(self.lock()?.progress.get(job_id.as_str()).cloned())
     }
 }
 

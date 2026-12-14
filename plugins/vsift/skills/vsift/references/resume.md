@@ -145,9 +145,10 @@ vsift job resume <job> --events jsonl | tail -n 1
 `vsift job start` transcribes a long recording in the background (10 minutes or more with the default model, about
 2.5 minutes or more with the larger one; `data.start.runner` `background`); `data.job.job_id` is its job. It runs on its own while you work, and leaves room for frames:
 
-- Go on with FIND_SPOKEN_SPANS and the states after it at once. The video is indexed first (the `visual` entry
-  of `data.streams[]`), so `candidates` answers without analysing once that entry has `succeeded`; a `--first`
-  range is transcribed before both (the `first` entry). `search` and `transcript get` answer over the
+- Go on with FIND_SPOKEN_SPANS and the states after it at once. The transcript runs first (the `transcript`
+  entry of `data.streams[]`; a `--first` range before it, the `first` entry), and the video is indexed after it
+  (the `visual` entry): until that entry has `succeeded`, `candidates` analyses the windows it needs itself,
+  which takes longer. `search` and `transcript get` answer over the
   part already transcribed: the answer is `partial`, with the reason `transcription_pending`, and
   `transcript_coverage.pending_ranges` lists what is not transcribed yet. That is a gap still being filled, not
   silence.

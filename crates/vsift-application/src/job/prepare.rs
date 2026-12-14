@@ -3,15 +3,24 @@
 //! A `prepare` job is the preparation of one session, run step by step, in
 //! the foreground (quick) or by a runner in the background (watched). Its
 //! streams run in the order of [`PrepareStream::ALL`]: the window the caller
-//! named first, when one was (`--first`, D5), then the visual-candidate index
-//! (D6), then the transcript. The transcripts are ordinary retranscribe jobs,
-//! so their checkpoints, resume and commit do not change; the visual index is
-//! published in batches of windows, each an index revision, and a resume
-//! analyses only the windows still missing. The `prepare` job holds no
+//! named first, when one was (`--first`, D5), then the transcript, then the
+//! visual-candidate index (D6, amended 2026-12-14: the transcript first, so a
+//! watched run is readable early). The transcripts are ordinary retranscribe
+//! jobs, so their checkpoints, resume and commit do not change; the visual
+//! index is published in batches of windows, each an index revision, and a
+//! resume analyses only the windows still missing. The `prepare` job holds no
 //! checkpoints and commits nothing itself: it records the commit of its
 //! transcript, so the manifest chain stays the only authority on what was
 //! published and a `prepare` job whose runner died while committing is
 //! reconciled like any other ([`super::reconcile`]).
+//!
+//! **Resume.** A transcript stream that an earlier run of the job sealed is
+//! not run again: its job is named by the progress record, and adopted only
+//! when the job store says it succeeded and its commit is in the manifest
+//! chain. Running it again would start new work, because a retranscription's
+//! identity derives from the revision it builds on, and the sealed revision
+//! is now the newest. A missing or damaged progress record runs the stream
+//! again; it costs time, never a wrong answer.
 //!
 //! **Identity.** A `prepare` job derives from the session, the mode, the first
 //! window and the sealed revision it starts from. `job start` asked again
@@ -175,8 +184,8 @@ pub struct StreamProgress {
 }
 
 /// The streams a `prepare` job runs, in the order it runs them: the first
-/// window only when the job names one, then the visual index, then the
-/// transcript. The runner runs exactly these, and `job status` lists exactly
+/// window only when the job names one, then the transcript, then the visual
+/// index. The runner runs exactly these, and `job status` lists exactly
 /// these, each not begun until its runner records it (#704).
 pub fn planned_streams(first: Option<TimeRange>) -> impl Iterator<Item = PrepareStream> {
     PrepareStream::ALL
@@ -262,6 +271,18 @@ pub trait PrepareStreams: Send + Sync {
         first: Option<TimeRange>,
     ) -> impl Future<Output = Result<StreamEnd, StreamStop>> + Send;
 
+    /// Takes a stream as an earlier run of the job sealed it, without running
+    /// it again: records `earlier` (the stream, its job and its last figures,
+    /// as that run recorded them) as done and answers `commit`. Only
+    /// transcript streams are adopted, and only once [`run_prepare`] has
+    /// checked the job and its commit against the job store and the manifest
+    /// chain.
+    fn adopt(
+        &self,
+        earlier: &StreamProgress,
+        commit: &JobCommit,
+    ) -> impl Future<Output = Result<StreamEnd, StreamStop>> + Send;
+
     /// Waits until the job may start (ADR 0033 section 6): a queued job waits
     /// its turn in the root's queue; every other job starts at once. The
     /// `prepare` job is still queued meanwhile.
@@ -330,7 +351,10 @@ impl std::error::Error for PrepareError {}
 
 /// Runs (or resumes) the `prepare` job `job_id` of `session_id`: takes it
 /// over, reconciles it with the manifest chain, then runs its streams in
-/// order and records how they ended.
+/// order and records how they ended. A transcript stream an earlier run
+/// sealed is adopted, not run again ([`PrepareStreams::adopt`]): only when
+/// the job store records its retranscription as succeeded and its commit is in
+/// the manifest chain, never on the progress record alone.
 ///
 /// The caller watches the job's cancellation request while it runs and stops
 /// the streams when it is made; a stream that stops while the request stands
@@ -350,7 +374,7 @@ pub async fn run_prepare<S, P>(
     streams: &P,
 ) -> Result<PrepareOutcome, PrepareError>
 where
-    S: JobStore + CommitLedger,
+    S: JobStore + CommitLedger + JobProgressLog,
     P: PrepareStreams,
 {
     let started = clock.now_unix_seconds().unwrap_or_default();
@@ -400,11 +424,18 @@ where
         }
     }
     let first = owner.record().request.first();
+    // Read once, before any stream runs and records afresh. A record that
+    // cannot be read is none: every stream runs again.
+    let earlier = store.read_progress(session_id, job).ok().flatten();
     let mut last = None;
     for stream in planned_streams(first) {
-        match streams.run(stream, first).await {
+        let ended = match sealed_stream(store, session_id, earlier.as_ref(), stream) {
+            Some((entry, commit)) => streams.adopt(&entry, &commit).await,
+            None => streams.run(stream, first).await,
+        };
+        match ended {
             // The job records its transcript's commit: the whole one, which
-            // runs last and supersedes the first window's.
+            // supersedes the first window's; the visual stream commits none.
             Ok(StreamEnd::Committed(commit)) => last = Some(commit),
             Ok(StreamEnd::Indexed | StreamEnd::Skipped) => {}
             Err(stop) => return settle_stop(&mut owner, streams, stop, now()).await,
@@ -420,6 +451,51 @@ where
     owner.apply(&JobChange::Commit(commit.clone()), now())?;
     owner.apply(&JobChange::Succeed, now())?;
     Ok(PrepareOutcome::Succeeded(commit))
+}
+
+/// The recorded entry and the commit of `stream` when an earlier run of this
+/// `prepare` job sealed it: the progress record names the stream's job, and the job store
+/// and the manifest chain, which are the authority, confirm that the job is
+/// a retranscription of the stream's range that succeeded and whose commit
+/// landed. The record is only a pointer: its phase is not trusted, so a
+/// commit that landed just before its runner died, unrecorded, is adopted
+/// too. The visual stream is never adopted: a resume analyses only the
+/// windows still missing anyway.
+fn sealed_stream<S>(
+    store: &S,
+    session_id: &SessionId,
+    earlier: Option<&PrepareProgress>,
+    stream: PrepareStream,
+) -> Option<(StreamProgress, JobCommit)>
+where
+    S: JobStore + CommitLedger,
+{
+    let whole = match stream {
+        PrepareStream::Transcript => true,
+        PrepareStream::FirstWindow => false,
+        PrepareStream::Visual => return None,
+    };
+    let entry = earlier?
+        .streams
+        .iter()
+        .find(|entry| entry.stream == stream)?;
+    let record = store
+        .job(session_id, entry.job.as_ref()?)
+        .ok()
+        .flatten()?
+        .record;
+    let JobRequest::Retranscribe { range, .. } = record.request else {
+        return None;
+    };
+    if record.state != JobState::Succeeded || range.is_none() != whole {
+        return None;
+    }
+    let commit = record.commit?;
+    store
+        .committed_generation(session_id, &commit.operation_id, commit.observed_generation)
+        .ok()
+        .flatten()?;
+    Some((entry.clone(), commit))
 }
 
 /// Records how a wait for the job's turn ended without a start: a cancelled

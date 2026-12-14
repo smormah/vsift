@@ -9,13 +9,19 @@
 //! 1. **the first window** (`--first`, D5), when one was named: put on the
 //!    whole run's chunk grid and retranscribed as a range, sealed at once, its
 //!    chunks' answers kept in a [`RecognitionSeed`];
-//! 2. **the visual stream** (D6): the source's visual-candidate index, in
+//! 2. **the transcript**: a whole-source retranscription, publishing as it
+//!    goes and leaving one admission unit free in the watched mode, taking the
+//!    first window's answers from the seed;
+//! 3. **the visual stream** (D6): the source's visual-candidate index, in
 //!    batches of [`VISUAL_BATCH_WINDOWS`] windows, each committed as an index
 //!    revision, so `candidates` is a warm read once it is done; a source
-//!    without video skips it;
-//! 3. **the transcript**: a whole-source retranscription, publishing as it
-//!    goes and leaving one admission unit free in the watched mode, taking the
-//!    first window's answers from the seed.
+//!    without video skips it.
+//!
+//! The transcript runs before the visual stream (D6, amended 2026-12-14): in
+//! 0.4.0-rc.2 the visual index of a 13-minute recording took about 80 s
+//! before the transcript started, and a watched run's reader waited for it.
+//! A resumed job adopts a transcript stream an earlier run sealed
+//! ([`PrepareStreams::adopt`]) instead of transcribing again.
 //!
 //! Its runner records where each stream is, at most once a second, for
 //! `job status`.
@@ -28,9 +34,9 @@ use std::{
 use std::num::NonZeroUsize;
 
 use vsift_application::{
-    JobProgressLog, JobStore, PrepareError, PrepareOutcome, PrepareProgress, PrepareStreams,
-    Stopwatch as _, StreamEnd, StreamPhase, StreamProgress, StreamStop, VisualExtensionStop,
-    prepare_spec, run_prepare,
+    JobCommit, JobProgressLog, JobStore, PrepareError, PrepareOutcome, PrepareProgress,
+    PrepareStreams, Stopwatch as _, StreamEnd, StreamPhase, StreamProgress, StreamStop,
+    VisualExtensionStop, prepare_spec, run_prepare,
 };
 use vsift_domain::{
     ADMISSION_RETRY_AFTER, AdmissionWait, AttemptFailure, ChunkPlan, JobId, JobMode, JobState,
@@ -647,9 +653,13 @@ impl EngineStreams<'_> {
             // The visual stream keeps every window it committed, so a stop a
             // retry can get past (a busy root, a deadline) leaves the job
             // resumable; one it cannot (a missing tool, an unusable source)
-            // ends it, and `job start` starts it again.
+            // ends it, and `job start` starts it again. A stop the runner was
+            // asked for is the first kind whatever step it cut short: a probe
+            // cancelled part way answers its own error (`SourceProbe`), and
+            // since the transcript runs first (D6, amended 2026-12-14) a job
+            // failed there would transcribe the whole recording again.
             _ if stream == PrepareStream::Visual => {
-                if failure.code.retryable() {
+                if failure.code.retryable() || self.cancellation.is_cancelled() {
                     StreamStop::Interrupted {
                         job: None,
                         failure: Some(failure),
@@ -695,6 +705,54 @@ impl EngineStreams<'_> {
             .and_then(|view| view.record.commit)
             .map(StreamEnd::Committed)
             .ok_or(StreamStop::Failed { failure: None })
+    }
+
+    /// A stream an earlier run sealed, taken as it is ([`PrepareStreams::adopt`]):
+    /// recorded as done with its earlier figures, and for the transcript, its
+    /// sealed retranscription replayed from its commit.
+    fn adopted(
+        &self,
+        earlier: &StreamProgress,
+        commit: &JobCommit,
+    ) -> Result<StreamEnd, StreamStop> {
+        let stream = earlier.stream;
+        self.update(stream, |entry| {
+            entry.job.clone_from(&earlier.job);
+            entry.phase = StreamPhase::Done;
+            entry.update = earlier.update;
+        });
+        if stream == PrepareStream::Transcript {
+            // The job answers with the whole transcript's retranscription:
+            // the sealed one, replayed from its commit as a retry with its
+            // operation id would be.
+            let replayed = earlier
+                .job
+                .as_ref()
+                .and_then(|job| self.store.job(&self.session, job).ok().flatten())
+                .ok_or(EngineError::JobInvariant)
+                .and_then(|view| {
+                    self.engine.replayed(
+                        self.store,
+                        None,
+                        &view.record,
+                        commit.operation_id.clone(),
+                    )
+                });
+            match replayed {
+                Ok(outcome) => {
+                    if let Ok(mut slot) = self.outcome.lock() {
+                        *slot = Some(outcome);
+                    }
+                }
+                Err(error) => {
+                    let stop = self.stopped(stream, error);
+                    self.record();
+                    return Err(stop);
+                }
+            }
+        }
+        self.record();
+        Ok(StreamEnd::Committed(commit.clone()))
     }
 
     /// Records how `stream` failed and answers how it stopped.
@@ -756,6 +814,15 @@ impl PrepareStreams for EngineStreams<'_> {
             Err(_) => self.record(),
         }
         ended
+    }
+
+    fn adopt(
+        &self,
+        earlier: &StreamProgress,
+        commit: &JobCommit,
+    ) -> impl std::future::Future<Output = Result<StreamEnd, StreamStop>> + Send {
+        // Nothing to wait for: the stream's work is done and only recorded.
+        std::future::ready(self.adopted(earlier, commit))
     }
 
     async fn before_start(&self, mode: JobMode) -> Result<(), StreamStop> {

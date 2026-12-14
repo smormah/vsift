@@ -3,12 +3,18 @@
 
 use std::sync::Mutex;
 
-use vsift_domain::{AttemptFailure, FailureCode, JobId, JobMode, JobState, PrepareStream};
+use vsift_domain::{
+    AttemptFailure, FailureCode, JobId, JobMode, JobState, PrepareStream, RecognitionShare,
+    TimeRange,
+};
 
-use super::{Built, MemoryStore, NOW, TestResult, operation, session};
+use super::{
+    Built, JobChange, JobOwner, JobRequest, MemoryStore, NOW, TestResult, operation, session,
+};
 use crate::{
-    Clock, ClockError, JobCommit, JobStore, PrepareError, PrepareOutcome, PrepareStreams,
-    StreamEnd, StreamStop, prepare_spec, retranscribe_request_digest, run_prepare,
+    Clock, ClockError, JobCommit, JobProgressLog, JobStore, PrepareError, PrepareOutcome,
+    PrepareProgress, PrepareStreams, StreamEnd, StreamPhase, StreamProgress, StreamStop,
+    prepare_spec, retranscribe_request_digest, run_prepare,
 };
 
 struct FixedClock;
@@ -44,13 +50,82 @@ fn stream_job() -> Built<JobId> {
     Ok(JobId::parse("job_fedcba9876543210fedcba9876543210")?)
 }
 
+/// The first window's own job.
+fn first_job() -> Built<JobId> {
+    Ok(JobId::parse("job_1111111111111111aaaaaaaaaaaaaaaa")?)
+}
+
+/// The window a job with `--first` names.
+fn window() -> Built<TimeRange> {
+    Ok(TimeRange::new(
+        vsift_domain::MediaTime::from_micros(25_000_000),
+        vsift_domain::MediaTime::from_micros(85_000_000),
+    )?)
+}
+
+/// A retranscription of `range` (the whole source for `None`), recorded as
+/// `job`, that succeeded with `commit`; `landed` puts the commit in the
+/// manifest chain. What an earlier run of a `prepare` job leaves of a stream
+/// it sealed.
+fn sealed(
+    store: &MemoryStore,
+    job: &JobId,
+    range: Option<TimeRange>,
+    commit: &JobCommit,
+    landed: bool,
+) -> TestResult {
+    let mut spec = prepare_spec(&session()?, JobMode::Quick, range, None)?;
+    spec.job_id = job.clone();
+    spec.request = JobRequest::Retranscribe {
+        range,
+        share: RecognitionShare::Whole,
+    };
+    let (mut owner, created) = store.open_or_create(&spec, NOW)?;
+    assert!(created);
+    owner.apply(&JobChange::Start, NOW)?;
+    owner.apply(&JobChange::Commit(commit.clone()), NOW)?;
+    owner.apply(&JobChange::Succeed, NOW)?;
+    drop(owner);
+    if landed {
+        let generation = commit.observed_generation.value() + 1;
+        let operation = commit.operation_id.as_str().to_owned();
+        store.with(|shared| shared.chain.push((generation, operation)))?;
+    }
+    Ok(())
+}
+
+/// The progress record a runner leaves, naming each stream's job.
+fn recorded(
+    store: &MemoryStore,
+    prepare: &JobId,
+    streams: &[(PrepareStream, &JobId)],
+) -> TestResult {
+    let progress = PrepareProgress {
+        streams: streams
+            .iter()
+            .map(|(stream, job)| StreamProgress {
+                stream: *stream,
+                job: Some((*job).clone()),
+                phase: StreamPhase::Done,
+                update: None,
+            })
+            .collect(),
+        recorded_at_unix_seconds: NOW,
+    };
+    store.record_progress(&session()?, prepare, &progress)?;
+    Ok(())
+}
+
 /// Streams that end as they are told, and remember what they were asked.
 struct Scripted {
     outcome: Mutex<Option<Result<JobCommit, StreamStop>>>,
     /// The `prepare` job to ask to stop while the stream runs, as `job cancel`
     /// from another process would.
     cancel_prepare: Option<(MemoryStore, JobId)>,
+    /// How the visual stream ends (indexed by default).
+    visual: Mutex<Option<Result<StreamEnd, StreamStop>>>,
     ran: Mutex<Vec<PrepareStream>>,
+    adopted: Mutex<Vec<(PrepareStream, JobId)>>,
     cancelled: Mutex<Vec<JobId>>,
     first_seen: Mutex<Vec<Option<vsift_domain::TimeRange>>>,
     /// How the wait for the job's turn ends (at once and well by default).
@@ -62,7 +137,9 @@ impl Scripted {
         Self {
             outcome: Mutex::new(Some(outcome)),
             cancel_prepare: None,
+            visual: Mutex::default(),
             ran: Mutex::default(),
+            adopted: Mutex::default(),
             cancelled: Mutex::default(),
             first_seen: Mutex::default(),
             wait: Mutex::default(),
@@ -71,6 +148,13 @@ impl Scripted {
 
     fn ran(&self) -> Vec<PrepareStream> {
         self.ran.lock().map(|ran| ran.clone()).unwrap_or_default()
+    }
+
+    fn adopted(&self) -> Vec<(PrepareStream, JobId)> {
+        self.adopted
+            .lock()
+            .map(|adopted| adopted.clone())
+            .unwrap_or_default()
     }
 
     fn cancelled(&self) -> Vec<JobId> {
@@ -101,7 +185,12 @@ impl PrepareStreams for Scripted {
         std::future::ready(match stream {
             // The visual stream indexes, and the first window commits a
             // revision of its own that the whole transcript supersedes.
-            PrepareStream::Visual => Ok(StreamEnd::Indexed),
+            PrepareStream::Visual => self
+                .visual
+                .lock()
+                .ok()
+                .and_then(|mut visual| visual.take())
+                .unwrap_or(Ok(StreamEnd::Indexed)),
             PrepareStream::FirstWindow => first_commit()
                 .map(StreamEnd::Committed)
                 .map_err(|_| StreamStop::Failed { failure: None }),
@@ -113,6 +202,17 @@ impl PrepareStreams for Scripted {
                 .unwrap_or(Err(StreamStop::Failed { failure: None }))
                 .map(StreamEnd::Committed),
         })
+    }
+
+    fn adopt(
+        &self,
+        earlier: &StreamProgress,
+        commit: &JobCommit,
+    ) -> impl std::future::Future<Output = Result<StreamEnd, StreamStop>> + Send {
+        if let (Ok(mut adopted), Some(job)) = (self.adopted.lock(), &earlier.job) {
+            adopted.push((earlier.stream, job.clone()));
+        }
+        std::future::ready(Ok(StreamEnd::Committed(commit.clone())))
     }
 
     fn before_start(
@@ -187,9 +287,10 @@ async fn a_prepare_job_records_the_commit_of_its_stream() -> TestResult {
     let streams = Scripted::ending(Ok(commit()?));
     let outcome = run_prepare(&store, &session()?, &job, &FixedClock, &streams).await?;
     assert_eq!(outcome, PrepareOutcome::Succeeded(commit()?));
+    // The transcript first, then the visual index (D6, amended 2026-12-14).
     assert_eq!(
         streams.ran(),
-        [PrepareStream::Visual, PrepareStream::Transcript]
+        [PrepareStream::Transcript, PrepareStream::Visual]
     );
     let record = store.job(&session()?, &job)?.ok_or("no such job")?.record;
     assert_eq!(record.state, JobState::Succeeded);
@@ -294,16 +395,13 @@ async fn a_prepare_job_another_process_runs_is_busy() -> TestResult {
     Ok(())
 }
 
-/// D5: a job with a first window runs it before the visual stream and the
-/// transcript, hands it the window, and records the whole transcript's
+/// D5: a job with a first window runs it before the transcript and the
+/// visual stream, hands it the window, and records the whole transcript's
 /// commit, not the window's.
 #[tokio::test]
 async fn a_first_window_runs_first_and_the_whole_transcript_is_recorded() -> TestResult {
     let store = MemoryStore::default();
-    let window = vsift_domain::TimeRange::new(
-        vsift_domain::MediaTime::from_micros(25_000_000),
-        vsift_domain::MediaTime::from_micros(85_000_000),
-    )?;
+    let window = window()?;
     let spec = prepare_spec(&session()?, JobMode::Watched, Some(window), None)?;
     assert_eq!(spec.request.first(), Some(window));
     assert_ne!(
@@ -318,8 +416,8 @@ async fn a_first_window_runs_first_and_the_whole_transcript_is_recorded() -> Tes
         streams.ran(),
         [
             PrepareStream::FirstWindow,
-            PrepareStream::Visual,
-            PrepareStream::Transcript
+            PrepareStream::Transcript,
+            PrepareStream::Visual
         ]
     );
     assert!(
@@ -371,5 +469,142 @@ async fn a_queued_job_waits_queued_and_a_cancel_while_waiting_cancels_it() -> Te
     let turn = Scripted::ending(Ok(commit()?));
     let outcome = run_prepare(&store, &session()?, &job, &FixedClock, &turn).await?;
     assert_eq!(outcome, PrepareOutcome::Succeeded(commit()?));
+    Ok(())
+}
+
+/// A watched job whose transcript is sealed and whose visual stream then
+/// stopped, interrupted: what the first run leaves.
+async fn sealed_then_interrupted(store: &MemoryStore) -> Built<JobId> {
+    let job = queued(store, JobMode::Watched)?;
+    let first = Scripted {
+        visual: Mutex::new(Some(Err(StreamStop::Interrupted {
+            job: None,
+            failure: None,
+        }))),
+        ..Scripted::ending(Ok(commit()?))
+    };
+    let outcome = run_prepare(store, &session()?, &job, &FixedClock, &first).await?;
+    assert!(matches!(
+        outcome,
+        PrepareOutcome::Stopped(StreamStop::Interrupted { .. })
+    ));
+    assert_eq!(
+        first.ran(),
+        [PrepareStream::Transcript, PrepareStream::Visual]
+    );
+    assert_eq!(state(store, &job)?, JobState::Interrupted);
+    Ok(job)
+}
+
+/// Q14: a resume adopts the transcript an earlier run sealed instead of
+/// transcribing the whole recording again, and runs only the visual stream.
+#[tokio::test]
+async fn a_resume_adopts_the_transcript_an_earlier_run_sealed() -> TestResult {
+    let store = MemoryStore::default();
+    let job = sealed_then_interrupted(&store).await?;
+    sealed(&store, &stream_job()?, None, &commit()?, true)?;
+    recorded(&store, &job, &[(PrepareStream::Transcript, &stream_job()?)])?;
+    // A transcript run again would fail: it must not run.
+    let resumed = Scripted::ending(Err(StreamStop::Failed { failure: None }));
+    let outcome = run_prepare(&store, &session()?, &job, &FixedClock, &resumed).await?;
+    assert_eq!(outcome, PrepareOutcome::Succeeded(commit()?));
+    assert_eq!(resumed.ran(), [PrepareStream::Visual]);
+    assert_eq!(
+        resumed.adopted(),
+        [(PrepareStream::Transcript, stream_job()?)]
+    );
+    let record = store.job(&session()?, &job)?.ok_or("no such job")?.record;
+    assert_eq!(record.state, JobState::Succeeded);
+    assert_eq!(record.commit, Some(commit()?));
+    Ok(())
+}
+
+/// Q14, the twin: the progress record is only a pointer. Without one, or
+/// when the job it names did not seal the stream (its commit is not in the
+/// chain, or it is another retranscription), the transcript runs again.
+#[tokio::test]
+async fn a_resume_without_proof_of_a_sealed_transcript_runs_it_again() -> TestResult {
+    // (whether the record names the job, whether its commit landed, its range)
+    let cases: [(bool, bool, Option<TimeRange>); 3] = [
+        (false, true, None),
+        (true, false, None),
+        (true, true, Some(window()?)),
+    ];
+    for (named, landed, range) in cases {
+        let store = MemoryStore::default();
+        let job = sealed_then_interrupted(&store).await?;
+        sealed(&store, &stream_job()?, range, &commit()?, landed)?;
+        if named {
+            recorded(&store, &job, &[(PrepareStream::Transcript, &stream_job()?)])?;
+        }
+        let resumed = Scripted::ending(Ok(commit()?));
+        let outcome = run_prepare(&store, &session()?, &job, &FixedClock, &resumed).await?;
+        assert_eq!(outcome, PrepareOutcome::Succeeded(commit()?));
+        assert_eq!(
+            resumed.ran(),
+            [PrepareStream::Transcript, PrepareStream::Visual],
+            "named {named}, landed {landed}, range {range:?}"
+        );
+        assert_eq!(resumed.adopted(), [] as [(PrepareStream, JobId); 0]);
+    }
+    Ok(())
+}
+
+/// Q14: the rule covers the first window too. Its sealed revision is the
+/// base the whole transcript builds on, so running it again would also make
+/// the transcript new work; with no record it runs again.
+#[tokio::test]
+async fn a_resume_adopts_a_sealed_first_window_and_without_a_record_runs_it_again() -> TestResult {
+    for named in [true, false] {
+        let store = MemoryStore::default();
+        let spec = prepare_spec(&session()?, JobMode::Watched, Some(window()?), None)?;
+        drop(store.open_or_create(&spec, NOW)?);
+        let interrupted = Scripted::ending(Err(StreamStop::Interrupted {
+            job: Some(stream_job()?),
+            failure: None,
+        }));
+        run_prepare(&store, &session()?, &spec.job_id, &FixedClock, &interrupted).await?;
+        assert_eq!(
+            interrupted.ran(),
+            [PrepareStream::FirstWindow, PrepareStream::Transcript]
+        );
+        sealed(
+            &store,
+            &first_job()?,
+            Some(window()?),
+            &first_commit()?,
+            true,
+        )?;
+        if named {
+            recorded(
+                &store,
+                &spec.job_id,
+                &[(PrepareStream::FirstWindow, &first_job()?)],
+            )?;
+        }
+        let resumed = Scripted::ending(Ok(commit()?));
+        let outcome = run_prepare(&store, &session()?, &spec.job_id, &FixedClock, &resumed).await?;
+        assert_eq!(outcome, PrepareOutcome::Succeeded(commit()?));
+        if named {
+            assert_eq!(
+                resumed.ran(),
+                [PrepareStream::Transcript, PrepareStream::Visual]
+            );
+            assert_eq!(
+                resumed.adopted(),
+                [(PrepareStream::FirstWindow, first_job()?)]
+            );
+        } else {
+            assert_eq!(
+                resumed.ran(),
+                [
+                    PrepareStream::FirstWindow,
+                    PrepareStream::Transcript,
+                    PrepareStream::Visual
+                ]
+            );
+            assert_eq!(resumed.adopted(), [] as [(PrepareStream, JobId); 0]);
+        }
+    }
     Ok(())
 }

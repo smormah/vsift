@@ -1160,12 +1160,14 @@ pub const NO_TRANSCRIPT_REMEDIATION: &str = "This session has no transcript yet.
 /// another transcription would be refused as `BUSY` while this one runs, so the
 /// remediation names the job (in `affected_ids`, after the session) and its
 /// `job status` command instead. Since `0.4.0-rc.2` (#704) it also says that
-/// the read was early, not wrong (the code's `retryable` cannot say so), why
-/// the transcript can start late in a watched run, and, for an assistant over
-/// MCP, the `job_status` tool that runs that command (ADR 0039's note of
-/// 2026-12-11 under section 4). Fixed prose; it names no path, session, job or
+/// the read was early, not wrong (the code's `retryable` cannot say so), and,
+/// for an assistant over MCP, the `job_status` tool that runs that command
+/// (ADR 0039's note of 2026-12-11 under section 4). Since `0.4.1` (Q14) the
+/// transcript runs first in a watched run (ADR 0033, D6 amended 2026-12-14),
+/// so it says the transcript starts at once and names `published_until_us` as
+/// the sign to read again. Fixed prose; it names no path, session, job or
 /// time.
-pub const TRANSCRIPT_RUNNING_REMEDIATION: &str = "This session has no transcript to read yet, but a transcription of it is running (the job in affected_ids). The read was not wrong: it answers, partial, once the transcript's first part is published. Do not start another one. A watched run starts the transcript after the visual index (and any first window), which can take minutes. Follow the job with the suggested job status command (over MCP, the job_status tool); read again once its transcript stream runs or the job ends.";
+pub const TRANSCRIPT_RUNNING_REMEDIATION: &str = "This session has no transcript to read yet, but a transcription of it is running (the job in affected_ids). The read was not wrong: it answers, partial, once the transcript's first part is published. Do not start another one. A watched run starts the transcript at once (after any first window). Follow the job with the suggested job status command (over MCP, the job_status tool); read again once its transcript stream shows published_until_us or the job ends.";
 
 /// Remediation when a session has no transcript to read yet, but a
 /// transcription of it is recorded and waiting for its turn, in the root's

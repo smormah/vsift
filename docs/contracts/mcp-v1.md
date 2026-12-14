@@ -160,15 +160,16 @@ published: `status` `partial`, `data.transcript_coverage.pending_ranges`, and `d
 page, whose `since_token` passed as `since` returns only what was published after it. `job_status`
 gives progress and the estimate. There are no MCP progress notifications (L-267).
 
-**Before the transcript's first part** (stated since `0.4.0-rc.2`, #704). In a watched run the
-transcript stream starts after the video's visual index (and after the first window, when one was asked
-for), which can take minutes on a long recording. Until it publishes, `transcript_get` and `search`
-answer the CLI's refusal: `INVALID_ARGUMENT`, `retryable` false (the code's), the job in `affected_ids`,
-and a remediation that says the read was early, not wrong, and to follow the job with the `job_status`
-tool and read again once its transcript stream runs (L-285). `job_status`'s `data.streams` lists every
-stream the job runs from the start, in the order they run; one not begun yet is `not_started`. The
-`start_transcription`, `job_status`, `transcript_get` and `search` descriptions and the instructions
-say the same.
+**Before the transcript's first part** (stated since `0.4.0-rc.2`, #704). Since `0.4.1` a watched run
+starts the transcript stream at once (after the first window, when one was asked for), and indexes the
+video after it (ADR 0033, D6 amended 2026-12-14); until `0.4.0` it started after the video's visual index,
+which could take minutes. Until it publishes its first part, `transcript_get` and `search` answer the
+CLI's refusal: `INVALID_ARGUMENT`, `retryable` false (the code's), the job in `affected_ids`, and a
+remediation that says the read was early, not wrong, and to follow the job with the `job_status` tool and
+read again once its transcript stream shows `published_until_us` (L-285). `job_status`'s `data.streams`
+lists every stream the job runs from the start, in the order they run (`first`, `transcript`, `visual`);
+one not begun yet is `not_started`. The `start_transcription`, `job_status`, `transcript_get` and
+`search` descriptions and the instructions say the same.
 
 ## Changes
 
