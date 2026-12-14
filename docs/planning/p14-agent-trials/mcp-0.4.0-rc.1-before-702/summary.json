@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "clients": [
+    {
+      "client": "claude_code",
+      "verdict": "incomplete",
+      "counted_valid": 0,
+      "passed": 0,
+      "g4_kinds": {},
+      "g4_kinds_not_counted": {
+        "shell_or_built_in": 1
+      },
+      "invalid": 0
+    }
+  ],
+  "product_findings": [
+    "run-46f8dd3b: G5: ses_cbd9f641c030aa8e08ec18a1a6193378: session_close answered complete, and the session is still listed"
+  ]
+}
