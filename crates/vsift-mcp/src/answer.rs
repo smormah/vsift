@@ -5,6 +5,13 @@
 //! `partial` answers are results; `failed` and `cancelled` ones are tool
 //! errors (`isError`), never protocol errors, so the assistant reads the code
 //! and the remediation.
+//!
+//! Beside the envelope, which is never changed, three tools get content the
+//! server adds itself: `frame_get` its frames as images (section 5),
+//! `handoff_skeleton` the skill's check image (#711), and a `handoff_check`
+//! that found the draft valid the block it checked, to give back unchanged.
+//! Each is presentation of something the server already holds; none maps a
+//! failure or decides a verdict.
 
 use std::{fmt::Write as _, path::Path};
 
@@ -12,7 +19,7 @@ use base64::Engine as _;
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use vsift_contract::{FailureCode, OperationResponse};
+use vsift_contract::{FailureCode, OperationResponse, SKILL_FILES};
 
 use crate::{
     child::Finished,
@@ -23,11 +30,30 @@ use crate::{
 /// not attached.
 pub(crate) const MAX_INLINE_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
 
-/// The tool result for a finished command.
-pub(crate) fn finished(tool: ToolName, finished: Finished) -> CallToolResult {
+/// The skill's file whose pixels, and only its pixels, hold the image check
+/// code (`docs/agents/skill.md`, "The check image"). The binary embeds it
+/// for `skill install`; `handoff_skeleton` shows the same bytes (#711).
+pub(crate) const CHECK_IMAGE: &str = "assets/image-check.png";
+
+/// What `handoff_skeleton` says beside the check image. It never holds the
+/// code: the assistant reads that from the pixels or not at all.
+pub(crate) const CHECK_IMAGE_NOTE: &str = "VSift's check image follows. If you can see it, set \
+     capabilities.image_access to verified and capabilities.image_check_code to exactly the \
+     characters it shows. If you cannot see it, leave image_access unavailable and \
+     image_check_code null.";
+
+/// What a valid `handoff_check` says before the block it checked.
+pub(crate) const CHECKED_BLOCK_LEAD: &str = "The draft is valid. End your final message with this \
+     block, exactly as it stands, after your own account of the findings. If you change anything \
+     in it, check it again.\n\n";
+
+/// The tool result for a finished command. `sent` is what the command read on
+/// its standard input (`handoff_check`'s report), which a valid check hands
+/// back.
+pub(crate) fn finished(tool: ToolName, finished: Finished, sent: Option<&[u8]>) -> CallToolResult {
     match finished {
         Finished::Exited { output } => match envelope(&output) {
-            Some(envelope) => from_envelope(tool, envelope),
+            Some(envelope) => from_envelope(tool, envelope, sent),
             None => failure(tool, FailureCode::Internal, None),
         },
         Finished::NotStarted => failure(tool, FailureCode::MissingCapability, Some(NOT_STARTED)),
@@ -55,6 +81,27 @@ const OUTPUT_TOO_LARGE: &str =
 const DEADLINE_EXCEEDED: &str = "The command took longer than this tool allows and was stopped. \
      A transcription keeps running in the background; follow it with job_status.";
 
+/// Every text this module writes itself, with a stand-in evidence id where a
+/// note names one: for [`crate::own_texts`].
+pub(crate) fn fixed_texts() -> Vec<String> {
+    let mut texts: Vec<String> = [
+        NOT_STARTED,
+        OUTPUT_TOO_LARGE,
+        DEADLINE_EXCEEDED,
+        CHECK_IMAGE_NOTE,
+        CHECKED_BLOCK_LEAD,
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    texts.extend(
+        [NotAttached::TooLarge, NotAttached::Unverified]
+            .into_iter()
+            .map(|reason| reason.note("evd_0")),
+    );
+    texts
+}
+
 /// The command's answer, if it is one v1 envelope.
 fn envelope(output: &[u8]) -> Option<Value> {
     let value: Value = serde_json::from_slice(output).ok()?;
@@ -72,12 +119,20 @@ fn is_error(envelope: &Value) -> bool {
     )
 }
 
-fn from_envelope(tool: ToolName, envelope: Value) -> CallToolResult {
+fn from_envelope(tool: ToolName, envelope: Value, sent: Option<&[u8]>) -> CallToolResult {
     let mut content = vec![ContentBlock::text(envelope.to_string())];
-    if tool.attaches_frames() && !is_error(&envelope) {
-        content.extend(frames(&envelope));
-    }
     let error = is_error(&envelope);
+    if !error {
+        if tool.attaches_frames() {
+            content.extend(frames(&envelope));
+        }
+        if tool.attaches_check_image() {
+            content.extend(check_image());
+        }
+        if tool.returns_checked_block() {
+            content.extend(checked_block(&envelope, sent));
+        }
+    }
     let mut result = if error {
         CallToolResult::error(content)
     } else {
@@ -101,6 +156,41 @@ fn failure(tool: ToolName, code: FailureCode, remediation: Option<&str>) -> Call
     let mut result = CallToolResult::error(vec![ContentBlock::text(envelope.to_string())]);
     result.structured_content = Some(envelope);
     result
+}
+
+/// The skill's check image, after a note that says what to do with it.
+/// Nothing when the binary somehow lacks the file (a test holds that it has
+/// it), so the skeleton itself is never lost.
+fn check_image() -> Vec<ContentBlock> {
+    SKILL_FILES
+        .iter()
+        .find(|(name, _)| *name == CHECK_IMAGE)
+        .map(|(_, bytes)| {
+            vec![
+                ContentBlock::text(CHECK_IMAGE_NOTE),
+                ContentBlock::image(
+                    base64::engine::general_purpose::STANDARD.encode(bytes),
+                    "image/png",
+                ),
+            ]
+        })
+        .unwrap_or_default()
+}
+
+/// The block a valid `handoff_check` checked, to end the assistant's reply
+/// (G3 of the MCP trial found agents rewriting it as prose). Only when the
+/// command's own verdict, `data.valid`, is true: the server decides nothing.
+/// The block is the report the server itself wrote for the command
+/// (`draft_report`), so it holds only what the client sent, and that has just
+/// passed the report-text checks.
+fn checked_block(envelope: &Value, sent: Option<&[u8]>) -> Option<ContentBlock> {
+    let valid = envelope
+        .get("data")
+        .and_then(|data| data.get("valid"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    let block = std::str::from_utf8(sent?).ok()?;
+    valid.then(|| ContentBlock::text(format!("{CHECKED_BLOCK_LEAD}{block}")))
 }
 
 /// One image block for each frame file of a `frame get` answer whose bytes

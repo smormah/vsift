@@ -387,11 +387,16 @@ fn session_and_handoff_tools_answer_what_their_commands_answer() -> TestResult {
     assert_eq!(envelope, root.cli(&["session", "status", SESSION])?);
 
     let question = "What does the recording show?";
-    let skeleton = client.envelope(
+    let skeleton_result = client.call(
         "handoff_skeleton",
         json!({"session": SESSION, "question": question}),
     )?;
+    let skeleton = skeleton_result["structuredContent"].clone();
     assert_eq!(skeleton["status"], "complete", "{skeleton}");
+    // #711: the skeleton's answer shows the skill's own check image, the
+    // bytes the binary embeds for `skill install`, after the envelope's text.
+    assert_eq!(attached_images(&skeleton_result)?, vec![check_image()?]);
+    assert_eq!(skeleton_result["content"][0]["type"], "text");
     assert_eq!(
         skeleton,
         root.cli(&["handoff", "skeleton", SESSION, "--question", question])?
@@ -399,11 +404,23 @@ fn session_and_handoff_tools_answer_what_their_commands_answer() -> TestResult {
 
     let draft = skeleton["data"]["handoff"].clone();
     assert!(draft.is_object(), "{skeleton}");
-    let checked = client.envelope(
+    let checked_result = client.call(
         "handoff_check",
         json!({"session": SESSION, "draft": draft.clone()}),
     )?;
+    let checked = checked_result["structuredContent"].clone();
     assert_eq!(checked["status"], "complete", "{checked}");
+    // G3 of the trial on rc.2: a valid check hands back the block it checked,
+    // whose JSON is the draft, for the assistant to end its reply with.
+    let texts = text_blocks(&checked_result)?;
+    assert_eq!(texts.len(), 2, "{checked_result}");
+    let handed_back = texts
+        .get(1)
+        .and_then(|text| text.split_once("```vsift-handoff\n"))
+        .and_then(|(_, rest)| rest.split_once("\n```"))
+        .map(|(block, _)| block)
+        .ok_or("no checked block handed back")?;
+    assert_eq!(serde_json::from_str::<Value>(handed_back)?, draft);
     // #703: the draft is checked as the one block of a report, so a valid
     // draft passes, exactly as `handoff check` answers that report.
     assert_eq!(checked["data"]["valid"], true, "{checked}");
@@ -425,11 +442,13 @@ fn session_and_handoff_tools_answer_what_their_commands_answer() -> TestResult {
     // missing block.
     let mut invalid = draft;
     invalid["handoff_version"] = json!("2");
-    let refused = client.envelope(
+    let refused_result = client.call(
         "handoff_check",
         json!({"session": SESSION, "draft": invalid}),
     )?;
+    let refused = refused_result["structuredContent"].clone();
     assert_eq!(refused["data"]["valid"], false, "{refused}");
+    assert_eq!(text_blocks(&refused_result)?.len(), 1, "{refused_result}");
     let rules: Vec<&str> = refused["data"]["errors"]
         .as_array()
         .ok_or("no errors")?
@@ -444,7 +463,58 @@ fn session_and_handoff_tools_answer_what_their_commands_answer() -> TestResult {
     let after = client.envelope("session_status", json!({"session": SESSION}))?;
     assert_eq!(after["data"]["state"], "closed", "{after}");
     assert!(client.close()?.success());
+    // ADR 0039 section 7 as amended on 2026-12-14: closing deletes nothing;
+    // the closed session's files go at the person's next `session clean`.
+    assert!(listed(&root)?.contains(&SESSION.to_owned()));
+    let cleaned = root.cli(&["session", "clean", "--expired"])?;
+    assert_eq!(cleaned["status"], "complete", "{cleaned}");
+    assert!(!listed(&root)?.contains(&SESSION.to_owned()));
     Ok(())
+}
+
+/// The session ids `session list` shows.
+fn listed(root: &OwnedRoot) -> Built<Vec<String>> {
+    let list = root.cli(&["session", "list"])?;
+    Ok(list["data"]["items"]
+        .as_array()
+        .ok_or("no session list")?
+        .iter()
+        .filter_map(|item| item["session_id"].as_str().map(str::to_owned))
+        .collect())
+}
+
+/// The text of each text block of a tool result, in order.
+fn text_blocks(result: &Value) -> Built<Vec<String>> {
+    Ok(result["content"]
+        .as_array()
+        .ok_or("no content")?
+        .iter()
+        .filter(|block| block["type"] == "text")
+        .filter_map(|block| block["text"].as_str().map(str::to_owned))
+        .collect())
+}
+
+/// The bytes of each image block of a tool result, in order.
+fn attached_images(result: &Value) -> Built<Vec<Vec<u8>>> {
+    use base64::Engine as _;
+    let mut images = Vec::new();
+    for block in result["content"].as_array().ok_or("no content")? {
+        if block["type"] == "image" {
+            assert_eq!(block["mimeType"], "image/png", "{block}");
+            let data = block["data"].as_str().ok_or("an image without data")?;
+            images.push(base64::engine::general_purpose::STANDARD.decode(data)?);
+        }
+    }
+    Ok(images)
+}
+
+/// The skill's check image, as the binary embeds it.
+fn check_image() -> Built<Vec<u8>> {
+    Ok(vsift_contract::SKILL_FILES
+        .iter()
+        .find(|(name, _)| *name == "assets/image-check.png")
+        .map(|(_, bytes)| bytes.to_vec())
+        .ok_or("no check image embedded")?)
 }
 
 /// Planner's condition 3 (ADR 0039 sections 2 and 15; L-229): the answer of

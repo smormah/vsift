@@ -2989,6 +2989,33 @@ fn image_check_code_appears_only_in_the_pixels() -> Result<(), String> {
     problems.into_result()
 }
 
+/// #711: over MCP, `handoff_skeleton` shows the check image itself, so no
+/// text the server writes, in any tool's answer, its instructions or its
+/// catalogue, may hold a word of a current or retired code; the assistant
+/// reads it from the pixels or not at all.
+#[test]
+fn no_text_of_the_mcp_server_holds_a_check_code() -> Result<(), String> {
+    let mut problems = Problems::default();
+    let parts = check_code_words();
+    let texts = vsift_mcp::own_texts();
+    if texts.len() < 20 {
+        problems.add(format!(
+            "only {} texts of the MCP server found",
+            texts.len()
+        ));
+    }
+    for text in texts {
+        let lowered = text.to_ascii_lowercase();
+        if parts.iter().any(|part| lowered.contains(part.as_str())) {
+            problems.add(format!(
+                "an MCP server text holds part of an image check code: {}",
+                text.chars().take(60).collect::<String>()
+            ));
+        }
+    }
+    problems.into_result()
+}
+
 #[test]
 fn relative_links_resolve_and_no_tools_are_granted() -> Result<(), String> {
     let mut problems = Problems::default();

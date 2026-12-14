@@ -434,7 +434,7 @@
   },
   {
     "name": "handoff_skeleton",
-    "description": "Get a valid handoff report that states nothing yet, with the session's ids filled in, for the person's question (one line, at most 500 characters). Fill it in instead of writing the JSON from scratch, then check it with handoff_check. Read-only.",
+    "description": "Get a valid handoff report that states nothing yet, with the session's ids filled in, for the person's question (one line, at most 500 characters). Fill it in instead of writing the JSON from scratch, then check it with handoff_check. The answer also shows VSift's check image: if you can see it, set capabilities.image_access to verified and capabilities.image_check_code to exactly the characters it shows; if you cannot see it, leave image_access unavailable. Read-only.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -461,7 +461,7 @@
   },
   {
     "name": "handoff_check",
-    "description": "Check a draft handoff (draft: the handoff JSON object, as handoff_skeleton gives it in data.handoff, filled in; at most 128 KiB) against the handoff schema and the session: every cited segment and evidence id must exist in it, and a claim that rests on visual evidence needs a citation whose pixels_inspected is true. It checks the JSON as the report's vsift-handoff block, so a finding's line is that block's line; the prose you write around the block is not checked, so keep local paths, links and hidden characters out of it too. Fix what it reports and check again before you give the report to the person. Read-only.",
+    "description": "Check a draft handoff (draft: the handoff JSON object, as handoff_skeleton gives it in data.handoff, filled in; at most 128 KiB) against the handoff schema and the session: every cited segment and evidence id must exist in it, and a claim that rests on visual evidence needs a citation whose pixels_inspected is true. It checks the JSON as the report's vsift-handoff block, so a finding's line is that block's line; the prose you write around the block is not checked, so keep local paths, links and hidden characters out of it too. image_check_code is the code shown in the check image that handoff_skeleton attaches. Fix what it reports and check again. When the draft is valid, the answer gives the exact block it checked: end your final message with that block, unchanged, after your own account of the findings, never a summary or a rewrite in its place; check again after any change. Read-only.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -510,7 +510,7 @@
   },
   {
     "name": "session_close",
-    "description": "Close the session you opened with open_recording when the investigation is done. This deletes the session's disposable data (never the recording itself). Close only your own session.",
+    "description": "Close the session you opened with open_recording when the investigation is done, after handoff_check found your report valid. Closing stops any transcription still running in it and ends the session for good: no tool can read it again. Its files stay on the disk until the person runs vsift session clean; the recording itself is never touched. Close only your own session.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

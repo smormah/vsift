@@ -31,8 +31,13 @@ which is not your mistake: call job_status, whose transcript stream is not_start
 read again once it runs. Cite every claim by segment ids and times, \
 or by evidence ids, never without them. Set a visual citation's pixels_inspected to true only for a \
 frame whose image you looked at; handoff_check rests on that declaration. Start the report with \
-handoff_skeleton, check it with handoff_check, and close the session with session_close when done. \
-Run ocr only when the person asked for on-screen text, speakers only when the question is who said \
+handoff_skeleton, whose answer shows a check image: if you can see it, state image_access verified \
+with the code it shows; if not, unavailable. Check the report with handoff_check. Your final message \
+is the report: your own account of the findings, then, at its very end, exactly one fenced \
+vsift-handoff block holding the JSON that handoff_check last found valid, unchanged, as its answer \
+gives it; never a summary or a rewrite in its place, and check again after any change. If you will \
+close the session, set lifecycle.action to closed before that check, then close it with \
+session_close, which ends it for good. Run ocr only when the person asked for on-screen text, speakers only when the question is who said \
 what, and name_speaker only with a name the person gave you. Every answer is VSift's v1 JSON envelope; a \
 failure carries a code and a remediation to follow or relay. MCP tool contract 1.";
 
@@ -151,6 +156,12 @@ impl ServerHandler for Server {
             Err(refusal) => return Ok(answer::refused(name, refusal).into()),
         };
         let arguments = call.arguments.assemble(self.runner.operator());
+        // A valid check hands back the block it read (at most 128 KiB).
+        let sent = call
+            .tool
+            .returns_checked_block()
+            .then(|| call.input.clone())
+            .flatten();
         let finished = self
             .runner
             .run(
@@ -160,6 +171,6 @@ impl ServerHandler for Server {
                 context.ct.cancelled(),
             )
             .await;
-        Ok(answer::finished(call.tool, finished).into())
+        Ok(answer::finished(call.tool, finished, sent.as_deref()).into())
     }
 }

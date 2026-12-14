@@ -10,7 +10,9 @@ use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{MAX_INLINE_IMAGE_BYTES, finished, refused};
+use super::{
+    CHECK_IMAGE, CHECK_IMAGE_NOTE, CHECKED_BLOCK_LEAD, MAX_INLINE_IMAGE_BYTES, finished, refused,
+};
 use crate::{
     child::Finished,
     tools::{Refusal, ToolName},
@@ -100,7 +102,7 @@ fn a_complete_or_partial_envelope_is_a_result_and_a_failed_one_a_tool_error() ->
         ("cancelled", true),
     ] {
         let envelope = json!({"schema_version": "1", "command": "search", "status": status});
-        let result = finished(ToolName::Search, exited(&envelope)?);
+        let result = finished(ToolName::Search, exited(&envelope)?, None);
         assert_eq!(result.is_error, Some(error), "{status}");
         assert_eq!(result.structured_content.as_ref(), Some(&envelope));
         let text: Value = serde_json::from_str(texts(&result).first().ok_or("no text")?)?;
@@ -115,7 +117,7 @@ fn output_that_is_not_one_v1_envelope_is_an_internal_failure() -> TestResult {
         b"Usage: vsift [OPTIONS]".to_vec(),
         serde_json::to_vec(&json!({"schema_version": "2", "status": "complete"}))?,
     ] {
-        let result = finished(ToolName::Search, Finished::Exited { output });
+        let result = finished(ToolName::Search, Finished::Exited { output }, None);
         assert_eq!(result.is_error, Some(true));
         let envelope = result.structured_content.ok_or("no envelope")?;
         assert_eq!(envelope["error"]["code"], "INTERNAL");
@@ -133,7 +135,7 @@ fn failures_the_server_finds_are_v1_envelopes_with_their_codes() -> TestResult {
         (Finished::DeadlineExceeded, "DEADLINE_EXCEEDED"),
         (Finished::Cancelled, "CANCELLED"),
     ] {
-        let result = finished(ToolName::JobStatus, outcome);
+        let result = finished(ToolName::JobStatus, outcome, None);
         assert_eq!(result.is_error, Some(true));
         let envelope = result.structured_content.ok_or("no envelope")?;
         assert_eq!(envelope["error"]["code"], code);
@@ -161,12 +163,14 @@ fn a_frame_whose_bytes_match_is_attached_and_one_that_differs_is_named() -> Test
     let result = finished(
         ToolName::FrameGet,
         exited(&frame_envelope(&path, &sha256(bytes)))?,
+        None,
     );
     assert_eq!(images(&result), 1);
 
     let result = finished(
         ToolName::FrameGet,
         exited(&frame_envelope(&path, &sha256(b"other")))?,
+        None,
     );
     assert_eq!(images(&result), 0);
     assert!(
@@ -181,6 +185,7 @@ fn a_frame_whose_bytes_match_is_attached_and_one_that_differs_is_named() -> Test
     let result = finished(
         ToolName::Search,
         exited(&frame_envelope(&path, &sha256(bytes)))?,
+        None,
     );
     assert_eq!(images(&result), 0);
     Ok(())
@@ -195,6 +200,7 @@ fn a_frame_over_the_inline_limit_is_named_not_attached() -> TestResult {
     let result = finished(
         ToolName::FrameGet,
         exited(&frame_envelope(&path.to_string_lossy(), &sha256(&bytes)))?,
+        None,
     );
     assert_eq!(images(&result), 0);
     assert!(
@@ -204,5 +210,94 @@ fn a_frame_over_the_inline_limit_is_named_not_attached() -> TestResult {
         "{:?}",
         texts(&result)
     );
+    Ok(())
+}
+
+fn envelope_of(command: &str, data: &Value) -> Value {
+    json!({
+        "schema_version": "1",
+        "command": command,
+        "status": "complete",
+        "operation_id": null,
+        "warnings": [],
+        "error": null,
+        "coverage": null,
+        "lifecycle": null,
+        "data": data
+    })
+}
+
+fn image_bytes(result: &CallToolResult) -> Vec<Vec<u8>> {
+    use base64::Engine as _;
+    result
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            ContentBlock::Image(image) => base64::engine::general_purpose::STANDARD
+                .decode(image.data.as_bytes())
+                .ok(),
+            _ => None,
+        })
+        .collect()
+}
+
+/// #711: the skeleton's answer attaches the skill's own check image, after
+/// the envelope's unchanged text and a note that never holds the code.
+#[test]
+fn the_skeleton_attaches_the_skill_s_check_image_after_the_envelope() -> TestResult {
+    let envelope = envelope_of("handoff.skeleton", &json!({"handoff_version": "1"}));
+    let result = finished(ToolName::HandoffSkeleton, exited(&envelope)?, None);
+    assert_eq!(result.is_error, Some(false));
+    assert_eq!(result.structured_content.as_ref(), Some(&envelope));
+    let texts = texts(&result);
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    let first: Value = serde_json::from_str(texts.first().ok_or("no text")?)?;
+    assert_eq!(first, envelope);
+    assert_eq!(texts.get(1).map(String::as_str), Some(CHECK_IMAGE_NOTE));
+    let skill_image = vsift_contract::SKILL_FILES
+        .iter()
+        .find(|(name, _)| *name == CHECK_IMAGE)
+        .map(|(_, bytes)| bytes.to_vec())
+        .ok_or("the binary embeds no check image")?;
+    assert_eq!(image_bytes(&result), vec![skill_image]);
+
+    // A failed skeleton is a tool error with the envelope alone.
+    let mut failed = envelope.clone();
+    failed["status"] = json!("failed");
+    let result = finished(ToolName::HandoffSkeleton, exited(&failed)?, None);
+    assert_eq!(result.is_error, Some(true));
+    assert_eq!(result.content.len(), 1);
+    // No other tool attaches it.
+    let result = finished(ToolName::SessionStatus, exited(&envelope)?, None);
+    assert_eq!(images(&result), 0);
+    Ok(())
+}
+
+/// G3 of the MCP trial on rc.2: a valid check hands back the block it
+/// checked, after the envelope's unchanged text; an invalid one adds nothing,
+/// whatever was sent.
+#[test]
+fn a_valid_check_hands_back_the_block_it_checked() -> TestResult {
+    let block = b"```vsift-handoff\n{\"handoff_version\":\"1\"}\n```\n";
+    let valid = envelope_of("handoff.check", &json!({"valid": true}));
+    let result = finished(ToolName::HandoffCheck, exited(&valid)?, Some(block));
+    assert_eq!(result.structured_content.as_ref(), Some(&valid));
+    let texts = texts(&result);
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    let first: Value = serde_json::from_str(texts.first().ok_or("no text")?)?;
+    assert_eq!(first, valid);
+    let expected = format!("{CHECKED_BLOCK_LEAD}{}", std::str::from_utf8(block)?);
+    assert_eq!(texts.get(1), Some(&expected));
+
+    let invalid = envelope_of("handoff.check", &json!({"valid": false}));
+    let result = finished(ToolName::HandoffCheck, exited(&invalid)?, Some(block));
+    assert_eq!(texts(&result).len(), 1);
+    // The verdict is the command's: no `valid` member, no block.
+    let silent = envelope_of("handoff.check", &json!({}));
+    let result = finished(ToolName::HandoffCheck, exited(&silent)?, Some(block));
+    assert_eq!(texts(&result).len(), 1);
+    // Only `handoff_check` hands a block back.
+    let result = finished(ToolName::Search, exited(&valid)?, Some(block));
+    assert_eq!(texts(&result).len(), 1);
     Ok(())
 }
