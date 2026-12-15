@@ -12,16 +12,54 @@
 //! registration (known limit L-263).
 
 use serde::Serialize;
-use vsift_application::{RegisteredSpeechModel, SpeechModelInUse};
+use vsift_application::{
+    MAX_REPORTED_MODEL_FILE_NAME_CHARS, RegisteredSpeechModel, SpeechModelInUse,
+};
 use vsift_domain::ReviewedAsrModel;
+
+use crate::text::terminal_safe_text;
+
+/// Most bytes one character takes once rendered: `<U+10FFFF>`.
+const MAX_RENDERED_CHARACTER_BYTES: usize = 10;
+
+/// A registered model's file name as public output carries it: every
+/// control character as U+FFFD and every hidden character as `<U+XXXX>`
+/// notation ([`terminal_safe_text`]'s rule), then at most
+/// [`MAX_REPORTED_MODEL_FILE_NAME_CHARS`] characters.
+///
+/// File names are untrusted input. Up to `0.3.0` `setup configure-model`
+/// accepted any file, and a Linux name may hold an escape, a line break or
+/// a bidirectional override. JSON would escape them, but a consumer that
+/// prints the value would get them back raw, so the name is rendered here,
+/// once, and the human text shows the same value. The bound applies after
+/// rendering, in whole characters and whole notations, so the schema's
+/// `maxLength` of 255 holds even when notation makes the text longer.
+#[must_use]
+pub fn reported_model_file_name(raw: &str) -> String {
+    let mut reported = String::with_capacity(raw.len().min(MAX_REPORTED_MODEL_FILE_NAME_CHARS));
+    let mut characters = 0_usize;
+    let mut buffer = [0_u8; 4];
+    for character in raw.chars() {
+        let piece = terminal_safe_text(
+            character.encode_utf8(&mut buffer),
+            MAX_RENDERED_CHARACTER_BYTES,
+        );
+        let piece_characters = piece.chars().count();
+        if characters + piece_characters > MAX_REPORTED_MODEL_FILE_NAME_CHARS {
+            break;
+        }
+        reported.push_str(&piece);
+        characters += piece_characters;
+    }
+    reported
+}
 
 /// What to do when the larger model is installed but a registration comes
 /// first: the JSON `next_step` and the human text's step alike. At most 240
 /// bytes, like every `next_step`.
-pub const LARGER_MODEL_NOT_IN_USE_NEXT_STEP: &str = "Transcriptions use the model registered \
-     with setup configure-model, which comes before the larger speech model. To use the larger \
-     model, register a small model file in its place: setup configure-model --file \
-     <full-path-to-ggml-small.bin>.";
+pub const LARGER_MODEL_NOT_IN_USE_NEXT_STEP: &str = "A model registered with setup \
+     configure-model comes before the larger speech model. To use the larger model, register a \
+     small model file in its place: setup configure-model --file <full-path-to-ggml-small.bin>.";
 
 /// The fixed-prose envelope warning of a `setup install` result that
 /// installed the larger model, or found it current, while a registration
@@ -35,7 +73,8 @@ pub const LARGER_MODEL_NOT_IN_USE_WARNING: &str = "larger_model_not_in_use: the 
 /// of a `setup install` result's data.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub(crate) struct LargerModelNotInUseResponse {
-    /// The registered file's name, never its folder.
+    /// The registered file's name, never its folder, rendered by
+    /// [`reported_model_file_name`].
     registered_file_name: String,
     /// What the registered file is: `known_pinned`, `unrecognised` or
     /// `unreadable`.
@@ -51,7 +90,7 @@ impl LargerModelNotInUseResponse {
     /// The object for the registration `registered`.
     pub(crate) fn new(registered: &RegisteredSpeechModel) -> Self {
         Self {
-            registered_file_name: registered.file_name().to_owned(),
+            registered_file_name: reported_model_file_name(registered.file_name()),
             registered_status: registered.model().identifier(),
             registered_profile: registered
                 .model()
@@ -70,7 +109,34 @@ impl LargerModelNotInUseResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::{LARGER_MODEL_NOT_IN_USE_NEXT_STEP, LARGER_MODEL_NOT_IN_USE_WARNING};
+    use vsift_application::MAX_REPORTED_MODEL_FILE_NAME_CHARS;
+
+    use super::{
+        LARGER_MODEL_NOT_IN_USE_NEXT_STEP, LARGER_MODEL_NOT_IN_USE_WARNING,
+        reported_model_file_name,
+    };
+
+    #[test]
+    fn a_hostile_file_name_is_rendered_before_it_is_reported() {
+        assert_eq!(
+            reported_model_file_name("a\u{1b}[31mb\u{7}c\u{202e}d\ne.bin"),
+            "a\u{fffd}[31mb\u{fffd}c<U+202E>d\u{fffd}e.bin"
+        );
+        assert_eq!(reported_model_file_name("ggml-base.bin"), "ggml-base.bin");
+    }
+
+    #[test]
+    fn the_bound_applies_after_rendering_and_keeps_whole_notations() {
+        let hidden = "\u{202e}".repeat(MAX_REPORTED_MODEL_FILE_NAME_CHARS);
+        let reported = reported_model_file_name(&hidden);
+        assert!(reported.chars().count() <= MAX_REPORTED_MODEL_FILE_NAME_CHARS);
+        assert!(reported.ends_with("<U+202E>"));
+        let wide = "\u{6a21}".repeat(MAX_REPORTED_MODEL_FILE_NAME_CHARS + 10);
+        assert_eq!(
+            reported_model_file_name(&wide).chars().count(),
+            MAX_REPORTED_MODEL_FILE_NAME_CHARS
+        );
+    }
 
     #[test]
     fn the_step_fits_a_next_step_and_names_only_an_existing_command() {

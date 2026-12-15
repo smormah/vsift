@@ -333,7 +333,9 @@ pub use speakers::{
     SpeakersData, SpeakersPresentation, SpeakersResultData, UNLABELLED_SEGMENTS_WARNING,
     speakers_response,
 };
-pub use speech_model::{LARGER_MODEL_NOT_IN_USE_NEXT_STEP, LARGER_MODEL_NOT_IN_USE_WARNING};
+pub use speech_model::{
+    LARGER_MODEL_NOT_IN_USE_NEXT_STEP, LARGER_MODEL_NOT_IN_USE_WARNING, reported_model_file_name,
+};
 pub use storage::{
     PrivateFolder, SESSION_NOT_PUBLISHED_REMEDIATION, SESSION_ROOT_NAME_REMEDIATION,
     SESSION_ROOT_OWN_ACCESS_REMEDIATION, SOURCE_ACCESS_DENIED_REMEDIATION,

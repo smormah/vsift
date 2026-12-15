@@ -8,10 +8,11 @@ use std::{
 
 use vsift_application::{
     CorePartSet, DiagnoseRuntime, LocalAsrModelStatus, LocalAsrSetupStatus,
-    ManagedPlanAvailability, ManagedPlanObservation, ManagedSetupPlan, ManagedUpdate,
-    ModelVerification, ObservedModel, OptionalCapability, OptionalComponent, OptionalComponentSet,
-    RegisteredSpeechModel, RuntimeDiagnosis, SetupProfile, SetupSelectionState, SpeechModelInUse,
-    UserSuppliedKind, UserSuppliedTool, plan_managed_setup_of_parts,
+    ManagedPlanAvailability, ManagedPlanObservation, ManagedSetupPlan, ManagedSpeechModel,
+    ManagedUpdate, ModelVerification, ObservedModel, OptionalCapability, OptionalComponent,
+    OptionalComponentSet, RegisteredSpeechModel, RuntimeDiagnosis, SetupProfile,
+    SetupSelectionState, SpeechModelInUse, UserSuppliedKind, UserSuppliedTool,
+    plan_managed_setup_of_parts,
 };
 use vsift_contract::{DependencyLookup, SavedSetupPlan, SetupPlanResponse};
 use vsift_domain::{ManagedComponent, ReviewedAsrModel, RuntimeDependency};
@@ -434,7 +435,16 @@ impl Engine {
                 .unwrap_or_default();
             RegisteredSpeechModel::new(&name, model)
         });
-        SpeechModelInUse::resolve(registered, lookup.model_tier())
+        // Beside a registration only the larger model matters, so the core
+        // model is not opened (and hashed) for nothing.
+        let managed = if registered.is_some() {
+            lookup
+                .small_model_verifies()
+                .then_some(ManagedSpeechModel::Small)
+        } else {
+            lookup.model_tier()
+        };
+        SpeechModelInUse::resolve(registered, managed)
     }
 
     /// Builds the current read-only managed setup plan from fresh observations.
@@ -771,14 +781,14 @@ fn set_online_links(
     }
 }
 
-/// Whether each optional component is installed: every managed component
-/// of it selected and verified (opening them hashes their files, as every
-/// managed lookup does). One the catalogue of this host does not complete
-/// is unavailable.
 /// Whether managed installation can supply each dependency here, in
 /// [`RuntimeDependency::ALL`] order: the host's availability, or
 /// `unavailable_target` when this target's catalogue does not offer the
 /// component that supplies it (ADR 0032).
+///
+/// It was part of [`Engine::check_setup`] until Q17 added the speech model
+/// to that function; it moved here unchanged so the check stays within
+/// Clippy's pedantic `too_many_lines` limit.
 fn availability_by_dependency(
     managed_install: ManagedPlanAvailability,
     catalogue: Option<&vsift_application::AcceptedManagedCatalogue>,
@@ -802,6 +812,10 @@ fn availability_by_dependency(
     })
 }
 
+/// Whether each optional component is installed: every managed component
+/// of it selected and verified (opening them hashes their files, as every
+/// managed lookup does). One the catalogue of this host does not complete
+/// is unavailable.
 fn optional_capabilities(
     managed_install: ManagedPlanAvailability,
     catalogue: Option<&vsift_application::AcceptedManagedCatalogue>,

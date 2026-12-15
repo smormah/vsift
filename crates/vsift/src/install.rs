@@ -246,7 +246,7 @@ impl Engine {
     /// install has already happened, so a configuration that cannot be read
     /// now reports nothing here rather than turning a finished install into
     /// a failure; `setup check` reports the configuration's own error.
-    fn larger_model_hidden_after(
+    pub(crate) fn larger_model_hidden_after(
         &self,
         report: &ManagedInstallReport,
     ) -> Option<RegisteredSpeechModel> {

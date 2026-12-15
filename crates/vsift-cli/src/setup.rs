@@ -192,21 +192,7 @@ pub(crate) async fn install_saved(
     .with_cleanup(&outcome.cleanup().stages, &outcome.cleanup().versions)
     .with_larger_model_hidden_by(outcome.larger_model_hidden_by());
     match outcome.report().first_failure() {
-        // The core is installed. When an optional component was not, the
-        // result is still a success, `partial` with a warning so it is seen
-        // (ADR 0032; exit 0). A larger model that a registration hides adds
-        // its own warning and leaves the status as it is (Q17).
-        None => match data.optional_warning() {
-            Some(warning) => {
-                OperationResponse::partial(CommandName::SetupInstall.identifier(), &data, warning)
-            }
-            None => OperationResponse::complete(CommandName::SetupInstall.identifier(), &data),
-        }
-        .map(|response| match data.larger_model_warning() {
-            Some(warning) => response.with_warnings(&[warning]),
-            None => response,
-        })
-        .map_err(|_| CommandFailure::from(FailureCode::Internal)),
+        None => installed_response(&data),
         Some((component, failure)) => {
             let code = failure
                 .reason
@@ -221,6 +207,28 @@ pub(crate) async fn install_saved(
             .with_data(data))
         }
     }
+}
+
+/// The result of an install whose core is installed.
+///
+/// When an optional component was not installed, the result is still a
+/// success, `partial` with a warning so it is seen (ADR 0032; exit 0). A
+/// larger model that a registration hides adds its own warning after it
+/// and leaves the status as it is (Q17).
+fn installed_response(
+    data: &SetupInstallResponse,
+) -> Result<OperationResponse<serde_json::Value>, CommandFailure> {
+    match data.optional_warning() {
+        Some(warning) => {
+            OperationResponse::partial(CommandName::SetupInstall.identifier(), data, warning)
+        }
+        None => OperationResponse::complete(CommandName::SetupInstall.identifier(), data),
+    }
+    .map(|response| match data.larger_model_warning() {
+        Some(warning) => response.with_warnings(&[warning]),
+        None => response,
+    })
+    .map_err(|_| CommandFailure::from(FailureCode::Internal))
 }
 
 fn completed<T: serde::Serialize>(
@@ -547,5 +555,85 @@ mod tests {
             assert!(text.contains(row), "{text}");
             assert!(text.contains(verdict), "{text}");
         }
+    }
+
+    /// Q17 on the install path: an install whose optional OCR group failed
+    /// while the larger model was activated behind a registration is
+    /// `partial` with both warnings, the optional component's first and
+    /// the hidden larger model's after it, and exits 0.
+    #[test]
+    fn a_partial_install_with_a_hidden_larger_model_carries_both_warnings_in_order()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use vsift::{
+            ComponentInstallFailure, ComponentInstallOutcome, ComponentInstallReport,
+            InstallFailureReason, InstallStep, ManagedComponent, ManagedInstallReport,
+            RegisteredSpeechModel,
+        };
+        use vsift_contract::{
+            CommandName, InstallSource, LARGER_MODEL_NOT_IN_USE_WARNING, SetupInstallResponse,
+        };
+
+        let component = |component, outcome| ComponentInstallReport {
+            component,
+            version: String::from("fixture-1"),
+            outcome,
+            stage: None,
+        };
+        let report = ManagedInstallReport {
+            components: [
+                ManagedComponent::MediaTools,
+                ManagedComponent::WhisperCli,
+                ManagedComponent::WhisperModel,
+            ]
+            .map(|core| component(core, ComponentInstallOutcome::AlreadyCurrent))
+            .to_vec(),
+            optional: vec![
+                component(
+                    ManagedComponent::WhisperModelSmall,
+                    ComponentInstallOutcome::Activated,
+                ),
+                component(
+                    ManagedComponent::OcrRunner,
+                    ComponentInstallOutcome::Failed(ComponentInstallFailure::at(
+                        InstallStep::Import,
+                        InstallFailureReason::ArtifactMissing,
+                    )),
+                ),
+            ],
+        };
+        let registered = RegisteredSpeechModel::new(
+            "ggml-base.bin",
+            LocalAsrModelStatus::KnownPinned(ReviewedAsrModel::Base),
+        );
+        let data = SetupInstallResponse::new(None, InstallSource::Publisher, &report)
+            .with_larger_model_hidden_by(Some(&registered));
+        let optional_warning = data
+            .optional_warning()
+            .ok_or("the OCR group was not installed")?;
+
+        let response = super::installed_response(&data).map_err(|_| "not a success")?;
+        let value = serde_json::to_value(&response)?;
+        assert_eq!(value["status"], "partial");
+        assert_eq!(
+            value["warnings"],
+            serde_json::json!([optional_warning, LARGER_MODEL_NOT_IN_USE_WARNING])
+        );
+        assert_eq!(
+            value["data"]["larger_model_not_in_use"]["registered_file_name"],
+            "ggml-base.bin"
+        );
+
+        let mut stdout = Vec::new();
+        let mut writer = OutputWriter::new(&mut stdout, Vec::<u8>::new());
+        let exit = crate::write_session_result(
+            &mut writer,
+            OutputMode::Json,
+            CommandName::SetupInstall,
+            Ok::<_, crate::CommandFailure>(response),
+        );
+        assert_eq!(exit, ProcessExit::Success);
+        let written: serde_json::Value = serde_json::from_slice(&stdout)?;
+        assert_eq!(written["warnings"], value["warnings"]);
+        Ok(())
     }
 }

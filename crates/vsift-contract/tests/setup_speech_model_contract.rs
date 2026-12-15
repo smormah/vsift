@@ -325,3 +325,72 @@ fn an_install_whose_larger_model_is_hidden_says_so_and_stays_complete() -> TestR
     assert_eq!(value["warnings"], Value::Array(Vec::new()));
     Ok(())
 }
+
+/// A registered name with an escape sequence, a bell, a bidirectional
+/// override and a line break, as a Linux file name may hold and as
+/// `setup configure-model` accepted up to `0.3.0`.
+const HOSTILE_FILE_NAME: &str = "evil\u{1b}]8;;x\u{7}\u{202e}nib.\nggml.bin";
+
+/// What both commands report for [`HOSTILE_FILE_NAME`]: every control
+/// character as U+FFFD and the override as notation, so a consumer that
+/// prints the value can neither drive a terminal nor reorder the line.
+const RENDERED_HOSTILE_FILE_NAME: &str = "evil\u{fffd}]8;;x\u{fffd}<U+202E>nib.\u{fffd}ggml.bin";
+
+fn hostile_registration() -> RegisteredSpeechModel {
+    RegisteredSpeechModel::new(HOSTILE_FILE_NAME, LocalAsrModelStatus::Unrecognised)
+}
+
+fn assert_rendered(name: &Value) {
+    let name = name.as_str().unwrap_or_default();
+    assert_eq!(name, RENDERED_HOSTILE_FILE_NAME);
+    assert!(!name.chars().any(char::is_control), "{name:?}");
+    assert!(
+        !name.chars().any(vsift_contract::is_hidden_character),
+        "{name:?}"
+    );
+}
+
+#[test]
+fn a_hostile_registered_name_is_rendered_in_the_check() -> TestResult {
+    let in_use = SpeechModelInUse::resolve(
+        Some(hostile_registration()),
+        Some(ManagedSpeechModel::Small),
+    );
+    let value = serde_json::to_value(check(LocalAsrModelStatus::Unrecognised, Some(&in_use)))?;
+    validate("setup-check-response.schema.json", &value)?;
+    assert_rendered(&value["local_asr"]["larger_model_not_in_use"]["registered_file_name"]);
+    Ok(())
+}
+
+#[test]
+fn a_hostile_registered_name_is_rendered_in_the_install() -> TestResult {
+    let registered = hostile_registration();
+    let data = SetupInstallResponse::new(
+        Some(String::from("ubuntu-24.04-x86_64-2026-12-03-r1")),
+        InstallSource::Publisher,
+        &larger_model_install(),
+    )
+    .with_larger_model_hidden_by(Some(&registered));
+    let value = install_envelope(&data)?;
+    validate("operation-response.schema.json", &value)?;
+    validate("setup-install.schema.json", &value["data"])?;
+    assert_rendered(&value["data"]["larger_model_not_in_use"]["registered_file_name"]);
+    Ok(())
+}
+
+/// The schema's 255-character bound holds after rendering, even when every
+/// character of the longest name grows into notation.
+#[test]
+fn a_rendered_name_stays_within_the_schema_bound() -> TestResult {
+    let longest = "\u{202e}".repeat(vsift_application::MAX_REPORTED_MODEL_FILE_NAME_CHARS);
+    let registered = RegisteredSpeechModel::new(&longest, LocalAsrModelStatus::Unrecognised);
+    let in_use = SpeechModelInUse::resolve(Some(registered), Some(ManagedSpeechModel::Small));
+    let value = serde_json::to_value(check(LocalAsrModelStatus::Unrecognised, Some(&in_use)))?;
+    validate("setup-check-response.schema.json", &value)?;
+    let name = value["local_asr"]["larger_model_not_in_use"]["registered_file_name"]
+        .as_str()
+        .ok_or("no name")?;
+    assert!(name.chars().count() <= 255);
+    assert!(name.ends_with("<U+202E>"));
+    Ok(())
+}

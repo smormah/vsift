@@ -3239,7 +3239,11 @@ response carries a `local_asr` object:
   there when the `speech_small` group's model is installed but a registered model comes
   first and is not the `small` profile itself (a registered `small_q5_1`, its 5-bit
   quantization, is reported), so transcriptions do not use the larger model. It names the registered model by its file name only (`registered_file_name`,
-  at most 255 characters, never its folder), with `registered_status` and
+  never its folder). The name is untrusted text, so it is rendered before it is
+  reported: every control character (an escape, a bell, a line break) becomes U+FFFD
+  and every hidden character, such as a bidirectional override, becomes `<U+XXXX>`
+  notation; the rendered text is then cut, in whole characters and whole notations, to
+  255 characters. The readable output shows the same rendered name. It comes with `registered_status` and
   `registered_profile` as `model.status` and `model.profile` give them, the fixed
   `reason` `registered_model_first`, and a fixed `next_step`. No command removes a
   registration ([L-263](../planning/known-limits.md#l-263)), so the step is to register
@@ -3255,7 +3259,7 @@ response carries a `local_asr` object:
       "registered_status": "known_pinned",
       "registered_profile": "base",
       "reason": "registered_model_first",
-      "next_step": "Transcriptions use the model registered with setup configure-model, which comes before the larger speech model. To use the larger model, register a small model file in its place: setup configure-model --file <full-path-to-ggml-small.bin>."
+      "next_step": "A model registered with setup configure-model comes before the larger speech model. To use the larger model, register a small model file in its place: setup configure-model --file <full-path-to-ggml-small.bin>."
     }
   }
   ```
@@ -4174,7 +4178,10 @@ full view names each segment's model in `alignment.local_asr.model_profile`, fro
   setup configure-model, which comes first; data.larger_model_not_in_use names that model and the step that
   switches.`, and `data` carries the additive `larger_model_not_in_use` object of `setup check`'s `local_asr` (the
   registered file's name only, its status and profile, `reason` `registered_model_first` and `next_step`). The
-  warning never changes `status` or the exit code: the installation succeeded. The readable output says the same in
+  warning never changes `status` or the exit code: the installation succeeded. When the optional-component warning
+  is present as well, it comes first and this one after it. A failed result (a core component did not install)
+  can still carry the object in its `data` when the larger model was installed, but has no warning: its error
+  comes first. The readable output says the same in
   two lines after the model line, and `vsift setup --include larger-speech-model --unattended --json` gives the
   same `next_step` on its `larger_speech_model` part. The frozen example is
   `schemas/v1/examples/setup-install.larger-model-not-in-use.json`.

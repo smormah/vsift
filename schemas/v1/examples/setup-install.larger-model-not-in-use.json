@@ -45,7 +45,7 @@
     ],
     "core": "ready",
     "larger_model_not_in_use": {
-      "next_step": "Transcriptions use the model registered with setup configure-model, which comes before the larger speech model. To use the larger model, register a small model file in its place: setup configure-model --file <full-path-to-ggml-small.bin>.",
+      "next_step": "A model registered with setup configure-model comes before the larger speech model. To use the larger model, register a small model file in its place: setup configure-model --file <full-path-to-ggml-small.bin>.",
       "reason": "registered_model_first",
       "registered_file_name": "ggml-base.bin",
       "registered_profile": "base",

@@ -29,6 +29,7 @@ use vsift::{
 };
 use vsift_contract::{
     DependencyLookup, ProbeTimeHeadroom, managed_update_next_step, probe_deadline_text,
+    reported_model_file_name,
 };
 
 use super::text::{DisplayText, Placement, RenderedText, Styling, TerminalText, Tone, TooLarge};
@@ -498,7 +499,7 @@ fn push_speech_model(
                 let registered_model = registered.model();
                 push_registered_model(
                     text,
-                    registered.file_name(),
+                    &reported_model_file_name(registered.file_name()),
                     registered_model.identifier(),
                     registered_model.profile().map(ReviewedAsrModel::identifier),
                 );
@@ -520,8 +521,10 @@ fn push_speech_model(
 }
 
 /// `Speech model: a model you registered, <file name> (<profile>)`: the
-/// file's name only, never its folder, rendered as the untrusted text it
-/// is. `status` and `profile` are the published identifiers, so the
+/// file's name only, never its folder. `file_name` is the JSON's
+/// `registered_file_name`, already rendered by the contract; it is rendered
+/// again as the untrusted text it is, which changes nothing in a rendered
+/// name. `status` and `profile` are the published identifiers, so the
 /// `setup install` view, which reads them from JSON, says the same.
 pub(super) fn push_registered_model(
     text: &mut TerminalText,

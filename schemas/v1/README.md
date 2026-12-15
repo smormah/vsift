@@ -415,8 +415,10 @@ superseded; it is checked by `vsift-contract`'s `setup_managed_update_contract`.
 story Q17) are a check and an install where the larger speech model is installed but a registered `base`
 model comes first: `local_asr.model.source` is `registered`, and the additive `larger_model_not_in_use`
 object (in `local_asr` for the check, in `data` for the install, beside the install's
-`larger_model_not_in_use` warning) names the registered file by its name only, with the step. Every check
-answer since `0.4.1` has `local_asr.model.source`; both examples are checked by `vsift-contract`'s
+`larger_model_not_in_use` warning) names the registered file by its name only, rendered as untrusted text, with the step. Every check
+answer the `0.4.1` binary writes has `local_asr.model.source`; `setup-check.blocked.json` shows it too.
+The other `setup check` examples are answers of earlier releases kept as they were, without it, and stay
+valid because the member is additive. Both new examples are checked by `vsift-contract`'s
 `setup_speech_model_contract`.
 `setup-check.timed-out.json` is the check on a machine whose three tools were found and
 whose probes timed out under the default 30-second deadline they share, the first started
