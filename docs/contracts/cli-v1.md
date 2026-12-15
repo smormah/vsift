@@ -1156,10 +1156,18 @@ continued there: a recogniser's end timestamps are predicted, not measured, and 
 mid-speech makes it run on (whisper.cpp ended a 5 s cut's last segment at 7 s, #274). Before
 P14 PR 7 only an end up to one second past was trimmed and a longer one rejected the segment,
 which failed a short range as `MISSING_CAPABILITY`. The sanity bound is the window (30 s from
-the chunk's start), or one second past audio that fills it, whichever is later (the second
-0.1.0 allowed every chunk, so every revision it stored still reads): an end beyond it is not
-a time of this audio and rejects the segment, as does a segment that starts at or after the
-audio's end, is empty, or runs backwards (`provider_segments_rejected`).
+the chunk's start), or two seconds past audio that fills it, whichever is later: an end beyond
+it is not a time of this audio and rejects the segment, as does a segment that starts at or after the
+audio's end, is empty, or runs backwards (`provider_segments_rejected`). **The two seconds
+are since the release after `0.4.1`** (story Q19's second change,
+[ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-15): when a
+chunk's audio is cut while speech goes on, at a seam or at the end of a recording, the
+recogniser closes the last words with an end that runs on past the audio, measured at 1.26 to
+1.36 s past a 29.6 s final chunk, and the one second allowed until then (the figure 0.1.0
+allowed every chunk) rejected those words. The bound only widens, so every revision an
+earlier release stored still reads. A pass that writes no timestamp at all ends 30 s after its
+own start, far beyond the bound, and stays rejected; a kept segment is still cut at the
+audio's end.
 **The end of the video (since the release after `0.4.1`, story Q19,
 [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-15).** A segment that starts inside
 the video and whose end, as reported or cut at the audio's end, lies past the video's end is **kept, and its `end_us` is the
@@ -1223,7 +1231,9 @@ checkpoints; the same `transcript retranscribe` command starts it anew.
 `TranscriptRevision::new` with `AlignmentMismatch`, which a load reports as
 `INTEGRITY_FAILURE`, and so does any command that reads that revision. The record is valid
 for this version and nothing is lost; a session that holds one needs this version, or to be
-discarded (sessions are disposable unless the user persisted them).
+discarded (sessions are disposable unless the user persisted them). In the same way, since
+story Q19's second change, a revision with a trimmed end more than one second and at most two
+seconds past audio that fills the window is read as damaged by every release before it.
 Warnings use the envelope's fixed prose and the revision's typed codes; for local-ASR
 codes `first_cue` is the first affected chunk. Segments are read with `transcript get`
 (the new revision is the default). With `--events jsonl`, `transcript retranscribe`

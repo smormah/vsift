@@ -129,7 +129,10 @@ use super::{
 /// rejected it. Only a run's final chunk can hold one, so a resume across the
 /// change rarely meets it, but the rule is that any change to what the same
 /// chunks make bumps the version, and a stopped seal is the safe answer.
-pub const MERGE_RULES_VERSION: u32 = 3;
+/// Version 4 (story Q19, E2a): a segment whose end runs on up to two seconds
+/// past audio that fills the window is kept, cut at the audio's end, where one
+/// second was the allowance.
+pub const MERGE_RULES_VERSION: u32 = 4;
 
 /// The most that a chunk's decoded audio, and so any segment of it, may begin
 /// before the window the chunk planned: five seconds.
