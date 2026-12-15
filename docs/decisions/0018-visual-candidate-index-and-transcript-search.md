@@ -455,13 +455,27 @@ and cleared a flag per run on every read frame, which is quadratic in the 200,00
 reach once part-word matches are common. A line now continues only a run extended on the frame before,
 at most 256 of them, so a read frame costs its own lines times the previous frame's.
 
-**Cost.** Not measured on this machine. The committed inputs are the S-11 revision with `segm` (every segment
-`word_start`), `ynth` (`inside_word`) and `inves` (no hit); an adversarial revision of 20,000 segments of
-4,096 bytes of one- to three-letter words with a 16-word query whose last word is absent; a hit-heavy
-two-letter query; and a screen-text index at the line bound with a broad query. The opt-in tests
-`q18_part_word_search_cost_at_the_import_bound` (vsift-application) and
-`q18_screen_text_search_cost_at_the_line_bound` time them in an optimised build on a hosted runner or the
-lab machine, against the same cases on `main`; the planner rules on the figures at review.
+**Cost.** No index is added, so the stored size is unchanged. The committed inputs are the S-11 revision with
+`r 17`, `segm` (every segment `word_start`), `ynth` (`inside_word`) and `inves` (no hit); an adversarial
+revision of 20,000 segments of 4,096 bytes of one- to three-letter words with a 16-word query whose last word
+is absent; a hit-heavy two-letter query; and a screen-text index at the line bound (781 read frames of 256
+lines) with `voice`, `invoice` and `row`. The opt-in tests `q18_part_word_search_cost_at_the_import_bound` and
+`q18_screen_text_search_cost_at_the_line_bound` (vsift-application) timed them in an optimised build on hosted
+Ubuntu 24.04 runners (4 CPUs) on 2026-12-15: run 49658290331 on this change, and run 49658290586 on `main` at
+`20c585e9` with the same timers and queries. The two runs had different processor models, so small differences
+are noise.
+
+| Case (time to the first page, or the whole search on screen text) | `main` | This change |
+|---|---|---|
+| S-11, `r 17` / `segm` / `ynth` / `inves` | 4 / 10 / 10 / 9 ms (only `r 17` hits) | 2 / 6 / 7 / 7 ms |
+| Adversarial, the 16-word miss | 24,268 ms | 15,844 ms |
+| Adversarial, `qa` (hits every segment) | 32 ms | 19 ms |
+| Screen text at the line bound, `voice` | 83 ms (no hit) | 357 ms (199,936 occurrences) |
+| Screen text at the line bound, `invoice` / `row` (every line) | 16,568 / 16,431 ms | 317 / 300 ms |
+
+Part-word matching adds nothing measurable to a typical query. The adversarial miss stays the slowest case, at
+the import bound of about 80 MB of text, as it was before. Screen-text search at the line bound fell from about 16 s
+to about a third of a second, because a line is no longer compared with every run ever opened.
 
 Known limits: L-270 is resolved. Case is not distinguished (`api` finds "apiary"); a one-character query word
 is matched only whole; tiers 4 to 6 do not rank adjacent words higher; there is no Unicode normalisation or
