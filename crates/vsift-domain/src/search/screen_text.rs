@@ -89,6 +89,12 @@ pub fn search_screen_text<'a>(
 /// Comparing every run ever opened, or marking each of them on every frame,
 /// would cost the frames times the runs: hundreds of millions of steps at the
 /// index's bounds, which a broad part-word query reaches easily.
+///
+/// A run keeps the tier of its first line. Lines join a run by their canonical
+/// words, so two lines that differ only in written form (`ten` and `10`, `1.50`
+/// and `1.5`) can join one run while matching in different part-word tiers;
+/// the run then reports the first line's tier. This is rare, and the run's
+/// text is the first line's, so the tier still describes the text shown.
 #[must_use]
 pub fn screen_text_occurrences<'a>(
     index: &'a ScreenTextIndex,

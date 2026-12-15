@@ -807,7 +807,7 @@ fn ocr_search(
                     total_hits: page.as_ref().map_or(0, |page| page.total_hits),
                     total_hits_by_match: page
                         .as_ref()
-                        .map_or_else(SearchMatchCounts::default, |page| page.total_hits_by_match),
+                        .map_or_else(SearchMatchCounts::none, |page| page.total_hits_by_match),
                     coverage,
                     candidates_complete: index.is_some(),
                     period_micros: index.map(ScreenTextIndex::period_micros),

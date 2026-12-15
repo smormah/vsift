@@ -511,7 +511,7 @@ impl<T> Page<T> {
             wanted: usize::from(limit.get()).saturating_add(1),
             kept: BTreeMap::new(),
             total: 0,
-            by_match: SearchMatchCounts::default(),
+            by_match: SearchMatchCounts::none(),
         }
     }
 

@@ -40,8 +40,9 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
 - **Noise makes it much worse** ([L-020](../planning/known-limits.md#l-020)). On the one noisy test clip it got
   more than half the words wrong. A transcript of a noisy recording can be substantially wrong.
 - **Names and numbers are the usual casualties** ([L-021](../planning/known-limits.md#l-021)). In the tests,
-  "queued", "invoice 4407" and "E-409" were misheard. Search will not bridge the difference: `407` never finds
-  `4407`. Check any number you rely on against the audio clip. Since 0.4.0 you can install a larger speech model,
+  "queued", "invoice 4407" and "E-409" were misheard. Search will not bridge the difference: `4407` does not
+  find a mishearing written `407` or `Invoice407`, and `407` finds `4407` only as a part-word hit
+  (`inside_number`), which is not the number. Check any number you rely on against the audio clip. Since 0.4.0 you can install a larger speech model,
   which is slower: `vsift setup --include larger-speech-model` (one download of 488 MB, about 800 MiB of memory while it
   transcribes and about three times as long; [L-265](../planning/known-limits.md#l-265)). A transcript made before keeps
   its words: transcribe the whole recording again to hear it all with the larger model
