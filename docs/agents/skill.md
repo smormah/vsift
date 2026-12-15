@@ -570,7 +570,7 @@ unknown, which the skill says. **Agents ran this text once, in batch 2 on `0.2.2
   nine once, after its rule for `watch`. A test in the contract guard renders every command's help and fails if
   an explicit command lacks the sentence or a free command carries it. The reason is an agent-trial finding on
   `0.4.0-rc.2` (batch 3, cold): an agent read `vsift ocr --help`, took "opt-in" to mean "you may", and ran it
-  unasked ([L-291](../planning/known-limits.md), `release/0.4.x`).
+  unasked ([L-291](../planning/known-limits.md#l-291)).
 - **The skill does not change.** The `--limit` range and the help's examples are unchanged. The help is part of
   the product under test, not the harness, so the trial freeze does not move.
   **Untried:** no agent has read the sentence until batch 3 runs on the `0.4.1` candidate.
