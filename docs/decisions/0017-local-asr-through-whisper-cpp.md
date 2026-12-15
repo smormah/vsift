@@ -1234,7 +1234,7 @@ Amends the rule that rejects a segment "outside the source" (section 3, and the 
 rejections) for a segment that starts inside the video; the bound of the 2026-10-04 note, the merge, the chunk plan and
 the decoding profile do not change. It is the first change of story Q19; a longer allowance for a closed tail (E2a), the
 coverage rule for a wordless tail and any re-hearing are later changes, each with its own note; until then a tail
-rejected by the bound or for an empty range is lost, and listed ([L-294](../planning/known-limits.md#l-294)).
+rejected by the bound or for an empty range is lost, and listed ([L-300](../planning/known-limits.md#l-300)).
 
 **What was seen.** On the maintainer's re-run of `0.4.0` with `small` (15 Dec), the last 2.4 s of a recording's speech
 were missing; VSift listed the stretch in `unplaced_ranges`, so the recogniser wrote words there and VSift rejected the

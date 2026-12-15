@@ -5,7 +5,7 @@
 //! cut off there, whisper.cpp can end its last segment past the decoded audio,
 //! leave it empty, or write a pass with no timestamp at all; the domain rejects each
 //! of those, and the words are listed as unplaced rather than kept (ADR 0017,
-//! note of 2026-12-15; known limit L-294). Which of those whisper.cpp actually
+//! note of 2026-12-15; known limit L-300). Which of those whisper.cpp actually
 //! produces, how far a closed tail runs on past the audio (the allowance a
 //! later change would raise), and whether a silent tail stays empty, can only
 //! be measured on the real recogniser. This probe measures it; it asserts

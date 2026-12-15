@@ -1175,7 +1175,7 @@ for the audio's end, the cut end is not evidence of where speech stopped. Nothin
 end is still rejected (`outside_source`, below). **Rolling back:** a release before this one recomputes such a segment's
 end as the audio's and reads the revision as damaged (`INTEGRITY_FAILURE`), as for the other changes below: start a new
 session there ([L-044](../planning/known-limits.md#l-044)). A tail that runs on past the sanity bound, or has an empty
-range, is still rejected and listed ([L-294](../planning/known-limits.md#l-294)).
+range, is still rejected and listed ([L-300](../planning/known-limits.md#l-300)).
 **Why each segment was rejected (since the release after `0.4.1`, story Q19).** The warning `provider_segments_rejected`
 counts rejected segments and names the first chunk; it cannot say why, and the causes call for different remedies. So a
 local-ASR revision summary has `local_asr.rejected_segments`, present only when the run rejected a segment: one entry per

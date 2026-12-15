@@ -360,7 +360,13 @@ function summariseRevision(answer) {
     unplaced: unplaced.map((range) => ({ from_us: range.from_us, to_us: range.to_us })),
     // The recogniser threads VSift gave whisper.cpp for this run (#486).
     threads: Number.isInteger(asr.threads) ? asr.threads : null,
-    warnings: (revision.warnings || []).map((warning) => ({ code: warning.code, count: warning.count === undefined ? null : warning.count })),
+    // first_cue is a local-ASR warning's first chunk (1-based), so a reading can tell which chunk met it.
+    warnings: (revision.warnings || []).map((warning) => ({ code: warning.code, count: warning.count === undefined ? null : warning.count,
+      first_cue: Number.isInteger(warning.first_cue) ? warning.first_cue : null })),
+    // Why each rejected recogniser segment was rejected, and in which chunk (story Q19, #359): as VSift reports it,
+    // under the key `rejection` (a private report keeps it only when it is one of VSift's four kinds). Empty from a
+    // release before the breakdown, which reports the warning's count alone.
+    rejected_segments: (asr.rejected_segments || []).map((entry) => ({ chunk_ordinal: entry.chunk_ordinal, rejection: entry.kind, count: entry.count })),
     status: answer.json.status,
   };
 }
@@ -840,8 +846,12 @@ Native crops of frames of ${item.id}, unscaled, for a person to judge whether sm
 /** The string members a private report may keep: VSift's own codes and enumerations, never content. */
 const PRIVATE_STRING_KEYS = new Set(['id', 'status', 'code', 'basis', 'language', 'step']);
 const PRIVATE_STRING = /^[A-Za-z0-9_ ().:-]{1,80}$/;
-/** String members kept only when they are one of a closed set: a missing run's kind (lostKind in real-media-checks.cjs). */
-const PRIVATE_ENUMS = new Map([['kind', new Set(['loss', 'repetition', 'script'])]]);
+/** String members kept only when they are one of a closed set: a missing run's kind (lostKind in real-media-checks.cjs), and a rejected segment's kind. */
+const PRIVATE_ENUMS = new Map([
+  ['kind', new Set(['loss', 'repetition', 'script'])],
+  // A rejected segment's kind (local_asr.rejected_segments, story Q19).
+  ['rejection', new Set(['empty_range', 'starts_after_audio', 'end_past_bound', 'outside_source'])],
+]);
 
 function measurementsOnly(value, key) {
   if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;

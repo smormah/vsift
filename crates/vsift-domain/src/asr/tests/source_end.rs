@@ -5,6 +5,8 @@
 
 use std::num::{NonZeroU16, NonZeroU32};
 
+use proptest::prelude::{Just, ProptestConfig, prop_assert, prop_assert_eq, prop_oneof, proptest};
+
 use super::{
     Built, DIGEST, SECOND, TestResult, asr_revision, asr_segment, chunk, output, provider_segment,
     range, segment_id, text,
@@ -17,7 +19,10 @@ use crate::{
     TranscriptProvenance, TranscriptRevision, TranscriptRevisionError, TranscriptRevisionId,
     TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentId, TranscriptSegmentParts,
     TranscriptWarning, TranscriptWarningKind, TranscriptWarnings,
-    asr::{ValidatedChunk, plan_chunks, validate_chunk_output},
+    asr::{
+        ChunkTime, ValidatedChunk, asr_source_range, place_asr_segment, plan_chunks,
+        provider_end_limit, validate_chunk_output,
+    },
 };
 
 /// A recording of 37.345678 s: not a whole millisecond, as a container whose
@@ -545,4 +550,99 @@ fn a_revisions_breakdown_names_only_its_runs_transcribed_chunks() -> TestResult 
         Err(TranscriptRevisionError::InvalidWarning)
     );
     Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 4_000,
+        failure_persistence: None,
+        ..ProptestConfig::default()
+    })]
+
+    /// The placement rule never claims time it was not given (story Q19, E1),
+    /// over generated chunks: decoded audio of up to 30.04 s anywhere in the
+    /// first minute, a source that ends up to 40 ms before the audio's end or
+    /// anywhere after it (a final chunk or any other), and that may start after
+    /// the audio does; and segment times from the chunk's start to past the
+    /// bound, empty ones included.
+    ///
+    /// - **A kept segment lies inside the source and inside its audio**, starts
+    ///   exactly at its reported start and ends no later than its reported end,
+    ///   so no stretch the recogniser did not name is ever called transcribed.
+    ///   Its trim flag says only whether the end passed the audio's.
+    /// - **The stored-revision check derives exactly the run's range**, from
+    ///   the run's trim flag and from no other, so a revision is read back
+    ///   only as it was made.
+    /// - **A rejected segment has no stored range** under either flag, and is
+    ///   recorded under the first kind that applies.
+    #[test]
+    fn a_placed_segment_stays_inside_the_source_and_its_audio(
+        audio_from_ms in 0_u64..=60_000,
+        decoded_us in 1_u64..=30_040_000,
+        source_from_us in prop_oneof![Just(0_u64), 0_u64..=62_000_000],
+        source_past_audio_us in prop_oneof![0_u64..=40_000, 40_000_u64..=60_000_000],
+        start_us in 0_u64..=31_200_000,
+        length_us in prop_oneof![Just(0_u64), 0_u64..=31_200_000],
+    ) {
+        let audio_from = audio_from_ms * 1_000;
+        let audio_end = audio_from + decoded_us;
+        // `source_past_audio_us` up to 40 ms puts the source's end that much
+        // before the audio's end, as an over-run decode does; beyond it, the
+        // source runs on past the audio by the rest.
+        let source_end = if source_past_audio_us <= 40_000 {
+            audio_end.saturating_sub(source_past_audio_us)
+        } else {
+            audio_end + (source_past_audio_us - 40_000)
+        };
+        let (Ok(audio), Ok(source)) = (
+            range(audio_from, audio_end),
+            range(source_from_us, source_end),
+        ) else {
+            return Ok(());
+        };
+        let end_us = start_us + length_us;
+        let (start, end) = (ChunkTime::from_micros(start_us), ChunkTime::from_micros(end_us));
+        let other = |trim: ProviderEndTrim| match trim {
+            ProviderEndTrim::Unchanged => ProviderEndTrim::TrimmedToAudioEnd,
+            ProviderEndTrim::TrimmedToAudioEnd => ProviderEndTrim::Unchanged,
+        };
+        match place_asr_segment(audio, source, start, end) {
+            Ok((placed, trim)) => {
+                let (from, to) = (placed.start().as_micros(), placed.end().as_micros());
+                prop_assert_eq!(from, audio_from + start_us);
+                prop_assert!(from < to);
+                prop_assert!(from >= source.start().as_micros());
+                prop_assert!(to <= source.end().as_micros());
+                prop_assert!(to <= audio_end);
+                prop_assert!(to <= audio_from + end_us);
+                prop_assert_eq!(
+                    trim == ProviderEndTrim::TrimmedToAudioEnd,
+                    end_us > decoded_us
+                );
+                prop_assert_eq!(asr_source_range(audio, source, start, end, trim), Some(placed));
+                prop_assert_eq!(asr_source_range(audio, source, start, end, other(trim)), None);
+            }
+            Err(kind) => {
+                for trim in [ProviderEndTrim::Unchanged, ProviderEndTrim::TrimmedToAudioEnd] {
+                    prop_assert_eq!(asr_source_range(audio, source, start, end, trim), None);
+                }
+                let expected = if end_us <= start_us {
+                    SegmentRejectionKind::EmptyRange
+                } else if start_us >= decoded_us {
+                    SegmentRejectionKind::StartsAfterAudio
+                } else if end_us > provider_end_limit(decoded_us) {
+                    SegmentRejectionKind::EndPastBound
+                } else {
+                    SegmentRejectionKind::OutsideSource
+                };
+                prop_assert_eq!(kind, expected);
+                if kind == SegmentRejectionKind::OutsideSource {
+                    let from = audio_from + start_us;
+                    prop_assert!(
+                        from < source.start().as_micros() || from >= source.end().as_micros()
+                    );
+                }
+            }
+        }
+    }
 }
