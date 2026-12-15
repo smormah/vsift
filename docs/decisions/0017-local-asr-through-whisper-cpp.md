@@ -1294,7 +1294,12 @@ member. Start a new session in the older release.
   and the read of the end is complete. `every_rejection_kind_is_published_in_each_schema_that_lists_them` and the store
   tests `a_records_breakdown_of_rejections_is_checked_on_reading` and
   `a_segment_cut_at_the_source_end_round_trips_and_nothing_else_does` hold the record.
-- **Not measured.** How often real containers decode past the video's end (E-c), and which of E-c, E-d and E-e whisper.cpp
-  produces at a cut-off tail, are for the synthetic tail probe (P1, the `P07 local ASR` input `tail_probe`), which this
-  change adds and does not run; the coordinator dispatches it. Every whisper.cpp behaviour in the diagnosis is read from
-  the v1.9.5 source, not observed.
+- **Measured by the synthetic tail probe** (P1, the `P07 local ASR` input `tail_probe`, run 49646066922 on 15 Dec, times
+  only): 72 cases, under `base` and `small`, over two containers (MP4/AAC at 16 kHz on a millisecond timescale, and at
+  44.1 kHz on a 90,000 timescale), final chunks of 6, 12, 20, 27.5, 29.6 and 30 s, and speech cut off, speech controls and
+  silent-tail controls. **The decoded audio never ran past the video's end**, so E1's case did not occur there: E1 rests on
+  the domain and contract tests above and on L-141's 32 ms over-run, and how often real containers over-run is not
+  measured. Cut-off speech was kept in every cut case. The only rejections were four closed tails (E-d(i),
+  `end_past_bound`) under both models, which ended 1.26 to 1.36 s past a 29.6 s final chunk; no pass without a timestamp,
+  empty range or start in the padding occurred, and no segment started over a silent tail. Every other whisper.cpp
+  behaviour in the diagnosis is read from the v1.9.5 source, not observed.

@@ -1707,6 +1707,11 @@ Counts: 1 high, 68 medium, 181 low (250 entries), recounted on 2026-12-15 from t
 - **Next step:** none planned; a recogniser that reports measured ends is the real fix.
 - **Owner:** unscheduled. **Issue:** [#274](https://github.com/smormah/vsift/issues/274).
   **Status:** accepted residual. **Review:** pending.
+- **2026-12-15 (after `0.4.1`, story Q19):** the same holds at the end of the video. A recording's last chunk can
+  decode a little past the video's end, and a segment whose end (as reported, or cut at the audio's end) lay past the
+  video's end was rejected and its stretch listed as unplaced. It is now kept with its end at the video's end, which
+  says no more about where speech stopped than the audio's end does. The sanity bound is unchanged; a tail beyond it is
+  [L-300](#l-300). ADR 0017, note of 2026-12-15.
 
 ## Visual candidates
 
@@ -3982,11 +3987,6 @@ that week.**
   a published parser is added.
 - **Owner:** P14. **Issue:** [#17](https://github.com/smormah/vsift/issues/17). **Status:**
   accepted residual. **Review:** pending.
-- **2026-12-15 (after `0.4.1`, story Q19):** the same holds at the end of the video. A recording's last chunk can
-  decode a little past the video's end, and a segment whose end (as reported, or cut at the audio's end) lay past the
-  video's end was rejected and its stretch listed as unplaced. It is now kept with its end at the video's end, which
-  says no more about where speech stopped than the audio's end does. The sanity bound is unchanged; a tail beyond it is
-  [L-300](#l-300). ADR 0017, note of 2026-12-15.
 
 ### L-131
 
@@ -6484,7 +6484,7 @@ arrived.**
 
 - **What:** when a chunk's audio ends while speech is still going on (the end of a recording, or a chunk's window edge at a seam), whisper.cpp can end its last segment past the audio. VSift cuts such an end at the audio's end only up to the sanity bound (30 s from the chunk's start, or one second past audio that fills it) and rejects a segment beyond it (`end_past_bound`), as it rejects one with an empty or reversed range (`empty_range`) and one that starts in the padding (`starts_after_audio`). The rejected segment's words are in no segment. Since `0.2.3` the stretch where they may lie is listed (`local_asr.unplaced_ranges`) and a search counts it as untranscribed, so the loss is stated, not silent. A pass with no timestamp at all ends 30 s after its start and is always beyond the bound. whisper.cpp can also write nothing for a tail (a pass that opens a segment and never closes it, a single timestamp ending, the no-speech gate); that loss is silent ([L-158](#l-158)).
 - **What a user sees:** the last seconds of speech missing from the transcript, with the stretch listed as words that could not be placed and a search over it `partial`. On the maintainer's re-run of `0.4.0` with `small` (15 Dec) it was the last 2.4 s of a recording. On the `0.4.0`-era `base` real-media control three listed stretches end exactly where the next chunk starts (RM05 469.72 to 475 s, RM03 123.8 to 125 s, RM11 1098.72 to 1100 s, `real-media-set.md`).
-- **Evidence:** the step-1 diagnosis of story Q19 (planner's handoff, 15 Dec 2026), from the code and the whisper.cpp v1.9.5 source; the domain test `each_rejection_at_a_chunks_tail_is_recorded_with_its_kind_and_chunk` reproduces each kind with synthetic times. Which kind whisper.cpp produces on real cut-off speech, and how far a closed tail runs on, is not measured: the synthetic tail probe (`P07 local ASR`, input `tail_probe`) is added for that and not yet run.
+- **Evidence:** the step-1 diagnosis of story Q19 (planner's handoff, 15 Dec 2026), from the code and the whisper.cpp v1.9.5 source; the domain test `each_rejection_at_a_chunks_tail_is_recorded_with_its_kind_and_chunk` reproduces each kind with synthetic times. Which kind whisper.cpp produces on real cut-off speech, and how far a closed tail runs on, was measured by the synthetic tail probe (`P07 local ASR`, input `tail_probe`, run 49646066922, 15 Dec): over 72 cases (`base` and `small`, two containers, final chunks of 6 to 30 s, cut speech, speech controls and silent-tail controls) the only rejections were four closed tails (`end_past_bound`) that ended 1.26 to 1.36 s past a 29.6 s final chunk; no empty range, no pass without a timestamp and no start in the padding occurred, and no decode ran past the video's end.
 - **Impact: medium by the rubric:** every recording that ends mid-utterance meets it, and seams meet it on ordinary speech with `base`; the loss is listed, never reported as transcribed.
 - **Why:** the bound keeps an end that is not a time of the audio out of the transcript; a run-on of more than a second past a full chunk was not foreseen (L-130). A part of the same loss, a segment rejected because the decoded audio ran a few microseconds past the video's end, was VSift's own fault and is fixed (L-130's dated note of 2026-12-15).
 - **Mitigation:** since story Q19 each rejection records its kind and chunk (`local_asr.rejected_segments`), so a run shows which cause it met. Transcribing the stretch again with `--from` and `--to` cuts the audio at other points; a transcript the user has can supply it (`ingest --transcript`).
