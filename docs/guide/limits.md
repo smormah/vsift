@@ -123,7 +123,7 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   listed too. Only a rejected segment with no letter or digit is just counted.
   After `0.4.1`, each dropped piece's reason and chunk are in `local_asr.rejected_segments`. The last words of a recording
   or of a chunk are still lost, and listed, when the recogniser ran on past the audio further than VSift accepts or wrote
-  an empty range ([L-294](../planning/known-limits.md#l-294)).
+  an empty range ([L-300](../planning/known-limits.md#l-300)).
   The run stays `complete` (it read everything), and `search` lists the stretch as not transcribed: a word said there cannot
   be found. A `transcript get` over the stretch answers `partial` and lists it too: it shows no words there, which is not a silence. Each stretch is an upper bound: the words took only part of it, so `search` can call more time untranscribed than
   was lost. Retranscribing just the stretch may give the same stretch; a transcript file you supply (`ingest --transcript`)

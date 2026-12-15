@@ -1545,7 +1545,7 @@ pub(crate) fn place_asr_segment(
 /// kind and its chunk ([`SegmentRejectionKind`],
 /// [`TranscriptWarnings::rejected_segments`], story Q19); one that starts
 /// inside `source` and ends past its end is kept, cut at the source's end
-/// ([`place_asr_segment`] says why). The chunk
+/// (`place_asr_segment` says why). The chunk
 /// fails when **every** text segment is rejected, or, with at least
 /// [`MIN_SEGMENTS_FOR_REJECTION_RATIO`] text segments, when more than a quarter
 /// are, because the provider evidently did not describe this audio. With fewer
