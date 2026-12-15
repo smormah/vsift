@@ -1566,9 +1566,10 @@ fn policy_table_classifies_every_command_exactly_once() -> Result<(), String> {
 }
 
 /// Every command of the parser below the root, by its operation identifier
-/// (the path joined with `.`), with the help `--help` prints for it. Piped
-/// help is the text as written, so the lines are the ones an agent reads.
-fn long_help_by_identifier() -> BTreeMap<String, String> {
+/// (the path joined with `.`), with its summary (what `-h` prints) and the help
+/// `--help` prints for it. Piped help is the text as written, so the lines are
+/// the ones an agent reads.
+fn long_help_by_identifier() -> BTreeMap<String, (String, String)> {
     let root = Cli::command().term_width(0);
     let mut found = BTreeMap::new();
     let mut pending: Vec<(String, clap::Command)> = root
@@ -1581,7 +1582,14 @@ fn long_help_by_identifier() -> BTreeMap<String, String> {
                 .get_subcommands()
                 .map(|child| (format!("{identifier}.{}", child.get_name()), child.clone())),
         );
-        found.insert(identifier, command.render_long_help().to_string());
+        let summary = command
+            .get_about()
+            .map(ToString::to_string)
+            .unwrap_or_default();
+        found.insert(
+            identifier,
+            (summary, command.render_long_help().to_string()),
+        );
     }
     found
 }
@@ -1597,11 +1605,20 @@ fn explicit_commands_say_in_their_help_to_run_them_only_when_asked() -> Result<(
     let mut problems = Problems::default();
     let helps = long_help_by_identifier();
     for identifier in EXPLICIT {
-        let Some(help) = helps.get(identifier) else {
+        let Some((summary, help)) = helps.get(identifier) else {
             problems.add(format!("{identifier} is not a command of the parser"));
             continue;
         };
         let lines: Vec<&str> = help.lines().collect();
+        // A summary lives twice, in the doc comment (what `-h` prints) and in
+        // the `*_HELP` text (what `--help` prints): they must not drift apart.
+        // clap drops the final full stop of the doc comment's summary.
+        let first = lines.first().copied().unwrap_or_default();
+        if first.trim_end_matches('.') != summary.trim_end_matches('.') {
+            problems.add(format!(
+                "{identifier}: --help opens with {first:?}, but its summary is {summary:?}"
+            ));
+        }
         let sentence = lines.iter().position(|line| *line == help_text::ASK_FIRST);
         let usage = lines.iter().position(|line| line.starts_with("Usage:"));
         match (sentence, usage) {
@@ -1646,7 +1663,7 @@ fn explicit_commands_say_in_their_help_to_run_them_only_when_asked() -> Result<(
             "the assistant's part of vsift --help names {named:?}, not the explicit commands {explicit:?}"
         ));
     }
-    for (identifier, help) in &helps {
+    for (identifier, (_, help)) in &helps {
         if !EXPLICIT.contains(&identifier.as_str()) && help.contains(help_text::ASK_FIRST) {
             problems.add(format!(
                 "{identifier} is not an explicit command, yet its help says to run it only when asked"
