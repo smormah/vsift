@@ -203,7 +203,9 @@ fn blocked_setup_check_matches_the_frozen_example() -> TestResult {
                 ),
             ],
             SetupProfile::Desktop,
-        ),
+        )
+        // Since 0.4.1 (Q17) the check names the model's tier: none here.
+        .with_speech_model(&vsift_application::SpeechModelInUse::NOT_FOUND),
     )?;
 
     validate("setup-check-response.schema.json", &response)?;

@@ -1,0 +1,88 @@
+{
+  "command": "setup.install",
+  "coverage": null,
+  "data": {
+    "catalogue_revision": "ubuntu-24.04-x86_64-2026-12-03-r1",
+    "cleanup": {
+      "stale_stages_removed": 0,
+      "stale_stages_retained": 0,
+      "versions": []
+    },
+    "components": [
+      {
+        "component": "ffmpeg_ffprobe",
+        "failure_code": null,
+        "reason": null,
+        "retention_reason": null,
+        "smoke_check": null,
+        "stage": null,
+        "status": "already_current",
+        "step": null,
+        "version": "n9.1-7-gb19b76de55-20261130"
+      },
+      {
+        "component": "whisper_cli",
+        "failure_code": null,
+        "reason": null,
+        "retention_reason": null,
+        "smoke_check": null,
+        "stage": null,
+        "status": "already_current",
+        "step": null,
+        "version": "whisper.cpp-v1.9.2-ubuntu-x64"
+      },
+      {
+        "component": "whisper_model",
+        "failure_code": null,
+        "reason": null,
+        "retention_reason": null,
+        "smoke_check": null,
+        "stage": null,
+        "status": "already_current",
+        "step": null,
+        "version": "whisper-base-multilingual-80da2d8"
+      }
+    ],
+    "core": "ready",
+    "larger_model_not_in_use": {
+      "next_step": "Transcriptions use the model registered with setup configure-model, which comes before the larger speech model. To use the larger model, register a small model file in its place: setup configure-model --file <full-path-to-ggml-small.bin>.",
+      "reason": "registered_model_first",
+      "registered_file_name": "ggml-base.bin",
+      "registered_profile": "base",
+      "registered_status": "known_pinned"
+    },
+    "next_step": "Every component of the plan is installed and selected. Run setup check to confirm what each command will use.",
+    "optional_components": [
+      {
+        "component": "whisper_model_small",
+        "failure_code": null,
+        "reason": null,
+        "retention_reason": null,
+        "smoke_check": null,
+        "stage": null,
+        "status": "activated",
+        "step": null,
+        "version": "whisper-small-multilingual-5359861"
+      }
+    ],
+    "optional_groups": [
+      {
+        "component": null,
+        "failure_code": null,
+        "name": "speech_small",
+        "next_step": "The optional larger speech model component is installed and selected.",
+        "reason": null,
+        "status": "installed"
+      }
+    ],
+    "source": "publisher"
+  },
+  "error": null,
+  "lifecycle": null,
+  "operation_id": null,
+  "schema_version": "1",
+  "status": "complete",
+  "warnings": [
+    "larger_model_not_in_use: the larger speech model is installed, but transcriptions use the model registered with setup configure-model, which comes first; data.larger_model_not_in_use names that model and the step that switches."
+  ]
+}

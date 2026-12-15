@@ -7,10 +7,11 @@ use std::{
 };
 
 use vsift_application::{
-    CorePartSet, DiagnoseRuntime, LocalAsrSetupStatus, ManagedPlanAvailability,
-    ManagedPlanObservation, ManagedSetupPlan, ManagedUpdate, ModelVerification, ObservedModel,
-    OptionalCapability, OptionalComponent, OptionalComponentSet, RuntimeDiagnosis, SetupProfile,
-    SetupSelectionState, UserSuppliedKind, UserSuppliedTool, plan_managed_setup_of_parts,
+    CorePartSet, DiagnoseRuntime, LocalAsrModelStatus, LocalAsrSetupStatus,
+    ManagedPlanAvailability, ManagedPlanObservation, ManagedSetupPlan, ManagedUpdate,
+    ModelVerification, ObservedModel, OptionalCapability, OptionalComponent, OptionalComponentSet,
+    RegisteredSpeechModel, RuntimeDiagnosis, SetupProfile, SetupSelectionState, SpeechModelInUse,
+    UserSuppliedKind, UserSuppliedTool, plan_managed_setup_of_parts,
 };
 use vsift_contract::{DependencyLookup, SavedSetupPlan, SetupPlanResponse};
 use vsift_domain::{ManagedComponent, ReviewedAsrModel, RuntimeDependency};
@@ -20,7 +21,7 @@ use vsift_infrastructure::{
     identify_user_online_tool, identify_whisper_model_file,
 };
 
-use crate::{engine::Engine, error::EngineError};
+use crate::{engine::Engine, error::EngineError, managed::ManagedLookup};
 
 /// The total time the dependency probes of one setup operation share when the
 /// host has no reason to choose another: thirty seconds.
@@ -111,6 +112,7 @@ pub struct SetupCheckReport {
     /// Whether the managed version was used, when nothing was selected.
     managed: [bool; 3],
     local_asr: LocalAsrSetupStatus,
+    speech_model: SpeechModelInUse,
     managed_install: ManagedPlanAvailability,
     managed_install_by_dependency: [ManagedPlanAvailability; 3],
     managed_updates: Vec<ManagedUpdate>,
@@ -138,6 +140,14 @@ impl SetupCheckReport {
     #[must_use]
     pub const fn local_asr(&self) -> &LocalAsrSetupStatus {
         &self.local_asr
+    }
+
+    /// Which model a transcription started now would use, the tier it
+    /// comes from, and the registration that hides the installed larger
+    /// model, when one does (0.4.1, Q17).
+    #[must_use]
+    pub const fn speech_model(&self) -> &SpeechModelInUse {
+        &self.speech_model
     }
 
     /// Probe results and aggregate readiness.
@@ -334,8 +344,9 @@ impl Engine {
         let time_left = request
             .probe_timeout
             .saturating_sub(probes_started.elapsed());
-        let managed_model = match store.read_model()? {
-            Some(configured) => Some((configured, None)),
+        let registered = store.read_model()?;
+        let managed_model = match &registered {
+            Some(configured) => Some((configured.clone(), None)),
             None => lookup.model().map(|model| (model.path, Some(model.hold))),
         };
         let local_asr = self
@@ -345,6 +356,12 @@ impl Engine {
                 request.local_asr_budget,
             )
             .await?;
+        // With a registration, `local_asr.model` is what the registered file
+        // is, so it is not identified twice.
+        let speech_model = self.speech_model_in_use(
+            registered.as_deref().map(|path| (path, local_asr.model)),
+            &mut lookup,
+        );
         let managed_install = self.managed_install_availability()?;
         let catalogue =
             accepted_host_catalogue().map_err(|_| EngineError::ReviewedPolicyInvalid)?;
@@ -355,25 +372,8 @@ impl Engine {
         let mut optional = optional_capabilities(managed_install, catalogue.as_ref(), &mut lookup);
         self.apply_user_supplied_tools(&store, time_left, &mut optional)
             .await?;
-        let managed_install_by_dependency = RuntimeDependency::ALL.map(|dependency| {
-            let supplier = match dependency {
-                RuntimeDependency::Ffmpeg | RuntimeDependency::Ffprobe => {
-                    ManagedComponent::MediaTools
-                }
-                RuntimeDependency::Whisper => ManagedComponent::WhisperCli,
-            };
-            let offered = catalogue.as_ref().is_some_and(|catalogue| {
-                catalogue
-                    .artifacts
-                    .iter()
-                    .any(|artifact| artifact.component == supplier)
-            });
-            if managed_install == ManagedPlanAvailability::Qualified && !offered {
-                ManagedPlanAvailability::TargetUnavailable
-            } else {
-                managed_install
-            }
-        });
+        let managed_install_by_dependency =
+            availability_by_dependency(managed_install, catalogue.as_ref());
         // Only versions the check already opened (and verified) are compared,
         // so this adds no hashing. A version is reported only when the
         // catalogue lists it as superseded (`update_for`).
@@ -402,11 +402,39 @@ impl Engine {
             selected,
             managed,
             local_asr,
+            speech_model,
             managed_install,
             managed_install_by_dependency,
             managed_updates,
             optional,
         })
+    }
+
+    /// Which model a transcription started now would use, and its tier
+    /// (0.4.1, Q17): a host's recognizer brings its own model; otherwise
+    /// the registration comes first, `registered` being its path and what
+    /// the file is, then the managed tier, in the order every transcription
+    /// resolves its model.
+    ///
+    /// With a registration the managed tier is still looked at, so a
+    /// registration that hides the installed larger model can be reported;
+    /// only the registered file's name is kept, never its folder.
+    pub(crate) fn speech_model_in_use(
+        &self,
+        registered: Option<(&Path, LocalAsrModelStatus)>,
+        lookup: &mut ManagedLookup<'_>,
+    ) -> SpeechModelInUse {
+        if self.host_asr().is_some() {
+            return SpeechModelInUse::HOST;
+        }
+        let registered = registered.map(|(path, model)| {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy())
+                .unwrap_or_default();
+            RegisteredSpeechModel::new(&name, model)
+        });
+        SpeechModelInUse::resolve(registered, lookup.model_tier())
     }
 
     /// Builds the current read-only managed setup plan from fresh observations.
@@ -747,6 +775,33 @@ fn set_online_links(
 /// of it selected and verified (opening them hashes their files, as every
 /// managed lookup does). One the catalogue of this host does not complete
 /// is unavailable.
+/// Whether managed installation can supply each dependency here, in
+/// [`RuntimeDependency::ALL`] order: the host's availability, or
+/// `unavailable_target` when this target's catalogue does not offer the
+/// component that supplies it (ADR 0032).
+fn availability_by_dependency(
+    managed_install: ManagedPlanAvailability,
+    catalogue: Option<&vsift_application::AcceptedManagedCatalogue>,
+) -> [ManagedPlanAvailability; 3] {
+    RuntimeDependency::ALL.map(|dependency| {
+        let supplier = match dependency {
+            RuntimeDependency::Ffmpeg | RuntimeDependency::Ffprobe => ManagedComponent::MediaTools,
+            RuntimeDependency::Whisper => ManagedComponent::WhisperCli,
+        };
+        let offered = catalogue.is_some_and(|catalogue| {
+            catalogue
+                .artifacts
+                .iter()
+                .any(|artifact| artifact.component == supplier)
+        });
+        if managed_install == ManagedPlanAvailability::Qualified && !offered {
+            ManagedPlanAvailability::TargetUnavailable
+        } else {
+            managed_install
+        }
+    })
+}
+
 fn optional_capabilities(
     managed_install: ManagedPlanAvailability,
     catalogue: Option<&vsift_application::AcceptedManagedCatalogue>,

@@ -540,6 +540,26 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
   of ten. The maintainer chose the full `small` over its 5-bit quantization (190 MB, about 500 MiB) on 2026-12-03: on the
   measured x86 computers it was both more accurate and faster. To go back to `base`, run
   `vsift setup remove whisper_model_small`. The install test runs whisper.cpp with it on a tone.
+
+  **When a model you registered comes first** (since `0.4.1`). A model registered with `setup configure-model`, by
+  you or by an earlier release, is always used before the larger model. If it is not the `small` model itself
+  (`ggml-small.bin`), the install's result and `vsift setup check` both say so:
+
+  ```text
+  Speech model: a model you registered, ggml-base.bin (base)
+  The larger speech model is installed but not in use: a model you registered comes first.
+  To use the larger model, register a small model file in its place: vsift setup configure-model --file <full-path-to-ggml-small.bin>
+  ```
+
+  The registered file is named by its file name only, never its folder. With no registration the line says which
+  model VSift installed is in use: `Speech model: the larger model VSift installed (small)` or
+  `Speech model: the standard model VSift installed (base)`. In `--json`, `setup install` adds the warning
+  `larger_model_not_in_use` and `data.larger_model_not_in_use`, and `setup check` carries
+  `local_asr.larger_model_not_in_use` and, always, `local_asr.model.source` (`registered`, `managed_small`,
+  `managed_base` or `none`). Nothing removes a registration ([L-263](../planning/known-limits.md#l-263)), so to switch,
+  register a copy of `ggml-small.bin` (487,601,967 bytes, section 5.2) with `setup configure-model --file <full path>`.
+  The copy VSift installed lies in the managed folder under `versions-v1/whisper_model_small--<version>/`, but a
+  registration of it stops working if the group is removed or updated, so a copy of your own is the steadier choice.
 - **Installed after the core.** `setup install` installs FFmpeg, whisper.cpp and the model first, then each
   optional component on its own. If an optional component cannot be installed (a proxy that blocks its download,
   say), the core stays installed, the result is `partial` (exit 0) with a warning, and its line says what failed and

@@ -50,6 +50,7 @@
   "local_asr": {
     "model": {
       "profile": null,
+      "source": "none",
       "status": "not_selected"
     },
     "verification": {

@@ -3229,6 +3229,36 @@ response carries a `local_asr` object:
   or `small_q5_1`. The file is identified by size and SHA-256 on every check; its path
   is never shown. With no registered model it is the managed model a transcription
   would use: the `speech_small` group's when that is installed, else the core one.
+- `model.source` (since `0.4.1`, story Q17; additive, absent from earlier releases'
+  answers) says where that model comes from, in the order a transcription looks:
+  `registered` (a model registered with `setup configure-model`, which always comes
+  first), `managed_small` (the `speech_small` group's model), `managed_base` (the core
+  model), `none` (no model found), or `host` (a program that embeds the engine supplies
+  its own recogniser; the command line never answers it).
+- `larger_model_not_in_use` (since `0.4.1`, story Q17; additive, present only then) is
+  there when the `speech_small` group's model is installed but a registered model comes
+  first and is not the `small` profile itself (a registered `small_q5_1`, its 5-bit
+  quantization, is reported), so transcriptions do not use the larger model. It names the registered model by its file name only (`registered_file_name`,
+  at most 255 characters, never its folder), with `registered_status` and
+  `registered_profile` as `model.status` and `model.profile` give them, the fixed
+  `reason` `registered_model_first`, and a fixed `next_step`. No command removes a
+  registration ([L-263](../planning/known-limits.md#l-263)), so the step is to register
+  a small model file in its place with `setup configure-model --file`. The readable
+  output names the model in use on a `Speech model:` line and says the same in two lines.
+
+  ```json
+  "local_asr": {
+    "model": {"status": "known_pinned", "profile": "base", "source": "registered"},
+    "verification": {"status": "verified", "source": "recorded", "not_run_reason": null, "check": null, "reason": null},
+    "larger_model_not_in_use": {
+      "registered_file_name": "ggml-base.bin",
+      "registered_status": "known_pinned",
+      "registered_profile": "base",
+      "reason": "registered_model_first",
+      "next_step": "Transcriptions use the model registered with setup configure-model, which comes before the larger speech model. To use the larger model, register a small model file in its place: setup configure-model --file <full-path-to-ggml-small.bin>."
+    }
+  }
+  ```
 - `verification.status` is `verified`, `failed` or `not_run`. Every detail field is
   present and null unless it applies. `verified` has `source` `recorded` (a
   still-valid pass for exactly this setup is on record; nothing ran) or `ran_now`.
@@ -4096,7 +4126,7 @@ systems. It installs after the core, and its smoke runs the selected whisper.cpp
 installed, a transcription with no model of the user's own uses it in place of the core `base` model;** a model registered with
 `setup configure-model` still comes first, a managed version that does not verify is passed over for the core model, and
 `setup remove whisper_model_small` returns to `base`. `setup check`'s `local_asr.model.profile` names the model that would be
-used, and the first transcription with it runs the local-ASR preflight for that profile (a pass recorded for `base` never stands
+used, `local_asr.model.source` (since `0.4.1`) the tier it comes from, and the first transcription with it runs the local-ASR preflight for that profile (a pass recorded for `base` never stands
 in for it). `speech_small`, `larger_speech_model` and `whisper_model_small` are additive (decision G); a revision transcribed with a
 `small` profile records it in `model_profile`, which an earlier release reads as damage
 ([L-264](../planning/known-limits.md#l-264)).
@@ -4137,6 +4167,17 @@ full view names each segment's model in `alignment.local_asr.model_profile`, fro
   `name`, `status` `installed` or `not_installed`, the managed `component` that failed, its `reason` and
   `failure_code`, both `null` when it is installed, and fixed-prose `next_step` advice that says local
   investigation is not affected).
+- **When the larger model is installed but a registered model comes first** (since `0.4.1`, story Q17): when
+  `whisper_model_small` is `activated` or `already_current` and a model registered with `setup configure-model` that
+  is not the `small` profile itself would be used instead, `setup install` adds the fixed-prose warning
+  `larger_model_not_in_use: the larger speech model is installed, but transcriptions use the model registered with
+  setup configure-model, which comes first; data.larger_model_not_in_use names that model and the step that
+  switches.`, and `data` carries the additive `larger_model_not_in_use` object of `setup check`'s `local_asr` (the
+  registered file's name only, its status and profile, `reason` `registered_model_first` and `next_step`). The
+  warning never changes `status` or the exit code: the installation succeeded. The readable output says the same in
+  two lines after the model line, and `vsift setup --include larger-speech-model --unattended --json` gives the
+  same `next_step` on its `larger_speech_model` part. The frozen example is
+  `schemas/v1/examples/setup-install.larger-model-not-in-use.json`.
 - **`setup check`** carries the additive `optional_components` array: every optional component of the release
   with `name`, `status` (`installed` with `components` and their versions, `not_installed` when it is offered here
   and not every part is installed, `unavailable`), `next_step` and `add_command` (on the desktop profile, when not
@@ -4914,7 +4955,7 @@ producer emits it every time, and a test pins that.
 | C-05 | bounded/sanitized output and broken stdout/stderr behavior |
 | C-06 | strict bounded JSON decoding and schema/identifier rejection, including the P11 job request (`vsift-contract` `request` tests, `worker_contract`, fuzz targets `job_request` and `job_batch_line`), the recorded steps and results of a request record (`recorded_steps_and_results_read_back_exactly`, fuzz target `request_record`) and `handoff check` (P13 PR 5: the `handoff` unit tests, `handoff_contract`, `handoff_differential` against `jsonschema`, `handoff_cli_contract` through the binary, fuzz target `handoff_check`) |
 | C-07 | checked time/range/crop invariants and property tests |
-| C-08 | schema examples and old-reader/additive-v1 compatibility, including the `setup check` `local_asr` object (`setup_local_asr_contract`, `engine_setup_local_asr`), a segment's `display_text` and `display_label` (`vsift-contract` `text` tests, `display_text_makes_hidden_characters_visible_and_keeps_text_raw`, and SEC-T02's `sec_t02_adversarial_evidence` through the binary), the failure remediation of an `ingest` path that names no file, a folder or a file that may not be read (`storage_contract`, `source_path_cli_contract`, #369) and the P11 event kinds (`worker_events_contract`: a reader that knows only `evidence` and `terminal` skips `progress`, `lifecycle` and `result` and still sees a contiguous sequence), the `0.2.1` views and coverage of a read (the brief answers are a projection of the full ones and match their frozen examples: `transcript_contract`, `local_asr_contract`, `search_contract`, `candidates_contract`; a complete read and a stream are what `0.1.0` published but for `transcript_coverage`: `a_complete_read_is_what_was_published_but_for_the_new_member`, `a_stream_is_what_was_published_but_for_the_new_terminal_member`; the brief view is refused for a stream before anything is read or analysed, through the binary: `transcript_cli_contract`, `search_cli_contract`, `candidates_cli_contract`; a read over a gap is `partial` as a search is: `a_read_over_a_gap_is_partial_and_names_the_gap`, `a_read_and_a_search_agree_on_every_range`, `a_read_over_a_gap_is_partial_as_a_search_over_it_is`); the `0.3.0` on-screen text (`screen_text_contract`: the `ocr` results and a search's `screen_text` member against their schemas and frozen examples, older pages without the member still valid; `ocr_cli_contract` through the binary; `screen_text_index_store` for the stored record and retained bundles); and `setup check`'s `managed_updates` (`0.2.3`: always present, empty when nothing is superseded, valid without it: `setup_managed_update_contract`; through the binary on every platform: `setup_check_names_a_superseded_managed_whisper_and_the_step`; on real bytes: `p13_managed_upgrade_real`); and time anchoring (`0.3.0`, ADR 0029: the domain's `time_anchor` tests, the stored form `filesystem_session_store::time_anchors` and `time_anchor_store`, the contract's `clock` tests, `anchored_results_match_their_examples`, `candidates_carry_the_clock_times_of_their_span_and_frame`, `a_frame_carries_the_clock_time_of_the_delivered_frame`, through the binary `time_anchor_cli_contract`, and on real tags written by the pinned FFmpeg the opt-in `time_anchor_real_tags` in `P07 local ASR`); and `ingest --url` (`0.3.0`, ADR 0028: the examples and every reason, `link_contract`; through the binary with no network, `link_ingest_cli_contract`; the fetch against a local HTTPS server, `link_transfer`; the address policy, `link_acquisition` unit tests); a stretch of suspected repetition (`0.4.0`, #678: `repetition_contract` for the answers, both views, the stream, the cut and the examples; the domain's `search::tests::repetition` for the rule; `watch_output` for the marked `.txt` line) |
+| C-08 | schema examples and old-reader/additive-v1 compatibility, including the `setup check` `local_asr` object (`setup_local_asr_contract`, `engine_setup_local_asr`), a segment's `display_text` and `display_label` (`vsift-contract` `text` tests, `display_text_makes_hidden_characters_visible_and_keeps_text_raw`, and SEC-T02's `sec_t02_adversarial_evidence` through the binary), the failure remediation of an `ingest` path that names no file, a folder or a file that may not be read (`storage_contract`, `source_path_cli_contract`, #369) and the P11 event kinds (`worker_events_contract`: a reader that knows only `evidence` and `terminal` skips `progress`, `lifecycle` and `result` and still sees a contiguous sequence), the `0.2.1` views and coverage of a read (the brief answers are a projection of the full ones and match their frozen examples: `transcript_contract`, `local_asr_contract`, `search_contract`, `candidates_contract`; a complete read and a stream are what `0.1.0` published but for `transcript_coverage`: `a_complete_read_is_what_was_published_but_for_the_new_member`, `a_stream_is_what_was_published_but_for_the_new_terminal_member`; the brief view is refused for a stream before anything is read or analysed, through the binary: `transcript_cli_contract`, `search_cli_contract`, `candidates_cli_contract`; a read over a gap is `partial` as a search is: `a_read_over_a_gap_is_partial_and_names_the_gap`, `a_read_and_a_search_agree_on_every_range`, `a_read_over_a_gap_is_partial_as_a_search_over_it_is`); the `0.3.0` on-screen text (`screen_text_contract`: the `ocr` results and a search's `screen_text` member against their schemas and frozen examples, older pages without the member still valid; `ocr_cli_contract` through the binary; `screen_text_index_store` for the stored record and retained bundles); and `setup check`'s `managed_updates` (`0.2.3`: always present, empty when nothing is superseded, valid without it: `setup_managed_update_contract`; through the binary on every platform: `setup_check_names_a_superseded_managed_whisper_and_the_step`; on real bytes: `p13_managed_upgrade_real`); and time anchoring (`0.3.0`, ADR 0029: the domain's `time_anchor` tests, the stored form `filesystem_session_store::time_anchors` and `time_anchor_store`, the contract's `clock` tests, `anchored_results_match_their_examples`, `candidates_carry_the_clock_times_of_their_span_and_frame`, `a_frame_carries_the_clock_time_of_the_delivered_frame`, through the binary `time_anchor_cli_contract`, and on real tags written by the pinned FFmpeg the opt-in `time_anchor_real_tags` in `P07 local ASR`); and `ingest --url` (`0.3.0`, ADR 0028: the examples and every reason, `link_contract`; through the binary with no network, `link_ingest_cli_contract`; the fetch against a local HTTPS server, `link_transfer`; the address policy, `link_acquisition` unit tests); a stretch of suspected repetition (`0.4.0`, #678: `repetition_contract` for the answers, both views, the stream, the cut and the examples; the domain's `search::tests::repetition` for the rule; `watch_output` for the marked `.txt` line); and which model transcriptions use (`0.4.1`, story Q17: `setup check`'s `local_asr.model.source` and `larger_model_not_in_use` and `setup install`'s warning, against the frozen examples with an earlier answer still valid, `setup_speech_model_contract`; the tiers, `vsift-application` `speech_model` tests and `setup_check_names_the_model_tier_and_a_registration_that_hides_the_larger_model`; through the binary, `setup_check_says_when_a_registration_hides_the_larger_model`) |
 | C-09 | legal job and cancellation terminal transitions (`vsift-domain` `job` tests over the whole state graph; `job` use-case tests of cancellation serialized with the commit); the public job commands, `--operation-id` and interruptions through the binary (`job_cli_contract`, `interrupt_cli_contract`, the job examples in `local_asr_contract`); `job run` through the binary: results and events against their schemas, replay, conflict, busy, refusals, sentinels and shutdown (`job_run_cli_contract`), and the request path through the engine (`engine_worker`); `job batch` through the binary: events, summary, limits, O-02, O-03, X-08 and O-04 (`job_batch_cli_contract`), and the batch through the engine (`engine_batch`, opt-in `engine_batch_tools`) |
 | C-10 | speaker labels (`0.3.0`: `speakers_contract` for the results, blocks, labels, filter and examples; the domain's and application's `speakers` tests for the labelling rule, names, coverage and the cap; `speaker_record` for the strict record; `sherpa_diarizer` for the engine's output and the WAV), unknown confidence, speaker metadata, time normalization, requested/actual timing, imported-transcript offset conversion, local-ASR provenance and carried segments (`local_asr_contract`, `local_asr_store`), and that an id of a superseded revision still resolves in a read, a handoff check and a retained bundle (`superseded_ids_cli_contract`) |
 

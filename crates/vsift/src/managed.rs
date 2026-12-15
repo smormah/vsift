@@ -24,6 +24,7 @@
 
 use std::path::PathBuf;
 
+use vsift_application::ManagedSpeechModel;
 use vsift_domain::{ManagedComponent, RuntimeDependency};
 use vsift_infrastructure::{
     ManagedArtifactStore, ManagedRuntimeHold, ManagedRuntimeRole, TrustedExecutable,
@@ -184,6 +185,20 @@ impl ManagedLookup<'_> {
             .or_else(|| self.model_of(ManagedComponent::WhisperModel))
     }
 
+    /// Which managed model [`Self::model`] supplies, by the same order, so
+    /// a report names the tier the model a transcription uses comes from
+    /// (Q17). Each version is opened at most once per lookup, so asking
+    /// after [`Self::model`] costs no more hashing.
+    pub(crate) fn model_tier(&mut self) -> Option<ManagedSpeechModel> {
+        if self.model_of(ManagedComponent::WhisperModelSmall).is_some() {
+            Some(ManagedSpeechModel::Small)
+        } else if self.model_of(ManagedComponent::WhisperModel).is_some() {
+            Some(ManagedSpeechModel::Base)
+        } else {
+            None
+        }
+    }
+
     /// The one model file of the selected version of `component`, a
     /// whisper.cpp model component, with its version's hold.
     fn model_of(&mut self, component: ManagedComponent) -> Option<ManagedModel> {
@@ -257,6 +272,7 @@ mod tests {
     };
 
     use sha2::{Digest, Sha256};
+    use vsift_application::ManagedSpeechModel;
     use vsift_domain::{ArtifactIntegrity, ManagedComponent};
     use vsift_infrastructure::{
         ManagedArtifactStore, ManagedRuntimeIdentity, ManagedRuntimeRole, StagedManagedCandidate,
@@ -359,9 +375,14 @@ mod tests {
         let managed = root.0.join("managed");
         let engine = root.engine();
         assert_eq!(chosen_model(&engine), None);
+        assert_eq!(engine.managed_lookup().model_tier(), None);
 
         publish_model(&managed, ManagedComponent::WhisperModel, "ggml-base.bin")?;
         assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-base.bin"));
+        assert_eq!(
+            engine.managed_lookup().model_tier(),
+            Some(ManagedSpeechModel::Base)
+        );
 
         publish_model(
             &managed,
@@ -369,6 +390,10 @@ mod tests {
             "ggml-small.bin",
         )?;
         assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-small.bin"));
+        assert_eq!(
+            engine.managed_lookup().model_tier(),
+            Some(ManagedSpeechModel::Small)
+        );
 
         // A group model whose bytes changed is never used: the core model is.
         let version = managed
@@ -381,6 +406,10 @@ mod tests {
         }
         fs::write(&version, &altered)?;
         assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-base.bin"));
+        assert_eq!(
+            engine.managed_lookup().model_tier(),
+            Some(ManagedSpeechModel::Base)
+        );
         Ok(())
     }
 }

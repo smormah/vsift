@@ -419,6 +419,7 @@ where
                             .map(|dependency| report.managed_install_for(dependency)),
                         updates: report.managed_updates(),
                         optional: report.optional_components(),
+                        speech_model: report.speech_model(),
                     },
                     config.profile,
                     mode,

@@ -411,6 +411,13 @@ blocked one against the binary's output by the CLI's `schema_contract`.
 made by `0.2.2`: its whisper.cpp v1.9.2 is listed in `managed_updates`, superseded by the v1.9.5 pin for
 `security_fixes`, with the step. Every `setup check` example has the array, empty when nothing is
 superseded; it is checked by `vsift-contract`'s `setup_managed_update_contract`.
+`setup-check.larger-model-not-in-use.json` and `setup-install.larger-model-not-in-use.json` (since `0.4.1`,
+story Q17) are a check and an install where the larger speech model is installed but a registered `base`
+model comes first: `local_asr.model.source` is `registered`, and the additive `larger_model_not_in_use`
+object (in `local_asr` for the check, in `data` for the install, beside the install's
+`larger_model_not_in_use` warning) names the registered file by its name only, with the step. Every check
+answer since `0.4.1` has `local_asr.model.source`; both examples are checked by `vsift-contract`'s
+`setup_speech_model_contract`.
 `setup-check.timed-out.json` is the check on a machine whose three tools were found and
 whose probes timed out under the default 30-second deadline they share, the first started
 and the two after it not (issue #391): each is `timed_out`, the setup is `blocked`, and each

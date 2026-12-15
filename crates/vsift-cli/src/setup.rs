@@ -10,7 +10,7 @@ use vsift::{
     Cancellation, CorePartSet, Engine, FailureCode, LocalAsrSetupStatus,
     MANAGED_INSTALL_RETRY_AFTER_MS, ManagedPlanAvailability, ManagedRemovalTarget, ManagedUpdate,
     OptionalCapability, OptionalComponent, ProgressObserver, RuntimeDependency, RuntimeDiagnosis,
-    SetupInstallRequest,
+    SetupInstallRequest, SpeechModelInUse,
 };
 use vsift_contract::{
     CommandName, DependencyLookup, JsonLimits, OperationResponse, STALE_PLAN_REMEDIATION,
@@ -41,6 +41,10 @@ pub(crate) struct ManagedSetupFacts<'report> {
     pub(crate) updates: &'report [ManagedUpdate],
     /// Whether each optional component is installed, in plan order.
     pub(crate) optional: &'report [(OptionalComponent, OptionalCapability)],
+    /// Which model a transcription would use, its tier (the managed tier
+    /// or a registration), and a registration that hides the installed
+    /// larger model (Q17).
+    pub(crate) speech_model: &'report SpeechModelInUse,
 }
 
 /// Writes one completed setup check and returns its compatible exit status.
@@ -68,6 +72,7 @@ where
         by_dependency,
         updates: managed_updates,
         optional,
+        speech_model,
     } = managed;
     let response = SetupCheckResponse::new(
         diagnosis,
@@ -78,7 +83,8 @@ where
     )
     .with_managed_install_for(|dependency| by_dependency[dependency_slot(dependency)])
     .with_managed_updates(managed_updates)
-    .with_optional_components(optional, profile.into());
+    .with_optional_components(optional, profile.into())
+    .with_speech_model(speech_model);
     let output_result = match mode {
         OutputMode::Human => {
             match crate::human::setup_check(diagnosis, local_asr, managed, profile, &lookup) {
@@ -183,17 +189,23 @@ pub(crate) async fn install_saved(
         outcome.source(),
         outcome.report(),
     )
-    .with_cleanup(&outcome.cleanup().stages, &outcome.cleanup().versions);
+    .with_cleanup(&outcome.cleanup().stages, &outcome.cleanup().versions)
+    .with_larger_model_hidden_by(outcome.larger_model_hidden_by());
     match outcome.report().first_failure() {
         // The core is installed. When an optional component was not, the
         // result is still a success, `partial` with a warning so it is seen
-        // (ADR 0032; exit 0).
+        // (ADR 0032; exit 0). A larger model that a registration hides adds
+        // its own warning and leaves the status as it is (Q17).
         None => match data.optional_warning() {
             Some(warning) => {
                 OperationResponse::partial(CommandName::SetupInstall.identifier(), &data, warning)
             }
             None => OperationResponse::complete(CommandName::SetupInstall.identifier(), &data),
         }
+        .map(|response| match data.larger_model_warning() {
+            Some(warning) => response.with_warnings(&[warning]),
+            None => response,
+        })
         .map_err(|_| CommandFailure::from(FailureCode::Internal)),
         Some((component, failure)) => {
             let code = failure
@@ -368,6 +380,7 @@ mod tests {
                     availability: ManagedPlanAvailability::Qualified,
                     by_dependency: [ManagedPlanAvailability::Qualified; 3],
                     updates: &[],
+                    speech_model: &vsift::SpeechModelInUse::NOT_FOUND,
                     optional: &[(
                         OptionalComponent::OnlineLinks,
                         OptionalCapability::NotInstalled,
@@ -404,6 +417,7 @@ mod tests {
                 availability: ManagedPlanAvailability::Qualified,
                 by_dependency: [ManagedPlanAvailability::Qualified; 3],
                 updates: &[],
+                speech_model: &vsift::SpeechModelInUse::NOT_FOUND,
                 optional: &[(
                     OptionalComponent::OnlineLinks,
                     OptionalCapability::NotInstalled,
@@ -433,6 +447,7 @@ mod tests {
                 availability: ManagedPlanAvailability::Qualified,
                 by_dependency: [ManagedPlanAvailability::Qualified; 3],
                 updates: &[],
+                speech_model: &vsift::SpeechModelInUse::NOT_FOUND,
                 optional: &[(
                     OptionalComponent::OnlineLinks,
                     OptionalCapability::NotInstalled,
@@ -516,6 +531,7 @@ mod tests {
                     availability: ManagedPlanAvailability::Qualified,
                     by_dependency: [ManagedPlanAvailability::Qualified; 3],
                     updates: &[],
+                    speech_model: &vsift::SpeechModelInUse::NOT_FOUND,
                     optional: &[(
                         OptionalComponent::OnlineLinks,
                         OptionalCapability::NotInstalled,

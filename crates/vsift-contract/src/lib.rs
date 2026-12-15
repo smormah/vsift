@@ -151,6 +151,7 @@ mod setup;
 mod setup_door;
 mod skill;
 mod speakers;
+mod speech_model;
 mod storage;
 mod stream;
 mod text;
@@ -332,6 +333,7 @@ pub use speakers::{
     SpeakersData, SpeakersPresentation, SpeakersResultData, UNLABELLED_SEGMENTS_WARNING,
     speakers_response,
 };
+pub use speech_model::{LARGER_MODEL_NOT_IN_USE_NEXT_STEP, LARGER_MODEL_NOT_IN_USE_WARNING};
 pub use storage::{
     PrivateFolder, SESSION_NOT_PUBLISHED_REMEDIATION, SESSION_ROOT_NAME_REMEDIATION,
     SESSION_ROOT_OWN_ACCESS_REMEDIATION, SOURCE_ACCESS_DENIED_REMEDIATION,

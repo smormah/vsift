@@ -24,13 +24,14 @@
 use vsift::{
     DependencyState, LocalAsrCheckOutcome, LocalAsrModelStatus, LocalAsrNotRunReason,
     LocalAsrSetupStatus, ManagedPlanAvailability, ManagedUpdate, OptionalCapability,
-    OptionalComponent, ProbeTimeoutKind, RuntimeDependency, RuntimeDiagnosis, SupersessionReason,
+    OptionalComponent, ProbeTimeoutKind, ReviewedAsrModel, RuntimeDependency, RuntimeDiagnosis,
+    SpeechModelInUse, SpeechModelSource, SupersessionReason,
 };
 use vsift_contract::{
     DependencyLookup, ProbeTimeHeadroom, managed_update_next_step, probe_deadline_text,
 };
 
-use super::text::{RenderedText, Styling, TerminalText, Tone, TooLarge};
+use super::text::{DisplayText, Placement, RenderedText, Styling, TerminalText, Tone, TooLarge};
 use crate::{command::ExecutionProfile, setup::ManagedSetupFacts};
 
 /// Where a person finds the tools to install themselves.
@@ -226,6 +227,8 @@ pub(crate) struct Standing<'report> {
     states: [&'report DependencyState; 3],
     video: VideoState,
     speech: SpeechState,
+    /// What the model a transcription would use is.
+    model: LocalAsrModelStatus,
 }
 
 impl<'report> Standing<'report> {
@@ -243,6 +246,7 @@ impl<'report> Standing<'report> {
             states,
             video: VideoState::of(ffmpeg, ffprobe),
             speech: SpeechState::of(whisper, local_asr),
+            model: local_asr.model,
         }
     }
 
@@ -332,6 +336,7 @@ pub(super) fn push_overview<L>(
     for update in managed.updates {
         push_update(text, update);
     }
+    push_speech_model(text, standing.model, managed.speech_model);
     text.blank_line();
     push_verdict(text, standing.video, standing.speech);
     push_details(text, standing.states, standing.speech, lookup);
@@ -474,6 +479,81 @@ fn push_table(
         pad(text, row.uses.chars().count(), uses_width);
         text.push_fixed(row.purpose).end_line();
     }
+}
+
+/// The model line (Q17): which model a transcription uses and where it
+/// comes from, the managed tier or a registration, then the warning when a
+/// registration hides the installed larger model. Nothing is said when no
+/// model is found (the speech row says so) or a host brings its own.
+fn push_speech_model(
+    text: &mut TerminalText,
+    model: LocalAsrModelStatus,
+    in_use: &SpeechModelInUse,
+) {
+    let managed = match in_use.source() {
+        SpeechModelSource::ManagedSmall => "Speech model: the larger model VSift installed",
+        SpeechModelSource::ManagedBase => "Speech model: the standard model VSift installed",
+        SpeechModelSource::Registered => {
+            if let Some(registered) = in_use.registered() {
+                let registered_model = registered.model();
+                push_registered_model(
+                    text,
+                    registered.file_name(),
+                    registered_model.identifier(),
+                    registered_model.profile().map(ReviewedAsrModel::identifier),
+                );
+                if in_use.larger_model_hidden_by().is_some() {
+                    push_larger_model_not_in_use(text);
+                }
+            }
+            return;
+        }
+        SpeechModelSource::Host | SpeechModelSource::NotFound => return,
+    };
+    text.push_fixed(managed);
+    if let Some(profile) = model.profile() {
+        text.push_fixed(" (")
+            .push_value(profile.identifier())
+            .push_fixed(")");
+    }
+    text.end_line();
+}
+
+/// `Speech model: a model you registered, <file name> (<profile>)`: the
+/// file's name only, never its folder, rendered as the untrusted text it
+/// is. `status` and `profile` are the published identifiers, so the
+/// `setup install` view, which reads them from JSON, says the same.
+pub(super) fn push_registered_model(
+    text: &mut TerminalText,
+    file_name: &str,
+    status: &str,
+    profile: Option<&str>,
+) {
+    text.push_fixed("Speech model: a model you registered, ")
+        .push_untrusted(&DisplayText::render(file_name), Placement::Inline)
+        .push_fixed(" (");
+    match (profile, status) {
+        (Some(profile), _) => text.push_value(profile),
+        (None, "unreadable") => text.push_fixed("cannot be read"),
+        (None, _) => text.push_fixed("not a model VSift has reviewed"),
+    };
+    text.push_fixed(")").end_line();
+}
+
+/// The warning that the installed larger model is not the one in use, why,
+/// and the one command that switches: registering a model in its place,
+/// since no command removes a registration (known limit L-263).
+pub(super) fn push_larger_model_not_in_use(text: &mut TerminalText) {
+    text.push_fixed(
+        "The larger speech model is installed but not in use: a model you registered comes \
+         first.",
+    )
+    .end_line();
+    text.push_fixed(
+        "To use the larger model, register a small model file in its place: vsift setup \
+         configure-model --file <full-path-to-ggml-small.bin>",
+    )
+    .end_line();
 }
 
 /// A managed version the catalogue supersedes, with the step in the JSON's

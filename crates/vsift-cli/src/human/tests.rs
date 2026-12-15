@@ -252,6 +252,11 @@ fn frozen_examples_render_as_readable_text() -> TestResult {
             "setup-install-optional-not-installed",
         ),
         (
+            CommandName::SetupInstall,
+            "setup-install.larger-model-not-in-use.json",
+            "setup-install-larger-model-not-in-use",
+        ),
+        (
             CommandName::SessionInitWorkspace,
             "workspace-init.json",
             "session-init-workspace",
@@ -288,6 +293,7 @@ fn setup_check_text(
             availability: managed_install,
             by_dependency: [managed_install; 3],
             updates: &[],
+            speech_model: &vsift::SpeechModelInUse::NOT_FOUND,
             optional: &[(
                 vsift::OptionalComponent::OnlineLinks,
                 vsift::OptionalCapability::Unavailable,
@@ -309,6 +315,24 @@ fn setup_check_report(
     managed_install: ManagedPlanAvailability,
     online_links: vsift::OptionalCapability,
 ) -> Result<String, Box<dyn std::error::Error>> {
+    setup_check_using(
+        states,
+        local_asr,
+        managed_install,
+        online_links,
+        &vsift::SpeechModelInUse::NOT_FOUND,
+    )
+}
+
+/// [`setup_check_report`] where the model a transcription would use comes
+/// from `speech_model`'s tier.
+fn setup_check_using(
+    states: [DependencyState; 3],
+    local_asr: LocalAsrSetupStatus,
+    managed_install: ManagedPlanAvailability,
+    online_links: vsift::OptionalCapability,
+    speech_model: &vsift::SpeechModelInUse,
+) -> Result<String, Box<dyn std::error::Error>> {
     let diagnosis = RuntimeDiagnosis {
         readiness: RuntimeReadiness::Degraded,
         dependencies: RuntimeDependency::ALL
@@ -324,6 +348,7 @@ fn setup_check_report(
             availability: managed_install,
             by_dependency: [managed_install; 3],
             updates: &[],
+            speech_model,
             optional: &[(vsift::OptionalComponent::OnlineLinks, online_links)],
         },
         ExecutionProfile::Desktop,
@@ -412,6 +437,114 @@ fn everything_ready_is_complete_and_says_to_try_a_video() -> TestResult {
     Ok(())
 }
 
+/// The model line names the model a transcription uses and its tier (Q17):
+/// the larger model `VSift` installed, with no warning.
+#[test]
+fn the_larger_model_in_use_is_named_with_no_warning() -> TestResult {
+    let text = setup_check_using(
+        [found(), found(), found()],
+        LocalAsrSetupStatus {
+            model: LocalAsrModelStatus::KnownPinned(vsift::ReviewedAsrModel::Small),
+            ..SPEECH_WORKS
+        },
+        ManagedPlanAvailability::Qualified,
+        vsift::OptionalCapability::NotInstalled,
+        &vsift::SpeechModelInUse::resolve(None, Some(vsift::ManagedSpeechModel::Small)),
+    )?;
+    check_snapshot("setup-check-larger-model-in-use", &text)?;
+    assert!(
+        text.contains("Speech model: the larger model VSift installed (small)\n"),
+        "{text}"
+    );
+    assert!(!text.contains("not in use"), "{text}");
+
+    let base = setup_check_using(
+        [found(), found(), found()],
+        LocalAsrSetupStatus {
+            model: LocalAsrModelStatus::KnownPinned(vsift::ReviewedAsrModel::Base),
+            ..SPEECH_WORKS
+        },
+        ManagedPlanAvailability::Qualified,
+        vsift::OptionalCapability::NotInstalled,
+        &vsift::SpeechModelInUse::resolve(None, Some(vsift::ManagedSpeechModel::Base)),
+    )?;
+    assert!(
+        base.contains("Speech model: the standard model VSift installed (base)\n"),
+        "{base}"
+    );
+    assert!(!base.contains("not in use"), "{base}");
+    Ok(())
+}
+
+/// A registration made before the larger model was installed comes first:
+/// the model line names it by its file name only, and the warning says the
+/// larger model is not in use, why, and the one command that switches.
+#[test]
+fn a_registration_that_hides_the_larger_model_is_named_and_warned_about() -> TestResult {
+    let registered = vsift::RegisteredSpeechModel::new(
+        "ggml-base.bin",
+        LocalAsrModelStatus::KnownPinned(vsift::ReviewedAsrModel::Base),
+    );
+    let text = setup_check_using(
+        [found(), found(), found()],
+        LocalAsrSetupStatus {
+            model: LocalAsrModelStatus::KnownPinned(vsift::ReviewedAsrModel::Base),
+            ..SPEECH_WORKS
+        },
+        ManagedPlanAvailability::Qualified,
+        vsift::OptionalCapability::NotInstalled,
+        &vsift::SpeechModelInUse::resolve(Some(registered), Some(vsift::ManagedSpeechModel::Small)),
+    )?;
+    check_snapshot("setup-check-larger-model-not-in-use", &text)?;
+    assert!(
+        text.contains("Speech model: a model you registered, ggml-base.bin (base)\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "The larger speech model is installed but not in use: a model you registered comes first.\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("vsift setup configure-model --file <full-path-to-ggml-small.bin>\n"),
+        "{text}"
+    );
+
+    // A hostile file name cannot drive the terminal, and the registered
+    // `small` model is the larger model in use: no warning.
+    let hostile = vsift::RegisteredSpeechModel::new(
+        "evil\u{1b}]8;;file:///x\u{7}.bin",
+        LocalAsrModelStatus::Unrecognised,
+    );
+    let text = setup_check_using(
+        [found(), found(), found()],
+        SPEECH_WORKS,
+        ManagedPlanAvailability::Qualified,
+        vsift::OptionalCapability::NotInstalled,
+        &vsift::SpeechModelInUse::resolve(Some(hostile), Some(vsift::ManagedSpeechModel::Small)),
+    )?;
+    assert!(text.contains("not a model VSift has reviewed"), "{text}");
+    assert!(text.contains("not in use"), "{text}");
+    let small = vsift::RegisteredSpeechModel::new(
+        "ggml-small.bin",
+        LocalAsrModelStatus::KnownPinned(vsift::ReviewedAsrModel::Small),
+    );
+    let text = setup_check_using(
+        [found(), found(), found()],
+        SPEECH_WORKS,
+        ManagedPlanAvailability::Qualified,
+        vsift::OptionalCapability::NotInstalled,
+        &vsift::SpeechModelInUse::resolve(Some(small), Some(vsift::ManagedSpeechModel::Small)),
+    )?;
+    assert!(
+        text.contains("Speech model: a model you registered, ggml-small.bin (small)\n"),
+        "{text}"
+    );
+    assert!(!text.contains("not in use"), "{text}");
+    Ok(())
+}
+
 /// The second run of 0.2.3 on Windows: `FFmpeg`, `FFprobe` and whisper.cpp were
 /// found, no model was registered, and the readable view said "Status:
 /// ready" while a transcription could not run. Video is ready, speech is
@@ -472,6 +605,7 @@ fn every_optional_row_reads_not_available_or_none_added_by_host() -> TestResult 
                     availability: ManagedPlanAvailability::Qualified,
                     by_dependency: [ManagedPlanAvailability::Qualified; 3],
                     updates: &[],
+                    speech_model: &vsift::SpeechModelInUse::NOT_FOUND,
                     optional: &optional,
                 },
                 ExecutionProfile::Desktop,
@@ -653,6 +787,7 @@ fn a_superseded_managed_version_gets_a_marked_line_and_the_step() -> TestResult 
                 availability: ManagedPlanAvailability::Qualified,
                 by_dependency: [ManagedPlanAvailability::Qualified; 3],
                 updates: std::slice::from_ref(&update),
+                speech_model: &vsift::SpeechModelInUse::NOT_FOUND,
                 optional: &[(
                     vsift::OptionalComponent::OnlineLinks,
                     vsift::OptionalCapability::NotInstalled,
@@ -681,6 +816,7 @@ fn a_superseded_managed_version_gets_a_marked_line_and_the_step() -> TestResult 
             availability: ManagedPlanAvailability::Qualified,
             by_dependency: [ManagedPlanAvailability::Qualified; 3],
             updates: &[],
+            speech_model: &vsift::SpeechModelInUse::NOT_FOUND,
             optional: &[(
                 vsift::OptionalComponent::OnlineLinks,
                 vsift::OptionalCapability::NotInstalled,

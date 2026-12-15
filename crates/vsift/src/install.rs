@@ -18,9 +18,10 @@
 use std::{path::PathBuf, time::Duration};
 
 use vsift_application::{
-    CorePartSet, InstallObserver, ManagedInstallReport, ManagedPlanAvailability,
-    ManagedSetupAction, OptionalComponentSet, PieceProgress, PlanAcceptanceError, ProgressSink,
-    SetupProfile, install_observed_managed_plan,
+    ComponentInstallOutcome, CorePartSet, InstallObserver, LocalAsrModelStatus,
+    ManagedInstallReport, ManagedPlanAvailability, ManagedSetupAction, OptionalComponentSet,
+    PieceProgress, PlanAcceptanceError, ProgressSink, RegisteredSpeechModel, SetupProfile,
+    install_observed_managed_plan,
 };
 use vsift_contract::{InstallSource, SavedSetupPlan};
 use vsift_domain::{FailureCode, ManagedComponent, ProgressUpdate, RuntimeDependency};
@@ -28,6 +29,7 @@ use vsift_infrastructure::{
     ActionAuthority, ExecutableResolver, ManagedArtifactError, ManagedArtifactSource,
     ManagedInstallerConfig, MediaProviderConformance, ReviewedFixtureVerifiers,
     ReviewedManagedInstaller, SmokeCompanionSource, SmokeCompanions, accepted_host_catalogue,
+    identify_whisper_model_file,
 };
 
 use crate::{
@@ -71,6 +73,7 @@ pub struct SetupInstallOutcome {
     source: InstallSource,
     report: ManagedInstallReport,
     cleanup: InstallCleanup,
+    larger_model_hidden_by: Option<RegisteredSpeechModel>,
 }
 
 impl SetupInstallOutcome {
@@ -97,6 +100,16 @@ impl SetupInstallOutcome {
     #[must_use]
     pub const fn cleanup(&self) -> &InstallCleanup {
         &self.cleanup
+    }
+
+    /// The registration that transcriptions use in place of the larger
+    /// speech model this install installed or found current, when one does
+    /// (0.4.1, Q17): a model registered with `setup configure-model` comes
+    /// first, so without this the install would end with the larger model
+    /// unused and nothing said.
+    #[must_use]
+    pub const fn larger_model_hidden_by(&self) -> Option<&RegisteredSpeechModel> {
+        self.larger_model_hidden_by.as_ref()
     }
 
     /// The public failure code of the transaction, or `None` when every
@@ -215,12 +228,45 @@ impl Engine {
         drop(installer);
         let versions = clean_up_after_install(&store, &guard);
         drop(guard);
+        let larger_model_hidden_by = self.larger_model_hidden_after(&report);
         Ok(SetupInstallOutcome {
             catalogue_revision: plan.catalogue_revision.clone(),
             source: install_source,
             report,
             cleanup: InstallCleanup { stages, versions },
+            larger_model_hidden_by,
         })
+    }
+
+    /// After an install whose plan included the larger speech model and
+    /// left it installed, the registration that transcriptions use in its
+    /// place, if any (Q17).
+    ///
+    /// The registered file is identified (hashed) only in that case. The
+    /// install has already happened, so a configuration that cannot be read
+    /// now reports nothing here rather than turning a finished install into
+    /// a failure; `setup check` reports the configuration's own error.
+    fn larger_model_hidden_after(
+        &self,
+        report: &ManagedInstallReport,
+    ) -> Option<RegisteredSpeechModel> {
+        let larger_installed = report.optional.iter().any(|component| {
+            component.component == ManagedComponent::WhisperModelSmall
+                && matches!(
+                    component.outcome,
+                    ComponentInstallOutcome::Activated | ComponentInstallOutcome::AlreadyCurrent
+                )
+        });
+        if !larger_installed {
+            return None;
+        }
+        let registered = self.user_configuration().ok()?.read_model().ok()??;
+        // Only malformed built-in pins fail identification, and then no
+        // transcription would run either.
+        let model = LocalAsrModelStatus::from(identify_whisper_model_file(&registered).ok()?);
+        self.speech_model_in_use(Some((&registered, model)), &mut self.managed_lookup())
+            .larger_model_hidden_by()
+            .cloned()
     }
 
     /// The plan rebuilt from the machine as it is now, when it equals the

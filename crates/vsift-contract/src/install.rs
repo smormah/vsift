@@ -6,8 +6,9 @@
 //! with its private stage. A successful result carries it as `data`; a
 //! failed one carries the same object as failure data beside the error, so
 //! a caller always sees which components are installed. Every value is a
-//! closed identifier; nothing here carries a path, a URL a server chose,
-//! provider output or credentials.
+//! closed identifier, except the file name of a registered model in
+//! `larger_model_not_in_use` (0.4.1, Q17), never its folder; nothing here
+//! carries a path, a URL a server chose, provider output or credentials.
 //!
 //! A plan that includes optional components (ADR 0032) adds three members:
 //! the core's status, the optional components' managed components in their
@@ -21,13 +22,15 @@ use serde::Serialize;
 use vsift_application::{
     ComponentInstallFailure, ComponentInstallOutcome, ComponentInstallReport,
     DownloadFailureReason, InstallFailureReason, InstallStep, ManagedInstallReport,
-    OptionalComponent, OptionalGroupOutcome, StageDisposal, StageSweep, VersionRemovalReport,
+    OptionalComponent, OptionalGroupOutcome, RegisteredSpeechModel, StageDisposal, StageSweep,
+    VersionRemovalReport,
 };
 
 use crate::optional_component::optional_component_text;
 use vsift_domain::{ManagedComponent, SharedLibraryName};
 
 use crate::lifecycle::InstallCleanupResponse;
+use crate::speech_model::{LARGER_MODEL_NOT_IN_USE_WARNING, LargerModelNotInUseResponse};
 
 /// Where `setup install` read the reviewed artifacts from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -69,6 +72,11 @@ pub struct SetupInstallResponse {
     /// includes one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     optional_groups: Vec<OptionalGroupInstallResponse>,
+    /// The registration transcriptions use in place of the larger speech
+    /// model the install left installed, only when one does (since
+    /// `0.4.1`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    larger_model_not_in_use: Option<LargerModelNotInUseResponse>,
 }
 
 /// One entry of a `setup install` result's `optional_groups`.
@@ -141,6 +149,30 @@ impl SetupInstallResponse {
                 .iter()
                 .map(|outcome| optional_group_response(outcome, report.failure_code().is_none()))
                 .collect(),
+            larger_model_not_in_use: None,
+        }
+    }
+
+    /// Adds the registration that transcriptions use in place of the larger
+    /// speech model this install left installed (Q17), when there is one.
+    #[must_use]
+    pub fn with_larger_model_hidden_by(
+        mut self,
+        registered: Option<&RegisteredSpeechModel>,
+    ) -> Self {
+        self.larger_model_not_in_use = registered.map(LargerModelNotInUseResponse::new);
+        self
+    }
+
+    /// The fixed-prose warning a result carries when the larger model is
+    /// installed but a registration comes first; it leaves the status as
+    /// it is (the typed detail is `larger_model_not_in_use`).
+    #[must_use]
+    pub const fn larger_model_warning(&self) -> Option<&'static str> {
+        if self.larger_model_not_in_use.is_some() {
+            Some(LARGER_MODEL_NOT_IN_USE_WARNING)
+        } else {
+            None
         }
     }
 

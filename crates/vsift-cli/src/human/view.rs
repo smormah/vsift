@@ -880,6 +880,22 @@ pub(crate) struct SetupInstall {
     pub(crate) optional_components: Vec<InstallComponent>,
     #[serde(default)]
     pub(crate) optional_groups: Vec<InstallOptionalGroup>,
+    /// The registration used in place of the larger speech model the
+    /// install left installed, when one is (Q17, since `0.4.1`).
+    #[serde(default)]
+    pub(crate) larger_model_not_in_use: Option<InstallLargerModelNotInUse>,
+}
+
+/// The `larger_model_not_in_use` object of a `setup install` result.
+#[derive(Debug, Deserialize)]
+pub(crate) struct InstallLargerModelNotInUse {
+    /// The registered file's name, never its folder.
+    #[serde(rename = "registered_file_name")]
+    pub(crate) file_name: String,
+    #[serde(rename = "registered_status")]
+    pub(crate) status: String,
+    #[serde(rename = "registered_profile")]
+    pub(crate) profile: Option<String>,
 }
 
 /// One `optional_groups` summary of a `setup install` result.

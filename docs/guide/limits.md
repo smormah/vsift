@@ -45,7 +45,9 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   which is slower: `vsift setup --include larger-speech-model` (one download of 488 MB, about 800 MiB of memory while it
   transcribes and about three times as long; [L-265](../planning/known-limits.md#l-265)). A transcript made before keeps
   its words: transcribe the whole recording again to hear it all with the larger model
-  ([L-274](../planning/known-limits.md#l-274)).
+  ([L-274](../planning/known-limits.md#l-274)). A model you registered with `setup configure-model` comes first; since
+  0.4.1 `vsift setup check` says which model transcriptions use, and says so when the larger model is installed but
+  not in use, with the command that switches ([L-263](../planning/known-limits.md#l-263)).
 - **The confidence figure is the recogniser's own** and is not a probability. VSift marks it as uncalibrated.
 - **Speech recognition prints nothing until it is finished** ([L-017](../planning/known-limits.md#l-017)), and a long
   recording takes many minutes. Press Ctrl-C to stop; running it again continues.

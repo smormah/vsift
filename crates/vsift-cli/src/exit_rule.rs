@@ -99,6 +99,7 @@ const EXITS: &[(&str, u8)] = &[
     ("session-root-unowned.json", 7),
     ("setup-install.failed.json", 7),
     ("setup-install.json", 0),
+    ("setup-install.larger-model-not-in-use.json", 0),
     ("setup-install.missing-library.json", 2),
     ("setup-install.optional-not-installed.json", 0),
     ("setup-list.json", 0),

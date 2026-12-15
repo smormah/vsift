@@ -12,7 +12,7 @@ use vsift_application::{
     ManagedSetupAction, ManagedSetupPlan, ManagedUpdate, ObservedModel, OptionalCapability,
     OptionalComponent, OptionalComponentDisposition, OptionalComponentPlan, PlannedSupply,
     RuntimeDiagnosis, SetupDependencyDisposition, SetupModelDisposition, SetupProfile,
-    SupersessionReason,
+    SpeechModelInUse, SupersessionReason,
 };
 use vsift_domain::ManagedComponent;
 use vsift_domain::{
@@ -23,6 +23,7 @@ use vsift_domain::{
 use crate::{
     command::CommandName,
     envelope::CONTRACT_VERSION,
+    speech_model::LargerModelNotInUseResponse,
     text::{MAX_PROVIDER_DETAIL_BYTES, sanitize_untrusted_text},
 };
 
@@ -211,19 +212,39 @@ impl SetupCheckResponse {
         self.managed_updates = updates.iter().map(ManagedUpdateResponse::new).collect();
         self
     }
+
+    /// Adds which tier the model a transcription would use comes from
+    /// (`local_asr.model.source`) and, when a registration hides the
+    /// installed larger model, the typed warning
+    /// `local_asr.larger_model_not_in_use` (both additive, since `0.4.1`;
+    /// absent until set, so a response of an earlier build is unchanged).
+    #[must_use]
+    pub fn with_speech_model(mut self, in_use: &SpeechModelInUse) -> Self {
+        self.local_asr.model.source = Some(in_use.source().identifier());
+        self.local_asr.larger_model_not_in_use = LargerModelNotInUseResponse::of(in_use);
+        self
+    }
 }
 
 /// The `local_asr` object of a `setup check` response.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 struct LocalAsrSetupResponse {
     model: LocalAsrModelResponse,
     verification: LocalAsrVerificationResponse,
+    /// Present only when the larger speech model is installed and verifies
+    /// but a registered model comes first (since `0.4.1`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    larger_model_not_in_use: Option<LargerModelNotInUseResponse>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 struct LocalAsrModelResponse {
     status: &'static str,
     profile: Option<&'static str>,
+    /// The tier the model comes from (since `0.4.1`): `registered`,
+    /// `managed_small`, `managed_base`, `host` or `none`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<&'static str>,
 }
 
 /// One flat object for every outcome, so a reader switches on `status` and
@@ -251,6 +272,7 @@ impl LocalAsrSetupResponse {
             model: LocalAsrModelResponse {
                 status: status.model.identifier(),
                 profile: status.model.profile().map(ReviewedAsrModel::identifier),
+                source: None,
             },
             verification: LocalAsrVerificationResponse {
                 status: verification.identifier(),
@@ -259,6 +281,7 @@ impl LocalAsrSetupResponse {
                 check,
                 reason,
             },
+            larger_model_not_in_use: None,
         }
     }
 }

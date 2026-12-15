@@ -25,7 +25,7 @@ use tar::{Builder, Header};
 use vsift::{
     Cancellation, DEFAULT_PROBE_TIMEOUT, DiarizerSelection, Engine, EngineConfig, EngineError,
     EnginePorts, ExecutableSelections, HostIsolation, LocalAsrModelStatus, ManagedRootLocation,
-    RuntimeDependency, SessionRootLocation, SetupCheckRequest, SpeakersRequest,
+    RuntimeDependency, SessionRootLocation, SetupCheckRequest, SpeakersRequest, SpeechModelSource,
     UserConfigurationLocation,
 };
 use vsift_contract::DependencyLookup;
@@ -260,6 +260,64 @@ async fn setup_check_resolves_the_managed_tier_between_configured_and_path() -> 
         DependencyLookup::FilteredPath
     );
     assert!(!root.path("no-managed-root").exists());
+    Ok(())
+}
+
+/// Q17: `setup check` names the tier the model a transcription would use
+/// comes from (the managed core, the managed larger model, a registration),
+/// and says when a registration hides the installed larger model, naming the
+/// registered file by its name only.
+#[tokio::test]
+async fn setup_check_names_the_model_tier_and_a_registration_that_hides_the_larger_model()
+-> TestResult {
+    let root = OwnedRoot::new()?;
+    install_all(&root.path("managed"))?;
+    let engine = root.engine("managed");
+    let report = engine
+        .check_setup(check(ExecutableSelections::default()))
+        .await?;
+    assert_eq!(
+        report.speech_model().source(),
+        SpeechModelSource::ManagedBase
+    );
+    assert_eq!(report.speech_model().larger_model_hidden_by(), None);
+
+    let store = ManagedArtifactStore::at(root.path("managed"))?;
+    publish(
+        &store,
+        ManagedComponent::WhisperModelSmall,
+        &[(String::from("ggml-small.bin"), false)],
+        &[(ManagedRuntimeRole::SpeechModel, "ggml-small.bin")],
+    )?;
+    let report = engine
+        .check_setup(check(ExecutableSelections::default()))
+        .await?;
+    assert_eq!(
+        report.speech_model().source(),
+        SpeechModelSource::ManagedSmall,
+        "the larger model is in use, so nothing is said"
+    );
+    assert_eq!(report.speech_model().larger_model_hidden_by(), None);
+
+    // A registration an older release made comes first, and hides the
+    // larger model; it is seeded as that release wrote it.
+    let folder = root.path("private-models");
+    fs::create_dir(&folder)?;
+    let registered = folder.join("ggml-base.bin");
+    fs::write(&registered, b"stand-in registered model")?;
+    vsift_infrastructure::UserDependencyConfigStore::at(root.path("config"))?
+        .configure_model(&registered)?;
+    let report = engine
+        .check_setup(check(ExecutableSelections::default()))
+        .await?;
+    let in_use = report.speech_model();
+    assert_eq!(in_use.source(), SpeechModelSource::Registered);
+    let hidden_by = in_use
+        .larger_model_hidden_by()
+        .ok_or("the registration hides the larger model")?;
+    assert_eq!(hidden_by.file_name(), "ggml-base.bin");
+    assert_eq!(hidden_by.model(), LocalAsrModelStatus::Unrecognised);
+    assert_eq!(hidden_by.model(), report.local_asr().model);
     Ok(())
 }
 
