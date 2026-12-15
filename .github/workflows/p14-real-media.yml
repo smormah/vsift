@@ -55,8 +55,11 @@ name: P14 real media
 # THROWAWAY BRANCH ONLY (Q20, never merged): `-f mode=q20-experiment` runs the
 # domain-terms experiment (crates/vsift-infrastructure/tests/q20_terms_experiment.rs)
 # on the sets named in q20_sets (S1, S2, S3, S4) with the variants in q20_variants
-# (V0 to V5, V0S), once per profile of model_profiles; S1 comes from the artifact of
-# the P07 speech fixtures run named in q20_s1_run_id, S4 is RM01, RM07 and RM06.
+# (V0 to V5, V0S, V4S), once per profile of model_profiles; S1 comes from the artifact
+# of the P07 speech fixtures run named in q20_s1_run_id, S4 is RM01, RM07 and RM06.
+# With S4, the pinned Commons captions of RM01 0-120 s and RM07 120-240 s are fetched
+# and verified on the runner (tools/q20-experiment/fetch_captions.py) and scored as Q2
+# did; their text stays on the runner, only counts are kept.
 # `-f mode=q20-engine-f` runs engine F (faster-whisper 1.2.1 at the recorded
 # settings, F0 to F4) on the same sets and scores it with the same rules. Both keep
 # counts, term hits and times only, under q20/ in the artifact, never text.
@@ -124,7 +127,7 @@ on:
         type: string
         default: ""
       q20_variants:
-        description: Mode q20-experiment only. The variants, separated by spaces, of V0 (always run), V1, V2, V3, V4, V5 and V0S; mode q20-engine-f takes F0 to F4 here and runs all five when empty
+        description: Mode q20-experiment only. The variants, separated by spaces, of V0 (always run), V1, V2, V3, and for S4 only V4, V5, V0S and V4S; mode q20-engine-f takes F0 to F4 here and runs all five when empty
         type: string
         default: ""
       q20_s1_run_id:
@@ -264,7 +267,11 @@ jobs:
             if [ "$MODE" = q20-engine-f ]; then
               case "$variant" in F0|F1|F2|F3|F4) ;; *) echo "engine F's variants are F0 to F4"; exit 1;; esac
             else
-              case "$variant" in V0|V1|V2|V3|V4|V5|V0S) ;; *) echo "a variant is V0 to V5 or V0S"; exit 1;; esac
+              case "$variant" in V0|V1|V2|V3|V4|V5|V0S|V4S) ;; *) echo "a variant is V0 to V5, V0S or V4S"; exit 1;; esac
+              # V4, V5, V0S and V4S run on S4 only (a scripted clip is one chunk).
+              case "$variant" in V4|V5|V0S|V4S)
+                case " $SETS " in *" S4 "*) ;; *) echo "$variant runs on S4 only: add S4 to q20_sets or drop $variant"; exit 1;; esac;;
+              esac
             fi
             variants="$variants $variant"
           done
@@ -278,6 +285,7 @@ jobs:
             echo "Q20_VARIANTS=$variants"
             echo "Q20_S1_DIR=$RUNNER_TEMP/q20-s1"
             echo "Q20_MEDIA_DIR=$RUNNER_TEMP/real-media"
+            echo "Q20_CAPTIONS_DIR=$RUNNER_TEMP/q20-captions"
           } >> "$GITHUB_ENV"
 
       - name: Fetch the approved items and cross-check their pins
@@ -287,6 +295,18 @@ jobs:
           mkdir -p "$RUNNER_TEMP/real-media"
           # shellcheck disable=SC2086
           node tools/p14-campaigns/real-media.cjs cross-check "$RUNNER_TEMP/real-media" $ITEM_ARGUMENTS | tee "$RUNNER_TEMP/cross-check.txt"
+
+      # A refusal (Commons answered HTTP 429 to the neutral user agent for media
+      # files on 2026-10-18) or a pin that does not hold leaves that item's
+      # captions out; the experiment then says the stretch is unavailable and
+      # compares the item with the control only, so the step does not stop the run.
+      - name: Fetch and verify the pinned S4 captions (throwaway branch; text stays on the runner)
+        if: (inputs.mode == 'q20-experiment' || inputs.mode == 'q20-engine-f') && contains(inputs.q20_sets, 'S4')
+        continue-on-error: true
+        run: >-
+          python3 tools/q20-experiment/fetch_captions.py
+          --items tools/q20-experiment/items.json
+          --dest "$RUNNER_TEMP/q20-captions"
 
       - name: Stage pinned FFmpeg, whisper.cpp v1.9.5, both base models and any small one chosen
         run: python tools/p07_local_asr_tools.py "${{ runner.temp }}/vsift-tools"
@@ -354,7 +374,7 @@ jobs:
               cargo test --release --locked -p vsift-infrastructure --test q20_terms_experiment \
               -- --ignored --exact q20_vsift_variants --nocapture 2>&1 | tee -a "$RUNNER_TEMP/q20.txt"
           done
-          { echo '## Q20 domain-terms experiment'; echo; echo '```'; grep '^Q20 SUMMARY' "$RUNNER_TEMP/q20.txt" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '## Q20 domain-terms experiment'; echo; echo '```'; grep -E '^Q20 (SUMMARY|CAPTIONS)' "$RUNNER_TEMP/q20.txt" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       # Engine F's model has three small files (config.json, tokenizer.json,
       # vocabulary.txt) for which the model's metadata gives no SHA-256, only a size
@@ -418,7 +438,7 @@ jobs:
           Q20_REPORT="$RUNNER_TEMP/report/q20/engine-f.json" \
             cargo test --release --locked -p vsift-infrastructure --test q20_terms_experiment \
             -- --ignored --exact q20_score_engine_f --nocapture 2>&1 | tee "$RUNNER_TEMP/q20.txt"
-          { echo '## Q20 engine F'; echo; echo '```'; grep '^Q20 SUMMARY' "$RUNNER_TEMP/q20.txt" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '## Q20 engine F'; echo; echo '```'; grep -E '^Q20 (SUMMARY|CAPTIONS)' "$RUNNER_TEMP/q20.txt" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Measure quick against watched, and the estimate (ADR 0033 sections 6 and 9)
         if: inputs.mode == 'progress'

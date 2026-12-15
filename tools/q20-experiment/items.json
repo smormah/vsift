@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "purpose": "THROWAWAY BRANCH ONLY (Q20, never merged). The per-item manifest of the domain-terms experiment: for every item, the terms a prompt of the user's terms would carry (true terms) and the absent terms a decoy prompt carries. Read by crates/vsift-infrastructure/tests/q20_terms_experiment.rs and, through the plan that test writes, by tools/q20-experiment/engine_f.py.",
+  "purpose": "THROWAWAY BRANCH ONLY (Q20, never merged). The per-item manifest of the domain-terms experiment: for every item, the terms a prompt of the user's terms would carry (true terms) and the absent terms a decoy prompt carries. Read by crates/vsift-infrastructure/tests/q20_terms_experiment.rs, by tools/q20-experiment/fetch_captions.py (the S4 caption pins) and, through the plan that test writes, by tools/q20-experiment/engine_f.py.",
   "prompt_rule": "A prompt is its terms joined by a comma and a space, in the order the variant gives: V1 and F1 the true terms in manifest order; V2 the true terms and the decoys together, sorted; V3 the decoys in manifest order.",
   "sets": {
     "S1": {
@@ -20,14 +20,87 @@
     },
     "S4": {
       "truth": "the public real-media set (tools/p14-campaigns/real-media/manifest.json), fetched by the campaign job into Q20_MEDIA_DIR",
-      "term_rule": "Written before the first run (15 Dec 2026). True terms are the rare proper nouns and product names that the item's pinned human captions spell. On RM01 and RM07 they are the terms Q2 scored (ADR 0017, note of 2026-12-03); recall is reported per term, so the rare names stand apart from the common words the model already knows. RM06 has no reviewed caption term list on this branch, so it carries decoys only: its long pauses are the stretch where a prompt could make the recogniser write a word nobody said. Decoys are another item's true terms (RM07's for RM01 and RM06, RM01's for RM07). Without the captions on the runner, a term's count in an S4 item is compared with the control (V0, or F0 for engine F), not with a reference.",
+      "term_rule": "Written before the first run (15 Dec 2026). True terms are the rare proper nouns and product names that the item's pinned human captions spell. On RM01 and RM07 they are the terms Q2 scored (ADR 0017, note of 2026-12-03); recall is reported per term, so the rare names stand apart from the common words the model already knows. RM01's three terms (watchlist, Wikipedia, preferences) are common words the model already knows: only RM07's three are rare names, so the ruling's 'S4's rare names' is read on RM07's terms. RM06 has no reviewed caption term list on this branch, so it carries decoys only: its long pauses are the stretch where a prompt could make the recogniser write a word nobody said. Decoys are another item's true terms (RM07's for RM01 and RM06, RM01's for RM07).",
       "items": [
-        { "item": "RM01", "language": "en", "true_terms": ["watchlist", "Wikipedia", "preferences"], "decoy_terms": ["Lexeme Forms", "lexemes", "Wikidata"] },
-        { "item": "RM07", "language": "en", "true_terms": ["Lexeme Forms", "lexemes", "Wikidata"], "decoy_terms": ["watchlist", "Wikipedia", "preferences"] },
-        { "item": "RM06", "language": "en", "true_terms": [], "decoy_terms": ["Lexeme Forms", "lexemes", "Wikidata"] }
-      ]
+        {
+          "item": "RM01",
+          "language": "en",
+          "true_terms": [
+            "watchlist",
+            "Wikipedia",
+            "preferences"
+          ],
+          "decoy_terms": [
+            "Lexeme Forms",
+            "lexemes",
+            "Wikidata"
+          ],
+          "stretch": {
+            "from_s": 0,
+            "to_s": 120,
+            "q2_words": 314,
+            "q2_term_total": 18,
+            "captions": {
+              "title": "TimedText:Editing basics - watchlists.webm.en.srt",
+              "revid": 86586167,
+              "bytes": 3607,
+              "sha1": "9d11889b0947d41caacf7e887fa67e11898bedd2"
+            }
+          }
+        },
+        {
+          "item": "RM07",
+          "language": "en",
+          "true_terms": [
+            "Lexeme Forms",
+            "lexemes",
+            "Wikidata"
+          ],
+          "decoy_terms": [
+            "watchlist",
+            "Wikipedia",
+            "preferences"
+          ],
+          "stretch": {
+            "from_s": 120,
+            "to_s": 240,
+            "q2_words": 367,
+            "q2_term_total": 5,
+            "captions": {
+              "title": "TimedText:Introduction to Wikidata Lexeme Forms - Lucas Werkmeister - Lexicodays 2024.webm.en.srt",
+              "revid": 889277753,
+              "bytes": 16002,
+              "sha1": "70b1a4c94482d84bc236792771b40458bb574134"
+            }
+          }
+        },
+        {
+          "item": "RM06",
+          "language": "en",
+          "true_terms": [],
+          "decoy_terms": [
+            "Lexeme Forms",
+            "lexemes",
+            "Wikidata"
+          ]
+        }
+      ],
+      "scoring": "Two truths, never mixed. (1) The captioned stretch (RM01 0-120 s and RM07 120-240 s, as Q2): the pinned Commons caption revision is fetched on the runner by tools/q20-experiment/fetch_captions.py, verified by revision id, size and the SHA-1 Commons records, and only its words in the stretch (cues that start inside it) are the reference: true-term recall (found of expected), invented decoy terms and invented prompt words against the captions' counts, for recognised segments whose midpoint lies in the stretch, and the word error rate with the hypothesis words before and after the stretch left free, as Q2 did. (2) The whole file, against the control (V0, V0S for a seam-shifted variant when it ran, F0 for engine F): reported as 'delta vs control' only, never as found or invented. q2_words and q2_term_total are Q2's figures for the same stretch; the run prints its own counts beside them, and a difference is reported, not failed.",
+      "caption_pins": "Read from the Commons API's revision metadata only (prop=revisions, rvprop=ids|sha1|size|timestamp, User-Agent vsift-maintenance-check, 15 Dec 2026); no caption text was fetched to pin them. Commons records a SHA-1 of a revision's text and no SHA-256; a revision id never changes its text. No caption text is committed or kept: it is read on the runner and only counts leave it."
     }
   },
-  "scripted_decoys": ["Arvee Board", "Kaydence Pay", "Owtel Bridge", "Pieko Scan", "Veeyo Mail"],
-  "noise_only_decoys": ["Sitee Desk", "Effex Sync", "Kayo Ledger", "Lynkwell Hub", "Brite Loop"]
+  "scripted_decoys": [
+    "Arvee Board",
+    "Kaydence Pay",
+    "Owtel Bridge",
+    "Pieko Scan",
+    "Veeyo Mail"
+  ],
+  "noise_only_decoys": [
+    "Sitee Desk",
+    "Effex Sync",
+    "Kayo Ledger",
+    "Lynkwell Hub",
+    "Brite Loop"
+  ]
 }

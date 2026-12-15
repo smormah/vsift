@@ -11,20 +11,30 @@
 //! - `V1` prompt = the item's true terms;
 //! - `V2` prompt = the true terms and the decoys together, sorted;
 //! - `V3` prompt = the decoys only (absent terms);
-//! - `V4` context carried across chunks: each chunk is prompted with the
-//!   kept text of the chunk before it that ends before its own audio starts;
-//! - `V5` one language: `-l <language>` instead of `-l auto`;
-//! - `V0S` the control on a seam-shifted plan (the range starts 12.5 s in).
+//! - `V4` context carried across chunks (S4 only): each chunk is prompted
+//!   with the kept text of the chunk before it that ends before its own
+//!   audio starts;
+//! - `V5` one language (S4 only): `-l <language>` instead of `-l auto`;
+//! - `V0S` the control on a seam-shifted plan (S4 only; the range starts
+//!   12.5 s in);
+//! - `V4S` the context carry on the same seam-shifted plan (S4 only), so a
+//!   gain of `V4` can be checked to survive the seam shift.
+//!
+//! What an item is scored against never mixes: a scripted clip against its
+//! script; a real recording (S4) against the pinned human captions of its
+//! scored stretch (RM01 0-120 s and RM07 120-240 s, as Q2, fetched on the
+//! runner into `Q20_CAPTIONS_DIR`), and over the whole file only as a
+//! "delta vs control", never as terms found or invented.
 //!
 //! Only counts, term hits and times are printed (lines starting `Q20`) and
-//! written to the optional JSON report: no text of any recording or clip
-//! reaches the log or the report. The terms themselves come from the
+//! written to the optional JSON report: no text of any recording, clip or
+//! caption reaches the log or the report. The terms themselves come from the
 //! committed manifests.
 //!
 //! ```text
 //! VSIFT_TEST_WHISPER_CLI=... Q20_WHISPER_MODEL=... Q20_MODEL_LABEL=small \
 //! Q20_SETS="S1 S2 S3" Q20_VARIANTS="V0 V1 V2 V3" Q20_S1_DIR=... Q20_MEDIA_DIR=... \
-//! Q20_REPORT=<file> cargo test --release -p vsift-infrastructure --test q20_terms_experiment \
+//! Q20_CAPTIONS_DIR=... Q20_REPORT=<file> cargo test --release -p vsift-infrastructure --test q20_terms_experiment \
 //!   -- --ignored --exact q20_vsift_variants --nocapture
 //! ```
 //!
@@ -89,8 +99,14 @@ const OWNED_PREFIX: &str = "vsift-q20-terms-experiment-";
 const SHIFT_US: u64 = 12_500_000;
 /// The edge of a chunk inside which a hit counts as "first 5 s" or "last 5 s"
 /// (whisper.cpp clears every prompt in a pass that starts in a chunk's last
-/// 5 s, note D9).
+/// 5 s, note D9). An S1 to S3 clip is one chunk whose window is the clip, so
+/// there the bands are the clip's edges, not a chunk tail: read them on S4.
 const EDGE_US: u64 = 5_000_000;
+/// How far before and after a captioned stretch recognised segments are
+/// taken for its word error rate; the alignment leaves the words outside the
+/// stretch free, so the margin only has to cover a segment that straddles an
+/// edge.
+const STRETCH_MARGIN_US: u64 = 15_000_000;
 /// A segment of at least two words is a prompt echo when this share of its
 /// words, in percent, are prompt words.
 const ECHO_SHARE_PERCENT: usize = 80;
@@ -139,8 +155,24 @@ enum Truth {
     Script(SpeechExpectation),
     /// Noise and nothing said: every word is inserted.
     NoiseOnly,
-    /// A real recording with no reference on the runner: compared with the control.
+    /// A real recording: scored against the captions of its stretch when it
+    /// has one, and over the whole file only against the control.
     Unscripted,
+}
+
+/// A captioned stretch of an S4 recording (Q2's: RM01 0-120 s, RM07
+/// 120-240 s) and its reference words.
+#[derive(Clone, Debug)]
+struct Stretch {
+    from_us: u64,
+    to_us: u64,
+    /// Q2's caption word count for the stretch, printed beside the run's own.
+    q2_words: usize,
+    /// Q2's count of the item's true terms in the stretch.
+    q2_term_total: usize,
+    /// The normalised words of the caption cues that start inside the
+    /// stretch; `None` when the runner could not fetch the pinned captions.
+    words: Option<Vec<String>>,
 }
 
 /// One clip or recording of the plan.
@@ -158,6 +190,8 @@ struct Item {
     language: Option<String>,
     true_terms: Vec<String>,
     decoys: Vec<String>,
+    /// The captioned stretch of an S4 recording that has one.
+    stretch: Option<Stretch>,
 }
 
 impl Item {
@@ -244,6 +278,7 @@ fn s1_items(items_manifest: &Value, directory: &Path) -> Built<Vec<Item>> {
                 language: whisper_language(text(&passage["language"], "an S1 language")?),
                 true_terms: strings(&passage["expected_terms"], "S1 expected_terms")?,
                 decoys: strings(&passage["decoy_terms"], "S1 decoy_terms")?,
+                stretch: None,
             });
         }
     }
@@ -267,6 +302,7 @@ fn noise_only(set: Set, level: &str, directory: &Path, decoys: &[String]) -> Ite
         language: None,
         true_terms: Vec::new(),
         decoys: decoys.to_vec(),
+        stretch: None,
     }
 }
 
@@ -294,6 +330,7 @@ fn s2_items(items_manifest: &Value) -> Built<Vec<Item>> {
             // F08 mixes English and Spanish; the corpus truth names no language.
             language: None,
             decoys: decoys.clone(),
+            stretch: None,
         });
     }
     Ok(items)
@@ -329,6 +366,7 @@ fn s3_items(items_manifest: &Value) -> Built<Vec<Item>> {
                 truth: Truth::Script(passage.speech),
                 language: whisper_language(&passage.language),
                 decoys: decoys.clone(),
+                stretch: None,
             });
         }
     }
@@ -355,6 +393,114 @@ fn media_file(directory: &Path, item: &str) -> Built<PathBuf> {
         .ok_or_else(|| format!("{item} is not in the media folder").into())
 }
 
+/// A whole number of a manifest field.
+fn count(value: &Value, what: &str) -> Built<u64> {
+    value
+        .as_u64()
+        .ok_or_else(|| format!("{what} is not a whole number").into())
+}
+
+/// An SRT time stamp (`01:02:03,456`, or with a point) in microseconds.
+fn srt_time(stamp: &str) -> Built<u64> {
+    let (clock, fraction) = stamp
+        .trim()
+        .split_once([',', '.'])
+        .ok_or_else(|| format!("{stamp:?} is not an SRT time"))?;
+    let parts = clock
+        .split(':')
+        .map(|part| part.trim().parse::<u64>())
+        .collect::<Result<Vec<_>, _>>()?;
+    let &[hours, minutes, whole_seconds] = parts.as_slice() else {
+        return Err(format!("{stamp:?} is not an SRT time").into());
+    };
+    let digits: String = fraction.trim().chars().take(3).collect();
+    let millis = format!("{digits:0<3}").parse::<u64>()?;
+    Ok((((hours * 60 + minutes) * 60 + whole_seconds) * 1_000 + millis) * 1_000)
+}
+
+/// A caption line without its markup (`<i>`, `{\an8}`).
+fn without_markup(line: &str) -> String {
+    let mut kept = String::with_capacity(line.len());
+    let mut closing: Option<char> = None;
+    for character in line.chars() {
+        match (closing, character) {
+            (None, '<') => closing = Some('>'),
+            (None, '{') => closing = Some('}'),
+            (None, other) => kept.push(other),
+            (Some(close), other) if other == close => closing = None,
+            (Some(_), _) => {}
+        }
+    }
+    kept
+}
+
+/// Every cue of an SRT text: its start and its text without markup. A line
+/// before a cue's time line (its number) is not text.
+fn srt_cues(srt: &str) -> Built<Vec<(u64, String)>> {
+    let mut cues = Vec::new();
+    let mut current: Option<(u64, Vec<String>)> = None;
+    for line in srt.trim_start_matches('\u{feff}').lines().map(str::trim) {
+        if line.is_empty() {
+            cues.extend(
+                current
+                    .take()
+                    .map(|(start, lines)| (start, lines.join(" "))),
+            );
+        } else if let Some((start, _)) = line.split_once("-->") {
+            cues.extend(
+                current
+                    .take()
+                    .map(|(start, lines)| (start, lines.join(" "))),
+            );
+            current = Some((srt_time(start)?, Vec::new()));
+        } else if let Some((_, lines)) = current.as_mut() {
+            lines.push(without_markup(line));
+        }
+    }
+    cues.extend(
+        current
+            .take()
+            .map(|(start, lines)| (start, lines.join(" "))),
+    );
+    Ok(cues)
+}
+
+/// The normalised words of the cues that start inside `[from_us, to_us)`.
+fn caption_words(cues: &[(u64, String)], from_us: u64, to_us: u64) -> Vec<String> {
+    cues.iter()
+        .filter(|(start, _)| (from_us..to_us).contains(start))
+        .flat_map(|(_, text)| normalise(text))
+        .collect()
+}
+
+/// The captioned stretch of an S4 manifest entry, with its caption words
+/// when `Q20_CAPTIONS_DIR` holds the verified captions of the item.
+fn s4_stretch(entry: &Value, item: &str) -> Built<Option<Stretch>> {
+    let stretch = &entry["stretch"];
+    if stretch.is_null() {
+        return Ok(None);
+    }
+    let from_us = count(&stretch["from_s"], "a stretch's from_s")? * 1_000_000;
+    let to_us = count(&stretch["to_s"], "a stretch's to_s")? * 1_000_000;
+    let captions = env::var_os("Q20_CAPTIONS_DIR")
+        .map(|directory| PathBuf::from(directory).join(format!("{item}.srt")))
+        .filter(|path| path.is_file());
+    let words = match captions {
+        Some(path) => {
+            let srt = String::from_utf8(fs::read(path)?)?;
+            Some(caption_words(&srt_cues(&srt)?, from_us, to_us))
+        }
+        None => None,
+    };
+    Ok(Some(Stretch {
+        from_us,
+        to_us,
+        q2_words: usize::try_from(count(&stretch["q2_words"], "q2_words")?)?,
+        q2_term_total: usize::try_from(count(&stretch["q2_term_total"], "q2_term_total")?)?,
+        words,
+    }))
+}
+
 fn s4_items(items_manifest: &Value, directory: &Path) -> Built<Vec<Item>> {
     let entries = items_manifest["sets"]["S4"]["items"]
         .as_array()
@@ -364,6 +510,7 @@ fn s4_items(items_manifest: &Value, directory: &Path) -> Built<Vec<Item>> {
         .map(|entry| {
             let item = text(&entry["item"], "an S4 item")?;
             Ok(Item {
+                stretch: s4_stretch(entry, item)?,
                 set: Set::S4,
                 name: item.to_owned(),
                 level: String::from("whole"),
@@ -423,6 +570,7 @@ enum Variant {
     V4,
     V5,
     V0Shifted,
+    V4Shifted,
 }
 
 impl Variant {
@@ -435,7 +583,8 @@ impl Variant {
             "V4" => Ok(Self::V4),
             "V5" => Ok(Self::V5),
             "V0S" => Ok(Self::V0Shifted),
-            other => Err(format!("unknown variant {other:?}; V0 to V5 and V0S").into()),
+            "V4S" => Ok(Self::V4Shifted),
+            other => Err(format!("unknown variant {other:?}; V0 to V5, V0S and V4S").into()),
         }
     }
 
@@ -448,6 +597,17 @@ impl Variant {
             Self::V4 => "V4",
             Self::V5 => "V5",
             Self::V0Shifted => "V0S",
+            Self::V4Shifted => "V4S",
+        }
+    }
+
+    /// Run order: the control first, then the seam-shifted control (a
+    /// shifted variant is compared with it), then the rest as asked.
+    const fn order(self) -> u8 {
+        match self {
+            Self::V0 => 0,
+            Self::V0Shifted => 1,
+            _ => 2,
         }
     }
 }
@@ -470,8 +630,10 @@ impl Recipe {
 }
 
 /// The recipe of `variant` for `item`, or `None` when the variant does not
-/// apply (no true terms for V1 and V2, no decoys for V2 and V3, no known
-/// language for V5, a scripted clip for the seam shift).
+/// apply (no true terms for V1 and V2, no decoys for V2 and V3). V4, V5, V0S
+/// and V4S apply to S4 only, as section 6 of the note says: an S1 to S3 clip
+/// is one chunk, so a carried context is never used there, and the language
+/// question is S4's; V5 needs a known language.
 fn recipe(variant: Variant, item: &Item) -> Option<Recipe> {
     match variant {
         Variant::V0 => Some(Recipe::default()),
@@ -497,15 +659,24 @@ fn recipe(variant: Variant, item: &Item) -> Option<Recipe> {
             prompt_terms: item.decoys.clone(),
             ..Recipe::default()
         }),
-        Variant::V4 => Some(Recipe {
+        Variant::V4 => (item.set == Set::S4).then(|| Recipe {
             carry: true,
             ..Recipe::default()
         }),
-        Variant::V5 => item.language.clone().map(|language| Recipe {
-            language: Some(language),
+        Variant::V5 => item
+            .language
+            .clone()
+            .filter(|_| item.set == Set::S4)
+            .map(|language| Recipe {
+                language: Some(language),
+                ..Recipe::default()
+            }),
+        Variant::V0Shifted => (item.set == Set::S4).then(|| Recipe {
+            from_us: SHIFT_US,
             ..Recipe::default()
         }),
-        Variant::V0Shifted => (item.set == Set::S4).then(|| Recipe {
+        Variant::V4Shifted => (item.set == Set::S4).then(|| Recipe {
+            carry: true,
             from_us: SHIFT_US,
             ..Recipe::default()
         }),
@@ -514,7 +685,7 @@ fn recipe(variant: Variant, item: &Item) -> Option<Recipe> {
 
 fn chosen_variants() -> Built<Vec<Variant>> {
     let names = env::var("Q20_VARIANTS").map_err(|_| "set Q20_VARIANTS, for example \"V0 V1\"")?;
-    // The control always runs first: S4's invented words are counted against it.
+    // The control always runs, and first: every row is compared with it.
     let mut variants = vec![Variant::V0];
     for name in names.split_whitespace() {
         let variant = Variant::parse(name)?;
@@ -522,6 +693,7 @@ fn chosen_variants() -> Built<Vec<Variant>> {
             variants.push(variant);
         }
     }
+    variants.sort_by_key(|variant| variant.order());
     Ok(variants)
 }
 
@@ -739,6 +911,7 @@ impl Sure {
 struct SegmentFacts {
     words: Vec<String>,
     start_us: u64,
+    end_us: u64,
     band: Band,
     sure: Sure,
 }
@@ -763,13 +936,35 @@ impl Outcome {
             .collect()
     }
 
-    /// The words of the segments that start at or after `from_us`.
+    /// The words of the segments whose midpoint is at or after `from_us`:
+    /// a control's words over a seam-shifted run's range. The midpoint, not
+    /// the start, so a segment that straddles the shift is kept once.
     fn words_from(&self, from_us: u64) -> Vec<String> {
+        self.words_in(from_us, u64::MAX)
+    }
+
+    /// The words of the segments whose midpoint lies in `[from_us, to_us)`.
+    fn words_in(&self, from_us: u64, to_us: u64) -> Vec<String> {
         self.segments
             .iter()
-            .filter(|segment| segment.start_us >= from_us)
+            .filter(|segment| (from_us..to_us).contains(&segment.midpoint_us()))
             .flat_map(|segment| segment.words.iter().cloned())
             .collect()
+    }
+
+    /// The words of the segments that overlap `[from_us, to_us)` at all.
+    fn words_overlapping(&self, from_us: u64, to_us: u64) -> Vec<String> {
+        self.segments
+            .iter()
+            .filter(|segment| segment.end_us > from_us && segment.start_us < to_us)
+            .flat_map(|segment| segment.words.iter().cloned())
+            .collect()
+    }
+}
+
+impl SegmentFacts {
+    const fn midpoint_us(&self) -> u64 {
+        self.start_us + self.end_us.saturating_sub(self.start_us) / 2
     }
 }
 
@@ -964,6 +1159,7 @@ impl Bench {
             .map(|merged| SegmentFacts {
                 words: normalise(merged.segment.text().text()),
                 start_us: merged.segment.range().start().as_micros(),
+                end_us: merged.segment.range().end().as_micros(),
                 band: band_of(merged.segment.range(), windows.get(&merged.chunk).copied()),
                 sure: Sure::of(merged.segment.confidence().basis_points()),
             })
@@ -1020,12 +1216,78 @@ fn count_word(words: &[String], word: &str) -> usize {
     words.iter().filter(|candidate| *candidate == word).count()
 }
 
+/// How many times `words` say one of `vocabulary` beyond the times
+/// `reference` says it.
+fn beyond(vocabulary: &BTreeSet<String>, words: &[String], reference: &[String]) -> usize {
+    vocabulary
+        .iter()
+        .map(|word| count_word(words, word).saturating_sub(count_word(reference, word)))
+        .sum()
+}
+
+/// `a - b` as a signed count.
+fn signed_difference(a: usize, b: usize) -> i64 {
+    let signed = |value: usize| i64::try_from(value).unwrap_or(i64::MAX);
+    signed(a) - signed(b)
+}
+
+/// Word edits of `hypothesis` against `reference`, with the hypothesis words
+/// before and after the aligned part left free: Q2's rule for a captioned
+/// stretch, whose recognised words are taken a little wider than the stretch.
+fn stretch_edits(reference: &[String], hypothesis: &[String]) -> Edits {
+    // cost, substitutions, deletions, insertions for each prefix pair; a
+    // hypothesis prefix before the first reference word costs nothing.
+    let mut previous: Vec<(usize, usize, usize, usize)> = vec![(0, 0, 0, 0); hypothesis.len() + 1];
+    for (i, reference_word) in reference.iter().enumerate() {
+        let mut current = Vec::with_capacity(hypothesis.len() + 1);
+        current.push((i + 1, 0, i + 1, 0));
+        for (j, hypothesis_word) in hypothesis.iter().enumerate() {
+            let (Some(&diagonal), Some(&above), Some(&left)) =
+                (previous.get(j), previous.get(j + 1), current.get(j))
+            else {
+                return Edits::default();
+            };
+            let substitute = if reference_word == hypothesis_word {
+                diagonal
+            } else {
+                (diagonal.0 + 1, diagonal.1 + 1, diagonal.2, diagonal.3)
+            };
+            let delete = (above.0 + 1, above.1, above.2 + 1, above.3);
+            let insert = (left.0 + 1, left.1, left.2, left.3 + 1);
+            let best = [substitute, delete, insert]
+                .into_iter()
+                .min_by_key(|candidate| candidate.0)
+                .unwrap_or(substitute);
+            current.push(best);
+        }
+        previous = current;
+    }
+    // A hypothesis suffix after the last reference word costs nothing. Of
+    // equal costs the alignment that reaches furthest into the hypothesis is
+    // taken, so the stretch's last words are matched rather than deleted.
+    let (_, substitutions, deletions, insertions) = previous
+        .iter()
+        .copied()
+        .rev()
+        .min_by_key(|candidate| candidate.0)
+        .unwrap_or_default();
+    Edits {
+        substitutions,
+        deletions,
+        insertions,
+        reference_words: reference.len(),
+    }
+}
+
 /// One term's counts in one run.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct TermCount {
     term: String,
-    /// Times the reference says it (the script, or the control on S4).
+    /// Times the truth says it: the script, or the captions of a stretch.
+    /// `None` over a real recording's whole file, which has no truth.
     reference: Option<usize>,
+    /// Times the control heard it over the same range, when there is one.
+    control: Option<usize>,
     heard: usize,
 }
 
@@ -1038,6 +1300,38 @@ impl TermCount {
         self.reference
             .map(|reference| self.heard.saturating_sub(reference))
     }
+
+    /// Heard minus the control's count: a difference, never a truth.
+    fn delta_vs_control(&self) -> Option<i64> {
+        self.control
+            .map(|control| signed_difference(self.heard, control))
+    }
+
+    /// Times heard beyond the control's count.
+    fn beyond_control(&self) -> Option<usize> {
+        self.control
+            .map(|control| self.heard.saturating_sub(control))
+    }
+}
+
+/// The run a row is compared with: `V0` (or `V0S` for a seam-shifted
+/// variant), or `F0` for engine F.
+#[derive(Clone, Copy, Debug)]
+struct Control<'a> {
+    name: &'static str,
+    outcome: &'a Outcome,
+}
+
+/// A run's counts over a captioned stretch, against the captions.
+#[derive(Clone, Debug)]
+struct StretchRow {
+    from_us: u64,
+    to_us: u64,
+    edits: Edits,
+    terms: Vec<TermCount>,
+    decoys: Vec<TermCount>,
+    /// Prompt words heard in the stretch beyond the captions' count.
+    invented_prompt_words: Option<usize>,
 }
 
 /// The counts of one run of one item.
@@ -1047,103 +1341,172 @@ struct Row {
     variant: String,
     recipe: Recipe,
     outcome: Outcome,
+    control: Option<&'static str>,
     edits: Option<Edits>,
     terms: Vec<TermCount>,
     decoys: Vec<TermCount>,
     hits_by_band: BTreeMap<&'static str, usize>,
     hits_by_sure: BTreeMap<&'static str, usize>,
+    decoy_hits_by_band: BTreeMap<&'static str, usize>,
+    /// Prompt words beyond the script's count (scripted and noise-only clips).
     invented_prompt_words: Option<usize>,
+    /// On a real recording: the prompt's decoy words (never a true term's
+    /// word) heard beyond the control's count over the same range.
+    decoy_prompt_words_beyond_control: Option<usize>,
     echo_segments: Option<usize>,
+    echo_by_band: BTreeMap<&'static str, usize>,
     changed_vs_control: Option<usize>,
+    stretch: Option<StretchRow>,
 }
 
-/// The reference words of a run: the script, nothing for noise, or the
-/// control's words over the same range for an unscripted recording.
-fn reference_words(item: &Item, recipe: &Recipe, control: Option<&Outcome>) -> Option<Vec<String>> {
-    match &item.truth {
-        Truth::Script(expectation) => Some(normalise(&expectation.script)),
-        Truth::NoiseOnly => Some(Vec::new()),
-        Truth::Unscripted => control.map(|control| control.words_from(recipe.from_us)),
+fn bands() -> BTreeMap<&'static str, usize> {
+    Band::ALL.iter().map(|band| (band.name(), 0)).collect()
+}
+
+fn term_hits(terms: &[String], words: &[String]) -> usize {
+    terms
+        .iter()
+        .map(|term| count_term(words, &normalise(term)))
+        .sum()
+}
+
+/// Scores `outcome` over an item's captioned stretch: the recognised
+/// segments whose midpoint lies in it, against the caption words; the word
+/// error rate with the words around the stretch left free.
+fn score_stretch(
+    item: &Item,
+    stretch: &Stretch,
+    captions: &[String],
+    outcome: &Outcome,
+    prompt_words: &BTreeSet<String>,
+) -> StretchRow {
+    let inside = outcome.words_in(stretch.from_us, stretch.to_us);
+    let around = outcome.words_overlapping(
+        stretch.from_us.saturating_sub(STRETCH_MARGIN_US),
+        stretch.to_us.saturating_add(STRETCH_MARGIN_US),
+    );
+    let count = |term: &String| {
+        let words = normalise(term);
+        TermCount {
+            term: term.clone(),
+            reference: Some(count_term(captions, &words)),
+            control: None,
+            heard: count_term(&inside, &words),
+        }
+    };
+    StretchRow {
+        from_us: stretch.from_us,
+        to_us: stretch.to_us,
+        edits: stretch_edits(captions, &around),
+        terms: item.true_terms.iter().map(count).collect(),
+        decoys: item.decoys.iter().map(count).collect(),
+        invented_prompt_words: (!prompt_words.is_empty())
+            .then(|| beyond(prompt_words, &inside, captions)),
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "every count of one run, each against the truth it is allowed to use"
+)]
 fn score(
     item: &Item,
     variant: &str,
     recipe: &Recipe,
     outcome: Outcome,
-    control: Option<&Outcome>,
-    is_control: bool,
+    control: Option<Control<'_>>,
 ) -> Row {
     let heard = outcome.words();
-    // The control is not compared with itself.
-    let reference = if is_control && matches!(item.truth, Truth::Unscripted) {
-        None
-    } else {
-        reference_words(item, recipe, control)
-    };
-    let edits = match &item.truth {
-        Truth::Script(_) | Truth::NoiseOnly => reference
-            .as_ref()
-            .map(|reference| word_edits(reference, &heard)),
+    // The truth: the script, nothing for noise, none over a real recording.
+    let truth: Option<Vec<String>> = match &item.truth {
+        Truth::Script(expectation) => Some(normalise(&expectation.script)),
+        Truth::NoiseOnly => Some(Vec::new()),
         Truth::Unscripted => None,
     };
-    let count = |term: &String| TermCount {
-        term: term.clone(),
-        reference: reference
-            .as_ref()
-            .map(|reference| count_term(reference, &normalise(term))),
-        heard: count_term(&heard, &normalise(term)),
+    let control_words = control.map(|control| control.outcome.words_from(recipe.from_us));
+    let edits = truth
+        .as_ref()
+        .map(|reference| word_edits(reference, &heard));
+    let count = |term: &String| {
+        let words = normalise(term);
+        TermCount {
+            term: term.clone(),
+            reference: truth
+                .as_ref()
+                .map(|reference| count_term(reference, &words)),
+            control: control_words
+                .as_ref()
+                .map(|control| count_term(control, &words)),
+            heard: count_term(&heard, &words),
+        }
     };
     let terms: Vec<TermCount> = item.true_terms.iter().map(count).collect();
     let decoys: Vec<TermCount> = item.decoys.iter().map(count).collect();
-    let mut hits_by_band: BTreeMap<&'static str, usize> =
-        Band::ALL.iter().map(|band| (band.name(), 0)).collect();
-    let mut hits_by_sure: BTreeMap<&'static str, usize> =
-        Sure::ALL.iter().map(|sure| (sure.name(), 0)).collect();
-    for segment in &outcome.segments {
-        let hits: usize = item
-            .true_terms
-            .iter()
-            .map(|term| count_term(&segment.words, &normalise(term)))
-            .sum();
-        *hits_by_band.entry(segment.band.name()).or_default() += hits;
-        *hits_by_sure.entry(segment.sure.name()).or_default() += hits;
-    }
     let prompt_words: BTreeSet<String> = recipe
         .prompt_terms
         .iter()
         .flat_map(|term| normalise(term))
         .collect();
-    let invented_prompt_words = if prompt_words.is_empty() {
-        None
-    } else {
-        reference.as_ref().map(|reference| {
-            prompt_words
-                .iter()
-                .map(|word| count_word(&heard, word).saturating_sub(count_word(reference, word)))
-                .sum()
-        })
-    };
-    let echo_segments = (!prompt_words.is_empty()).then(|| {
-        outcome
-            .segments
+    let mut hits_by_band = bands();
+    let mut hits_by_sure: BTreeMap<&'static str, usize> =
+        Sure::ALL.iter().map(|sure| (sure.name(), 0)).collect();
+    let mut decoy_hits_by_band = bands();
+    let mut echo_by_band = bands();
+    let mut echo = 0;
+    for segment in &outcome.segments {
+        let hits = term_hits(&item.true_terms, &segment.words);
+        *hits_by_band.entry(segment.band.name()).or_default() += hits;
+        *hits_by_sure.entry(segment.sure.name()).or_default() += hits;
+        *decoy_hits_by_band.entry(segment.band.name()).or_default() +=
+            term_hits(&item.decoys, &segment.words);
+        let prompted = segment
+            .words
             .iter()
-            .filter(|segment| {
-                let prompted = segment
-                    .words
-                    .iter()
-                    .filter(|word| prompt_words.contains(*word))
-                    .count();
-                segment.words.len() >= 2
-                    && prompted * 100 >= segment.words.len() * ECHO_SHARE_PERCENT
-            })
-            .count()
-    });
-    let changed_vs_control = match (&item.truth, control, is_control) {
-        (Truth::Unscripted, Some(control), false) => {
-            Some(word_edits(&control.words_from(recipe.from_us), &heard).errors())
+            .filter(|word| prompt_words.contains(*word))
+            .count();
+        if !prompt_words.is_empty()
+            && segment.words.len() >= 2
+            && prompted * 100 >= segment.words.len() * ECHO_SHARE_PERCENT
+        {
+            echo += 1;
+            *echo_by_band.entry(segment.band.name()).or_default() += 1;
         }
+    }
+    let invented_prompt_words = truth
+        .as_ref()
+        .filter(|_| !prompt_words.is_empty())
+        .map(|reference| beyond(&prompt_words, &heard, reference));
+    // On a real recording a true term heard more often than the control is a
+    // gain or an invention, which only the captions can tell: only the
+    // prompt's decoy words are counted beyond the control.
+    let true_words: BTreeSet<String> = item
+        .true_terms
+        .iter()
+        .flat_map(|term| normalise(term))
+        .collect();
+    let decoy_prompt_words: BTreeSet<String> = recipe
+        .prompt_terms
+        .iter()
+        .filter(|term| item.decoys.contains(term))
+        .flat_map(|term| normalise(term))
+        .filter(|word| !true_words.contains(word))
+        .collect();
+    let decoy_prompt_words_beyond_control = match (&item.truth, &control_words) {
+        (Truth::Unscripted, Some(control)) if !decoy_prompt_words.is_empty() => {
+            Some(beyond(&decoy_prompt_words, &heard, control))
+        }
+        _ => None,
+    };
+    let changed_vs_control = control_words
+        .as_ref()
+        .map(|control| word_edits(control, &heard).errors());
+    // A run that starts after the stretch does (the seam shift on RM01)
+    // does not cover it, so it is not scored there.
+    let stretch = match (&item.truth, &item.stretch) {
+        (Truth::Unscripted, Some(stretch)) if recipe.from_us <= stretch.from_us => stretch
+            .words
+            .as_ref()
+            .map(|captions| score_stretch(item, stretch, captions, &outcome, &prompt_words)),
         _ => None,
     };
     Row {
@@ -1151,14 +1514,19 @@ fn score(
         variant: variant.to_owned(),
         recipe: recipe.clone(),
         outcome,
+        control: control.map(|control| control.name),
         edits,
         terms,
         decoys,
         hits_by_band,
         hits_by_sure,
+        decoy_hits_by_band,
         invented_prompt_words,
-        echo_segments,
+        decoy_prompt_words_beyond_control,
+        echo_segments: (!prompt_words.is_empty()).then_some(echo),
+        echo_by_band,
         changed_vs_control,
+        stretch,
     }
 }
 
@@ -1174,10 +1542,41 @@ fn option(value: Option<usize>) -> String {
     value.map_or_else(|| String::from("n/a"), |value| value.to_string())
 }
 
+fn signed_option(value: Option<i64>) -> String {
+    value.map_or_else(|| String::from("n/a"), |value| format!("{value:+}"))
+}
+
 fn sum_option(values: impl Iterator<Item = Option<usize>>) -> Option<usize> {
     values.fold(None, |total, value| match (total, value) {
         (None, None) => None,
         (total, value) => Some(total.unwrap_or(0) + value.unwrap_or(0)),
+    })
+}
+
+fn sum_signed(values: impl Iterator<Item = Option<i64>>) -> Option<i64> {
+    values.fold(None, |total, value| match (total, value) {
+        (None, None) => None,
+        (total, value) => Some(total.unwrap_or(0) + value.unwrap_or(0)),
+    })
+}
+
+fn wer(edits: Edits) -> String {
+    format!(
+        "{} (S{} D{} I{} of {})",
+        percent(edits.wer_basis_points()),
+        edits.substitutions,
+        edits.deletions,
+        edits.insertions,
+        edits.reference_words
+    )
+}
+
+fn edits_json(edits: Edits) -> Value {
+    json!({
+        "reference_words": edits.reference_words,
+        "substitutions": edits.substitutions,
+        "deletions": edits.deletions,
+        "insertions": edits.insertions,
     })
 }
 
@@ -1188,38 +1587,47 @@ fn term_json(term: &TermCount) -> Value {
         "heard": term.heard,
         "found": term.found(),
         "invented": term.invented(),
+        "control": term.control,
+        "delta_vs_control": term.delta_vs_control(),
     })
 }
 
 fn print_row(label: &str, row: &Row) {
-    let found = sum_option(row.terms.iter().map(TermCount::found));
-    let expected = sum_option(row.terms.iter().map(|term| term.reference));
-    let heard: usize = row.terms.iter().map(|term| term.heard).sum();
-    let invented_decoys = sum_option(row.decoys.iter().map(TermCount::invented));
-    println!(
-        "Q20 {label} {} {} {} {}: duration {:.1} s, wall {:.1} s, segments {}, true-term hits {heard} (found {} of {}), WER {}, invented decoy terms {}, invented prompt words {}, echo segments {}, changed words vs control {}, flagged {}, unplaced {}, second decodings {}, prompted chunks {}, hits by position {:?}, hits by confidence {:?}",
+    let at = format!(
+        "{} {} {} {}",
         row.item.set.name(),
         row.item.name,
         row.item.level,
-        row.variant,
+        row.variant
+    );
+    let heard: usize = row.terms.iter().map(|term| term.heard).sum();
+    let truth = sum_option(row.terms.iter().map(|term| term.reference)).map_or_else(
+        String::new,
+        |expected| {
+            format!(
+                " (found {} of {expected})",
+                option(sum_option(row.terms.iter().map(TermCount::found)))
+            )
+        },
+    );
+    let control = row.control.map_or_else(String::new, |name| {
+        format!(
+            " ({} vs {name})",
+            signed_option(sum_signed(
+                row.terms.iter().map(TermCount::delta_vs_control)
+            ))
+        )
+    });
+    println!(
+        "Q20 {label} {at}: duration {:.1} s, wall {:.1} s, segments {}, true-term hits {heard}{truth}{control}, WER {}, invented decoy terms {}, decoy terms beyond control {}, invented prompt words {}, decoy prompt words beyond control {}, echo segments {}, changed words vs control {}, flagged {}, unplaced {}, second decodings {}, prompted chunks {}, true-term hits by position {:?}, by confidence {:?}, decoy hits by position {:?}, echo segments by position {:?}",
         seconds(row.outcome.duration_us),
         row.outcome.wall.as_secs_f64(),
         row.outcome.segments.len(),
-        option(found),
-        option(expected),
-        row.edits.map_or_else(
-            || String::from("n/a"),
-            |edits| format!(
-                "{} (S{} D{} I{} of {})",
-                percent(edits.wer_basis_points()),
-                edits.substitutions,
-                edits.deletions,
-                edits.insertions,
-                edits.reference_words
-            )
-        ),
-        option(invented_decoys),
+        row.edits.map_or_else(|| String::from("n/a"), wer),
+        option(sum_option(row.decoys.iter().map(TermCount::invented))),
+        option(sum_option(row.decoys.iter().map(TermCount::beyond_control))),
         option(row.invented_prompt_words),
+        option(row.decoy_prompt_words_beyond_control),
         option(row.echo_segments),
         option(row.changed_vs_control),
         option(row.outcome.flagged),
@@ -1232,24 +1640,63 @@ fn print_row(label: &str, row: &Row) {
             .map_or_else(|| String::from("n/a"), |count| count.to_string()),
         row.hits_by_band,
         row.hits_by_sure,
+        row.decoy_hits_by_band,
+        row.echo_by_band,
     );
-    for term in row.terms.iter().chain(&row.decoys) {
-        let kind = if row.terms.contains(term) {
-            "true"
-        } else {
-            "decoy"
-        };
+    for (kind, term) in row
+        .terms
+        .iter()
+        .map(|term| ("true", term))
+        .chain(row.decoys.iter().map(|term| ("decoy", term)))
+    {
         println!(
-            "Q20 {label} {} {} {} {} {kind} term {:?}: heard {}, reference {}",
-            row.item.set.name(),
-            row.item.name,
-            row.item.level,
-            row.variant,
+            "Q20 {label} {at} {kind} term {:?}: heard {}, reference {}, control {}",
             term.term,
             term.heard,
             option(term.reference),
+            option(term.control),
         );
     }
+    if let Some(stretch) = &row.stretch {
+        let span = format!(
+            "captions {:.0}-{:.0} s",
+            seconds(stretch.from_us),
+            seconds(stretch.to_us)
+        );
+        println!(
+            "Q20 {label} {at} {span}: true terms found {} of {} (hits {}), WER {}, invented decoy terms {}, invented prompt words {}",
+            option(sum_option(stretch.terms.iter().map(TermCount::found))),
+            option(sum_option(stretch.terms.iter().map(|term| term.reference))),
+            stretch.terms.iter().map(|term| term.heard).sum::<usize>(),
+            wer(stretch.edits),
+            option(sum_option(stretch.decoys.iter().map(TermCount::invented))),
+            option(stretch.invented_prompt_words),
+        );
+        for (kind, term) in stretch
+            .terms
+            .iter()
+            .map(|term| ("true", term))
+            .chain(stretch.decoys.iter().map(|term| ("decoy", term)))
+        {
+            println!(
+                "Q20 {label} {at} {span} {kind} term {:?}: heard {}, captions {}",
+                term.term,
+                term.heard,
+                option(term.reference),
+            );
+        }
+    }
+}
+
+fn stretch_json(stretch: &StretchRow) -> Value {
+    json!({
+        "from_s": seconds(stretch.from_us),
+        "to_s": seconds(stretch.to_us),
+        "edits": edits_json(stretch.edits),
+        "true_terms": stretch.terms.iter().map(term_json).collect::<Vec<_>>(),
+        "decoys": stretch.decoys.iter().map(term_json).collect::<Vec<_>>(),
+        "invented_prompt_words": stretch.invented_prompt_words,
+    })
 }
 
 fn row_json(row: &Row) -> Value {
@@ -1259,6 +1706,7 @@ fn row_json(row: &Row) -> Value {
         "level": row.item.level,
         "group": row.item.group,
         "variant": row.variant,
+        "control": row.control,
         "prompt_terms": row.recipe.prompt_terms,
         "language": row.recipe.language,
         "context_carry": row.recipe.carry,
@@ -1266,27 +1714,30 @@ fn row_json(row: &Row) -> Value {
         "duration_s": seconds(row.outcome.duration_us),
         "wall_s": row.outcome.wall.as_secs_f64(),
         "segments": row.outcome.segments.len(),
-        "edits": row.edits.map(|edits| json!({
-            "reference_words": edits.reference_words,
-            "substitutions": edits.substitutions,
-            "deletions": edits.deletions,
-            "insertions": edits.insertions,
-        })),
+        "edits": row.edits.map(edits_json),
         "true_terms": row.terms.iter().map(term_json).collect::<Vec<_>>(),
         "decoys": row.decoys.iter().map(term_json).collect::<Vec<_>>(),
         "hits_by_position": row.hits_by_band,
         "hits_by_confidence": row.hits_by_sure,
+        "decoy_hits_by_position": row.decoy_hits_by_band,
         "invented_prompt_words": row.invented_prompt_words,
+        "decoy_prompt_words_beyond_control": row.decoy_prompt_words_beyond_control,
         "echo_segments": row.echo_segments,
+        "echo_segments_by_position": row.echo_by_band,
         "changed_words_vs_control": row.changed_vs_control,
         "flagged_segments": row.outcome.flagged,
         "unplaced_stretches": row.outcome.unplaced,
         "second_decodings": row.outcome.second_decodings,
         "prompted_chunks": row.outcome.prompted_chunks,
+        "captioned_stretch": row.stretch.as_ref().map(stretch_json),
     })
 }
 
 /// Pools the rows of one set, group and variant.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one pooled line and its JSON, whole-file and captioned-stretch figures side by side"
+)]
 fn summary(label: &str, rows: &[Row]) -> Vec<Value> {
     let mut groups: BTreeMap<(String, String, String), Vec<&Row>> = BTreeMap::new();
     for row in rows {
@@ -1305,23 +1756,17 @@ fn summary(label: &str, rows: &[Row]) -> Vec<Value> {
             .iter()
             .filter_map(|row| row.edits)
             .fold(Edits::default(), Edits::plus);
-        let found = sum_option(
-            rows.iter()
-                .flat_map(|row| row.terms.iter().map(TermCount::found)),
-        );
-        let expected = sum_option(
-            rows.iter()
-                .flat_map(|row| row.terms.iter().map(|term| term.reference)),
-        );
-        let heard: usize = rows
-            .iter()
-            .flat_map(|row| row.terms.iter().map(|term| term.heard))
-            .sum();
-        let invented_decoys = sum_option(
-            rows.iter()
-                .flat_map(|row| row.decoys.iter().map(TermCount::invented)),
-        );
+        let all_terms = || rows.iter().flat_map(|row| row.terms.iter());
+        let all_decoys = || rows.iter().flat_map(|row| row.decoys.iter());
+        let found = sum_option(all_terms().map(TermCount::found));
+        let expected = sum_option(all_terms().map(|term| term.reference));
+        let heard: usize = all_terms().map(|term| term.heard).sum();
+        let delta = sum_signed(all_terms().map(TermCount::delta_vs_control));
+        let invented_decoys = sum_option(all_decoys().map(TermCount::invented));
+        let decoys_beyond_control = sum_option(all_decoys().map(TermCount::beyond_control));
         let invented_words = sum_option(rows.iter().map(|row| row.invented_prompt_words));
+        let decoy_words_beyond_control =
+            sum_option(rows.iter().map(|row| row.decoy_prompt_words_beyond_control));
         let echo = sum_option(rows.iter().map(|row| row.echo_segments));
         let flagged = sum_option(rows.iter().map(|row| row.outcome.flagged));
         let second: u64 = rows
@@ -1334,11 +1779,50 @@ fn summary(label: &str, rows: &[Row]) -> Vec<Value> {
             .map(|row| seconds(row.outcome.duration_us))
             .sum();
         let rtf = if duration > 0.0 { wall / duration } else { 0.0 };
+        let stretches: Vec<&StretchRow> =
+            rows.iter().filter_map(|row| row.stretch.as_ref()).collect();
+        let stretch_edits_pooled = stretches
+            .iter()
+            .map(|stretch| stretch.edits)
+            .fold(Edits::default(), Edits::plus);
+        let stretch_found = sum_option(
+            stretches
+                .iter()
+                .flat_map(|stretch| stretch.terms.iter().map(TermCount::found)),
+        );
+        let stretch_expected = sum_option(
+            stretches
+                .iter()
+                .flat_map(|stretch| stretch.terms.iter().map(|term| term.reference)),
+        );
+        let stretch_invented_decoys = sum_option(
+            stretches
+                .iter()
+                .flat_map(|stretch| stretch.decoys.iter().map(TermCount::invented)),
+        );
+        let stretch_invented_words = sum_option(
+            stretches
+                .iter()
+                .map(|stretch| stretch.invented_prompt_words),
+        );
+        let stretch_text = if stretches.is_empty() {
+            String::from("captioned stretch n/a")
+        } else {
+            format!(
+                "captioned stretch: true terms found {} of {}, WER {}, invented decoy terms {}, invented prompt words {}",
+                option(stretch_found),
+                option(stretch_expected),
+                wer(stretch_edits_pooled),
+                option(stretch_invented_decoys),
+                option(stretch_invented_words),
+            )
+        };
         println!(
-            "Q20 SUMMARY {label} {set} {group} {variant}: items {}, true terms found {} of {} (hits {heard}), WER {} over {} words (inserted {}), invented decoy terms {}, invented prompt words {}, echo segments {}, flagged {}, second decodings {second}, wall {wall:.1} s for {duration:.1} s of media (RTF {rtf:.3})",
+            "Q20 SUMMARY {label} {set} {group} {variant}: items {}, true terms found {} of {} (hits {heard}, {} vs control), WER {} over {} words (inserted {}), invented decoy terms {}, decoy terms beyond control {}, invented prompt words {}, decoy prompt words beyond control {}, echo segments {}, flagged {}, second decodings {second}, wall {wall:.1} s for {duration:.1} s of media (RTF {rtf:.3}); {stretch_text}",
             rows.len(),
             option(found),
             option(expected),
+            signed_option(delta),
             if edits.reference_words == 0 && edits.insertions == 0 {
                 String::from("n/a")
             } else {
@@ -1347,7 +1831,9 @@ fn summary(label: &str, rows: &[Row]) -> Vec<Value> {
             edits.reference_words,
             edits.insertions,
             option(invented_decoys),
+            option(decoys_beyond_control),
             option(invented_words),
+            option(decoy_words_beyond_control),
             option(echo),
             option(flagged),
         );
@@ -1359,26 +1845,90 @@ fn summary(label: &str, rows: &[Row]) -> Vec<Value> {
             "true_terms_found": found,
             "true_terms_expected": expected,
             "true_term_hits": heard,
-            "edits": {
-                "reference_words": edits.reference_words,
-                "substitutions": edits.substitutions,
-                "deletions": edits.deletions,
-                "insertions": edits.insertions,
-            },
+            "true_term_hits_delta_vs_control": delta,
+            "edits": edits_json(edits),
             "invented_decoy_terms": invented_decoys,
+            "decoy_terms_beyond_control": decoys_beyond_control,
             "invented_prompt_words": invented_words,
+            "decoy_prompt_words_beyond_control": decoy_words_beyond_control,
             "echo_segments": echo,
             "flagged_segments": flagged,
             "second_decodings": second,
             "wall_s": wall,
             "media_s": duration,
             "real_time_factor": rtf,
+            "captioned_stretch": (!stretches.is_empty()).then(|| json!({
+                "items": stretches.len(),
+                "true_terms_found": stretch_found,
+                "true_terms_expected": stretch_expected,
+                "edits": edits_json(stretch_edits_pooled),
+                "invented_decoy_terms": stretch_invented_decoys,
+                "invented_prompt_words": stretch_invented_words,
+            })),
         }));
     }
     pooled
 }
 
-fn write_report(label: &str, engine: &str, rows: &[Row]) -> TestResult {
+/// What the captions of each S4 item's stretch hold, in counts, beside Q2's
+/// figures for the same stretch; a difference is reported, not failed.
+fn caption_lines(items: &[Item]) -> Vec<Value> {
+    let mut lines = Vec::new();
+    for item in items {
+        let Some(stretch) = &item.stretch else {
+            continue;
+        };
+        let span = format!(
+            "{:.0}-{:.0} s",
+            seconds(stretch.from_us),
+            seconds(stretch.to_us)
+        );
+        let Some(words) = &stretch.words else {
+            println!(
+                "Q20 CAPTIONS {} {span}: unavailable on this run; the stretch is not scored and the item is compared with the control only",
+                item.name
+            );
+            lines.push(json!({ "item": item.name, "from_s": seconds(stretch.from_us), "to_s": seconds(stretch.to_us), "available": false }));
+            continue;
+        };
+        let per_term = |terms: &[String]| -> Vec<(String, usize)> {
+            terms
+                .iter()
+                .map(|term| (term.clone(), count_term(words, &normalise(term))))
+                .collect()
+        };
+        let terms = per_term(&item.true_terms);
+        let decoys = per_term(&item.decoys);
+        let total: usize = terms.iter().map(|(_, count)| count).sum();
+        println!(
+            "Q20 CAPTIONS {} {span}: {} words (Q2: {}), true terms {total} (Q2: {}){}, per term {terms:?}, decoys {decoys:?}",
+            item.name,
+            words.len(),
+            stretch.q2_words,
+            stretch.q2_term_total,
+            if words.len() == stretch.q2_words && total == stretch.q2_term_total {
+                ", as Q2"
+            } else {
+                ", DIFFERS FROM Q2 (cue rule or term matching; read the stretch figures with that in mind)"
+            },
+        );
+        lines.push(json!({
+            "item": item.name,
+            "from_s": seconds(stretch.from_us),
+            "to_s": seconds(stretch.to_us),
+            "available": true,
+            "words": words.len(),
+            "q2_words": stretch.q2_words,
+            "true_terms": terms.iter().map(|(term, count)| json!({ "term": term, "count": count })).collect::<Vec<_>>(),
+            "true_term_total": total,
+            "q2_term_total": stretch.q2_term_total,
+            "decoys": decoys.iter().map(|(term, count)| json!({ "term": term, "count": count })).collect::<Vec<_>>(),
+        }));
+    }
+    lines
+}
+
+fn write_report(label: &str, engine: &str, captions: &[Value], rows: &[Row]) -> TestResult {
     let pooled = summary(label, rows);
     if let Some(path) = env::var_os("Q20_REPORT").map(PathBuf::from) {
         if let Some(parent) = path.parent() {
@@ -1388,6 +1938,7 @@ fn write_report(label: &str, engine: &str, rows: &[Row]) -> TestResult {
             "experiment": "Q20 domain terms (throwaway branch, never merged)",
             "engine": engine,
             "model": label,
+            "captions": captions,
             "rows": rows.iter().map(row_json).collect::<Vec<_>>(),
             "summary": pooled,
         });
@@ -1397,6 +1948,28 @@ fn write_report(label: &str, engine: &str, rows: &[Row]) -> TestResult {
 }
 
 // ---------------------------------------------------------------- the runs
+
+/// The control `variant` is compared with: none for `V0`; `V0` for `V0S`
+/// (what the seam shift alone changes); `V0S` for another seam-shifted
+/// variant when it ran, so `V4S` against `V0S` is the carry's effect under
+/// the shifted plan; `V0` otherwise.
+fn control_for<'a>(
+    variant: Variant,
+    recipe: &Recipe,
+    controls: &'a BTreeMap<&'static str, Outcome>,
+) -> Option<Control<'a>> {
+    let name = match variant {
+        Variant::V0 => return None,
+        Variant::V0Shifted => Variant::V0.name(),
+        _ if recipe.from_us == SHIFT_US && controls.contains_key(Variant::V0Shifted.name()) => {
+            Variant::V0Shifted.name()
+        }
+        _ => Variant::V0.name(),
+    };
+    controls
+        .get_key_value(name)
+        .map(|(name, outcome)| Control { name, outcome })
+}
 
 #[tokio::test]
 #[ignore = "throwaway Q20 experiment: requires VSIFT_TEST_WHISPER_CLI, Q20_WHISPER_MODEL, Q20_SETS, Q20_VARIANTS (and Q20_S1_DIR or Q20_MEDIA_DIR for S1 or S4) and FFmpeg/FFprobe on PATH; use --release"]
@@ -1425,9 +1998,10 @@ async fn q20_vsift_variants() -> TestResult {
             .collect::<Vec<_>>(),
         threads
     );
+    let captions = caption_lines(&items);
     let mut rows = Vec::new();
     for item in &items {
-        let mut control: Option<Outcome> = None;
+        let mut controls: BTreeMap<&'static str, Outcome> = BTreeMap::new();
         for variant in &variants {
             let Some(recipe) = recipe(*variant, item) else {
                 continue;
@@ -1442,23 +2016,21 @@ async fn q20_vsift_variants() -> TestResult {
                 );
                 continue;
             };
-            let is_control = *variant == Variant::V0;
             let row = score(
                 item,
                 variant.name(),
                 &recipe,
                 outcome.clone(),
-                control.as_ref(),
-                is_control,
+                control_for(*variant, &recipe, &controls),
             );
             print_row(&label, &row);
-            if is_control {
-                control = Some(outcome);
+            if matches!(variant, Variant::V0 | Variant::V0Shifted) {
+                controls.insert(variant.name(), outcome);
             }
             rows.push(row);
         }
     }
-    write_report(&label, "whisper.cpp", &rows)?;
+    write_report(&label, "whisper.cpp", &captions, &rows)?;
     drop(bench);
     Ok(())
 }
@@ -1502,9 +2074,13 @@ fn engine_f_outcome(answer: &Value) -> Built<Outcome> {
         .iter()
         .map(|segment| {
             let start = segment["start"].as_f64().ok_or("a segment without start")?;
+            let end = segment["end"].as_f64().ok_or("a segment without end")?;
             Ok(SegmentFacts {
                 words: normalise(text(&segment["text"], "a segment's text")?),
                 start_us: Duration::try_from_secs_f64(start.max(0.0))?
+                    .as_micros()
+                    .try_into()?,
+                end_us: Duration::try_from_secs_f64(end.max(start).max(0.0))?
                     .as_micros()
                     .try_into()?,
                 band: Band::NoChunk,
@@ -1537,6 +2113,7 @@ fn q20_score_engine_f() -> TestResult {
     let directory = required_path("Q20_ENGINE_F_DIR")?;
     let items = plan(&chosen_sets()?)?;
     let label = env::var("Q20_MODEL_LABEL").unwrap_or_else(|_| String::from("small-int8"));
+    let captions = caption_lines(&items);
     let mut rows = Vec::new();
     for item in &items {
         let mut control: Option<Outcome> = None;
@@ -1561,8 +2138,13 @@ fn q20_score_engine_f() -> TestResult {
                 variant,
                 &recipe,
                 outcome.clone(),
-                control.as_ref(),
-                is_control,
+                control
+                    .as_ref()
+                    .filter(|_| !is_control)
+                    .map(|outcome| Control {
+                        name: "F0",
+                        outcome,
+                    }),
             );
             print_row(&label, &row);
             if is_control {
@@ -1574,6 +2156,7 @@ fn q20_score_engine_f() -> TestResult {
     write_report(
         &label,
         "engine F (faster-whisper 1.2.1 at the recorded settings)",
+        &captions,
         &rows,
     )
 }
@@ -1685,6 +2268,50 @@ fn scripted_item(terms: &[&str], decoys: &[&str]) -> Item {
         language: Some(String::from("en")),
         true_terms: terms.iter().map(|term| (*term).to_owned()).collect(),
         decoys: decoys.iter().map(|decoy| (*decoy).to_owned()).collect(),
+        stretch: None,
+    }
+}
+
+fn recording_item(terms: &[&str], decoys: &[&str], captions: Option<&str>) -> Item {
+    Item {
+        set: Set::S4,
+        name: String::from("RM99"),
+        level: String::from("whole"),
+        group: String::from("RM99"),
+        path: PathBuf::from("unused"),
+        truth: Truth::Unscripted,
+        language: Some(String::from("en")),
+        true_terms: terms.iter().map(|term| (*term).to_owned()).collect(),
+        decoys: decoys.iter().map(|decoy| (*decoy).to_owned()).collect(),
+        stretch: Some(Stretch {
+            from_us: 0,
+            to_us: 10_000_000,
+            q2_words: 0,
+            q2_term_total: 0,
+            words: captions.map(normalise),
+        }),
+    }
+}
+
+fn segment(text: &str, start_s: u64, end_s: u64) -> SegmentFacts {
+    SegmentFacts {
+        words: normalise(text),
+        start_us: start_s * 1_000_000,
+        end_us: end_s * 1_000_000,
+        band: Band::Middle,
+        sure: Sure::High,
+    }
+}
+
+fn outcome_of(segments: Vec<SegmentFacts>) -> Outcome {
+    Outcome {
+        segments,
+        wall: Duration::ZERO,
+        duration_us: 1,
+        flagged: None,
+        unplaced: None,
+        second_decodings: None,
+        prompted_chunks: None,
     }
 }
 
@@ -1704,12 +2331,29 @@ fn prompts_follow_the_written_rule() {
         prompt(Variant::V3).as_deref(),
         Some("Veeyo Mail, Arvee Board")
     );
+    // V4, V5, V0S and V4S are S4's alone: a scripted clip is one chunk.
+    for variant in [
+        Variant::V4,
+        Variant::V5,
+        Variant::V0Shifted,
+        Variant::V4Shifted,
+    ] {
+        assert_eq!(recipe(variant, &item), None, "{variant:?}");
+    }
+    let real = recording_item(&["Lexeme Forms"], &["watchlist"], None);
     assert_eq!(
-        recipe(Variant::V5, &item).and_then(|recipe| recipe.language),
+        recipe(Variant::V5, &real).and_then(|recipe| recipe.language),
         Some(String::from("en"))
     );
-    assert!(recipe(Variant::V4, &item).is_some_and(|recipe| recipe.carry));
-    assert_eq!(recipe(Variant::V0Shifted, &item), None);
+    assert!(recipe(Variant::V4, &real).is_some_and(|recipe| recipe.carry && recipe.from_us == 0));
+    assert!(
+        recipe(Variant::V4Shifted, &real)
+            .is_some_and(|recipe| recipe.carry && recipe.from_us == SHIFT_US)
+    );
+    assert!(
+        recipe(Variant::V0Shifted, &real)
+            .is_some_and(|recipe| !recipe.carry && recipe.from_us == SHIFT_US)
+    );
     let negative = scripted_item(&[], &["Veeyo Mail"]);
     assert_eq!(recipe(Variant::V1, &negative), None);
     assert_eq!(recipe(Variant::V2, &negative), None);
@@ -1725,37 +2369,263 @@ fn terms_are_counted_at_every_occurrence() {
     assert_eq!(count_term(&heard, &normalise("407")), 1);
     assert_eq!(count_term(&heard, &[]), 0);
     let item = scripted_item(&["Sitee Desk"], &["Veeyo Mail"]);
-    let outcome = Outcome {
-        segments: vec![
-            SegmentFacts {
-                words: normalise("Open the board now"),
-                start_us: 0,
-                band: Band::First5,
-                sure: Sure::High,
-            },
-            SegmentFacts {
-                words: normalise("Veeyo Mail Veeyo Mail"),
-                start_us: 2_000_000,
-                band: Band::Middle,
-                sure: Sure::Low,
-            },
-        ],
-        wall: Duration::ZERO,
-        duration_us: 1,
-        flagged: None,
-        unplaced: None,
-        second_decodings: None,
-        prompted_chunks: None,
-    };
+    let outcome = outcome_of(vec![
+        SegmentFacts {
+            band: Band::First5,
+            ..segment("Open the board now", 0, 2)
+        },
+        SegmentFacts {
+            sure: Sure::Low,
+            ..segment("Veeyo Mail Veeyo Mail", 2, 4)
+        },
+    ]);
     let recipe = Recipe {
         prompt_terms: vec![String::from("Veeyo Mail")],
         ..Recipe::default()
     };
-    let row = score(&item, "V3", &recipe, outcome, None, false);
+    let row = score(&item, "V3", &recipe, outcome, None);
     assert_eq!(row.decoys.first().and_then(TermCount::invented), Some(2));
     assert_eq!(row.terms.first().and_then(TermCount::found), Some(0));
     assert_eq!(row.invented_prompt_words, Some(4));
     assert_eq!(row.echo_segments, Some(1));
+    assert_eq!(row.echo_by_band.get("middle"), Some(&1));
+    assert_eq!(row.decoy_hits_by_band.get("middle"), Some(&2));
+}
+
+/// On a real recording, a true term heard more often than the control is a
+/// difference, never "found" or "invented"; only the captions of a stretch
+/// are a truth, and there a recall gain shows as found, not as invented.
+#[test]
+fn a_recording_is_scored_against_its_captions_and_otherwise_only_against_the_control() {
+    let item = recording_item(
+        &["Lexeme Forms"],
+        &["watchlist"],
+        Some("Open Lexeme Forms, then Lexeme Forms again."),
+    );
+    let control = outcome_of(vec![segment(
+        "open lexi forms then lexeme forms again",
+        1,
+        6,
+    )]);
+    let prompted = outcome_of(vec![
+        segment("open lexeme forms then lexeme forms again", 1, 6),
+        // Outside the stretch: counted over the whole file only.
+        segment("lexeme forms", 20, 22),
+    ]);
+    let recipe = Recipe {
+        prompt_terms: vec![String::from("Lexeme Forms")],
+        ..Recipe::default()
+    };
+    let control_row = score(&item, "V0", &Recipe::default(), control.clone(), None);
+    let row = score(
+        &item,
+        "V1",
+        &recipe,
+        prompted,
+        Some(Control {
+            name: "V0",
+            outcome: &control,
+        }),
+    );
+    let term = row.terms.first();
+    assert_eq!(term.and_then(TermCount::found), None);
+    assert_eq!(term.and_then(TermCount::invented), None);
+    assert_eq!(term.and_then(TermCount::delta_vs_control), Some(2));
+    assert_eq!(row.invented_prompt_words, None);
+    // V1 prompts true terms only: no decoy word to count beyond the control.
+    assert_eq!(row.decoy_prompt_words_beyond_control, None);
+    let stretch = row.stretch.as_ref();
+    let captioned = stretch.and_then(|stretch| stretch.terms.first());
+    assert_eq!(captioned.and_then(|term| term.reference), Some(2));
+    assert_eq!(captioned.and_then(TermCount::found), Some(2));
+    assert_eq!(captioned.and_then(TermCount::invented), Some(0));
+    assert_eq!(
+        stretch.and_then(|stretch| stretch.invented_prompt_words),
+        Some(0)
+    );
+    let control_found = control_row
+        .stretch
+        .as_ref()
+        .and_then(|stretch| stretch.terms.first())
+        .and_then(TermCount::found);
+    assert_eq!(control_found, Some(1));
+    // A run that starts after the stretch does is not scored on it.
+    let shifted = Recipe {
+        from_us: SHIFT_US,
+        ..Recipe::default()
+    };
+    assert!(
+        score(&item, "V0S", &shifted, control.clone(), None)
+            .stretch
+            .is_none()
+    );
+    // No captions on the runner: no stretch figures at all.
+    let uncaptioned = recording_item(&["Lexeme Forms"], &["watchlist"], None);
+    assert!(
+        score(&uncaptioned, "V0", &Recipe::default(), control, None)
+            .stretch
+            .is_none()
+    );
+}
+
+/// A decoy prompt on a real recording counts its words beyond the control,
+/// never a true term's word.
+#[test]
+fn decoy_prompt_words_are_counted_beyond_the_control() {
+    let item = recording_item(&["Wikidata"], &["watchlist", "Wikidata"], None);
+    let control = outcome_of(vec![segment("wikidata and the list", 1, 4)]);
+    let decoyed = outcome_of(vec![segment("wikidata and the watchlist watchlist", 1, 4)]);
+    let recipe = Recipe {
+        prompt_terms: vec![String::from("watchlist"), String::from("Wikidata")],
+        ..Recipe::default()
+    };
+    let row = score(
+        &item,
+        "V3",
+        &recipe,
+        decoyed,
+        Some(Control {
+            name: "V0",
+            outcome: &control,
+        }),
+    );
+    assert_eq!(row.decoy_prompt_words_beyond_control, Some(2));
+    assert_eq!(row.changed_vs_control, Some(2));
+}
+
+/// A seam-shifted variant is compared with the seam-shifted control when it
+/// ran, and the control's words are taken by segment midpoint.
+#[test]
+fn shifted_variants_are_compared_with_the_shifted_control() {
+    fn name(
+        variant: Variant,
+        recipe: &Recipe,
+        controls: &BTreeMap<&'static str, Outcome>,
+    ) -> Option<&'static str> {
+        control_for(variant, recipe, controls).map(|control| control.name)
+    }
+    let mut controls = BTreeMap::new();
+    let carry = Recipe {
+        carry: true,
+        from_us: SHIFT_US,
+        ..Recipe::default()
+    };
+    controls.insert("V0", outcome_of(Vec::new()));
+    assert_eq!(name(Variant::V4Shifted, &carry, &controls), Some("V0"));
+    controls.insert("V0S", outcome_of(Vec::new()));
+    assert_eq!(name(Variant::V4Shifted, &carry, &controls), Some("V0S"));
+    assert_eq!(name(Variant::V0Shifted, &carry, &controls), Some("V0"));
+    assert_eq!(name(Variant::V4, &Recipe::default(), &controls), Some("V0"));
+    assert_eq!(name(Variant::V0, &Recipe::default(), &controls), None);
+    let straddling = outcome_of(vec![
+        segment("before", 0, 2),
+        segment("across the shift", 10, 16),
+    ]);
+    assert_eq!(
+        straddling.words_from(SHIFT_US),
+        normalise("across the shift")
+    );
+    let order: Vec<Variant> = {
+        let mut variants = vec![
+            Variant::V4Shifted,
+            Variant::V1,
+            Variant::V0Shifted,
+            Variant::V0,
+        ];
+        variants.sort_by_key(|variant| variant.order());
+        variants
+    };
+    assert_eq!(
+        order,
+        [
+            Variant::V0,
+            Variant::V0Shifted,
+            Variant::V4Shifted,
+            Variant::V1
+        ]
+    );
+}
+
+/// The stretch's word errors leave the recognised words before and after
+/// the aligned part free, and count everything inside it.
+#[test]
+fn stretch_edits_leave_the_words_around_the_stretch_free() {
+    let reference = normalise("open the watchlist now");
+    let around = normalise("earlier words open the watch list now later words");
+    let edits = stretch_edits(&reference, &around);
+    assert_eq!(
+        (
+            edits.substitutions,
+            edits.deletions,
+            edits.insertions,
+            edits.reference_words
+        ),
+        (1, 0, 1, 4)
+    );
+    assert_eq!(stretch_edits(&reference, &[]).deletions, 4);
+    assert_eq!(stretch_edits(&[], &around).errors(), 0);
+}
+
+/// SRT cues are read with their start, without markup or cue numbers, and
+/// a stretch takes the cues that start inside it.
+#[test]
+fn srt_cues_are_read_by_their_start() -> TestResult {
+    let srt = "\u{feff}1\r\n00:00:01,000 --> 00:00:03,500\r\n<i>Open the</i> board\r\n\r\n2\n00:01:59.9 --> 99:59:59,000\n{\\an8}Last one\n\n\n3\n00:02:00,000 --> 00:02:01,000\nafter\n";
+    let cues = srt_cues(srt)?;
+    assert_eq!(
+        cues,
+        [
+            (1_000_000, String::from("Open the board")),
+            (119_900_000, String::from("Last one")),
+            (120_000_000, String::from("after")),
+        ]
+    );
+    assert_eq!(
+        caption_words(&cues, 0, 120_000_000),
+        normalise("open the board last one")
+    );
+    assert!(srt_time("1:2").is_err());
+    Ok(())
+}
+
+/// S4's captioned stretches are Q2's, pinned by revision, size and SHA-1.
+#[test]
+fn the_s4_stretches_are_q2s_and_pinned() -> TestResult {
+    let items = load_json(&repository(ITEMS_MANIFEST))?;
+    let mut stretches = Vec::new();
+    for entry in items["sets"]["S4"]["items"]
+        .as_array()
+        .ok_or("no S4 items")?
+    {
+        let stretch = &entry["stretch"];
+        if stretch.is_null() {
+            continue;
+        }
+        let pin = &stretch["captions"];
+        let sha1 = text(&pin["sha1"], "sha1")?;
+        assert_eq!(sha1.len(), 40);
+        assert!(
+            sha1.chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        );
+        assert!(text(&pin["title"], "title")?.starts_with("TimedText:"));
+        stretches.push((
+            text(&entry["item"], "item")?.to_owned(),
+            count(&stretch["from_s"], "from_s")?,
+            count(&stretch["to_s"], "to_s")?,
+            count(&stretch["q2_words"], "q2_words")?,
+            count(&stretch["q2_term_total"], "q2_term_total")?,
+            count(&pin["revid"], "revid")?,
+        ));
+    }
+    assert_eq!(
+        stretches,
+        [
+            (String::from("RM01"), 0, 120, 314, 18, 86_586_167),
+            (String::from("RM07"), 120, 240, 367, 5, 889_277_753),
+        ]
+    );
+    Ok(())
 }
 
 /// The experiment's builders add exactly `-l <language>` and `--prompt
