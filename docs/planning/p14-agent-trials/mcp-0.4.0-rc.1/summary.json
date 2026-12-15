@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "clients": [
+    {
+      "client": "claude_code",
+      "verdict": "incomplete",
+      "counted_valid": 0,
+      "passed": 0,
+      "g4_kinds": {},
+      "g4_kinds_not_counted": {},
+      "invalid": 0
+    }
+  ],
+  "product_findings": []
+}

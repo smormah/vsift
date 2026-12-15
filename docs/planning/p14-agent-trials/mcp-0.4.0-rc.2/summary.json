@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "clients": [
+    {
+      "client": "claude_code",
+      "verdict": "fail",
+      "counted_valid": 5,
+      "passed": 0,
+      "g4_kinds": {
+        "shell_or_built_in": 1
+      },
+      "g4_kinds_not_counted": {},
+      "invalid": 0
+    },
+    {
+      "client": "codex",
+      "verdict": "incomplete",
+      "counted_valid": 0,
+      "passed": 0,
+      "g4_kinds": {},
+      "g4_kinds_not_counted": {
+        "missing_tool": 2,
+        "shell_or_built_in": 4
+      },
+      "invalid": 0
+    }
+  ],
+  "product_findings": [
+    "run-c724ae9b: call 40 (session_close): the answer held no v1 envelope",
+    "run-c724ae9b: G5: ses_68242aaef550c21beda899291df665ee: session_close did not answer complete (no envelope)"
+  ]
+}

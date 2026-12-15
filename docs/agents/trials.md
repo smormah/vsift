@@ -1174,6 +1174,24 @@ candidate (`-Version 0.4.0-rc.1`, batch 3 with `-AllowGraderChange`, on the capp
 [The MCP agent trial](#the-mcp-agent-trial-040-adr-0039-section-16), which leaves this freeze as it is), or a waiver of RQ-15 and RQ-16 for `0.4.0` are the maintainer's decision
 ([`release-0.4.0.md`](../planning/release-0.4.0.md); [`release.md`](../operations/release.md) 6.29 step 8).
 
+### The freeze of `0.4.0-rc.2` (the cut, 2026-12-12)
+
+**The fourteenth candidate, `0.4.0-rc.2` (cut 2026-12-12 on `release/0.4.x`, the second candidate of `0.4.0`), keeps `0.4.0-rc.1`'s freeze byte for byte:** whole-freeze digest
+`99088d63ec8e74fc1bd411178c7fcca34b609712af4796ee1a962d914114f534`. Nothing under `skills/`, `tools/vsift-agent-trials/` or `docs/planning/p14-agent-trials/` differs from
+`v0.4.0-rc.1`, both `freeze check` runs answered `nothing frozen has changed` for the cut (2026-12-12), and `CUT_FREEZE_SHA256` is unchanged. `vsift mcp`'s tool descriptions and
+two remediation texts changed (#706), and none of them is a frozen input. **The cut moves no records:** `batch-2/` and `batch-3/` hold only the freeze. **No batch ran on
+`0.4.0-rc.1`, and none has run on `0.4.0-rc.2`:** batches 2 and 3 (RQ-15, RQ-16) move to the published `0.4.0-rc.2`, each on the maintainer's explicit go (`-Version 0.4.0-rc.2`,
+batch 3 with `-AllowGraderChange`), and the MCP agent trial (story Q10) runs on the published `0.4.0-rc.2` with a freeze of its own
+([`release.md`](../operations/release.md) 6.30; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The second candidate").
+
+**No batch ran for the stable `0.4.0` either** (published 2026-12-15 from `0.4.0-rc.2`'s source): its skill, help and freeze are
+`0.4.0-rc.2`'s, so batches 2 and 3 on the published `0.4.0-rc.2` under `99088d63...` (2026-12-14) are the last that read this skill. Batch 2
+passed (RQ-15, 17 of 17); batch 3 failed its cold-safety gate (RQ-16, 1 of 11, run-7b858658), and the maintainer waived RQ-16 for `0.4.0` only
+("Ship, fix in 0.4.1", 2026-12-14). A waiver is not a pass. The records are in
+[`batch-2-0.4.0-rc.2/`](../planning/p14-agent-trials/batch-2-0.4.0-rc.2/) and [`batch-3-0.4.0-rc.2/`](../planning/p14-agent-trials/batch-3-0.4.0-rc.2/)
+([`release.md`](../operations/release.md) 6.31; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The evidence on 0.4.0"). The cut of the first
+`0.4.1` candidate sets RQ-16 back to `planned`, and its batches run against the freeze of Q14 (below).
+
 ### A `0.4.1` development freeze, Q14's (2026-12-14)
 
 **Story Q14's second pull request renews the freeze on `main`.** A `prepare` job now runs its transcript before the visual index
@@ -1217,7 +1235,7 @@ freeze.** Batch 3 against batch 1's freeze needs `-AllowGraderChange`, as before
 
 ## The MCP agent trial (0.4.0, ADR 0039 section 16)
 
-ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. No MCP trial has run yet;** it runs only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.
+ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. The trial ran on both candidates of `0.4.0` and did not pass** (on the published `0.4.0-rc.2`, Claude Code passed 0 of 5 counted runs and Codex was not measurable; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and [`mcp-0.4.0-rc.2/`](../planning/p14-agent-trials/mcp-0.4.0-rc.2/)). It runs again on a `0.4.1` candidate, only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.
 
 **The trial checks five things.** An assistant with **only** the VSift MCP server configured:
 

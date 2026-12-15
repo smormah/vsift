@@ -6,6 +6,12 @@ command's JSON answer ([ADR 0039](../decisions/0039-a-thin-mcp-server.md), contr
 [`mcp-v1.md`](../contracts/mcp-v1.md)). The skill ([`skill.md`](skill.md)) remains the fuller method and
 works alongside it.
 
+**Where it stands.** `vsift mcp` is published in `0.4.0` (2026-12-15), as a first layer. Its first agent trial,
+on the candidate of `0.4.0`, did not pass: assistants stopped reading before the transcript was ready, answered
+with a rewrite of the report they had checked, and had no way to give the check image's code
+([`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial"). What this page marks `0.4.1` is
+on the `main` branch and not in a published release yet; the trial runs again on a `0.4.1` candidate.
+
 ## What it does and does not do
 
 - It runs on your machine, started by your assistant's client. It talks to that client over standard
