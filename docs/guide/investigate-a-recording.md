@@ -167,10 +167,15 @@ Lifecycle: ephemeral, expires 2026-10-05T17:21:00Z
 *The segment itself is left out of this page's output because the exact words and cut points depend on
 the machine that recognised them; yours will list each segment as in the first investigation.*
 
-`search` finds the exact words you type, nothing cleverer, and lists the segments that hold them:
+`search` finds the words you type, literally, and lists the segments that hold them:
 `vsift search <session> --query "1017"`. Part of a hyphenated name or code is found too, after the
-exact matches: `ZX` finds `ZX-5` and `409` finds `E-409`. A word is never matched in part otherwise, so
-`407` does not find `4407`, and `ZX` does not find `ZX5` written without the hyphen. A long transcript comes in pages: add `--limit 20`
+exact matches: `ZX` finds `ZX-5` and `409` finds `E-409`. After those come words the query only begins
+or lies inside: `inves` finds `investigation` (`match: word_start`), `409` finds `E409`
+(`inside_word`), and last `407` finds `4407` (`inside_number`, part of a different number). Such a
+hit is not the word you typed, so check `match` before you quote it. Every exact hit comes before
+them, so for exact words only, stop at the first hit whose `match` is `word_start`, `inside_word` or
+`inside_number`; with `--since`, hits come in time order, so keep only those whose `match` is `phrase`,
+`all_terms` or `part`. A long transcript comes in pages: add `--limit 20`
 (1 to 100) and, when the output ends with `More on the next page: repeat the command with --cursor N`,
 repeat it with that number. A page can be short and still have a next page; keep following the cursor
 until it no longer appears.

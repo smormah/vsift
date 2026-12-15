@@ -178,7 +178,8 @@ These files are the machine-readable public v1 boundary:
   page's `transcript_coverage`;
 - `search-data.schema.json` â the `data` member of a complete or partial `search`
   result (P08): the matching segments as `items` (transcript segment records, in rank
-  order), the parallel `hits` (`segment_id` and `match`: `phrase`, `all_terms` or, from `0.4.0`, `part`), the
+  order), the parallel `hits` (`segment_id` and `match`: `phrase`, `all_terms`, from `0.4.0` `part`, and from ADR 0018's note of 2026-12-15
+  the part-word tiers `word_start`, `inside_word` and `inside_number`), the
   normalised `query.terms`, the requested `range`, the continuation cursor and
   `transcript_coverage` (basis, scope `transcript_text`, searched, transcribed,
   untranscribed and no-speech ranges). Its envelope `coverage` is `truncated`, and its
@@ -196,7 +197,8 @@ These files are the machine-readable public v1 boundary:
   all known. Its `$defs/search_part` is the `screen_text` member that a `search` first
   page carries since 0.3.0 (full, brief and stream views alike): the query's on-screen
   hits, each with its line, `match`, text, uncalibrated confidence, exact `frame`, `region`,
-  `last_time_us`, `frames` and `candidate_ids`, then `total_hits`, the `state`
+  `last_time_us`, `frames` and `candidate_ids`, then `total_hits`, `total_hits_by_match` (the
+  hits counted by tier, every tier named), the `state`
   (`not_run`, `partial`, `complete`) and the same coverage. The member is absent on a page a
   cursor continues and never changes a search's status;
 - `speakers.schema.json` - speaker labels (`0.3.0`, ADR 0031): the `speakers` block that
@@ -281,7 +283,7 @@ These files are the machine-readable public v1 boundary:
   its `schema_version` is the integer record version `1`;
 - `bundle-search-data.schema.json` - the `data` member of a complete or partial `bundle.search`
   result (0.3.0, ADR 0035): one page of a query's hits across retained bundles, with what each
-  recording could give.
+  recording could give, `total_hits` and, from ADR 0018's note of 2026-12-15, `total_hits_by_match`.
 - `clocks-data.schema.json` - the `data` member of a `clocks` result (0.3.0, ADR 0029,
   stage 2): the clocks found in what `ocr` read, each with its offset against the video
   and the frames that prove it, its excursions, freezes and jumps, offset observations
@@ -291,7 +293,7 @@ These files are the machine-readable public v1 boundary:
 - `ocr-search-data.schema.json` - the `data` member of a complete or partial `ocr.search`
   result (0.3.0, ADR 0030 decision 13): one page of the query's on-screen occurrences of one
   session, with or without a transcript (`query.terms`, `range`, `state`, `index`, `hits` as
-  `screen-text-data.schema.json#/$defs/hit`, `total_hits`, `next_cursor` and the screen-text
+  `screen-text-data.schema.json#/$defs/hit`, `total_hits`, `total_hits_by_match`, `next_cursor` and the screen-text
   `coverage`); `partial`, with truncated envelope coverage, while the state is not `complete`;
 - `bundle-screen-text-index-record.schema.json` - the content of a session or retained
   bundle's `screen_text_index_record` artifact (0.3.0, ADR 0030): one revision of the
