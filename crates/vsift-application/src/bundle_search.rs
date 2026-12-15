@@ -27,9 +27,9 @@ use vsift_domain::{
     BundleHitKey, BundleHitKind, BundleHitPosition, CoverageBasis, CursorError, CursorToken,
     FrameRef, MediaTime, PageLimit, QueryDigest, ScreenTextCoverage, ScreenTextIndex,
     ScreenTextIndexId, ScreenTextLine, ScreenTextOccurrence, SearchCoverage, SearchHit,
-    SearchMatch, SearchQuery, SessionId, SourceId, TranscriptRevision, TranscriptRevisionId,
-    TranscriptSegment, VisualCandidateId, VisualIndex, rank_bundle_hits, screen_text_occurrences,
-    search_hits,
+    SearchMatch, SearchMatchCounts, SearchQuery, SessionId, SourceId, TranscriptRevision,
+    TranscriptRevisionId, TranscriptSegment, VisualCandidateId, VisualIndex, rank_bundle_hits,
+    screen_text_occurrences, search_hits,
 };
 
 use crate::{
@@ -403,6 +403,8 @@ pub struct BundleSearchOutcome<T> {
     pub hits: Vec<BundleHit<T>>,
     /// How many hits the whole search has.
     pub total_hits: usize,
+    /// [`Self::total_hits`] by the tier each hit matched in.
+    pub total_hits_by_match: SearchMatchCounts,
     /// Whether a hit ranks after the last one here.
     pub has_more: bool,
     /// The counts.
@@ -490,6 +492,7 @@ struct Page<T> {
     wanted: usize,
     kept: BTreeMap<BundleHitPosition, PendingHit<T>>,
     total: usize,
+    by_match: SearchMatchCounts,
 }
 
 /// A hit before its continuation is attached.
@@ -508,6 +511,7 @@ impl<T> Page<T> {
             wanted: usize::from(limit.get()).saturating_add(1),
             kept: BTreeMap::new(),
             total: 0,
+            by_match: SearchMatchCounts::default(),
         }
     }
 
@@ -515,6 +519,7 @@ impl<T> Page<T> {
     /// common word in a long recording copies at most a page of text.
     fn offer(&mut self, position: BundleHitPosition, build: impl FnOnce() -> PendingHit<T>) {
         self.total = self.total.saturating_add(1);
+        self.by_match.add(position.tier());
         if self.after.is_some_and(|after| position <= after) {
             return;
         }
@@ -727,6 +732,7 @@ where
             mut kept,
             wanted,
             total,
+            by_match,
             ..
         } = page;
         let has_more = kept.len() >= wanted;
@@ -753,6 +759,7 @@ where
         Ok(BundleSearchOutcome {
             hits,
             total_hits: total,
+            total_hits_by_match: by_match,
             has_more,
             counts,
             sessions,
@@ -853,7 +860,8 @@ fn screen_text_coverage(
 
 /// Digest of the canonical search: how many bundles, their manifest digests in
 /// rank order, and the normalised query words, one a line (they hold no line
-/// break).
+/// break), then the written words when one differs, as
+/// [`crate::search_query_digest`] adds them.
 fn bundle_search_digest(
     manifests: &[String],
     query: &SearchQuery,
@@ -867,6 +875,7 @@ fn bundle_search_digest(
         material.push('\n');
         material.push_str(term);
     }
+    crate::search::push_written_terms(&mut material, query);
     QueryDigest::parse(sha256_hex(material.as_bytes()))
 }
 
@@ -889,12 +898,7 @@ fn parse_position(key: &str) -> Result<BundleHitPosition, CursorError> {
     else {
         return Err(invalid);
     };
-    let tier = match tier {
-        "1" => SearchMatch::Phrase,
-        "2" => SearchMatch::AllTerms,
-        "3" => SearchMatch::Part,
-        _ => return Err(invalid),
-    };
+    let tier = SearchMatch::from_tier_key(tier).ok_or(invalid)?;
     let number = |text: &str| -> Option<u32> {
         let canonical = text.bytes().all(|byte| byte.is_ascii_digit())
             && (text == "0" || !text.starts_with('0'));

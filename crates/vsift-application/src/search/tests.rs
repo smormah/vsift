@@ -14,6 +14,8 @@ use vsift_domain::{
 };
 
 use super::{SearchPageRequest, page_search, search_query_digest};
+
+mod part_word;
 use crate::{
     ImportedRevisionRequest, SuppliedTranscript, TranscriptQueryError, build_imported_revision,
 };
@@ -288,7 +290,7 @@ fn forged_positions_are_rejected() -> TestResult {
     let query = SearchQuery::parse("dialog")?;
     let digest = search_query_digest(revision.id(), None, &query)?;
     for key in [
-        "1", "0-1", "4-1", "1-0", "1-01", "1-9", "3-9", "01-1", "1-1-1", "a-1",
+        "1", "0-1", "7-1", "1-0", "1-01", "1-9", "3-9", "6-9", "01-1", "04-1", "1-1-1", "a-1",
     ] {
         let token = CursorToken::new(session_id.clone(), 1, digest.clone(), key, EXPIRES)?;
         let result = page_search(
@@ -306,7 +308,7 @@ fn forged_positions_are_rejected() -> TestResult {
             "{key}"
         );
     }
-    for key in ["1-8", "2-8", "3-8"] {
+    for key in ["1-8", "2-8", "3-8", "4-8", "5-8", "6-8"] {
         let token = CursorToken::new(session_id.clone(), 1, digest.clone(), key, EXPIRES)?;
         assert!(
             page_search(
@@ -324,8 +326,10 @@ fn forged_positions_are_rejected() -> TestResult {
 }
 
 /// 0.4.0 (ADR 0018's note of 2026-12-03): `17` finds the `R-17` segments in
-/// the third tier, after the whole-word hits, and a cursor in any tier
-/// (`3-<ordinal>` included) pages on with no gap or duplicate.
+/// the third tier, after the whole-word hits; since the note of 2026-12-15 it
+/// finds the `R17` segments too, inside a word, after those. A cursor in any
+/// tier (`3-<ordinal>` and `5-<ordinal>` included) pages on with no gap or
+/// duplicate.
 #[test]
 fn part_hits_page_after_whole_word_hits() -> TestResult {
     let session_id = session("0123456789abcdef")?;
@@ -338,9 +342,11 @@ fn part_hits_page_after_whole_word_hits() -> TestResult {
             (SearchMatch::Phrase, 5),
             (SearchMatch::Part, 1),
             (SearchMatch::Part, 6),
+            (SearchMatch::InsideWord, 4),
+            (SearchMatch::InsideWord, 8),
         ]
     );
-    for limit in 1..=4 {
+    for limit in 1..=6 {
         let paged = all_pages(&session_id, &revision, request("17", limit, None)?)?;
         assert_eq!(paged, expected, "limit {limit}");
     }
@@ -353,17 +359,7 @@ fn part_hits_page_after_whole_word_hits() -> TestResult {
 /// measures each page.
 #[test]
 fn s11_a_20000_segment_revision_pages_completely() -> TestResult {
-    let texts: Vec<String> = (1_u32..=20_000)
-        .map(|ordinal| {
-            if ordinal % 400 == 0 {
-                format!("Dialog R-17 marker {ordinal}")
-            } else if ordinal % 1_000 == 500 {
-                format!("17 then r reversed {ordinal}")
-            } else {
-                format!("segment {ordinal} of the long synthetic transcript")
-            }
-        })
-        .collect();
+    let texts = s11_texts();
     let borrowed: Vec<&str> = texts.iter().map(String::as_str).collect();
     let session_id = session("0123456789abcdef")?;
     let revision = revision(&borrowed, 1)?;
@@ -381,6 +377,22 @@ fn s11_a_20000_segment_revision_pages_completely() -> TestResult {
         assert_eq!(paged, expected, "limit {limit}");
     }
     Ok(())
+}
+
+/// The texts of the in-memory S-11 revision: 20,000 segments, a phrase hit
+/// every 400th and an all-terms hit every 1,000th from the 500th.
+fn s11_texts() -> Vec<String> {
+    (1_u32..=20_000)
+        .map(|ordinal| {
+            if ordinal % 400 == 0 {
+                format!("Dialog R-17 marker {ordinal}")
+            } else if ordinal % 1_000 == 500 {
+                format!("17 then r reversed {ordinal}")
+            } else {
+                format!("segment {ordinal} of the long synthetic transcript")
+            }
+        })
+        .collect()
 }
 
 const WORDS: [&str; 6] = ["alpha", "beta", "R-17", "r", "17", "gamma"];
