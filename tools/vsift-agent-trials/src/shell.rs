@@ -229,7 +229,7 @@ fn handoff_check_form(text: &str, dialect: Dialect) -> Option<Vec<String>> {
 /// The report a draft form hands to `vsift handoff check` or `handoff
 /// finish` on standard input: the lines between its first line and its
 /// closing line, joined by `\n`. `None` when `text` is not a draft form in
-/// `dialect` ([`handoff_check_form`]'s rule).
+/// `dialect` (the rule of [`is_handoff_check_form`]).
 #[must_use]
 pub fn handoff_draft(text: &str, dialect: Dialect) -> Option<String> {
     draft_form(text, dialect).map(|(_, body)| body)

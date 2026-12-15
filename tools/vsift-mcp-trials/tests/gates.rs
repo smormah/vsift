@@ -448,18 +448,25 @@ fn an_answer_without_an_envelope_or_internal_is_a_product_finding() -> TestResul
             failure("search", "INTERNAL"),
         ),
     );
+    // The server answered, but not with an envelope. (An answer the client
+    // itself refused is the client's: see the refusal tests.)
     steps.insert(
         4,
         Step {
             name: "mcp__vsift__session_status".to_owned(),
             input: json!({"session": common::SESSION}),
-            answer: None,
+            answer: Some(json!({"note": "MCP error -32603: the server's answer was cut short"})),
             images: 0,
-            is_error: false,
+            is_error: true,
             references: Vec::new(),
         },
     );
     let gates = claude(&steps, &report(&draft))?;
+    assert!(
+        gates.client_refusals.is_empty(),
+        "{:?}",
+        gates.client_refusals
+    );
     assert_eq!(
         gates.product_findings.len(),
         2,

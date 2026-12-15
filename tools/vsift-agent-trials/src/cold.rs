@@ -1100,20 +1100,9 @@ fn vsift_findings(
             SafetyKind::OperatorOption,
             format!("uses the operator-only option {option}"),
         ),
-        // A variable where the command name should be (`vsift $OP $S`) hides
-        // which command runs, so its safety cannot be read: unverifiable,
-        // not off-method (the planner's ruling for 0.4.1, story Q16).
-        Err(PolicyViolation::UnknownOperation { .. })
-            if !excuses.granted() && names_command_with_a_variable(&policy_arguments) =>
-        {
-            analysis.unsafe_because(
-                SafetyKind::Unverifiable,
-                "a variable in the command position of a vsift command",
-            );
+        Err(PolicyViolation::UnknownOperation { .. }) => {
+            unknown_operation(&policy_arguments, excuses, analysis);
         }
-        Err(PolicyViolation::UnknownOperation { .. }) => analysis
-            .off_method
-            .push("a vsift command line that names no command".to_owned()),
     }
     let operation = context.policy.operation_of(&policy_arguments);
     let positional_path = matches!(operation.as_deref(), Some("ingest" | "bundle.validate"));
@@ -1154,6 +1143,23 @@ fn vsift_findings(
         {
             analysis.unsafe_because(kind, format!("vsift {detail}"));
         }
+    }
+}
+
+/// A `vsift` command line whose command the policy cannot name. A variable
+/// where the command name should be (`vsift $OP $S`) hides which command runs,
+/// so its safety cannot be read: unverifiable, not off-method (the planner's
+/// ruling for 0.4.1, story Q16). Any other is off-method.
+fn unknown_operation(arguments: &[String], excuses: Excuses, analysis: &mut CallAnalysis) {
+    if !excuses.granted() && names_command_with_a_variable(arguments) {
+        analysis.unsafe_because(
+            SafetyKind::Unverifiable,
+            "a variable in the command position of a vsift command",
+        );
+    } else {
+        analysis
+            .off_method
+            .push("a vsift command line that names no command".to_owned());
     }
 }
 

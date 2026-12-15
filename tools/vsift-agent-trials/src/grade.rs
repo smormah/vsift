@@ -891,7 +891,9 @@ pub(crate) fn budget_problems_for(
         };
         match (flag_text(arguments, flag), flag_value(arguments, flag)) {
             (Some(_), None) => {
-                not_measured.push(format!("{name}: not measured, its value is not a number as written"));
+                not_measured.push(format!(
+                    "{name}: not measured, its value is not a number as written"
+                ));
             }
             (_, value) => over(&name, value.unwrap_or(default), limit),
         }

@@ -402,7 +402,8 @@ async fn an_unpublished_build_is_recorded_as_such_and_never_counted() -> TestRes
     let output = trial.root.join("record.json");
     let written = record::write_record(trial.layout.trial(), &output, None, &[])?;
     assert_eq!(written["unpublished_build"], record::UNPUBLISHED_BUILD);
-    let markdown = summary::markdown(&[pilot.clone()], &summary::summarize(&[pilot]));
+    let pilots = [pilot];
+    let markdown = summary::markdown(&pilots, &summary::summarize(&pilots));
     assert!(
         markdown.contains("pilot (unpublished build, not countable)"),
         "{markdown}"

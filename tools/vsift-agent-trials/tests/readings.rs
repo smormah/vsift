@@ -46,7 +46,8 @@ fn check_form(report: &str) -> String {
     format!("vsift handoff check --json <<'VSIFT_HANDOFF'\n{report}\nVSIFT_HANDOFF")
 }
 
-const FINISHED: &str = r#"{"schema_version": "1", "status": "complete", "data": {"finished": true, "valid": true}}"#;
+const FINISHED: &str =
+    r#"{"schema_version": "1", "status": "complete", "data": {"finished": true, "valid": true}}"#;
 const INVALID: &str = r#"{"schema_version": "1", "status": "complete", "data": {"valid": false}}"#;
 const VALID: &str = r#"{"schema_version": "1", "status": "complete", "data": {"valid": true}}"#;
 const BASH_SYNTAX: &str = "/usr/bin/bash: -c: line 80: unexpected EOF while looking for matching `''\n/usr/bin/bash: -c: line 85: syntax error: unexpected end of file";
@@ -109,7 +110,7 @@ fn the_reply_is_compared_apart_from_white_space() -> TestResult {
     assert_eq!(same.reading, ReplyReading::SameAsCheckedDraft);
     let cut = reply_against_draft(&run(PROSE)).ok_or("no reading")?;
     assert_eq!(cut.reading, ReplyReading::Mismatch);
-    assert!(shell_failures(&run(PROSE)).is_empty());
+    assert_eq!(shell_failures(&run(PROSE)), Vec::new());
     Ok(())
 }
 
@@ -159,7 +160,7 @@ fn later_checks_failed_drafts_and_runs_without_a_draft() -> TestResult {
 /// Only a `vsift` call that the shell refused counts: vsift's own failure
 /// carries an envelope, and another program's syntax error is not one.
 #[test]
-fn a_shell_failure_is_bashs_refusal_of_a_vsift_call_only() -> TestResult {
+fn a_shell_failure_is_bashs_refusal_of_a_vsift_call_only() {
     let trace = parse_claude(&stream(&[
         call("c0", &format!("vsift search {SESSION} --query x --json")),
         output(
@@ -171,6 +172,5 @@ fn a_shell_failure_is_bashs_refusal_of_a_vsift_call_only() -> TestResult {
         output("c1", BASH_SYNTAX, true),
         finish(PROSE),
     ]));
-    assert!(shell_failures(&trace).is_empty());
-    Ok(())
+    assert_eq!(shell_failures(&trace), Vec::new());
 }

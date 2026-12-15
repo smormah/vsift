@@ -833,6 +833,19 @@ impl Summary {
                 );
             }
         }
+        self.write_replies(&mut text);
+        if !self.warnings.is_empty() {
+            text.push_str("\n## Notes\n\n");
+            for warning in &self.warnings {
+                let _ = writeln!(text, "- {warning}");
+            }
+        }
+        text
+    }
+
+    /// The reply against the checked report per run (#628): recorded, not a
+    /// gate, so it is a section of its own rather than a column of the gates.
+    fn write_replies(&self, text: &mut String) {
         text.push_str("\n## The reply against the checked report (#628; recorded, not a gate)\n\nWhether each run's final reply is the report its last successful `handoff finish` (or a valid `handoff check`) checked, apart from white space. A shell failure is a `vsift` call the shell refused before `vsift` ran.\n\n| Run | Reply | Shell failures |\n| --- | --- | ---: |\n");
         for run in &self.runs {
             let _ = writeln!(
@@ -850,12 +863,5 @@ impl Summary {
                 run.shell_failures
             );
         }
-        if !self.warnings.is_empty() {
-            text.push_str("\n## Notes\n\n");
-            for warning in &self.warnings {
-                let _ = writeln!(text, "- {warning}");
-            }
-        }
-        text
     }
 }
