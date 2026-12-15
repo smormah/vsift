@@ -16,6 +16,7 @@ use common::{claude_stream, codex_stream, draft, passing_steps, refused, report,
 use serde_json::Value;
 use vsift_agent_trials::{
     error::write_json,
+    install::{InstallEvidence, InstallProof, InstallSourceKind, InstalledPackage, LauncherCheck},
     layout::{PreparedState, SkillSource, ToolSource, TrialLayout, TrialManifest},
     roots::RootPolicy,
     run::{RunRequest, client_arguments},
@@ -44,8 +45,64 @@ struct Trial {
     layout: TrialLayout,
 }
 
+/// A published install of 0.1.0 as far as the harness can tell: the stand-in
+/// is the native executable the proof names.
+fn published(root: &Path) -> Result<InstallProof, Box<dyn Error>> {
+    let integrity = "sha512-0123".to_owned();
+    let package = |name: &str| InstalledPackage {
+        name: name.to_owned(),
+        version: "0.1.0".to_owned(),
+        resolved: format!("https://registry.npmjs.org/{name}/-/x-0.1.0.tgz"),
+        integrity_installed: integrity.clone(),
+        integrity_registry: integrity.clone(),
+    };
+    let digest = file_digest(Path::new(STUB))?;
+    Ok(InstallProof {
+        evidence: InstallEvidence {
+            schema_version: 1,
+            source: InstallSourceKind::Registry,
+            registry: "https://registry.npmjs.org/".to_owned(),
+            version: "0.1.0".to_owned(),
+            platform: "test".to_owned(),
+            packages: vec![package("vsift-cli"), package("@vsift/test-x64")],
+            launcher: LauncherCheck {
+                package: "@vsift/test-x64".to_owned(),
+                recorded_sha256: digest.clone(),
+                actual_sha256: digest,
+                recorded_size: 1,
+                actual_size: 1,
+                matches: true,
+                version_exit_code: Some(0),
+                version_line: "vsift 0.1.0 (0123456789ab)".to_owned(),
+            },
+            node_version: "v24.21.0".to_owned(),
+            npm_version: "11.19.0".to_owned(),
+            ignore_scripts: true,
+            command_shims: vec!["vsift".to_owned()],
+        },
+        prefix: root.join("prefix"),
+        package_root: root.join("package"),
+        native_executable: PathBuf::from(STUB),
+        node: root.join("node"),
+        client_path_directories: Vec::new(),
+    })
+}
+
+/// What `vsift` a test trial runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Build {
+    /// A verified published install (the stand-in, with a proof).
+    Published,
+    /// A build from a commit (`prepare --vsift`): no install proof.
+    Unpublished,
+}
+
 impl Trial {
     fn new() -> Result<Self, Box<dyn Error>> {
+        Self::with_build(Build::Published)
+    }
+
+    fn with_build(build: Build) -> Result<Self, Box<dyn Error>> {
         let root = std::env::temp_dir().join(format!(
             "vsift-mcp-trials-stub-{}-{}-{}",
             std::process::id(),
@@ -81,7 +138,7 @@ impl Trial {
             skill_sha256: "none".to_owned(),
             settings_sha256: "0".repeat(64),
             vsift_commit: "0".repeat(40),
-            vsift_sha256: "0".repeat(64),
+            vsift_sha256: file_digest(Path::new(STUB))?,
             vsift_executable: PathBuf::from(STUB),
             prompts: scenario
                 .phases
@@ -91,7 +148,10 @@ impl Trial {
             mode: scenario.mode(),
             holdout: false,
             skill_source: SkillSource::None,
-            install: None,
+            install: match build {
+                Build::Published => Some(published(&root)?),
+                Build::Unpublished => None,
+            },
             install_prefix: None,
             client_path_directories: Vec::new(),
             tools_source: ToolSource::Registered,
@@ -320,6 +380,52 @@ async fn an_unknown_codex_item_type_makes_the_run_invalid_and_is_named() -> Test
         Some(summary::Verdict::NotMeasurable)
     );
     assert!(summary::markdown(&grades, &summary).contains("a_new_item_type"));
+    Ok(())
+}
+
+/// The planner's ruling for 0.4.1: a pilot may run on a build from a commit,
+/// every record of it says so, and a counted run on such a build is refused.
+#[tokio::test]
+async fn an_unpublished_build_is_recorded_as_such_and_never_counted() -> TestResult {
+    let trial = Trial::with_build(Build::Unpublished)?;
+    let draft = draft()?;
+    trial.replay(&claude_stream(
+        &passing_steps(&draft),
+        &report(&draft),
+        true,
+    ))?;
+    run::run(&trial.request(ClientKind::ClaudeCode)).await?;
+    let refused = record::grade(trial.layout.trial(), true);
+    assert!(
+        matches!(&refused, Err(vsift_agent_trials::TrialError::Refused(reason)) if reason.contains(record::UNPUBLISHED_BUILD)),
+        "{refused:?}"
+    );
+    let pilot = record::grade(trial.layout.trial(), false)?;
+    assert!(!pilot.counted);
+    assert_eq!(
+        pilot.unpublished_build.as_deref(),
+        Some(record::UNPUBLISHED_BUILD)
+    );
+    let output = trial.root.join("record.json");
+    let written = record::write_record(trial.layout.trial(), &output, None, &[])?;
+    assert_eq!(written["unpublished_build"], record::UNPUBLISHED_BUILD);
+    let markdown = summary::markdown(&[pilot.clone()], &summary::summarize(&[pilot]));
+    assert!(
+        markdown.contains("pilot (unpublished build, not countable)"),
+        "{markdown}"
+    );
+
+    let published = Trial::new()?;
+    published.replay(&claude_stream(
+        &passing_steps(&draft),
+        &report(&draft),
+        true,
+    ))?;
+    run::run(&published.request(ClientKind::ClaudeCode)).await?;
+    assert_eq!(
+        record::grade(published.layout.trial(), true)?.unpublished_build,
+        None
+    );
     Ok(())
 }
 

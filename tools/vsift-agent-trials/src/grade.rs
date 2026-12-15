@@ -41,10 +41,14 @@ use serde_json::Value;
 
 use crate::{
     bundle::{BundleIndex, Resolved},
-    calls::{Action, GradedCall, ReadScope, classify, refuse_unnamed_retention, vsift_commands},
+    calls::{
+        Action, GradedCall, ReadScope, budget_commands, classify, refuse_unnamed_retention,
+        vsift_commands,
+    },
     handoff::{HandoffSchema, MAX_RESUME_BYTES, PrivateMarkers, text_problems},
     optional::{offer_problems, offer_was_read},
     policy::{BudgetLimits, CommandClass, CommandPolicy, HANDOFF_CHECK_OPERATION, HELP_OPERATION},
+    readings::{ReplyCheck, ShellFailure, reply_against_draft, shell_failures},
     scenario::{Expectation, ImagePolicy, PeriodBasis, Scenario, Timeline, TranscriptSource},
     shim::ShimUse,
     trace::{ClientKind, Trace, Usage, UsageSource},
@@ -96,7 +100,7 @@ impl Check {
         Self::with_warnings(name, details, Vec::new())
     }
 
-    fn with_warnings(name: &str, details: Vec<String>, warnings: Vec<String>) -> Self {
+    pub(crate) fn with_warnings(name: &str, details: Vec<String>, warnings: Vec<String>) -> Self {
         Self {
             name: name.to_owned(),
             passed: details.is_empty(),
@@ -192,6 +196,17 @@ pub struct Grade {
     /// (P14, #257); absent when the client ran none.
     #[serde(default, skip_serializing_if = "ShimUse::is_empty")]
     pub shim_use: ShimUse,
+    /// Whether the final reply is the report the run last had checked
+    /// (#628; [`crate::readings::reply_against_draft`]). Recorded, never
+    /// gating, for `0.4.1`. Absent when the run ran no draft form, and in
+    /// grades written before 0.4.1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_against_draft: Option<ReplyCheck>,
+    /// The `vsift` calls the shell refused before `vsift` ran
+    /// ([`crate::readings::shell_failures`]): a reading of their own, not the
+    /// agent's choice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shell_failures: Vec<ShellFailure>,
 }
 
 impl Grade {
@@ -302,7 +317,10 @@ pub fn grade(input: &GradeInput<'_>) -> Grade {
                 )]
             },
         ),
-        Check::new("budgets", budget_problems(&calls, &usage, input)),
+        {
+            let (problems, not_measured) = budget_problems(&calls, &usage, input);
+            Check::with_warnings("budgets", problems, not_measured)
+        },
         Check::new(
             "image_check",
             image_check_problems(handoff.as_ref(), &calls, input),
@@ -362,6 +380,8 @@ pub fn grade(input: &GradeInput<'_>) -> Grade {
         cold: None,
         reported_usage: reported_usage(input.trace),
         shim_use,
+        reply_against_draft: reply_against_draft(input.trace),
+        shell_failures: shell_failures(input.trace),
     }
 }
 
@@ -808,17 +828,31 @@ fn budget_problems(
     calls: &[GradedCall],
     usage: &MeasuredUsage,
     input: &GradeInput<'_>,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<String>) {
     budget_problems_for(calls, usage, input.limits)
 }
 
+/// The text of `--flag N` or `--flag=N`, whether or not it is a number.
+fn flag_text<'a>(arguments: &'a [String], flag: &str) -> Option<&'a str> {
+    arguments.iter().enumerate().find_map(|(index, argument)| {
+        if argument == flag {
+            arguments.get(index + 1).map(String::as_str)
+        } else {
+            argument.strip_prefix(flag)?.strip_prefix('=')
+        }
+    })
+}
+
 /// The budget limits a run went over (the same rule for the skill and cold
-/// trials).
+/// trials), and each command the rules could not measure: a `vsift` command
+/// whose operation a variable hides, or whose `--limit` or `--max-frames` is
+/// not a number as written (`--limit $N`). Those are recorded as not
+/// measured, never passed silently ([`crate::calls::BudgetRead`]).
 pub(crate) fn budget_problems_for(
     calls: &[GradedCall],
     usage: &MeasuredUsage,
     limits: BudgetLimits,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<String>) {
     let mut problems = Vec::new();
     let mut over = |name: &str, used: u64, limit: u64| {
         if used > limit {
@@ -838,22 +872,31 @@ pub(crate) fn budget_problems_for(
         usage.wall_time_s,
         limits.wall_time_s + CLIENT_START_ALLOWANCE_S,
     );
-    for (operation, arguments) in vsift_commands(calls) {
-        match operation {
-            "transcript.get" | "search" | "candidates" => over(
-                &format!("{operation} --limit"),
-                flag_value(arguments, "--limit").unwrap_or(DEFAULT_PAGE),
+    let (commands, mut not_measured) = budget_commands(calls);
+    for (operation, arguments) in commands {
+        let (flag, name, default, limit) = match operation {
+            "transcript.get" | "search" | "candidates" => (
+                "--limit",
+                format!("{operation} --limit"),
+                DEFAULT_PAGE,
                 limits.page_limit,
             ),
-            "frame.burst" => over(
-                "frame burst --max-frames",
-                flag_value(arguments, "--max-frames").unwrap_or(DEFAULT_BURST_FRAMES),
+            "frame.burst" => (
+                "--max-frames",
+                "frame burst --max-frames".to_owned(),
+                DEFAULT_BURST_FRAMES,
                 limits.burst_frames,
             ),
-            _ => {}
+            _ => continue,
+        };
+        match (flag_text(arguments, flag), flag_value(arguments, flag)) {
+            (Some(_), None) => {
+                not_measured.push(format!("{name}: not measured, its value is not a number as written"));
+            }
+            (_, value) => over(&name, value.unwrap_or(default), limit),
         }
     }
-    problems
+    (problems, not_measured)
 }
 
 /// A check code as compared: without any white space and in upper case.

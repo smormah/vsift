@@ -15,7 +15,7 @@ use serde_json::Value;
 use vsift_agent_trials::{
     TrialError,
     error::{read_json, write_json},
-    layout::TrialLayout,
+    layout::{TrialLayout, TrialManifest},
     record::{MAX_RECORD_BYTES, Redactions},
     run::{RunRecord, read_manifest, read_run},
     scenario::Scenario,
@@ -35,6 +35,10 @@ use crate::{
 
 /// The grade file, in the phase folder.
 pub const GRADE_FILE: &str = "mcp-grade.json";
+
+/// What every record of a run on an unpublished build says
+/// ([`McpGrade::unpublished_build`]).
+pub const UNPUBLISHED_BUILD: &str = "unpublished build, not countable";
 
 /// One tool use, as a record keeps it: no arguments and no answer text.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -120,6 +124,12 @@ pub struct McpGrade {
     /// Whether the operator counts this run (a pilot does not).
     #[serde(default)]
     pub counted: bool,
+    /// [`UNPUBLISHED_BUILD`] when the run's `vsift` was not a verified
+    /// published install (a pilot on a build from a commit, the planner's
+    /// ruling for 0.4.1): such a run is never counted. Absent for a published
+    /// install, and in records written before 0.4.1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unpublished_build: Option<String>,
 }
 
 fn summarize_call(call: &stream::McpCall) -> CallSummary {
@@ -201,6 +211,13 @@ fn invalid_reasons(run: &RunRecord, stream: &McpStream) -> Vec<String> {
 pub fn grade(trial: &Path, counted: bool) -> Result<McpGrade, TrialError> {
     let layout = TrialLayout::new(trial);
     let manifest = read_manifest(&layout)?;
+    let unpublished = unpublished_because(&manifest);
+    if counted && !unpublished.is_empty() {
+        return Err(TrialError::Refused(format!(
+            "a counted run needs the published candidate, and this trial ran an {UNPUBLISHED_BUILD}: {}",
+            unpublished.join("; ")
+        )));
+    }
     let (configured, _) = read_configured(&layout)?;
     let run = read_run(&layout, 1)?;
     let stdout = std::fs::read(&run.stdout)
@@ -260,9 +277,20 @@ pub fn grade(trial: &Path, counted: bool) -> Result<McpGrade, TrialError> {
         mcp_freeze_sha256: configured.mcp_freeze_sha256.clone(),
         vsift_commit: manifest.vsift_commit.clone(),
         counted,
+        unpublished_build: (!unpublished.is_empty()).then(|| UNPUBLISHED_BUILD.to_owned()),
     };
     write_json(&layout.phase(1).join(GRADE_FILE), &grade)?;
     Ok(grade)
+}
+
+/// Why a trial's `vsift` is not the published candidate; empty when it is.
+/// Only an install that `install` verified from the registry counts: a
+/// trial prepared with `--vsift` (a build from a commit) has no install proof.
+fn unpublished_because(manifest: &TrialManifest) -> Vec<String> {
+    match &manifest.install {
+        None => vec!["prepare was given a vsift executable, not an install proof".to_owned()],
+        Some(proof) => proof.evidence.not_published_because(),
+    }
 }
 
 fn truth_report(

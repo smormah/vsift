@@ -45,6 +45,17 @@
     five of them are valid: it replaces an invalid run (a harness failure,
     a usage limit the harness caught, a leak). The script refuses more.
 
+    -UnpublishedBuild (Claude Code, -Kind Pilot only; the planner's ruling for
+    0.4.1) pilots a build from this checkout's commit instead of a published
+    candidate, so a failure shows before there is a candidate. The script
+    builds vsift at HEAD (release, with VSIFT_SOURCE_COMMIT set, so its
+    version line names the commit), checks that line, and prepares the
+    trial with that executable instead of an install proof. The records go
+    to mcp-<version>-unpublished-<commit12> by default, whose freeze names
+    the commit. Every record of such a run says "unpublished build, not
+    countable", and the harness refuses to grade it as counted. Nothing is
+    installed from a registry.
+
     To pause: create the stop file (default <root>\STOP-MCP-TRIAL). The
     script finishes the run it is in and stops.
 
@@ -56,6 +67,7 @@
     .\run-mcp-trial.ps1 -Client claude -Version 0.4.0-rc.1 -Config C:\vsift-trials\campaign.json -Model claude-sonnet-5-5 -Kind Pilot -DryRun
     .\run-mcp-trial.ps1 -Client claude -Version 0.4.0-rc.1 -Config C:\vsift-trials\campaign.json -Model claude-sonnet-5-5 -Kind Counted -Runs 5
     .\run-mcp-trial.ps1 -Client codex -Version 0.4.0-rc.1 -Config C:\vsift-trials\campaign.json -SummaryOnly
+    .\run-mcp-trial.ps1 -Client claude -Version 0.4.1 -Config C:\vsift-trials\campaign.json -Model claude-opus-5-5 -Kind Pilot -UnpublishedBuild
 #>
 [CmdletBinding()]
 param(
@@ -98,6 +110,10 @@ param(
 
     [switch] $NoBuild,
 
+    # Pilot a build from this checkout's commit, not a published candidate
+    # (Claude Code, -Kind Pilot only). Never counted.
+    [switch] $UnpublishedBuild,
+
     # Regenerate the summary from the records folder, call nothing, and stop.
     [switch] $SummaryOnly,
 
@@ -113,6 +129,16 @@ $here = $PSScriptRoot
 $repository = (Resolve-Path (Join-Path $here '..\..')).Path
 $configuration = Get-Content -LiteralPath $Config -Raw | ConvertFrom-Json
 $trialsOutput = 'docs/planning/p14-agent-trials'
+if ($UnpublishedBuild) {
+    if ($Client -ne 'claude' -or (-not $SummaryOnly -and $Kind -ne 'Pilot')) {
+        throw '-UnpublishedBuild is for one Claude Code pilot (-Client claude -Kind Pilot): a run on an unpublished build is never counted'
+    }
+    $unpublishedCommit = (& git -C $repository rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $unpublishedCommit -notmatch '^[0-9a-f]{40}$') { throw 'git rev-parse HEAD failed' }
+    if (-not $RecordsDirectory) {
+        $RecordsDirectory = Join-Path $repository "$trialsOutput\mcp-$Version-unpublished-$($unpublishedCommit.Substring(0, 12))"
+    }
+}
 if (-not $RecordsDirectory) { $RecordsDirectory = Join-Path $repository "$trialsOutput\mcp-$Version" }
 if (-not $P14Freeze) { $P14Freeze = Join-Path $repository "$trialsOutput\batch-2\freeze.json" }
 $root = Join-Path $configuration.root 'mcp'
@@ -123,6 +149,7 @@ $baseScenario = Join-Path $here "scenarios\$Scenario.json"
 $sidecar = Join-Path $here "scenarios\$Scenario.mcp.json"
 $harnessExe = Join-Path $repository 'target\release\vsift-agent-trials.exe'
 $mcpExe = Join-Path $repository 'target\release\vsift-mcp-trials.exe'
+$builtVsift = Join-Path $repository 'target\release\vsift.exe'
 $claudeKeyVariable = 'VSIFT_TRIALS_ANTHROPIC_API_KEY'
 $usageLimitExit = 75
 $spendLimitExit = 5
@@ -233,12 +260,22 @@ if (-not $NoBuild) {
     Write-Step 'Building the harnesses'
     & cargo build --release --locked -p vsift-agent-trials -p vsift-mcp-trials --manifest-path (Join-Path $repository 'Cargo.toml')
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+    if ($UnpublishedBuild) {
+        Write-Step "Building vsift at $($unpublishedCommit.Substring(0, 12)) (unpublished build, not countable)"
+        $env:VSIFT_SOURCE_COMMIT = $unpublishedCommit
+        try {
+            & cargo build --release --locked -p vsift-cli --manifest-path (Join-Path $repository 'Cargo.toml')
+            if ($LASTEXITCODE -ne 0) { throw 'cargo build of vsift failed' }
+        }
+        finally { Remove-Item Env:VSIFT_SOURCE_COMMIT -ErrorAction SilentlyContinue }
+    }
 }
 if ($SummaryOnly) { Write-Summary; exit 0 }
 
 $commit = Get-HeadCommit
 if ($DryRun) {
     Write-Step "Dry run at $($commit.Substring(0, 12)): $Runs $Kind run(s) of $Scenario with $Client and $Model, records in $records"
+    if ($UnpublishedBuild) { Write-Step "vsift: the build at $($unpublishedCommit.Substring(0, 12)) (unpublished build, not countable), records in $RecordsDirectory" }
     Write-Step "Recorded so far for ${Client}: $((Get-RecordCounts | ConvertTo-Json -Compress))"
     Write-Step 'No client, npm or docker was called.'
     exit 0
@@ -310,6 +347,14 @@ function Initialize-Claude {
         throw "Claude Code is '$versionLine', the trial pins $($configuration.claudeVersion)"
     }
     Write-Step "Claude Code: $versionLine"
+    if ($UnpublishedBuild) {
+        if (-not (Test-Path -LiteralPath $builtVsift -PathType Leaf)) { throw "No vsift build at $builtVsift (run without -NoBuild)" }
+        $builtLine = (& $builtVsift --version) -join ' '
+        if ($LASTEXITCODE -ne 0 -or $builtLine -notlike "*($($unpublishedCommit.Substring(0, 12)))*") {
+            throw "The vsift build reports '$builtLine', not the commit $($unpublishedCommit.Substring(0, 12)): build it again at HEAD"
+        }
+        Write-Step "vsift: $builtLine (unpublished build, not countable)"
+    }
     $env:CLAUDE_CODE_GIT_BASH_PATH = $configuration.gitBashPath
     $script:passEnvironment = @('--pass-env', 'CLAUDE_CODE_GIT_BASH_PATH')
     if ($Credential -eq 'ApiKey') {
@@ -317,6 +362,7 @@ function Initialize-Claude {
         $env:CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = '1'
         $script:passEnvironment += @('--pass-env', 'ANTHROPIC_API_KEY', '--pass-env', 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB')
     }
+    if ($UnpublishedBuild) { return }
     $script:proof = Join-Path $configuration.root ".installs\$Version.proof.json"
     if (-not (Test-Path -LiteralPath $script:proof)) {
         Write-Step "Installing vsift-cli@$Version from the registry into a fresh prefix"
@@ -333,13 +379,14 @@ function Initialize-Claude {
 }
 
 function Invoke-ClaudeRun {
-    $prepared = Invoke-Tool $harnessExe @(
-        'prepare', '--root', $root, '--scenario', $baseScenario,
-        '--install-proof', $script:proof, '--tools', 'registered', '--freeze', $P14Freeze,
+    $source = if ($UnpublishedBuild) { @('--vsift', $builtVsift) } else { @('--install-proof', $script:proof) }
+    $prepared = Invoke-Tool $harnessExe (@(
+        'prepare', '--root', $root, '--scenario', $baseScenario) + $source + @(
+        '--tools', 'registered', '--freeze', $P14Freeze,
         '--vsift-commit', $commit,
         '--ffmpeg', $configuration.ffmpeg, '--ffprobe', $configuration.ffprobe,
         '--whisper', $configuration.whisper, '--model', $configuration.model,
-        '--repository', $repository)
+        '--repository', $repository))
     if ($prepared.Code -ne 0) { throw "prepare failed: $($prepared.Output)" }
     $trialDirectory = ($prepared.Output[0] -replace '^prepared ', '').Trim()
     $trialId = Split-Path $trialDirectory -Leaf

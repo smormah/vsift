@@ -223,6 +223,20 @@ fn is_plain_folder(word: &str) -> bool {
 /// and the here-string at the first line that starts with `'@`, as the shells
 /// end them; only white space may follow.
 fn handoff_check_form(text: &str, dialect: Dialect) -> Option<Vec<String>> {
+    draft_form(text, dialect).map(|(argv, _)| argv)
+}
+
+/// The report a draft form hands to `vsift handoff check` or `handoff
+/// finish` on standard input: the lines between its first line and its
+/// closing line, joined by `\n`. `None` when `text` is not a draft form in
+/// `dialect` ([`handoff_check_form`]'s rule).
+#[must_use]
+pub fn handoff_draft(text: &str, dialect: Dialect) -> Option<String> {
+    draft_form(text, dialect).map(|(_, body)| body)
+}
+
+/// A draft form's arguments and the report it carries.
+fn draft_form(text: &str, dialect: Dialect) -> Option<(Vec<String>, String)> {
     let lines: Vec<&str> = text.trim().lines().collect();
     let (first, body) = lines.split_first()?;
     let (end, command) = match dialect {
@@ -239,7 +253,8 @@ fn handoff_check_form(text: &str, dialect: Dialect) -> Option<Vec<String>> {
     if !body[end + 1..].iter().all(|line| line.trim().is_empty()) {
         return None;
     }
-    handoff_check_argv(command)
+    let argv = handoff_check_argv(command)?;
+    Some((argv, body[..end].join("\n")))
 }
 
 /// Whether `text` is exactly a draft form of `vsift handoff check` that

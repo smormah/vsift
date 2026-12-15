@@ -107,6 +107,24 @@ impl McpCall {
         self.envelope.as_ref()?.get("error")?.get("code")?.as_str()
     }
 
+    /// Whether the client refused to run a call to a server tool, so the
+    /// server never answered: the client reported a denial, or the call ended
+    /// with no envelope and the client's text says it refused (Codex's
+    /// "MCP tool call requires approval, but approval policy is never" in the
+    /// `0.4.0-rc.2` pilot, run-c724ae9b). Neither the product nor, for an
+    /// allowed tool, the agent: the gates file it as
+    /// [`crate::gates::FailureClass::Client`].
+    #[must_use]
+    pub fn refused_by_client(&self) -> bool {
+        self.vsift_tool().is_some()
+            && self.envelope.is_none()
+            && (self.denied
+                || self
+                    .other_text
+                    .as_deref()
+                    .is_some_and(names_a_client_refusal))
+    }
+
     /// The envelope's `data`, or JSON null.
     #[must_use]
     pub fn data(&self) -> &Value {
@@ -147,6 +165,31 @@ pub struct McpStream {
 }
 
 const ANSWER_TEXT_CHARS: usize = 400;
+
+/// Words a client's own refusal of a tool call holds, lower case. A server
+/// answer always carries a v1 envelope, so these are read only where there
+/// is none.
+const CLIENT_REFUSAL_WORDS: [&str; 5] = [
+    "requires approval",
+    "approval policy",
+    "permission",
+    "declined",
+    "rejected",
+];
+
+/// Whether an answer's text (one without an envelope) is the client's own
+/// refusal to run the call.
+fn names_a_client_refusal(text: &str) -> bool {
+    let lowered = text.to_ascii_lowercase();
+    CLIENT_REFUSAL_WORDS
+        .iter()
+        .any(|words| lowered.contains(words))
+}
+
+/// The server name Codex gives its own MCP helpers
+/// (`codex/list_mcp_resources`, `codex/list_mcp_resource_templates`): the
+/// client's built-ins, not a server's tools. No configured server has it.
+pub const CODEX_OWN_SERVER: &str = "codex";
 
 /// Parses a raw stream; `times` holds each line's arrival time, if recorded.
 #[must_use]
@@ -354,6 +397,10 @@ fn codex_name(item: &Value) -> ToolName {
             let tool = item["tool"].as_str().unwrap_or_default();
             if server == SERVER_NAME {
                 ToolName::Vsift(tool.to_owned())
+            } else if server == CODEX_OWN_SERVER {
+                // The 0.4.0-rc.2 pilot (run-c724ae9b) filed these as a tool
+                // the catalogue lacks; they are the client's own helpers.
+                ToolName::BuiltIn(format!("{server}/{tool}"))
             } else {
                 ToolName::OtherServer(format!("{server}/{tool}"))
             }
@@ -431,7 +478,9 @@ fn parse_codex(log: &str, times: Option<&[u64]>) -> McpStream {
                 read_answer(&result["content"], result.get("structured_content"));
             call.envelope = envelope;
             call.images = images;
-            call.other_text = other.or_else(|| {
+            // A call the client never ran has no content at all: its own
+            // error message is the text (the refusal the gates look for).
+            call.other_text = other.filter(|text| !text.is_empty()).or_else(|| {
                 item["error"]["message"]
                     .as_str()
                     .map(|text| text.chars().take(ANSWER_TEXT_CHARS).collect())

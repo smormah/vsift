@@ -36,6 +36,7 @@ pub mod leak_check;
 pub mod optional;
 pub mod policy;
 pub mod prepare;
+pub mod readings;
 pub mod record;
 pub mod roots;
 pub mod run;

@@ -77,10 +77,13 @@ fn claude_code_gets_the_p14_arguments_and_then_only_the_server_file() -> TestRes
     assert_eq!(
         with[default.len()..],
         [
+            "--tools".to_owned(),
+            String::new(),
             "--mcp-config".to_owned(),
             config.to_string_lossy().into_owned()
         ]
     );
+    assert!(!default.iter().any(|argument| argument == "--tools"));
     assert!(default.contains(&"--strict-mcp-config".to_owned()));
     assert!(!default.iter().any(|argument| argument == "--mcp-config"));
     Ok(())
@@ -201,6 +204,12 @@ fn the_settings_allow_exactly_the_catalogue_without_the_ask_only_tools() -> Test
         assert!(denied.contains(&tool), "{tool} is not denied");
     }
     assert_eq!(settings["enableAllProjectMcpServers"], false);
+    // The 0.4.0-rc.2 trial: the comment claimed every built-in was denied,
+    // and ScheduleWakeup, on no list, ran. The settings now say what keeps
+    // the built-ins away (`--tools ""`), and claim no more.
+    let comment = settings["$comment"].as_str().ok_or("no $comment")?;
+    assert!(!comment.contains("Every built-in tool is denied"), "{comment}");
+    assert!(comment.contains("--tools"), "{comment}");
     Ok(())
 }
 
