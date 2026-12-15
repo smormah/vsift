@@ -70,7 +70,15 @@
     "range": null,
     "session_id": "ses_0123456789abcdef0123456789abcdef",
     "state": "complete",
-    "total_hits": 2
+    "total_hits": 2,
+    "total_hits_by_match": {
+      "all_terms": 0,
+      "inside_number": 0,
+      "inside_word": 0,
+      "part": 0,
+      "phrase": 2,
+      "word_start": 0
+    }
   },
   "error": null,
   "lifecycle": {

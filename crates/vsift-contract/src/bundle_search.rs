@@ -28,7 +28,7 @@ use crate::{
     CommandName, CoverageResponse, LifecycleResponse, OperationResponse, ResultView,
     ScreenTextHitPresentation, TranscriptSegmentData, sanitize_untrusted_text,
     screen_text::{CoverageData, ScreenTextHitData},
-    search::SearchQueryData,
+    search::{MatchCountsData, SearchQueryData},
     transcript::BriefTranscriptSegmentData,
     view::BRIEF_VIEW,
 };
@@ -376,6 +376,7 @@ pub struct BundleSearchData {
     query: SearchQueryData,
     hits: Vec<HitData>,
     total_hits: usize,
+    total_hits_by_match: MatchCountsData,
     next_cursor: Option<String>,
     bundles: CountsData,
     sessions: Vec<SessionData>,
@@ -410,6 +411,7 @@ impl BundleSearchData {
             query: SearchQueryData::new(query),
             hits,
             total_hits: outcome.total_hits,
+            total_hits_by_match: MatchCountsData(outcome.total_hits_by_match),
             next_cursor: more
                 .then(|| shown.checked_sub(1).and_then(|last| outcome.hits.get(last)))
                 .flatten()

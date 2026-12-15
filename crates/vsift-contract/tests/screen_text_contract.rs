@@ -28,9 +28,10 @@ use vsift_domain::{
     FrameDimensions, FrameRef, ImportedCue, MediaTime, PageLimit, ParsedTranscript, ProviderLabel,
     ReadTarget, ScreenText, ScreenTextCoverage, ScreenTextFrame, ScreenTextIndex,
     ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome, ScreenTextProfile, ScreenTextProvider,
-    ScreenTextScope, SearchQuery, SessionId, Sha256Hex, SidecarIdentity, SourceId, TextRegion,
-    TimeBase, TimeRange, TranscriptFormat, TranscriptOffset, TranscriptRevision,
-    TranscriptWarnings, VisualCandidateId, VisualCoverageGap, plan_reads, screen_text_occurrences,
+    ScreenTextScope, SearchMatchCounts, SearchQuery, SessionId, Sha256Hex, SidecarIdentity,
+    SourceId, TextRegion, TimeBase, TimeRange, TranscriptFormat, TranscriptOffset,
+    TranscriptRevision, TranscriptWarnings, VisualCandidateId, VisualCoverageGap, plan_reads,
+    screen_text_occurrences,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -446,6 +447,7 @@ fn search_with(
         index,
         hits,
         total_hits: occurrences.len(),
+        total_hits_by_match: SearchMatchCounts::of(occurrences.iter().map(|hit| hit.tier)),
         coverage: index.map_or_else(ScreenTextCoverage::default, |index| {
             plan().map_or_else(
                 |_| ScreenTextCoverage::default(),
@@ -535,6 +537,51 @@ fn a_search_first_page_cites_each_on_screen_hit_by_frame_time_and_region() -> Te
         &page.terminal["result"]["data"],
     )?;
     assert_eq!(page.terminal["result"]["data"]["screen_text"], *part);
+    Ok(())
+}
+
+/// ADR 0018's note of 2026-12-15: on-screen text is matched in part as the
+/// transcript is, and `total_hits_by_match` counts the occurrences by tier in
+/// the first page's member and in `ocr search`, adding up to `total_hits`.
+#[test]
+fn part_of_a_word_on_screen_is_found_and_counted_by_tier() -> TestResult {
+    let index = index(10)?;
+    let page = search("ialog", Some(&index), 20)?;
+    validate("search-data.schema.json", &page.json["data"])?;
+    let part = &page.json["data"]["screen_text"];
+    // The dialog held in place at 5 s and 6 s is one occurrence.
+    assert_eq!(part["total_hits"], 1);
+    assert_eq!(part["hits"][0]["match"], "inside_word");
+    assert_eq!(
+        part["total_hits_by_match"],
+        serde_json::json!({
+            "phrase": 0,
+            "all_terms": 0,
+            "part": 0,
+            "word_start": 0,
+            "inside_word": 1,
+            "inside_number": 0,
+        })
+    );
+    let mixed = ocr_search("r-17 sett", Some(&index), 20, None)?;
+    validate("ocr-search-data.schema.json", &mixed["data"])?;
+    let ocr = ocr_search("dia", Some(&index), 20, None)?;
+    validate("ocr-search-data.schema.json", &ocr["data"])?;
+    assert_eq!(ocr["data"]["total_hits_by_match"]["word_start"], 1);
+    for example in [&page.json["data"]["screen_text"], &ocr["data"]] {
+        let counted: u64 = example["total_hits_by_match"]
+            .as_object()
+            .ok_or("not an object")?
+            .values()
+            .filter_map(Value::as_u64)
+            .sum();
+        assert_eq!(Some(counted), example["total_hits"].as_u64());
+    }
+    let mut missing = ocr["data"].clone();
+    if let Some(counts) = missing["total_hits_by_match"].as_object_mut() {
+        counts.remove("inside_number");
+    }
+    assert!(!is_valid("ocr-search-data.schema.json", &missing)?);
     Ok(())
 }
 
@@ -758,6 +805,9 @@ fn ocr_search(
                     index,
                     hits,
                     total_hits: page.as_ref().map_or(0, |page| page.total_hits),
+                    total_hits_by_match: page
+                        .as_ref()
+                        .map_or_else(SearchMatchCounts::default, |page| page.total_hits_by_match),
                     coverage,
                     candidates_complete: index.is_some(),
                     period_micros: index.map(ScreenTextIndex::period_micros),

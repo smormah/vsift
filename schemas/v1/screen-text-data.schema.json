@@ -239,8 +239,8 @@
       "properties": {
         "line_id": { "type": "string", "pattern": "^stl_[a-z0-9]{16,64}$" },
         "match": {
-          "description": "phrase, all_terms or part (0.4.0), by the rule search applies to transcript segments.",
-          "enum": ["phrase", "all_terms", "part"]
+          "description": "phrase, all_terms, part (0.4.0), or since ADR 0018's note of 2026-12-15 word_start, inside_word or inside_number (part of a word, ranked after the whole-word tiers), by the rule search applies to transcript segments.",
+          "enum": ["phrase", "all_terms", "part", "word_start", "inside_word", "inside_number"]
         },
         "text": {
           "description": "The line as the engine read it on the first frame. Hidden characters are kept raw; quote display_text instead.",
@@ -285,11 +285,25 @@
         }
       }
     },
+    "total_hits_by_match": {
+      "description": "ADR 0018's note of 2026-12-15: total_hits counted by the tier each hit matched in, one member per match value, zeros included, adding up to total_hits. Count whole-word mentions from phrase, all_terms and part; word_start, inside_word and inside_number hits lie inside longer words. Members may be added within v1 as match gains values.",
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 0 },
+      "required": ["phrase", "all_terms", "part", "word_start", "inside_word", "inside_number"],
+      "properties": {
+        "phrase": { "type": "integer", "minimum": 0 },
+        "all_terms": { "type": "integer", "minimum": 0 },
+        "part": { "type": "integer", "minimum": 0 },
+        "word_start": { "type": "integer", "minimum": 0 },
+        "inside_word": { "type": "integer", "minimum": 0 },
+        "inside_number": { "type": "integer", "minimum": 0 }
+      }
+    },
     "search_part": {
-      "description": "The screen_text member of a search first page (0.3.0, ADR 0030): the query's occurrences in the session's screen-text index within the searched range, in rank order (phrase matches first, then all-terms matches, each by time), at most the page's limit, with total_hits counting them all. It is on the first page only, never on a page a cursor continues, and it does not change the envelope's status or coverage, which stay the transcript's. state: not_run before ocr has read the session (index is null, every count 0, period_us null and candidates_complete false: nothing about the screen is known); partial while coverage.pending or coverage.failed is not 0 or the candidates are not all known; complete when every planned frame is read or has none; unavailable when the session's screen-text index could not be read (see unavailable; index is null and every count 0, as for not_run). An index that cannot be read never fails the search. Absence of a hit is never evidence the text was not on screen: only the planned frames were read.",
+      "description": "The screen_text member of a search first page (0.3.0, ADR 0030): the query's occurrences in the session's screen-text index within the searched range, in rank order (by tier, as search ranks transcript segments, each by time), at most the page's limit, with total_hits counting them all and total_hits_by_match counting them by tier (ADR 0018's note of 2026-12-15). It is on the first page only, never on a page a cursor continues, and it does not change the envelope's status or coverage, which stay the transcript's. state: not_run before ocr has read the session (index is null, every count 0, period_us null and candidates_complete false: nothing about the screen is known); partial while coverage.pending or coverage.failed is not 0 or the candidates are not all known; complete when every planned frame is read or has none; unavailable when the session's screen-text index could not be read (see unavailable; index is null and every count 0, as for not_run). An index that cannot be read never fails the search. Absence of a hit is never evidence the text was not on screen: only the planned frames were read.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["state", "index", "hits", "total_hits", "coverage"],
+      "required": ["state", "index", "hits", "total_hits", "total_hits_by_match", "coverage"],
       "properties": {
         "state": { "enum": ["not_run", "partial", "complete", "unavailable"] },
         "unavailable": {
@@ -314,6 +328,7 @@
           "items": { "$ref": "#/$defs/hit" }
         },
         "total_hits": { "type": "integer", "minimum": 0 },
+        "total_hits_by_match": { "$ref": "#/$defs/total_hits_by_match" },
         "coverage": { "$ref": "#/$defs/coverage" }
       }
     }
