@@ -76,6 +76,7 @@ pub(crate) fn screen_text_part(part: &ScreenTextSearch) -> ScreenTextSearchPrese
             })
             .collect(),
         total_hits: part.total_hits(),
+        total_hits_by_match: part.total_hits_by_match(),
         coverage: part.coverage(),
         candidates_complete: part.candidates_complete(),
         period_micros: part.period_micros(),

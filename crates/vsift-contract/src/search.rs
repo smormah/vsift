@@ -14,10 +14,10 @@
 //! searched range has no transcript, the untranscribed gaps and the reasons.
 //! Such a result has status `partial` and still exits 0.
 
-use serde::Serialize;
+use serde::{Serialize, Serializer, ser::SerializeMap};
 use vsift_domain::{
-    SearchCoverage, SearchMatch, SearchQuery, SearchQueryRejection, SessionId, SpeakerRecord,
-    SpeakerTag, TimeAnchors, TimeRange, TranscriptRevision, TranscriptSegment,
+    SearchCoverage, SearchMatch, SearchMatchCounts, SearchQuery, SearchQueryRejection, SessionId,
+    SpeakerRecord, SpeakerTag, TimeAnchors, TimeRange, TranscriptRevision, TranscriptSegment,
 };
 
 use crate::{
@@ -177,6 +177,22 @@ impl SearchQueryData {
                 .collect(),
             speaker: None,
         }
+    }
+}
+
+/// `total_hits_by_match`: how many of an answer's `total_hits` matched in each
+/// tier, keyed by the `match` identifier, every tier in rank order, zeros
+/// included, so a reader can count whole-word hits apart from part-word ones.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct MatchCountsData(pub(crate) SearchMatchCounts);
+
+impl Serialize for MatchCountsData {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(SearchMatch::ALL.len()))?;
+        for (tier, count) in self.0.iter() {
+            map.serialize_entry(tier.identifier(), &count)?;
+        }
+        map.end()
     }
 }
 

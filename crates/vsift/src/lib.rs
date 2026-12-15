@@ -328,8 +328,8 @@ pub use vsift_domain::{
 pub use vsift_domain::{ClockId, ClockStatementError, GapId};
 /// Search values that appear in this API.
 pub use vsift_domain::{
-    CoverageBasis, MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_TERMS, SearchCoverage, SearchMatch,
-    SearchQuery, SearchQueryRejection,
+    CoverageBasis, MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_TERMS, MIN_PART_WORD_CHARS, SearchCoverage,
+    SearchMatch, SearchMatchCounts, SearchQuery, SearchQueryRejection,
 };
 /// The reviewed managed components (P13).
 pub use vsift_domain::{ManagedComponent, ManagedVersionKey, ManagedVersionKeyError};

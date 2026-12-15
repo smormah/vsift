@@ -91,6 +91,14 @@
       "index": null,
       "state": "unavailable",
       "total_hits": 0,
+      "total_hits_by_match": {
+        "all_terms": 0,
+        "inside_number": 0,
+        "inside_word": 0,
+        "part": 0,
+        "phrase": 0,
+        "word_start": 0
+      },
       "unavailable": {
         "index": "screen_text",
         "reason": "integrity_failure"

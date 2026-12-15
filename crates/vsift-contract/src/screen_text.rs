@@ -18,12 +18,14 @@ use serde::Serialize;
 use vsift_application::{ScreenTextStop, SessionStorageError};
 use vsift_domain::{
     FrameRef, MediaTime, ScreenTextCoverage, ScreenTextIndex, ScreenTextLine, SearchMatch,
-    SearchQuery, SessionId, TimeRange, VisualCandidateId, VisualCoverageGap,
+    SearchMatchCounts, SearchQuery, SessionId, TimeRange, VisualCandidateId, VisualCoverageGap,
 };
 
 use crate::{
     CommandName, ConfidenceResponse, CoverageResponse, LifecycleResponse, OperationResponse,
-    search::SearchQueryData, text::render_hidden_characters, transcript::RangeData,
+    search::{MatchCountsData, SearchQueryData},
+    text::render_hidden_characters,
+    transcript::RangeData,
 };
 
 /// Most candidate identities one hit lists: a frame is rarely the
@@ -300,6 +302,8 @@ pub struct ScreenTextSearchPresentation<'a> {
     pub hits: Vec<ScreenTextHitPresentation<'a>>,
     /// How many hits there are in all.
     pub total_hits: usize,
+    /// [`Self::total_hits`] by the tier each hit matched in.
+    pub total_hits_by_match: SearchMatchCounts,
     /// How much of the searched range's plan the index has read.
     pub coverage: ScreenTextCoverage,
     /// Whether every visual window of the range is analysed.
@@ -464,6 +468,7 @@ pub struct ScreenTextSearchData {
     index: Option<IndexData>,
     hits: Vec<ScreenTextHitData>,
     total_hits: usize,
+    total_hits_by_match: MatchCountsData,
     coverage: CoverageData,
 }
 
@@ -494,6 +499,7 @@ impl ScreenTextSearchData {
             index: part.index.map(IndexData::new),
             hits: part.hits.iter().map(ScreenTextHitData::new).collect(),
             total_hits: part.total_hits,
+            total_hits_by_match: MatchCountsData(part.total_hits_by_match),
             coverage,
         }
     }
@@ -537,6 +543,7 @@ pub struct ScreenTextSearchPageData {
     index: Option<IndexData>,
     hits: Vec<ScreenTextHitData>,
     total_hits: usize,
+    total_hits_by_match: MatchCountsData,
     next_cursor: Option<String>,
     coverage: CoverageData,
 }
@@ -554,6 +561,7 @@ impl ScreenTextSearchPageData {
             index: part.index,
             hits: part.hits,
             total_hits: part.total_hits,
+            total_hits_by_match: part.total_hits_by_match,
             next_cursor: page.next_cursor.map(str::to_owned),
             coverage: part.coverage,
         }
