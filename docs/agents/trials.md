@@ -1187,7 +1187,7 @@ Batches 2 and 3 of `0.4.0`, which run at the release tag, stay under Q2's freeze
 ### Story Q16's grader changes and freeze (`0.4.1`, 2026-12-15)
 
 **Story Q16 changes the grader on purpose, before the `0.4.1-rc.1` cut, after what the `0.4.0-rc.2` trials found**
-(the planner's rulings; no product code changes). Only the `grader` component moves: `GRADER_BEFORE` to `GRADER_AFTER`,
+(the planner's rulings; no product code changes). Only the `grader` component moves: `041f4360...` to `GRADER_AFTER`,
 and the whole-freeze digest Q14's `703a9b14...` to `WHOLE_AFTER` (`freeze write --commit FREEZE_COMMIT`; both batch files
 the same bytes, `CUT_FREEZE_SHA256` in `committed_freeze` with them). **The `0.4.1` candidate's batches run against this
 freeze.** Batch 3 against batch 1's freeze needs `-AllowGraderChange`, as before. What moved:

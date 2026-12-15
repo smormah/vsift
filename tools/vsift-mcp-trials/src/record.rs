@@ -289,7 +289,7 @@ pub fn grade(trial: &Path, counted: bool) -> Result<McpGrade, TrialError> {
 fn unpublished_because(manifest: &TrialManifest) -> Vec<String> {
     match &manifest.install {
         None => vec!["prepare was given a vsift executable, not an install proof".to_owned()],
-        Some(proof) => proof.evidence.not_published_because(),
+        Some(evidence) => evidence.not_published_because(),
     }
 }
 

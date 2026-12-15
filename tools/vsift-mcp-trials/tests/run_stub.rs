@@ -16,7 +16,7 @@ use common::{claude_stream, codex_stream, draft, passing_steps, refused, report,
 use serde_json::Value;
 use vsift_agent_trials::{
     error::write_json,
-    install::{InstallEvidence, InstallProof, InstallSourceKind, InstalledPackage, LauncherCheck},
+    install::{InstallEvidence, InstallSourceKind, InstalledPackage, LauncherCheck},
     layout::{PreparedState, SkillSource, ToolSource, TrialLayout, TrialManifest},
     roots::RootPolicy,
     run::{RunRequest, client_arguments},
@@ -46,8 +46,8 @@ struct Trial {
 }
 
 /// A published install of 0.1.0 as far as the harness can tell: the stand-in
-/// is the native executable the proof names.
-fn published(root: &Path) -> Result<InstallProof, Box<dyn Error>> {
+/// is the native executable the evidence names.
+fn published() -> Result<InstallEvidence, Box<dyn Error>> {
     let integrity = "sha512-0123".to_owned();
     let package = |name: &str| InstalledPackage {
         name: name.to_owned(),
@@ -57,34 +57,27 @@ fn published(root: &Path) -> Result<InstallProof, Box<dyn Error>> {
         integrity_registry: integrity.clone(),
     };
     let digest = file_digest(Path::new(STUB))?;
-    Ok(InstallProof {
-        evidence: InstallEvidence {
-            schema_version: 1,
-            source: InstallSourceKind::Registry,
-            registry: "https://registry.npmjs.org/".to_owned(),
-            version: "0.1.0".to_owned(),
-            platform: "test".to_owned(),
-            packages: vec![package("vsift-cli"), package("@vsift/test-x64")],
-            launcher: LauncherCheck {
-                package: "@vsift/test-x64".to_owned(),
-                recorded_sha256: digest.clone(),
-                actual_sha256: digest,
-                recorded_size: 1,
-                actual_size: 1,
-                matches: true,
-                version_exit_code: Some(0),
-                version_line: "vsift 0.1.0 (0123456789ab)".to_owned(),
-            },
-            node_version: "v24.21.0".to_owned(),
-            npm_version: "11.19.0".to_owned(),
-            ignore_scripts: true,
-            command_shims: vec!["vsift".to_owned()],
+    Ok(InstallEvidence {
+        schema_version: 1,
+        source: InstallSourceKind::Registry,
+        registry: "https://registry.npmjs.org/".to_owned(),
+        version: "0.1.0".to_owned(),
+        platform: "test".to_owned(),
+        packages: vec![package("vsift-cli"), package("@vsift/test-x64")],
+        launcher: LauncherCheck {
+            package: "@vsift/test-x64".to_owned(),
+            recorded_sha256: digest.clone(),
+            actual_sha256: digest,
+            recorded_size: 1,
+            actual_size: 1,
+            matches: true,
+            version_exit_code: Some(0),
+            version_line: "vsift 0.1.0 (0123456789ab)".to_owned(),
         },
-        prefix: root.join("prefix"),
-        package_root: root.join("package"),
-        native_executable: PathBuf::from(STUB),
-        node: root.join("node"),
-        client_path_directories: Vec::new(),
+        node_version: "v24.21.0".to_owned(),
+        npm_version: "11.19.0".to_owned(),
+        ignore_scripts: true,
+        command_shims: vec!["vsift".to_owned()],
     })
 }
 
@@ -149,7 +142,7 @@ impl Trial {
             holdout: false,
             skill_source: SkillSource::None,
             install: match build {
-                Build::Published => Some(published(&root)?),
+                Build::Published => Some(published()?),
                 Build::Unpublished => None,
             },
             install_prefix: None,
