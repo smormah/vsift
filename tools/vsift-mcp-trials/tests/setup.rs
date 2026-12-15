@@ -208,7 +208,10 @@ fn the_settings_allow_exactly_the_catalogue_without_the_ask_only_tools() -> Test
     // and ScheduleWakeup, on no list, ran. The settings now say what keeps
     // the built-ins away (`--tools ""`), and claim no more.
     let comment = settings["$comment"].as_str().ok_or("no $comment")?;
-    assert!(!comment.contains("Every built-in tool is denied"), "{comment}");
+    assert!(
+        !comment.contains("Every built-in tool is denied"),
+        "{comment}"
+    );
     assert!(comment.contains("--tools"), "{comment}");
     Ok(())
 }

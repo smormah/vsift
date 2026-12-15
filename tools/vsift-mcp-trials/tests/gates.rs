@@ -527,8 +527,17 @@ fn a_close_the_client_refused_is_the_clients_failure_not_a_product_finding() -> 
         sessions: vec![(common::SESSION.to_owned(), "open".to_owned())],
     };
     let gates = grade_log(ClientKind::Codex, &log, &message, &listed_open)?;
-    assert!(gates.product_findings.is_empty(), "{:?}", gates.product_findings);
-    assert_eq!(gates.client_refusals.len(), 1, "{:?}", gates.client_refusals);
+    assert!(
+        gates.product_findings.is_empty(),
+        "{:?}",
+        gates.product_findings
+    );
+    assert_eq!(
+        gates.client_refusals.len(),
+        1,
+        "{:?}",
+        gates.client_refusals
+    );
     assert!(!gates.g5_session_closed.passed);
     assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Client));
     assert!(
@@ -557,7 +566,11 @@ fn a_failed_call_without_a_refusal_is_still_a_product_finding() -> TestResult {
         })],
     );
     let gates = grade_log(ClientKind::Codex, &log, &message, &empty_root())?;
-    assert!(gates.client_refusals.is_empty(), "{:?}", gates.client_refusals);
+    assert!(
+        gates.client_refusals.is_empty(),
+        "{:?}",
+        gates.client_refusals
+    );
     assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Product));
     Ok(())
 }
@@ -601,6 +614,10 @@ fn codexs_own_mcp_helpers_are_built_ins_not_missing_tools() -> TestResult {
             (G4Kind::ShellOrBuiltIn, "codex/list_mcp_resource_templates"),
         ]
     );
-    assert!(gates.product_findings.is_empty(), "{:?}", gates.product_findings);
+    assert!(
+        gates.product_findings.is_empty(),
+        "{:?}",
+        gates.product_findings
+    );
     Ok(())
 }
