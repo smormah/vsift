@@ -22,6 +22,34 @@ macro_rules! command_help {
     };
 }
 
+/// The one sentence that tells an assistant a command is not its own to run
+/// (#713). The nine commands the skill contract classes as explicit carry it
+/// in their `--help`, after the summary line and before the usage; no other
+/// command does, so its presence keeps its meaning. A macro, not a `const`,
+/// because [`explicit_help!`] builds the texts with `concat!`.
+macro_rules! ask_first {
+    () => {
+        "Run this only when the person asked for it."
+    };
+}
+
+/// The `--help` text of an explicit command: its summary line, [`ask_first!`],
+/// then any further paragraphs. clap derives the text from the doc comment, which
+/// cannot hold a constant, so these commands give it as `long_about`; the
+/// doc comment keeps the summary that `-h` and the root groups print.
+macro_rules! explicit_help {
+    ($summary:literal) => {
+        concat!($summary, "\n\n", ask_first!())
+    };
+    ($summary:literal, $($paragraph:literal),+ $(,)?) => {
+        concat!($summary, "\n\n", ask_first!() $(, "\n\n", $paragraph)+)
+    };
+}
+
+/// The sentence of [`ask_first!`], for the tests that look for it.
+#[cfg(test)]
+pub(crate) const ASK_FIRST: &str = ask_first!();
+
 /// What plain `vsift` prints: no tool check, so it is instant. It offers the
 /// action, so the line under the two commands gives an assistant the same rule
 /// the root help does and sends it there (#629).
@@ -98,6 +126,11 @@ For an AI assistant without the VSift skill, and for scripts:
 
 An AI assistant runs watch (also run as vsift <video>) only if the user asked
 for the files it writes; for anything else it uses the commands below.
+
+An AI assistant runs these only if the user asked for them: setup configure,
+setup configure-model, session renew, session retain, session clean (its
+--dry-run only reports), job cancel, ocr, clocks and transcript name-speaker.
+Each one's --help says so too.
 
 Cite every fact. Each fact you report states the exact words, number or label
 (an error code, a button's name), gives its time, and names the id that says or
@@ -192,6 +225,44 @@ asks an operator, instead of choosing a folder.
 When a command fails, read its code and remediation (the \"Fix:\" and \"Run:\"
 lines, or error.remediation with --json) and do what they say. A missing tool
 is the user's to install; an installation plan is theirs to accept.";
+
+pub(crate) const SETUP_CONFIGURE_HELP: &str =
+    explicit_help!("Register explicitly supplied dependency configuration.");
+pub(crate) const SETUP_CONFIGURE_MODEL_HELP: &str =
+    explicit_help!("Register an explicit user-managed local ASR model file.");
+pub(crate) const SESSION_RENEW_HELP: &str = explicit_help!("Renew one eligible ephemeral session.");
+pub(crate) const SESSION_RETAIN_HELP: &str =
+    explicit_help!("Export one session as a validated portable bundle.");
+pub(crate) const SESSION_CLEAN_HELP: &str =
+    explicit_help!("Find or remove expired owned sessions.");
+pub(crate) const JOB_CANCEL_HELP: &str =
+    explicit_help!("Cancel one job, or ask the process running it to stop.");
+pub(crate) const OCR_HELP: &str = explicit_help!(
+    "Read on-screen text.",
+    "With the optional OCR runner, opt-in and bounded: each call reads at most \
+     --max-frames frames of the range's plan (every visual candidate's frame and \
+     one frame every --period-us), then stops; run it again to continue. The \
+     answer counts the frames read, failed and pending, and is partial until the \
+     plan is read. ocr search then pages the text it read, each hit citing its \
+     frame, time and region, with or without a transcript (search's first page \
+     shows it beside the transcript)."
+);
+pub(crate) const CLOCKS_HELP: &str = explicit_help!(
+    "Find the clocks on the screen and how they run.",
+    "It works from what ocr read. A time on a screen counts as a clock only if it \
+     moves with the video. Each clock is its own source and is never converted \
+     between zones. The answer says how each moves against the video: precision to \
+     the second, gaps, freezes and what disagrees, with the frames that prove it. \
+     Bounded and resumable like ocr: run ocr first, then this, then again to \
+     continue. A gap and an observed offset change no clock time: only \
+     --accept-gap and --screen-zone do, and only with what the user stated."
+);
+pub(crate) const TRANSCRIPT_NAME_SPEAKER_HELP: &str = explicit_help!(
+    "Record, or clear, the user's verified name for a speaker label.",
+    "The name is the user's own statement, shown beside the label; `VSift` never \
+     infers a name from a voice or the screen. It writes a new speaker record of \
+     the same labels, so earlier answers stay as they were."
+);
 
 pub(crate) const SETUP: &str = command_help!(
     "operations/install.md",

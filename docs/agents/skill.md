@@ -561,6 +561,20 @@ unknown, which the skill says. **Agents ran this text once, in batch 2 on `0.2.2
   **Untried:** the workflows, the plugin and the help's pointers by any agent until the cut
   ([L-242](../planning/known-limits.md#l-242)).
 
+## The change for 0.4.1: the help of the explicit commands says to ask first (#713, 2026-12-15)
+
+- **Without the skill.** Help text only. Each of the nine commands the skill classes as explicit
+  (`EXPLICIT` in `crates/vsift-cli/src/skill_contract.rs`) says "Run this only when the person asked for it."
+  in its `--help`, on the line after its summary and before the usage. The sentence has one home, in
+  the CLI help-text module, used by all nine; `ocr`'s "opt-in" stays beside it. The assistant's part of `vsift --help` names the
+  nine once, after its rule for `watch`. A test in the contract guard renders every command's help and fails if
+  an explicit command lacks the sentence or a free command carries it. The reason is an agent-trial finding on
+  `0.4.0-rc.2` (batch 3, cold): an agent read `vsift ocr --help`, took "opt-in" to mean "you may", and ran it
+  unasked ([L-291](../planning/known-limits.md), `release/0.4.x`).
+- **The skill does not change.** The `--limit` range and the help's examples are unchanged. The help is part of
+  the product under test, not the harness, so the trial freeze does not move.
+  **Untried:** no agent has read the sentence until batch 3 runs on the `0.4.1` candidate.
+
 ## The change for 0.3.0: the help says when an assistant may run `watch` (#629, 2026-11-27)
 
 - **Without the skill.** Help text only. Directly under `watch`, among the first lines of `-h` and `--help`:

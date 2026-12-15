@@ -136,6 +136,11 @@ For an AI assistant without the VSift skill, and for scripts:
 An AI assistant runs watch (also run as vsift <video>) only if the user asked
 for the files it writes; for anything else it uses the commands below.
 
+An AI assistant runs these only if the user asked for them: setup configure,
+setup configure-model, session renew, session retain, session clean (its
+--dry-run only reports), job cancel, ocr, clocks and transcript name-speaker.
+Each one's --help says so too.
+
 Cite every fact. Each fact you report states the exact words, number or label
 (an error code, a button's name), gives its time, and names the id that says or
 shows it: a transcript segment (tsg_...) for what was said, a frame or crop
@@ -694,7 +699,9 @@ Guide: https://github.com/smormah/vsift/blob/main/docs/operations/install.md
 Register explicitly supplied dependency configuration.
 
 ```text
-Register explicitly supplied dependency configuration
+Register explicitly supplied dependency configuration.
+
+Run this only when the person asked for it.
 
 Usage: vsift setup configure [OPTIONS] --executable <EXECUTABLE> <DEPENDENCY>
 
@@ -744,7 +751,9 @@ Guide: https://github.com/smormah/vsift/blob/main/docs/operations/install.md
 Register an explicit user-managed local ASR model file.
 
 ```text
-Register an explicit user-managed local ASR model file
+Register an explicit user-managed local ASR model file.
+
+Run this only when the person asked for it.
 
 Usage: vsift setup configure-model [OPTIONS] --file <FILE>
 
@@ -1169,6 +1178,8 @@ Record, or clear, the user's verified name for a speaker label.
 
 ```text
 Record, or clear, the user's verified name for a speaker label.
+
+Run this only when the person asked for it.
 
 The name is the user's own statement, shown beside the label; `VSift` never infers a name from a voice or the screen. It writes a new speaker record of the same labels, so earlier answers stay as they were.
 
@@ -1773,6 +1784,8 @@ Read on-screen text.
 ```text
 Read on-screen text.
 
+Run this only when the person asked for it.
+
 With the optional OCR runner, opt-in and bounded: each call reads at most --max-frames frames of the range's plan (every visual candidate's frame and one frame every --period-us), then stops; run it again to continue. The answer counts the frames read, failed and pending, and is partial until the plan is read. ocr search then pages the text it read, each hit citing its frame, time and region, with or without a transcript (search's first page shows it beside the transcript).
 
 Usage: vsift ocr [OPTIONS] <SESSION>
@@ -1906,6 +1919,8 @@ Find the clocks on the screen and how they run.
 
 ```text
 Find the clocks on the screen and how they run.
+
+Run this only when the person asked for it.
 
 It works from what ocr read. A time on a screen counts as a clock only if it moves with the video. Each clock is its own source and is never converted between zones. The answer says how each moves against the video: precision to the second, gaps, freezes and what disagrees, with the frames that prove it. Bounded and resumable like ocr: run ocr first, then this, then again to continue. A gap and an observed offset change no clock time: only --accept-gap and --screen-zone do, and only with what the user stated.
 
@@ -2154,7 +2169,9 @@ Guide: https://github.com/smormah/vsift/blob/main/docs/guide/concepts.md
 Renew one eligible ephemeral session.
 
 ```text
-Renew one eligible ephemeral session
+Renew one eligible ephemeral session.
+
+Run this only when the person asked for it.
 
 Usage: vsift session renew [OPTIONS] <SESSION>
 
@@ -2199,7 +2216,9 @@ Guide: https://github.com/smormah/vsift/blob/main/docs/guide/keep-and-share-evid
 Export one session as a validated portable bundle.
 
 ```text
-Export one session as a validated portable bundle
+Export one session as a validated portable bundle.
+
+Run this only when the person asked for it.
 
 Usage: vsift session retain [OPTIONS] --output <OUTPUT> <SESSION>
 
@@ -2250,7 +2269,9 @@ Guide: https://github.com/smormah/vsift/blob/main/docs/guide/keep-and-share-evid
 Find or remove expired owned sessions.
 
 ```text
-Find or remove expired owned sessions
+Find or remove expired owned sessions.
+
+Run this only when the person asked for it.
 
 Usage: vsift session clean [OPTIONS]
 
@@ -2623,7 +2644,9 @@ Guide: https://github.com/smormah/vsift/blob/main/docs/guide/investigate-a-recor
 Cancel one job, or ask the process running it to stop.
 
 ```text
-Cancel one job, or ask the process running it to stop
+Cancel one job, or ask the process running it to stop.
+
+Run this only when the person asked for it.
 
 Usage: vsift job cancel [OPTIONS] <JOB>
 
