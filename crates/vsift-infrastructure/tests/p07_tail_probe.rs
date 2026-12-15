@@ -22,6 +22,13 @@
 //! - **silent control:** the utterance ends 3.5 s before the recording's end,
 //!   and the rest is digital silence, where no fix may add words.
 //!
+//! The utterance is about 4.2 s long, so for the 6 s final chunk the silent
+//! control's utterance starts before the final chunk's window, and that chunk
+//! starts inside it: what the recogniser writes there is a cut-at-the-start,
+//! not only a silent tail. Every result records where its utterance lies
+//! (`utterance_from_us`, `utterance_to_us`) and whether it starts inside the
+//! final window, so the reading can set such clips apart.
+//!
 //! Each variant is built for a final chunk of 6.0, 12.0, 20.0, 27.5, 29.6 and
 //! 30.0 s (a recording of 25 s plus that, so the run has two chunks), in two
 //! containers: MP4 with AAC at 16 kHz and a millisecond video timescale, and
@@ -208,7 +215,8 @@ fn wav_duration_us(path: &Path) -> Probed<u64> {
 }
 
 /// Builds one clip: black video of `length_us` and the utterance placed so it
-/// ends where `variant` says, cut at the recording's end.
+/// ends where `variant` says, cut at the recording's end. Returns where the
+/// utterance starts, in whole milliseconds as the media tool delays it.
 fn build_clip(
     ffmpeg: &Path,
     utterance: &Path,
@@ -217,7 +225,7 @@ fn build_clip(
     variant: Variant,
     container: Container,
     clip: &Path,
-) -> Probed<()> {
+) -> Probed<u64> {
     let start_us = variant
         .utterance_end_us(length_us)
         .checked_sub(utterance_us)
@@ -266,7 +274,7 @@ fn build_clip(
     if !status.success() {
         return Err(format!("the media tool could not build {}", clip.display()).into());
     }
-    Ok(())
+    Ok(delay_ms * 1_000)
 }
 
 fn has_words(text: &str) -> bool {
@@ -322,7 +330,7 @@ async fn what_the_recogniser_writes_where_a_recording_stops_inside_speech() -> P
                     variant.label(),
                     container.label()
                 ));
-                build_clip(
+                let utterance_from_us = build_clip(
                     ffmpeg.path(),
                     &utterance,
                     utterance_us,
@@ -331,7 +339,14 @@ async fn what_the_recogniser_writes_where_a_recording_stops_inside_speech() -> P
                     container,
                     &clip,
                 )?;
-                built.push((final_us, length_us, variant, container, clip));
+                built.push((
+                    final_us,
+                    length_us,
+                    variant,
+                    container,
+                    clip,
+                    utterance_from_us,
+                ));
             }
         }
     }
@@ -349,7 +364,7 @@ async fn what_the_recogniser_writes_where_a_recording_stops_inside_speech() -> P
             ProcessWorkingDirectory::new(&workspace_path)?,
             ProcessCancellation::new(),
         );
-        for (final_us, length_us, variant, container, clip) in &built {
+        for (final_us, length_us, variant, container, clip, utterance_from_us) in &built {
             let bound = BoundSource::bind(SourceSnapshot::stage(
                 &store,
                 &session_id,
@@ -431,6 +446,10 @@ async fn what_the_recogniser_writes_where_a_recording_stops_inside_speech() -> P
                 "container": container.label(),
                 "source_end_us": source.range().end().as_micros(),
                 "chunk_window_start_us": last.window().start().as_micros(),
+                "utterance_from_us": utterance_from_us,
+                "utterance_to_us": utterance_from_us + utterance_us,
+                "utterance_starts_in_final_window":
+                    *utterance_from_us >= last.window().start().as_micros(),
                 "audio_from_us": audio.start().as_micros(),
                 "audio_to_us": audio.end().as_micros(),
                 "raw_segments": raw,

@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
       tail_probe:
-        description: 'Story Q19, P1: run only the synthetic tail probe (p07_tail_probe) on the Ubuntu leg, under base and small (488 MB, staged for it), and skip every other test step. It builds its clips on the runner from a committed utterance and reports times only. About 40-50 job-minutes.'
+        description: 'Story Q19, P1: run only the synthetic tail probe (p07_tail_probe), on the Ubuntu leg (the Windows leg checks out and skips every other step), under base and small (488 MB, staged for it), and skip every other test step. It builds its clips on the runner from a committed utterance and reports times only. About 40-50 job-minutes.'
         type: boolean
         default: false
   schedule:
@@ -39,6 +39,10 @@ jobs:
     timeout-minutes: ${{ inputs.larger_profiles && 240 || 120 }}
     strategy:
       fail-fast: false
+      # The matrix stays literal: the runner lint must read every job's
+      # runner (ADR 0025). The tail probe (story Q19, P1) runs on Ubuntu only,
+      # so on the Windows leg of its dispatch every step after the checkout
+      # is skipped, staging included.
       matrix:
         os:
           - ubuntu-24.04
@@ -51,9 +55,11 @@ jobs:
           persist-credentials: false
 
       - name: Test staging guardrails
+        if: ${{ !(inputs.tail_probe && matrix.os == 'windows-2025') }}
         run: python -m unittest discover -s tools -p test_p07_local_asr_tools.py
 
       - name: Stage pinned FFmpeg, whisper.cpp v1.9.5 and both pinned models
+        if: ${{ !(inputs.tail_probe && matrix.os == 'windows-2025') }}
         env:
           VSIFT_WHISPER_WINDOWS_TAG: ${{ inputs.vsift_whisper_windows_tag }}
           VSIFT_WHISPER_WINDOWS_ARCHIVE_SHA256: ${{ inputs.vsift_whisper_windows_archive_sha256 }}
@@ -61,6 +67,7 @@ jobs:
         run: python tools/p07_local_asr_tools.py "${{ runner.temp }}/vsift-p07-local-asr"
 
       - name: Show toolchain and host
+        if: ${{ !(inputs.tail_probe && matrix.os == 'windows-2025') }}
         run: |
           rustup show active-toolchain
           python -c "import platform, os; print(platform.platform(), platform.processor(), os.cpu_count())"
@@ -108,7 +115,7 @@ jobs:
         run: cargo test --release --locked -p vsift-infrastructure --test p07_tail_probe -- --ignored --nocapture
 
       - name: Upload reports
-        if: always()
+        if: ${{ always() && !(inputs.tail_probe && matrix.os == 'windows-2025') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: p07-local-asr-${{ matrix.os }}

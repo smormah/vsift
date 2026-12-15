@@ -1188,7 +1188,9 @@ above), **`outside_source`** (it starts before the video's start or at or after 
 v1 only as the other value lists are: a consumer that refuses unknown values must accept these four, and a later release
 may add one. Only chunks whose answer was used are listed: an `unusable` chunk is counted by `provider_chunks_rejected`,
 not broken down. A revision an earlier release recorded has the count alone. The list is bounded by the run's chunks and the
-four kinds (at most 4,096). It is stored as the record member `rejected_segments`
+four kinds (at most 4,096 entries, about 250 KB; a real run lists a handful). Like the rest of the revision block it is
+repeated on every page of `transcript get` and `search`, in every stream record and in `session show`, and the `brief` view
+does not shrink it. It is stored as the record member `rejected_segments`
 ([`bundle-transcript-record.schema.json`](../../schemas/v1/bundle-transcript-record.schema.json)), written only when there is
 any, so every other record is written exactly as before, and a release before this one reads a record that has it as
 damaged (`INTEGRITY_FAILURE`; L-044); a record whose breakdown does not add up to its count is damaged too. The readable

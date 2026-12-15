@@ -230,7 +230,7 @@ const SHORT_STRETCH_REMEDY: &str = "Nothing was committed. Try a slightly differ
 const fn refused_answer(error: ProviderOutputError) -> &'static str {
     match error {
         ProviderOutputError::TooManyRejectedSegments => {
-            "their segments were empty, ran backwards, started at or after the audio's end, ended beyond the 30-second window the recogniser works in, or lay outside the video"
+            "their segments were empty, ran backwards, started at or after the audio's end, ended beyond the 30-second window the recogniser works in, or started outside the video"
         }
         ProviderOutputError::OutOfOrderSegments => "their segments were not in time order",
         ProviderOutputError::InvalidTokenProbability => "their scores were not numbers from 0 to 1",
