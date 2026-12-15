@@ -123,27 +123,10 @@ pub(crate) enum Command {
     #[command(after_help = help_text::CHANGES)]
     Changes(ChangesArguments),
     /// Read on-screen text.
-    ///
-    /// With the optional OCR runner, opt-in and bounded: each call reads at most --max-frames frames of the
-    /// range's plan (every visual candidate's frame and one frame every
-    /// --period-us), then stops; run it again to continue. The answer counts the
-    /// frames read, failed and pending, and is partial until the plan is read.
-    /// ocr search then pages the text it read, each hit citing its frame, time
-    /// and region, with or without a transcript (search's first page shows it
-    /// beside the transcript).
-    #[command(after_help = help_text::OCR)]
+    #[command(long_about = help_text::OCR_HELP, after_help = help_text::OCR)]
     Ocr(OcrArguments),
     /// Find the clocks on the screen and how they run.
-    ///
-    /// It works from what ocr read. A time on a screen counts as a clock only
-    /// if it moves with the video.
-    /// Each clock is its own source and is never converted between zones. The
-    /// answer says how each moves against the video: precision to the second,
-    /// gaps, freezes and what disagrees, with the frames that prove it.
-    /// Bounded and resumable like ocr: run ocr first, then this, then again to
-    /// continue. A gap and an observed offset change no clock time: only
-    /// --accept-gap and --screen-zone do, and only with what the user stated.
-    #[command(after_help = help_text::CLOCKS)]
+    #[command(long_about = help_text::CLOCKS_HELP, after_help = help_text::CLOCKS)]
     Clocks(ClocksArguments),
     /// Get the exact frame at a moment.
     #[command(after_help = help_text::FRAME)]
@@ -303,10 +286,10 @@ pub(crate) enum SetupCommand {
     #[command(after_help = help_text::SETUP_ROLLBACK)]
     Rollback(SetupRollbackArguments),
     /// Register explicitly supplied dependency configuration.
-    #[command(after_help = help_text::SETUP_CONFIGURE)]
+    #[command(long_about = help_text::SETUP_CONFIGURE_HELP, after_help = help_text::SETUP_CONFIGURE)]
     Configure(SetupConfigureArguments),
     /// Register an explicit user-managed local ASR model file.
-    #[command(after_help = help_text::SETUP_CONFIGURE_MODEL)]
+    #[command(long_about = help_text::SETUP_CONFIGURE_MODEL_HELP, after_help = help_text::SETUP_CONFIGURE_MODEL)]
     ConfigureModel(SetupConfigureModelArguments),
 }
 
@@ -682,13 +665,13 @@ pub(crate) enum SessionCommand {
     #[command(after_help = help_text::SESSION_CLOSE)]
     Close(SessionIdentityArguments),
     /// Renew one eligible ephemeral session.
-    #[command(after_help = help_text::SESSION_RENEW)]
+    #[command(long_about = help_text::SESSION_RENEW_HELP, after_help = help_text::SESSION_RENEW)]
     Renew(SessionIdentityArguments),
     /// Export one session as a validated portable bundle.
-    #[command(after_help = help_text::SESSION_RETAIN)]
+    #[command(long_about = help_text::SESSION_RETAIN_HELP, after_help = help_text::SESSION_RETAIN)]
     Retain(SessionRetainArguments),
     /// Find or remove expired owned sessions.
-    #[command(after_help = help_text::SESSION_CLEAN)]
+    #[command(long_about = help_text::SESSION_CLEAN_HELP, after_help = help_text::SESSION_CLEAN)]
     Clean(SessionCleanArguments),
     /// Create a worker workspace at an explicit --session-root with an
     /// immutable operator policy.
@@ -851,11 +834,11 @@ pub(crate) enum TranscriptCommand {
     #[command(after_help = help_text::TRANSCRIPT_SPEAKERS)]
     Speakers(TranscriptSpeakersArguments),
     /// Record, or clear, the user's verified name for a speaker label.
-    ///
-    /// The name is the user's own statement, shown beside the label; `VSift` never
-    /// infers a name from a voice or the screen. It writes a new speaker record of
-    /// the same labels, so earlier answers stay as they were.
-    #[command(name = "name-speaker", after_help = help_text::TRANSCRIPT_NAME_SPEAKER)]
+    #[command(
+        name = "name-speaker",
+        long_about = help_text::TRANSCRIPT_NAME_SPEAKER_HELP,
+        after_help = help_text::TRANSCRIPT_NAME_SPEAKER
+    )]
     NameSpeaker(TranscriptNameSpeakerArguments),
 }
 
@@ -1698,7 +1681,7 @@ pub(crate) enum JobCommand {
     #[command(after_help = help_text::JOB_RESUME)]
     Resume(JobIdentityArguments),
     /// Cancel one job, or ask the process running it to stop.
-    #[command(after_help = help_text::JOB_CANCEL)]
+    #[command(long_about = help_text::JOB_CANCEL_HELP, after_help = help_text::JOB_CANCEL)]
     Cancel(JobIdentityArguments),
     /// Prepare a session as one job and follow it with job status: index its
     /// video for candidates, then transcribe it; in the background for a

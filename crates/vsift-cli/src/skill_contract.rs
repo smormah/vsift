@@ -23,6 +23,7 @@ use vsift::{FailureCode, OperationId};
 use vsift_contract::CommandName;
 
 use crate::command::{Cli, HostIsolationArgument};
+use crate::help_text;
 
 /// The eight states of the investigation procedure, in order. They are the
 /// only upper-case snake identifiers the skill may use besides failure codes.
@@ -1560,6 +1561,97 @@ fn policy_table_classifies_every_command_exactly_once() -> Result<(), String> {
             "explicit-class commands changed: {:?} (expected {EXPLICIT:?})",
             with(Class::Explicit)
         ));
+    }
+    problems.into_result()
+}
+
+/// Every command of the parser below the root, by its operation identifier
+/// (the path joined with `.`), with the help `--help` prints for it. Piped
+/// help is the text as written, so the lines are the ones an agent reads.
+fn long_help_by_identifier() -> BTreeMap<String, String> {
+    let root = Cli::command().term_width(0);
+    let mut found = BTreeMap::new();
+    let mut pending: Vec<(String, clap::Command)> = root
+        .get_subcommands()
+        .map(|command| (command.get_name().to_owned(), command.clone()))
+        .collect();
+    while let Some((identifier, mut command)) = pending.pop() {
+        pending.extend(
+            command
+                .get_subcommands()
+                .map(|child| (format!("{identifier}.{}", child.get_name()), child.clone())),
+        );
+        found.insert(identifier, command.render_long_help().to_string());
+    }
+    found
+}
+
+/// #713: an agent with only the help can run a command the skill reserves for
+/// the person's say-so, unless the command's own help says so. Every explicit
+/// command's `--help` carries the one sentence, right after its summary line
+/// and before the usage and the options; no other command carries it, so the
+/// line keeps its meaning. A command added to `EXPLICIT` without the sentence
+/// fails here.
+#[test]
+fn explicit_commands_say_in_their_help_to_run_them_only_when_asked() -> Result<(), String> {
+    let mut problems = Problems::default();
+    let helps = long_help_by_identifier();
+    for identifier in EXPLICIT {
+        let Some(help) = helps.get(identifier) else {
+            problems.add(format!("{identifier} is not a command of the parser"));
+            continue;
+        };
+        let lines: Vec<&str> = help.lines().collect();
+        let sentence = lines.iter().position(|line| *line == help_text::ASK_FIRST);
+        let usage = lines.iter().position(|line| line.starts_with("Usage:"));
+        match (sentence, usage) {
+            (Some(2), Some(usage)) if 2 < usage => {}
+            (sentence, usage) => problems.add(format!(
+                "{identifier}: the sentence is at line {sentence:?} and the usage at {usage:?}, \
+                 not right after the summary line:\n{help}"
+            )),
+        }
+        if help.matches(help_text::ASK_FIRST).count() != 1 {
+            problems.add(format!(
+                "{identifier}: the sentence is not there exactly once"
+            ));
+        }
+    }
+    // The assistant's part of `vsift --help` names them once, beside its rule
+    // for `watch`.
+    let guidance = help_text::TYPICAL_INVESTIGATION_HELP
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let named: BTreeSet<String> = guidance
+        .split_once("only if the user asked for them: ")
+        .and_then(|(_, rest)| rest.split_once(" Each one's"))
+        .map(|(list, _)| {
+            list.replace(" and ", ", ")
+                .replace(" (its --dry-run only reports)", "")
+        })
+        .map(|list| {
+            list.trim_end_matches('.')
+                .split(", ")
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    let explicit: BTreeSet<String> = EXPLICIT
+        .into_iter()
+        .map(|identifier| identifier.replace('.', " "))
+        .collect();
+    if named != explicit {
+        problems.add(format!(
+            "the assistant's part of vsift --help names {named:?}, not the explicit commands {explicit:?}"
+        ));
+    }
+    for (identifier, help) in &helps {
+        if !EXPLICIT.contains(&identifier.as_str()) && help.contains(help_text::ASK_FIRST) {
+            problems.add(format!(
+                "{identifier} is not an explicit command, yet its help says to run it only when asked"
+            ));
+        }
     }
     problems.into_result()
 }

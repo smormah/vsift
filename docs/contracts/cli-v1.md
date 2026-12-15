@@ -30,6 +30,14 @@ operator options an agent leaves out, and how to read a failure. All of it is he
 contract (P14 PR 7, #454); tests parse every command it names and hold each command to its examples
 and guide page.
 
+Since `0.4.1` (#713) the `--help` of each of the nine commands the skill reserves for the person's
+say-so (`setup configure`, `setup configure-model`, `session renew`, `session retain`,
+`session clean`, `job cancel`, `ocr`, `clocks` and `transcript name-speaker`) carries one sentence
+right after its summary line: "Run this only when the person asked for it." No other command carries
+it, and the assistant's part of `vsift --help` names the nine once, beside its rule for `watch`. A
+test in the skill contract guard holds the rendered help of every command to this. It is help text,
+not a JSON contract.
+
 Global output options are `--json` for one terminal JSON document and
 `--events jsonl` for a JSON Lines stream. They are mutually exclusive.
 `--session-root <absolute-dir>` explicitly selects a private disposable
