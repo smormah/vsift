@@ -373,6 +373,82 @@ mod search {
         Ok(())
     }
 
+    /// A line continues only a run the previous read frame held at its place,
+    /// each run at most once a frame, the lowest-numbered first: the rule the
+    /// bounded comparison keeps (ADR 0018's note of 2026-12-15). Part of a
+    /// number is found on screen too, in the last tier.
+    #[test]
+    fn a_line_continues_at_most_one_run_of_the_frame_before() -> TestResult {
+        let frames = vec![
+            read_frame(
+                30,
+                periodic(1),
+                vec![
+                    placed("stl_0000000000000001", "Invoice 4407", 20)?,
+                    placed("stl_0000000000000002", "Invoice 4407", 400)?,
+                ],
+            )?,
+            read_frame(
+                60,
+                periodic(2),
+                vec![
+                    placed("stl_0000000000000003", "Invoice 4407", 400)?,
+                    placed("stl_0000000000000004", "Invoice 4407", 20)?,
+                    placed("stl_0000000000000005", "Invoice 4407", 20)?,
+                ],
+            )?,
+            read_frame(
+                90,
+                periodic(3),
+                vec![placed("stl_0000000000000006", "Invoice 4407", 20)?],
+            )?,
+        ];
+        let built = index(frames, Vec::new())?;
+        let slice = search_screen_text(
+            &built,
+            &SearchQuery::parse("407")?,
+            None,
+            None,
+            PageLimit::DEFAULT,
+        );
+        let runs: Vec<(SearchMatch, u32, i64, u32, &str)> = slice
+            .hits
+            .iter()
+            .map(|hit| {
+                (
+                    hit.tier,
+                    hit.ordinal,
+                    hit.first.frame.pts,
+                    hit.frames,
+                    hit.line.id.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            runs,
+            vec![
+                (SearchMatch::InsideNumber, 1, 30, 3, "stl_0000000000000001"),
+                (SearchMatch::InsideNumber, 2, 30, 2, "stl_0000000000000002"),
+                (SearchMatch::InsideNumber, 3, 60, 1, "stl_0000000000000005"),
+            ]
+        );
+        let voice = search_screen_text(
+            &built,
+            &SearchQuery::parse("voice")?,
+            None,
+            None,
+            PageLimit::DEFAULT,
+        );
+        assert!(
+            voice
+                .hits
+                .iter()
+                .all(|hit| hit.tier == SearchMatch::InsideWord)
+        );
+        assert_eq!(voice.hits.len(), 3);
+        Ok(())
+    }
+
     #[test]
     fn hits_rank_by_tier_page_by_position_and_respect_the_window() -> TestResult {
         let frames = vec![

@@ -22,6 +22,7 @@ use crate::{
     TranscriptSegmentParts, TranscriptWarnings, plan_chunks,
 };
 
+mod part_word;
 mod repetition;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -236,7 +237,7 @@ fn queries_are_bounded_and_rejections_are_typed() {
 }
 
 #[test]
-fn phrases_match_consecutive_words_and_never_part_of_a_word() -> TestResult {
+fn phrases_match_consecutive_words_and_part_of_a_number_ranks_last() -> TestResult {
     let text = "Dialog R-17 is displayed now.";
     assert_eq!(query("R-17")?.classify(text), Some(SearchMatch::Phrase));
     assert_eq!(
@@ -251,8 +252,17 @@ fn phrases_match_consecutive_words_and_never_part_of_a_word() -> TestResult {
         query("AB 731")?.classify("Order AB-731."),
         Some(SearchMatch::Phrase)
     );
-    assert_eq!(query("407")?.classify("invoice 4407"), None);
-    assert_eq!(query("440")?.classify("invoice 4407"), None);
+    // Part of a number is found, but only in the last tier (ADR 0018's note
+    // of 2026-12-15): it is not the number.
+    assert_eq!(
+        query("407")?.classify("invoice 4407"),
+        Some(SearchMatch::InsideNumber)
+    );
+    assert_eq!(
+        query("440")?.classify("invoice 4407"),
+        Some(SearchMatch::InsideNumber)
+    );
+    // A one-character query word is never found inside a word.
     assert_eq!(query("r 1")?.classify(text), None);
     assert_eq!(
         query("seventeen")?.classify("R 17"),
@@ -286,11 +296,25 @@ fn all_terms_match_every_word_in_any_order() -> TestResult {
     assert_eq!(SearchMatch::Phrase.tier(), 1);
     assert_eq!(SearchMatch::AllTerms.tier(), 2);
     assert_eq!(SearchMatch::Part.tier(), 3);
+    assert_eq!(SearchMatch::WordStart.tier(), 4);
+    assert_eq!(SearchMatch::InsideWord.tier(), 5);
+    assert_eq!(SearchMatch::InsideNumber.tier(), 6);
     assert_eq!(SearchMatch::from_tier(0), None);
-    assert_eq!(SearchMatch::from_tier(4), None);
+    assert_eq!(SearchMatch::from_tier(7), None);
     for tier in SearchMatch::ALL {
         assert_eq!(SearchMatch::from_tier(tier.tier()), Some(tier));
+        assert_eq!(
+            SearchMatch::from_tier_key(&tier.tier().to_string()),
+            Some(tier)
+        );
     }
+    for key in ["", "0", "7", "01", "1 ", "+1", "١"] {
+        assert_eq!(SearchMatch::from_tier_key(key), None, "{key:?}");
+    }
+    assert_eq!(SearchMatch::ALL.last(), Some(&SearchMatch::LAST));
+    let mut sorted = SearchMatch::ALL;
+    sorted.sort_unstable();
+    assert_eq!(sorted, SearchMatch::ALL, "the rank order is the tier order");
     Ok(())
 }
 
@@ -388,8 +412,10 @@ fn part_of_a_hyphenated_identifier_is_found_in_the_third_tier() -> TestResult {
         ("zx-5", "ZX-5-B", Some(SearchMatch::Part)),
         ("zx 5", "ZX-5-B", Some(SearchMatch::Part)),
         ("error zx", "error ZX-5", Some(SearchMatch::Part)),
-        ("407", "invoice 4407", None),
-        ("zx", "ZX5", None),
+        // Since ADR 0018's note of 2026-12-15 (L-270 resolved): found in
+        // the part-word tiers, after every whole-word hit.
+        ("407", "invoice 4407", Some(SearchMatch::InsideNumber)),
+        ("zx", "ZX5", Some(SearchMatch::WordStart)),
         ("zx", "ZX_5", Some(SearchMatch::Phrase)),
     ];
     for (text_query, text, tier) in rows {
@@ -399,14 +425,18 @@ fn part_of_a_hyphenated_identifier_is_found_in_the_third_tier() -> TestResult {
             "{text_query} in {text}"
         );
     }
-    // A part is a whole hyphen-delimited piece: never a prefix or a substring.
+    // A part is a whole hyphen-delimited piece; a one-character query word
+    // is never found inside one, and part of a number ranks last.
     assert_eq!(query("z")?.classify("error ZX-5"), None);
     assert_eq!(query("4")?.classify("order 44-07"), None);
     assert_eq!(
         query("44")?.classify("order 44-07"),
         Some(SearchMatch::Part)
     );
-    assert_eq!(query("440")?.classify("invoice 4407-B"), None);
+    assert_eq!(
+        query("440")?.classify("invoice 4407-B"),
+        Some(SearchMatch::InsideNumber)
+    );
     // A part is normalised as a word is: a number word is its digits.
     assert_eq!(
         query("2")?.classify("thirty-two rows"),
@@ -1694,7 +1724,8 @@ proptest! {
         match search.classify(&text) {
             Some(SearchMatch::Part) => prop_assert!(in_parts || every),
             Some(SearchMatch::Phrase | SearchMatch::AllTerms) => {}
-            None => prop_assert!(!in_parts && !every),
+            Some(SearchMatch::WordStart | SearchMatch::InsideWord | SearchMatch::InsideNumber)
+            | None => prop_assert!(!in_parts && !every),
         }
     }
 

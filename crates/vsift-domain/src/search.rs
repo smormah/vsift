@@ -34,19 +34,37 @@
 //!
 //! # Matching and ranking
 //!
-//! A segment matches in one of three tiers, decided within that one segment:
+//! A segment matches in one of six tiers, decided within that one segment.
+//! The first three compare whole words:
 //!
 //! 1. **phrase:** the query words joined without spaces equal a run of
 //!    consecutive segment words joined without spaces, so `AB 731` finds
-//!    `AB-731` and `dialog r 17` finds `Dialog R-17`, while `407` never finds
-//!    `4407` (a word is never matched in part);
+//!    `AB-731` and `dialog r 17` finds `Dialog R-17`;
 //! 2. **all terms:** every query word equals some segment word, in any order;
 //! 3. **part** (0.4.0, ADR 0018's note of 2026-12-03): neither of those, but
 //!    one of them would hold if every hyphen-joined word were also read as its
 //!    parts, the words on either side of each joining hyphen. So `zx` finds
-//!    `ZX-5`, `409` finds `E-409` and `deploy eu` finds `deploy-eu-west`, and
-//!    rank after every whole-word hit. A part is always a whole
-//!    hyphen-delimited piece, so `407` still never finds `4407`.
+//!    `ZX-5`, `409` finds `E-409` and `deploy eu` finds `deploy-eu-west`.
+//!
+//! The last three find part of a word (ADR 0018's note of 2026-12-15). Each
+//! query word must be found in the segment, in any order; the tier is that of
+//! the query word found worst:
+//!
+//! 4. **word start:** every query word is a whole word or part, or begins a
+//!    word or a hyphen part (`inves` finds `investigation`, `gate` finds
+//!    `API-Gateway`);
+//! 5. **inside word:** every query word lies at least inside a word
+//!    (`gation` finds `investigation`, `409` finds `E409`);
+//! 6. **inside number:** every query word lies at least inside a word, and
+//!    one begins or ends strictly inside a run of digits, so `407` finds
+//!    `4407` and `127` finds `127.50`, labelled so and ranked last.
+//!
+//! These tiers compare **written** forms: the lowercased words before a number
+//! word becomes its digits or a decimal is trimmed, so `ten` finds `tenant`
+//! (whose canonical query word `10` never could). A run of digits holds the
+//! decimal point between two of them and ends at a joining hyphen. A query
+//! word of one character is matched only as a whole word or part, never as
+//! part of a word. Inside a tier there is no scoring: no adjacency, no count.
 //!
 //! A phrase that continues from one segment into the next is not found; each
 //! segment is matched alone. Hits are ranked by tier, then by segment start,
@@ -79,6 +97,11 @@ pub const MAX_SEARCH_QUERY_BYTES: usize = 256;
 
 /// Largest number of words a normalised query may have.
 pub const MAX_SEARCH_TERMS: usize = 16;
+
+/// Fewest characters a query word needs to be found as part of a word (tiers 4
+/// to 6), counted in `char`s so a two-character CJK word qualifies. One
+/// character would find nearly every segment, and a hit that says nothing.
+pub const MIN_PART_WORD_CHARS: usize = 2;
 
 /// Single-word number names and the digits they are compared as.
 const NUMBER_WORDS: [(&str, &str); 28] = [
@@ -132,6 +155,30 @@ pub fn normalise_search_parts(text: &str) -> Vec<String> {
     let mut words = Words::default();
     words.fill(text, Hyphen::Split);
     words.iter().map(str::to_owned).collect()
+}
+
+/// Returns the written words of `text`: one per [`normalise_search_text`]
+/// word, in the same order, but before a number word becomes its digits or a
+/// decimal is trimmed (`Twelve 125.00` is `twelve`, `125.00`). The part-word
+/// tiers ([`SearchMatch::WordStart`] and after) compare these, so `ten` finds
+/// `tenant`; they are published so a test or the fuzz harness can state the
+/// rule independently.
+#[must_use]
+pub fn normalise_search_written(text: &str) -> Vec<String> {
+    let mut words = Words::default();
+    words.fill(text, Hyphen::Join);
+    words.written().map(str::to_owned).collect()
+}
+
+/// Returns the written words of `text` with every hyphen-joined word read as
+/// its parts: one per [`normalise_search_parts`] word. The parts of one
+/// [`normalise_search_written`] word, joined without spaces, are that word, so
+/// each part after the first begins where a joining hyphen was.
+#[must_use]
+pub fn normalise_search_written_parts(text: &str) -> Vec<String> {
+    let mut words = Words::default();
+    words.fill(text, Hyphen::Split);
+    words.written().map(str::to_owned).collect()
 }
 
 /// Why a query was rejected before any transcript was read.
@@ -188,6 +235,7 @@ impl Error for SearchQueryRejection {}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SearchQuery {
     terms: Vec<String>,
+    written: Vec<String>,
     phrase: String,
 }
 
@@ -208,21 +256,47 @@ impl SearchQuery {
         if text.chars().any(char::is_control) {
             return Err(SearchQueryRejection::ControlCharacter);
         }
-        let terms = normalise_search_text(text);
+        let mut words = Words::default();
+        words.fill(text, Hyphen::Join);
+        let terms: Vec<String> = words.iter().map(str::to_owned).collect();
         if terms.is_empty() {
             return Err(SearchQueryRejection::Empty);
         }
         if terms.len() > MAX_SEARCH_TERMS {
             return Err(SearchQueryRejection::TooManyTerms);
         }
+        let written: Vec<String> = words.written().map(str::to_owned).collect();
         let phrase = terms.concat();
-        Ok(Self { terms, phrase })
+        Ok(Self {
+            terms,
+            written,
+            phrase,
+        })
     }
 
     /// The normalised query words, in query order.
     #[must_use]
     pub fn terms(&self) -> &[String] {
         &self.terms
+    }
+
+    /// The query words as written, in query order: lowercased and with joining
+    /// hyphens removed, but before a number word becomes its digits or a
+    /// decimal is trimmed (`Ten` is `ten`, `125.00` is `125.00`). The part-word
+    /// tiers compare these, so they have one per [`Self::terms`] word.
+    #[must_use]
+    pub fn written_terms(&self) -> &[String] {
+        &self.written
+    }
+
+    /// Whether a written word differs from its normalised one: the query holds
+    /// a number word or a decimal with trailing zeros. Two such queries with
+    /// the same [`Self::terms`] (`ten` and `10`) search differently, so a
+    /// cursor digest must tell them apart; every other query is identified by
+    /// its terms alone, as before part-word matching.
+    #[must_use]
+    pub fn written_form_differs(&self) -> bool {
+        self.written != self.terms
     }
 
     /// Classifies `text` against this query, or `None` when it does not match.
@@ -242,11 +316,33 @@ pub enum SearchMatch {
     /// Tier 3: the query matches as tier 1 or 2 would only once every
     /// hyphen-joined word is also read as its parts ([`normalise_search_parts`]).
     Part,
+    /// Tier 4: every query word is a whole word or part, or begins a word or a
+    /// hyphen part, without cutting into a run of digits (`inves` finds
+    /// `investigation`).
+    WordStart,
+    /// Tier 5: every query word is found at least inside a word, without
+    /// cutting into a run of digits (`gation` finds `investigation`).
+    InsideWord,
+    /// Tier 6: every query word is found at least inside a word, and one only
+    /// by beginning or ending strictly inside a run of digits (`407` finds
+    /// `4407`). The tail of an invoice number is worth finding, but it is not
+    /// the number, so it ranks last and says so.
+    InsideNumber,
 }
 
 impl SearchMatch {
     /// Every tier, in rank order.
-    pub const ALL: [Self; 3] = [Self::Phrase, Self::AllTerms, Self::Part];
+    pub const ALL: [Self; 6] = [
+        Self::Phrase,
+        Self::AllTerms,
+        Self::Part,
+        Self::WordStart,
+        Self::InsideWord,
+        Self::InsideNumber,
+    ];
+
+    /// The tier that ranks last.
+    pub const LAST: Self = Self::InsideNumber;
 
     /// Stable identifier written to a hit's `match` field.
     #[must_use]
@@ -255,6 +351,9 @@ impl SearchMatch {
             Self::Phrase => "phrase",
             Self::AllTerms => "all_terms",
             Self::Part => "part",
+            Self::WordStart => "word_start",
+            Self::InsideWord => "inside_word",
+            Self::InsideNumber => "inside_number",
         }
     }
 
@@ -265,6 +364,9 @@ impl SearchMatch {
             Self::Phrase => 1,
             Self::AllTerms => 2,
             Self::Part => 3,
+            Self::WordStart => 4,
+            Self::InsideWord => 5,
+            Self::InsideNumber => 6,
         }
     }
 
@@ -275,8 +377,82 @@ impl SearchMatch {
             1 => Some(Self::Phrase),
             2 => Some(Self::AllTerms),
             3 => Some(Self::Part),
+            4 => Some(Self::WordStart),
+            5 => Some(Self::InsideWord),
+            6 => Some(Self::InsideNumber),
             _ => None,
         }
+    }
+
+    /// The tier a cursor key's `<tier>` text names: one canonical digit of a
+    /// known tier, so `01` or `7` is refused rather than read as another tier.
+    #[must_use]
+    pub fn from_tier_key(key: &str) -> Option<Self> {
+        match key.as_bytes() {
+            [digit @ b'1'..=b'9'] => Self::from_tier(digit - b'0'),
+            _ => None,
+        }
+    }
+}
+
+/// How many hits of a search matched in each tier: the `total_hits_by_match`
+/// of an answer that counts its hits.
+///
+/// An answer's `total_hits` mixes tiers, so a reader that reports "40
+/// mentions" when 38 lie inside longer words would overstate what was said;
+/// these counts let it report only the whole-word ones. Counting costs nothing
+/// more, because every hit is already classified.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct SearchMatchCounts {
+    counts: [usize; SearchMatch::ALL.len()],
+}
+
+impl SearchMatchCounts {
+    /// No hits in any tier.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self {
+            counts: [0; SearchMatch::ALL.len()],
+        }
+    }
+
+    /// Counts one more hit in `tier`.
+    pub fn add(&mut self, tier: SearchMatch) {
+        if let Some(count) = self.counts.get_mut(usize::from(tier.tier() - 1)) {
+            *count = count.saturating_add(1);
+        }
+    }
+
+    /// The counts of `tiers`, one hit each.
+    #[must_use]
+    pub fn of(tiers: impl IntoIterator<Item = SearchMatch>) -> Self {
+        let mut counts = Self::default();
+        for tier in tiers {
+            counts.add(tier);
+        }
+        counts
+    }
+
+    /// How many hits matched in `tier`.
+    #[must_use]
+    pub fn get(&self, tier: SearchMatch) -> usize {
+        self.counts
+            .get(usize::from(tier.tier() - 1))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Every tier and its count, in rank order, zeros included.
+    pub fn iter(&self) -> impl Iterator<Item = (SearchMatch, usize)> + '_ {
+        SearchMatch::ALL
+            .into_iter()
+            .map(|tier| (tier, self.get(tier)))
+    }
+
+    /// The hits of every tier together.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        self.counts.iter().copied().fold(0, usize::saturating_add)
     }
 }
 
@@ -383,11 +559,12 @@ pub fn search_revision_among<'a>(
     let mut matcher = Matcher::new(query);
     // Hits rank by (tier, ordinal) and a revision's ordinals follow start
     // order, so a continuation in the last tier skips every segment up to its
-    // own, and the page is decided once the tier the page starts in holds
-    // `wanted` hits: every later segment ranks after them.
+    // own (in any earlier tier a later segment may still rank after it), and
+    // the page is decided once the tier the page starts in holds `wanted`
+    // hits: every later segment ranks after them.
     let first_tier = after.map_or(SearchMatch::Phrase, SearchPosition::tier);
     let skip = match after {
-        Some(position) if position.tier() == SearchMatch::Part => {
+        Some(position) if position.tier() == SearchMatch::LAST => {
             usize::try_from(position.ordinal()).unwrap_or(usize::MAX)
         }
         _ => 0,
@@ -455,14 +632,14 @@ fn in_window<'a>(
 }
 
 /// Classifies texts against one query, reusing its word buffers.
-struct Matcher<'q> {
+pub(crate) struct Matcher<'q> {
     query: &'q SearchQuery,
     words: Words,
     parts: Words,
 }
 
 impl<'q> Matcher<'q> {
-    fn new(query: &'q SearchQuery) -> Self {
+    pub(crate) fn new(query: &'q SearchQuery) -> Self {
         Self {
             query,
             words: Words::default(),
@@ -470,7 +647,7 @@ impl<'q> Matcher<'q> {
         }
     }
 
-    fn classify(&mut self, text: &str) -> Option<SearchMatch> {
+    pub(crate) fn classify(&mut self, text: &str) -> Option<SearchMatch> {
         let joined = self.words.fill(text, Hyphen::Join);
         if contains_phrase(&self.words, &self.query.phrase) {
             return Some(SearchMatch::Phrase);
@@ -482,17 +659,44 @@ impl<'q> Matcher<'q> {
         {
             return Some(SearchMatch::AllTerms);
         }
-        if !joined {
-            // Without a joining hyphen the parts are the words: no third tier.
-            return None;
+        // Without a joining hyphen the parts are the words: no third tier, and
+        // the parts buffer still holds an earlier text, so it is not read.
+        if joined {
+            self.parts.fill(text, Hyphen::Split);
+            let part = contains_phrase(&self.parts, &self.query.phrase)
+                || terms.iter().all(|term| self.is_whole(term, joined));
+            if part {
+                return Some(SearchMatch::Part);
+            }
         }
-        self.parts.fill(text, Hyphen::Split);
-        let part = contains_phrase(&self.parts, &self.query.phrase)
-            || terms.iter().all(|term| {
-                self.words.iter().any(|word| word == term)
-                    || self.parts.iter().any(|part| part == term)
-            });
-        part.then_some(SearchMatch::Part)
+        self.classify_part_word(joined)
+    }
+
+    /// Whether `term` (a normalised query word) is a whole word of the text,
+    /// or one of its parts when a hyphen joined two words.
+    fn is_whole(&self, term: &str, joined: bool) -> bool {
+        self.words.iter().any(|word| word == term)
+            || (joined && self.parts.iter().any(|part| part == term))
+    }
+
+    /// Tiers 4 to 6, once the whole-word tiers have failed: the tier of the
+    /// query word found worst, or `None` when one is not found at all.
+    ///
+    /// The query words are tried in order and the first one not found ends
+    /// the work, so a miss costs at most one scan of the text per query word.
+    fn classify_part_word(&self, joined: bool) -> Option<SearchMatch> {
+        let mut worst = SearchMatch::WordStart;
+        for (term, written) in self.query.terms.iter().zip(&self.query.written) {
+            let found = if self.is_whole(term, joined) {
+                SearchMatch::WordStart
+            } else if written.chars().nth(MIN_PART_WORD_CHARS - 1).is_none() {
+                return None;
+            } else {
+                self.words.find_in_written(written)?
+            };
+            worst = worst.max(found);
+        }
+        Some(worst)
     }
 }
 
@@ -531,7 +735,12 @@ enum Hyphen {
 #[derive(Debug, Default)]
 struct Words {
     lowered: Vec<char>,
+    /// The written text: lowercased, every separator a space, joining hyphens
+    /// and thousands commas removed, number words and decimals as written.
     spaced: String,
+    /// Byte offsets in `spaced` where a joining hyphen was removed, ascending:
+    /// each begins a hyphen part.
+    joins: Vec<usize>,
     text: String,
     bounds: Vec<(usize, usize)>,
 }
@@ -546,6 +755,7 @@ impl Words {
         self.lowered
             .extend(source.chars().flat_map(char::to_lowercase));
         self.spaced.clear();
+        self.joins.clear();
         for (index, &character) in self.lowered.iter().enumerate() {
             let before = index.checked_sub(1).and_then(|at| self.lowered.get(at));
             let after = self.lowered.get(index + 1);
@@ -556,6 +766,7 @@ impl Words {
                 ',' if digit(before) && thousands_group_follows(&self.lowered, index) => {}
                 '-' if hyphen == Hyphen::Join && alphanumeric(before) && alphanumeric(after) => {
                     joined = true;
+                    self.joins.push(self.spaced.len());
                 }
                 '.' if digit(before) && digit(after) => self.spaced.push('.'),
                 other if other.is_alphanumeric() => self.spaced.push(other),
@@ -580,6 +791,60 @@ impl Words {
         self.bounds
             .iter()
             .filter_map(|&(start, end)| self.text.get(start..end))
+    }
+
+    /// The written words, one per normalised word and in the same order.
+    fn written(&self) -> impl Iterator<Item = &str> {
+        self.spaced.split_whitespace()
+    }
+
+    /// The best part-word tier in which the written query word `word` occurs
+    /// in the written text, or `None` when it does not occur.
+    ///
+    /// Every occurrence is tried, overlapping ones too, until one begins a
+    /// word: an occurrence that cuts into a run of digits does not hide a
+    /// later one that does not (`1x1` in `21x1x1`). A written word holds no
+    /// space, so an occurrence never spans two words. The work is bounded by
+    /// the text's bytes times the occurrences tried, each a substring search.
+    fn find_in_written(&self, word: &str) -> Option<SearchMatch> {
+        let step = word.chars().next().map_or(1, char::len_utf8);
+        let mut best: Option<SearchMatch> = None;
+        let mut from = 0;
+        while let Some(found) = self.spaced.get(from..).and_then(|rest| rest.find(word)) {
+            let start = from + found;
+            let tier = self.occurrence_tier(start, start + word.len());
+            best = Some(best.map_or(tier, |best| best.min(tier)));
+            if tier == SearchMatch::WordStart {
+                break;
+            }
+            from = start + step;
+        }
+        best
+    }
+
+    /// The tier of one occurrence at bytes `start..end` of the written text.
+    ///
+    /// A run of digits is ASCII digits and the decimal points between them (a
+    /// point is kept in the written text only there); a joining hyphen ends
+    /// it, so `409` in `E-409` begins a part and `4` in `4-407` is whole.
+    fn occurrence_tier(&self, start: usize, end: usize) -> SearchMatch {
+        let text = self.spaced.as_bytes();
+        let begins_part = |at: usize| self.joins.binary_search(&at).is_ok();
+        let in_run = |at: usize| {
+            text.get(at)
+                .is_some_and(|byte| byte.is_ascii_digit() || *byte == b'.')
+        };
+        let cuts_run = |at: usize| {
+            at.checked_sub(1)
+                .is_some_and(|before| in_run(before) && in_run(at) && !begins_part(at))
+        };
+        if cuts_run(start) || cuts_run(end) {
+            SearchMatch::InsideNumber
+        } else if start == 0 || text.get(start - 1) == Some(&b' ') || begins_part(start) {
+            SearchMatch::WordStart
+        } else {
+            SearchMatch::InsideWord
+        }
     }
 }
 
