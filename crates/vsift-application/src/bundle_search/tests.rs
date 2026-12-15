@@ -373,6 +373,84 @@ fn pages_neither_repeat_nor_skip() -> TestResult {
     Ok(())
 }
 
+/// Part-word hits (ADR 0018's note of 2026-12-15) rank after every whole-word
+/// hit of every bundle, tier by tier, are counted by tier on every page, and
+/// page on through cursors in the new tiers.
+#[test]
+fn part_word_hits_rank_after_whole_words_across_bundles_and_are_counted() -> TestResult {
+    let mut first = held("a", 'a', &["invoice 4407", "refund 407"])?;
+    first.screen_text = Ok(Some(index(&["code x407", "nothing"])?));
+    let fixture = Fixture::new(vec![first, held("b", 'b', &["batch 407b", "E-407 again"])?]);
+    let whole = fixture.search("407", 100, None)??;
+    assert_eq!(
+        texts(&whole),
+        [
+            "a: refund 407",
+            "b: E-407 again",
+            "b: batch 407b",
+            "a: screen code x407",
+            "a: invoice 4407",
+        ]
+    );
+    let tiers: Vec<SearchMatch> = whole.hits.iter().map(|hit| hit.position.tier()).collect();
+    assert_eq!(
+        tiers,
+        [
+            SearchMatch::Phrase,
+            SearchMatch::Part,
+            SearchMatch::WordStart,
+            SearchMatch::InsideWord,
+            SearchMatch::InsideNumber,
+        ]
+    );
+    assert_eq!(whole.total_hits, 5);
+    for tier in tiers {
+        assert_eq!(whole.total_hits_by_match.get(tier), 1, "{tier:?}");
+    }
+    assert_eq!(whole.total_hits_by_match.get(SearchMatch::AllTerms), 0);
+    let mut seen = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let page = fixture.search("407", 1, cursor.as_deref())??;
+        assert_eq!(page.total_hits_by_match, whole.total_hits_by_match);
+        seen.extend(texts(&page));
+        if !page.has_more {
+            break;
+        }
+        cursor = Some(page.hits.last().ok_or("no hit")?.continuation.clone());
+    }
+    assert_eq!(seen, texts(&whole));
+    Ok(())
+}
+
+/// A query whose written form equals its normalised one keeps the digest it
+/// had before part-word matching; `ten` and `10` no longer share one.
+#[test]
+fn a_plain_query_keeps_its_bundle_digest() -> TestResult {
+    let manifests = ["a".repeat(64), "b".repeat(64)];
+    for kept in ["alpha", "refund limit", "E-407"] {
+        let query = SearchQuery::parse(kept)?;
+        let mut material = format!(
+            "vsift.bundle-search.v1\n2\n{}\n{}",
+            manifests[0], manifests[1]
+        );
+        for term in query.terms() {
+            material.push('\n');
+            material.push_str(term);
+        }
+        assert_eq!(
+            super::bundle_search_digest(&manifests, &query)?.as_str(),
+            crate::transcript::sha256_hex(material.as_bytes()),
+            "{kept}"
+        );
+    }
+    assert_ne!(
+        super::bundle_search_digest(&manifests, &SearchQuery::parse("ten")?)?,
+        super::bundle_search_digest(&manifests, &SearchQuery::parse("10")?)?
+    );
+    Ok(())
+}
+
 /// Any change to the set of bundles rejects a cursor rather than restarting:
 /// another bundle, one fewer, and another query.
 #[test]

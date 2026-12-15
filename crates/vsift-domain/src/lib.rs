@@ -131,10 +131,11 @@ pub use screen_text::{
 };
 pub use search::{
     BundleHitKey, BundleHitKind, BundleHitPosition, CoverageBasis, MAX_SEARCH_QUERY_BYTES,
-    MAX_SEARCH_TERMS, ScreenTextOccurrence, ScreenTextSlice, SearchCoverage, SearchHit,
-    SearchMatch, SearchPosition, SearchQuery, SearchQueryRejection, SearchSlice,
-    normalise_search_parts, normalise_search_text, rank_bundle_hits, screen_text_occurrences,
-    search_hits, search_revision, search_revision_among, search_screen_text,
+    MAX_SEARCH_TERMS, MIN_PART_WORD_CHARS, ScreenTextOccurrence, ScreenTextSlice, SearchCoverage,
+    SearchHit, SearchMatch, SearchMatchCounts, SearchPosition, SearchQuery, SearchQueryRejection,
+    SearchSlice, normalise_search_parts, normalise_search_text, normalise_search_written,
+    normalise_search_written_parts, rank_bundle_hits, screen_text_occurrences, search_hits,
+    search_revision, search_revision_among, search_screen_text,
 };
 pub use session::{
     MAX_TRANSCRIPT_PARTS, SessionArtifactKind, SessionLifetime, SessionLifetimePolicy,

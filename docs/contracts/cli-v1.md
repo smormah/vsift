@@ -2027,15 +2027,38 @@ found). A query stays literal: one
 written in notation, such as `<U+202E>`, is the words `u` and `202e` and never
 matches a hidden character. A segment matches as a `phrase` when the query words
 joined without spaces equal consecutive segment words joined without spaces (`AB 731`
-finds `AB-731`, `dialog r 17` finds `Dialog R-17`, `407` never finds `4407`), or by
+finds `AB-731`, `dialog r 17` finds `Dialog R-17`; as a phrase `407` never finds `4407`), or by
 `all_terms` when every query word is one of its words. **Since `0.4.0`** a segment that matches
 neither matches as `part` when one of them would hold once every hyphen-joined word is also read as
 its parts, the words on either side of each joining hyphen: `zx` and `5` find `ZX-5`, `409` finds
 `E-409`, `deploy eu` finds `deploy-eu-west`. A part is a whole hyphen-delimited piece, so `407` still
-never finds `4407`, and a run written without a hyphen (`ZX5`) has no parts (known limit
-[L-270](../planning/known-limits.md#l-270); ADR 0018's note of 2026-12-03). A phrase that continues
-into the next segment is not found. Hits are ranked `phrase`, then `all_terms`, then `part`, then by
-segment start. A query
+never finds `4407` as a part, and a run written without a hyphen (`ZX5`) has no parts (ADR 0018's
+note of 2026-12-03). A phrase that continues into the next segment is not found.
+
+**Part of a word (changed behaviour; ADR 0018's note of 2026-12-15).** A segment that matches in
+none of those tiers is then searched for part of a word, in three more tiers. They compare the words
+**as written**: lowercased, with joining hyphens and thousands commas removed, but before a number word
+becomes its digits or a decimal is trimmed, so `ten` finds `tenant` and `twel` finds `twelve`. Every
+query word must be found in the segment, in any order, and the hit takes the tier of the query word
+found worst: `word_start` when each is a whole word or part, or begins a word or a hyphen part
+(`inves` finds `investigation`, `gate` finds `API-Gateway`, `zx` finds `ZX5`); `inside_word` when each
+lies at least inside a word (`gation` finds `investigation`, `409` finds `E409`, `ai` finds `email`);
+`inside_number` when one only begins or ends strictly inside a run of digits (`407` finds `4407`,
+`127` finds `127.50`, `e40` finds `E409`), where a run of digits holds the decimal point between two
+digits and ends at a joining hyphen. A query word of one character is matched only as a whole word
+or part, never inside a word. Two query words may lie in one text word (`inves tig` finds
+`investigation`), as `all_terms` already allows. Within a tier there is no scoring. **A query that found
+nothing before may now return hits, and a query that found hits may return more, after them.** A
+`word_start`, `inside_word` or `inside_number` hit is not the word typed: read `match`, and quote the
+segment's own word.
+
+Hits are ranked `phrase`, then `all_terms`, then `part`, then `word_start`, `inside_word` and
+`inside_number`, then by segment start, so in a ranked answer every whole-word hit comes before any
+part-word hit and **an exact-only reader stops at the first hit whose `match` is a part-word tier**.
+There is no flag for whole words only. `search --since` returns hits in start order, not rank
+order (ADR 0033), so a part-word hit can come before a whole-word one there, and a page can hold
+part-word hits only: a reader that wants whole words keeps the hits whose `match` is `phrase`,
+`all_terms` or `part`. A query
 is at most 256 bytes and 1 to 16 words; an empty query, a longer one, more words or a
 control character (tab and newline included) is `INVALID_ARGUMENT` with one fixed
 remediation `The search query was rejected (<reason>). ...`, where `<reason>` is `empty`,
@@ -2047,7 +2070,8 @@ searched `revision` summary, `query.terms` (the normalised words), `range` (null
 the whole revision), `items`, `hits`, `next_cursor` and `transcript_coverage`. `items`
 are the matching segments as published transcript evidence records, exactly as
 `transcript get` returns them, in rank order; `hits` lists each item's `segment_id`
-and `match` (`phrase`, `all_terms` or, since `0.4.0`, `part`) in the same order. 20 hits per
+and `match` (`phrase`, `all_terms`, since `0.4.0` `part`, and since ADR 0018's note of
+2026-12-15 `word_start`, `inside_word` or `inside_number`) in the same order. 20 hits per
 page by default, 1 to 100 with `--limit`. **`match` may gain values within v1** (the maintainer's
 decision of 3 Dec 2026, beside D3 below; `part` is the first, in `0.4.0`, here and in `ocr search`,
 `search`'s `screen_text` member and `bundle search`): a reader must not treat it as a closed list, and
@@ -2091,9 +2115,14 @@ same fixed warning as a read's, and each hit inside it carries `repetition_suspe
 
 **Paging.** Pass `next_cursor` back with the same session, query (any spelling that
 normalises to the same words), range and revision. It is bound to the revision, the
-normalised query and range, the rank position of the page's last hit and the session
-expiry when it was issued; any other use is `INVALID_ARGUMENT`. Pages never repeat or
-skip a hit.
+normalised query and range, the rank position of the page's last hit (`<tier>-<ordinal>`, tier `1` to
+`6`) and the session expiry when it was issued; any other use is `INVALID_ARGUMENT`. Pages never
+repeat or skip a hit. **Since ADR 0018's note of 2026-12-15** a query whose written words differ from
+its normalised ones (it holds a number word, such as `ten`, or a decimal with trailing zeros, such as
+`125.00`) is bound to its written words too, because `ten` finds `tenant` and `10` does not: such a
+query no longer shares cursors with its digits, and a cursor issued for it by an earlier release is
+refused with the cursor's `INVALID_ARGUMENT`. Run the search again without `--cursor`. Every other
+query keeps its cursors across the upgrade.
 
 **Evidence stream.** `search --events jsonl` writes one evidence event per hit, in rank
 order, whose `record_type` is `transcript_segment` and whose record and key are exactly
@@ -2160,7 +2189,7 @@ counted) with `bundle_limit` or `read_budget`. To search those, name them in ano
 Ctrl-C or `SIGTERM` is honoured between bundles and between records and ends `CANCELLED` (exit 6).
 
 **Ranking.** Literal and deterministic, with no scoring: `phrase`, then `all_terms`, then `part`
-(`0.4.0`), then by
+(`0.4.0`), then `word_start`, `inside_word` and `inside_number` (ADR 0018's note of 2026-12-15), then by
 bundle, then by time within the bundle, a transcript segment before on-screen text at the same
 time. Matching and on-screen grouping are `search`'s and `ocr search`'s. The same bundle found
 twice (the same manifest) is searched once and counted in `duplicates`; two different bundles of
@@ -2168,7 +2197,7 @@ one session or source are both searched, because they can hold different revisio
 
 **Result.** `data` ([`bundle-search-data.schema.json`](../../schemas/v1/bundle-search-data.schema.json),
 example [`bundle-search.json`](../../schemas/v1/examples/bundle-search.json)) holds `query`, `hits`,
-`total_hits`, `next_cursor`, `bundles` (the counts), `sessions` (one entry per bundle opened, never
+`total_hits`, `total_hits_by_match` (see below), `next_cursor`, `bundles` (the counts), `sessions` (one entry per bundle opened, never
 cut) and `not_searched`. A hit names its `kind`, `match`, `bundle`, `manifest_sha256`, `session_id`,
 `source_id`, `evidence_id` and `time_us`, and carries `segment` (as `transcript get` returns it, or
 its brief form with `--view brief`) or `line` (as `ocr search` returns it). `bundle` is the folder's
@@ -2196,11 +2225,12 @@ any: on-screen text was not read in full for 2 of 3 recordings, so a missing hit
 `not_private` bundle adds a second fixed warning saying what to do. `lifecycle` is `retained`.
 
 **Paging.** 20 hits by default, 1 to 100 with `--limit`. `total_hits` is exact on every page, because
-every page reads every bundle. A page ends early when its hits pass 768 KiB, so a page of very long
+every page reads every bundle, and so is `total_hits_by_match`. A page ends early when its hits pass 768 KiB, so a page of very long
 text fits a host's 1 MiB result; what gives way is the size of the page, never a hit, and
 `next_cursor` goes on from the last hit shown. **So a page can hold fewer hits than `--limit` with more
 to come: follow `next_cursor`, and never count hits.** A cursor is bound to the manifests of the bundles
-searched, in order, and the normalised query, and lasts 24 hours. A bundle added, removed, renamed
+searched, in order, and the normalised query (with its written words when they differ, as for
+`search`), and lasts 24 hours. A bundle added, removed, renamed
 or retained again rejects it with `INVALID_ARGUMENT`. Pages never repeat or skip a hit.
 
 **Failures** use existing codes: `INVALID_ARGUMENT` for a rejected query, a path with no bundle, more
@@ -2552,8 +2582,9 @@ its `gaps` are the candidate gaps that can still be filled, as `"<from_us>-<to_u
 ([`search.screen-text.json`](../../schemas/v1/examples/search.screen-text.json); the definition is
 `screen-text-data.schema.json#/$defs/search_part`) in the full, brief and stream views alike. It
 lists the query's occurrences in the newest screen-text index within the searched range, matched by
-the transcript's rule (`phrase`, then `all_terms`, then `part`, each by time), at most `--limit`, with
-`total_hits` counting them all. A line read on consecutive read frames with the same words in the
+the transcript's rule (`phrase`, then `all_terms`, then `part`, then the part-word tiers
+`word_start`, `inside_word` and `inside_number`, each by time), at most `--limit`, with `total_hits`
+counting them all and `total_hits_by_match` counting them by tier. A line read on consecutive read frames with the same words in the
 same place (at least half of the smaller region overlapping) is one hit: its first `frame` (stream,
 time base, `pts`, `time_us`, size), its `region` in that frame's displayed pixels, its `text` and
 `display_text`, the runner's uncalibrated `confidence`, `last_time_us` and `frames` (how long it
@@ -2575,17 +2606,17 @@ a value.
 --to <us>] [--limit 1..100] [--cursor <token>]` pages every occurrence of the query in the session's
 screen-text index, **with or without a transcript**: a silent recording is searched like any other.
 Matching, grouping and ranking are those of `search`'s `screen_text` member (phrase, then
-`all_terms`, then `part`, each by first appearance; a line held in one place over consecutive read frames is one
+`all_terms`, then `part`, then `word_start`, `inside_word` and `inside_number`, each by first appearance; a line held in one place over consecutive read frames is one
 hit). `data` ([`ocr-search-data.schema.json`](../../schemas/v1/ocr-search-data.schema.json), examples
 [`ocr-search.json`](../../schemas/v1/examples/ocr-search.json) and
 [`ocr-search.not-run.json`](../../schemas/v1/examples/ocr-search.not-run.json)) holds `session_id`,
 `query.terms`, `range`, `state` (`not_run`, `partial`, `complete`), `index`, `hits` (20 by default),
-`total_hits` (the whole search, on every page), `next_cursor` and the screen-text `coverage` of the
-searched range. While the state is not `complete` the envelope `coverage` is `truncated` with reasons
+`total_hits` (the whole search, on every page), `total_hits_by_match`, `next_cursor` and the
+screen-text `coverage` of the searched range. While the state is not `complete` the envelope `coverage` is `truncated` with reasons
 `not_run`, or `frames_pending`, `frames_failed`, `frames_awaiting_analysis` and `candidates_incomplete`, and the status `partial`
 with the fixed warning `Not every planned frame of the searched range has been read, ...`; it exits 0.
-The cursor is bound to the session, the index revision, the range and the normalised query, and the
-session's expiry; once `ocr` commits a new revision, or for any other search, it is `INVALID_ARGUMENT`
+The cursor is bound to the session, the index revision, the range and the normalised query (with its
+written words when they differ, as for `search`), and the session's expiry; once `ocr` commits a new revision, or for any other search, it is `INVALID_ARGUMENT`
 with the remediation `The cursor cannot continue this on-screen search: ...`. It runs no tool and
 writes nothing. A rejected query, an empty range and a closed or expired session fail as for `search`.
 
@@ -4228,8 +4259,10 @@ full view names each segment's model in `alignment.local_asr.model_profile`, fro
   and a published failure code stays).
 - **A search hit's `match` may grow too (the maintainer's decision of 3 Dec 2026, beside D3).** `search`, `ocr
   search`, `search`'s `screen_text` member and `bundle search` may gain tiers within v1; `0.4.0` adds `part` (ADR
-  0018's note of 2026-12-03). A reader treats an unknown value as a match it does not rank. Hits stay in rank
-  order, so the page order itself is never in doubt.
+  0018's note of 2026-12-03), and the note of 2026-12-15 adds `word_start`, `inside_word` and `inside_number`. A
+  reader treats an unknown value as a match it does not rank. Hits stay in rank order, so the page order itself
+  is never in doubt. `total_hits_by_match` gains a member for each new value, so a reader must not treat its
+  members as a closed list either.
 
 ### `watch`: `vsift <video>` (0.3.0, ADR 0037, first pull request)
 

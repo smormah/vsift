@@ -186,7 +186,15 @@
         "transcript": null
       }
     ],
-    "total_hits": 3
+    "total_hits": 3,
+    "total_hits_by_match": {
+      "all_terms": 1,
+      "inside_number": 0,
+      "inside_word": 1,
+      "part": 0,
+      "phrase": 1,
+      "word_start": 0
+    }
   },
   "error": null,
   "lifecycle": {

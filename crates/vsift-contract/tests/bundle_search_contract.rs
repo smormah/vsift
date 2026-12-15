@@ -20,9 +20,9 @@ use vsift_contract::{
 use vsift_domain::{
     BundleHitPosition, Confidence, ConfidenceOrigin, CoverageBasis, CueSource, CueText, CueTiming,
     FrameDimensions, FrameRef, ImportedCue, MediaTime, ParsedTranscript, ScreenText,
-    ScreenTextIndexId, ScreenTextLine, ScreenTextLineId, SearchMatch, SearchQuery, SessionId,
-    SidecarIdentity, SourceId, TextRegion, TimeBase, TranscriptFormat, TranscriptOffset,
-    TranscriptRevision, TranscriptWarnings,
+    ScreenTextIndexId, ScreenTextLine, ScreenTextLineId, SearchMatch, SearchMatchCounts,
+    SearchQuery, SessionId, SidecarIdentity, SourceId, TextRegion, TimeBase, TranscriptFormat,
+    TranscriptOffset, TranscriptRevision, TranscriptWarnings,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -201,6 +201,12 @@ fn outcome() -> Built<BundleSearchOutcome<TranscriptSegmentData>> {
             screen_hit(2, "call-2", 1)?,
         ],
         total_hits: 3,
+        // The third hit, past the page, lies inside a word.
+        total_hits_by_match: SearchMatchCounts::of([
+            SearchMatch::Phrase,
+            SearchMatch::AllTerms,
+            SearchMatch::InsideWord,
+        ]),
         has_more: true,
         counts: BundleSearchCounts {
             found: 4,
@@ -283,16 +289,41 @@ fn a_page_matches_the_schema_and_the_frozen_example() -> TestResult {
 }
 
 /// 0.4.0 (ADR 0018's note of 2026-12-03): a `part` hit across bundles is
-/// written as `part` and accepted by the schema.
+/// written as `part` and accepted by the schema; since the note of 2026-12-15
+/// so is each part-word tier.
 #[test]
-fn a_part_hit_is_written_as_part() -> TestResult {
-    let mut outcome = outcome()?;
-    let hit = outcome.hits.first_mut().ok_or("no hit")?;
-    hit.position = BundleHitPosition::new(SearchMatch::Part, 0, 1);
-    let response = bundle_search_response(&query()?, &outcome, ResultView::Full)?;
+fn every_tier_is_written_by_its_identifier() -> TestResult {
+    for tier in SearchMatch::ALL {
+        let mut outcome = outcome()?;
+        let hit = outcome.hits.first_mut().ok_or("no hit")?;
+        hit.position = BundleHitPosition::new(tier, 0, 1);
+        let response = bundle_search_response(&query()?, &outcome, ResultView::Full)?;
+        let value = serde_json::to_value(&response)?;
+        validate("bundle-search-data.schema.json", &value["data"])?;
+        assert_eq!(value["data"]["hits"][0]["match"], tier.identifier());
+    }
+    Ok(())
+}
+
+/// `total_hits_by_match` names every tier, zeros included, and adds up to
+/// `total_hits` (ADR 0018's note of 2026-12-15).
+#[test]
+fn the_total_is_counted_by_tier() -> TestResult {
+    let response = bundle_search_response(&query()?, &outcome()?, ResultView::Full)?;
     let value = serde_json::to_value(&response)?;
-    validate("bundle-search-data.schema.json", &value["data"])?;
-    assert_eq!(value["data"]["hits"][0]["match"], "part");
+    let by_match = &value["data"]["total_hits_by_match"];
+    assert_eq!(
+        *by_match,
+        json!({
+            "phrase": 1,
+            "all_terms": 1,
+            "part": 0,
+            "word_start": 0,
+            "inside_word": 1,
+            "inside_number": 0,
+        })
+    );
+    assert_eq!(value["data"]["total_hits"], 3);
     Ok(())
 }
 
@@ -325,6 +356,7 @@ fn on_screen_gaps_never_change_the_status() -> TestResult {
     let outcome = BundleSearchOutcome {
         hits: Vec::new(),
         total_hits: 0,
+        total_hits_by_match: SearchMatchCounts::none(),
         has_more: false,
         counts: BundleSearchCounts {
             found: 1,
@@ -367,6 +399,7 @@ fn a_bundle_with_no_transcript_makes_the_result_partial() -> TestResult {
     let outcome = BundleSearchOutcome {
         hits: Vec::new(),
         total_hits: 0,
+        total_hits_by_match: SearchMatchCounts::none(),
         has_more: false,
         counts: BundleSearchCounts::default(),
         sessions: vec![searched(
@@ -438,6 +471,7 @@ fn the_largest_page_fits_the_result_limit_and_loses_no_hit() -> TestResult {
     let outcome = BundleSearchOutcome {
         hits,
         total_hits: 5_000,
+        total_hits_by_match: SearchMatchCounts::of(std::iter::repeat_n(SearchMatch::Phrase, 5_000)),
         has_more: true,
         counts: BundleSearchCounts {
             found: 4_096,

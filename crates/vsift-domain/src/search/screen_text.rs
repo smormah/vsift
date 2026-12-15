@@ -12,7 +12,7 @@ use crate::{
     TextRegion, TimeRange,
 };
 
-use super::{SearchMatch, SearchPosition, SearchQuery, normalise_search_text};
+use super::{Matcher, SearchMatch, SearchPosition, SearchQuery, normalise_search_text};
 
 /// One run of a matching line over consecutive read frames.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,7 +54,6 @@ struct Open<'a> {
     words: Vec<String>,
     region: TextRegion,
     last_time: MediaTime,
-    last_seen: usize,
     frames: u32,
     tier: SearchMatch,
 }
@@ -84,13 +83,31 @@ pub fn search_screen_text<'a>(
 
 /// Every occurrence of `query` in `index` (in `window`), in rank order. The
 /// index's own bounds bound the work: at most 200,000 lines are classified.
+///
+/// A line can only continue a run that the previous read frame extended or
+/// began, so only those runs (at most one frame's lines) are compared with it.
+/// Comparing every run ever opened, or marking each of them on every frame,
+/// would cost the frames times the runs: hundreds of millions of steps at the
+/// index's bounds, which a broad part-word query reaches easily.
+///
+/// A run keeps the tier of its first line. Lines join a run by their canonical
+/// words, so two lines that differ only in written form (`ten` and `10`, `1.50`
+/// and `1.5`) can join one run while matching in different part-word tiers;
+/// the run then reports the first line's tier. This is rare, and the run's
+/// text is the first line's, so the tier still describes the text shown.
 #[must_use]
 pub fn screen_text_occurrences<'a>(
     index: &'a ScreenTextIndex,
     query: &SearchQuery,
     window: Option<TimeRange>,
 ) -> Vec<ScreenTextOccurrence<'a>> {
+    let mut matcher = Matcher::new(query);
     let mut runs: Vec<Open<'a>> = Vec::new();
+    // The runs the previous read frame extended or began, by ascending index,
+    // and whether this frame has already extended each; then this frame's.
+    let mut previous: Vec<usize> = Vec::new();
+    let mut taken: Vec<bool> = Vec::new();
+    let mut current: Vec<usize> = Vec::new();
     let read_frames = index
         .frames()
         .iter()
@@ -100,41 +117,51 @@ pub fn screen_text_occurrences<'a>(
             })
         })
         .filter(|frame| matches!(frame.outcome, ScreenTextOutcome::Read { .. }));
-    for (seen, frame) in read_frames.enumerate() {
-        let mut extended = vec![false; runs.len()];
+    for frame in read_frames {
+        taken.clear();
+        taken.resize(previous.len(), false);
+        current.clear();
         for line in frame.lines() {
-            let Some(tier) = query.classify(line.text.as_str()) else {
+            let Some(tier) = matcher.classify(line.text.as_str()) else {
                 continue;
             };
             let words = normalise_search_text(line.text.as_str());
-            let continuing = runs.iter().enumerate().position(|(at, run)| {
-                !extended.get(at).copied().unwrap_or(true)
-                    && seen > 0
-                    && run.last_seen == seen - 1
-                    && run.words == words
-                    && run.region.same_place(line.region)
+            // The lowest-indexed run that can continue, as before this was
+            // bounded: `previous` is in ascending order.
+            let continuing = previous.iter().zip(&taken).position(|(&at, &done)| {
+                !done
+                    && runs
+                        .get(at)
+                        .is_some_and(|run| run.words == words && run.region.same_place(line.region))
             });
-            if let Some(at) = continuing {
-                if let (Some(run), Some(mark)) = (runs.get_mut(at), extended.get_mut(at)) {
-                    run.last_time = frame.frame.time;
-                    run.last_seen = seen;
-                    run.region = line.region;
-                    run.frames = run.frames.saturating_add(1);
+            let extended = continuing.and_then(|slot| {
+                let at = *previous.get(slot)?;
+                let run = runs.get_mut(at)?;
+                run.last_time = frame.frame.time;
+                run.region = line.region;
+                run.frames = run.frames.saturating_add(1);
+                if let Some(mark) = taken.get_mut(slot) {
                     *mark = true;
                 }
+                Some(at)
+            });
+            if let Some(at) = extended {
+                current.push(at);
             } else {
+                current.push(runs.len());
                 runs.push(Open {
                     first: frame,
                     line,
                     words,
                     region: line.region,
                     last_time: frame.frame.time,
-                    last_seen: seen,
                     frames: 1,
                     tier,
                 });
             }
         }
+        current.sort_unstable();
+        std::mem::swap(&mut previous, &mut current);
     }
     let mut ranked: Vec<ScreenTextOccurrence<'a>> = Vec::new();
     for tier in SearchMatch::ALL {
