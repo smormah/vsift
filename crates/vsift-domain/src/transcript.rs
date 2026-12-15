@@ -1058,7 +1058,8 @@ impl SidecarIdentity {
 /// past the source. Such a segment's range ends exactly at the source's end.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProviderEndTrim {
-    /// The source range ends exactly at the provider's reported end.
+    /// The source range ends exactly at the provider's reported end, or at
+    /// the source's end when that comes first (story Q19).
     Unchanged,
     /// The provider reported an end past the decoded audio, within the padded
     /// 30 s window it works in (before P14 PR 7 only up to one second past the

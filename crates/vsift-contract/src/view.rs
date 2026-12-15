@@ -14,7 +14,10 @@
 //! index) block, the coverage and the warnings are the same in both views, and
 //! a revision that lists many stretches of words no segment holds
 //! (`local_asr.unplaced_ranges`, up to 1,024 and about 45 KB) is as large in
-//! one view as in the other.
+//! one view as in the other. So is its breakdown of rejected segments
+//! (`local_asr.rejected_segments`, story Q19: one entry per chunk and kind, at
+//! most 4,096 and about 250 KB, though a real run lists a handful), which every
+//! page of a read repeats with the rest of the revision block.
 //!
 //! **A view is a presentation, never a different result.** Both views are made
 //! from the one full item, so a brief item can only hold fields the full item
