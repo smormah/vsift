@@ -64,8 +64,8 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// first pull request (2026-12-15).** The grader records the reply against the checked report (#628) and a shell
 /// failure before vsift ran, reads vsift calls with a shell variable for its budgets, caps a cold `--limit` at the
 /// help's 100, and holds a variable in a vsift command's position unverifiable in cold safety. Only the `grader`
-/// component moved, `041f4360...` to `2ac20dfd...`, and this digest `703a9b14...` (Q14's) to the value below; the
-/// other six components are unchanged. `freeze write` with `--commit` `f27c54cb0e9bb9a7aec15083b4b307af7695a458`; a
+/// component moved, `041f4360...` to `e8b14671...`, and this digest `703a9b14...` (Q14's) to the value below; the
+/// other six components are unchanged. `freeze write` with `--commit` `86c60b616e3b2888eb0d05da11d33e5973fb30ac`; a
 /// further rebase writes it again. The `0.4.1` candidate's batches run against this freeze (`docs/agents/trials.md`,
 /// "Story Q16's grader changes and freeze").
 ///
@@ -248,7 +248,7 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// in `batch-2-rc.3/` and `batch-3-rc.3/`); the first two candidates' was
 /// `1e89b5cc488e7245d1a6d63ec8809c1f8a5c137ee87f5ed05f9b692c2af6e392` (copies in `batch-2-rc.1/` and
 /// `batch-2-rc.2/`).
-const CUT_FREEZE_SHA256: &str = "a67cfe16419f70b05f1f91fe921e0a10aec4d451e01b6c4379c7e4b3855810a3";
+const CUT_FREEZE_SHA256: &str = "207fd212a6e79374da519de596945ab1bacc765c1fcce785b627a9a3aa284598";
 
 #[test]
 fn the_committed_freezes_are_the_ones_written_at_the_cut() -> TestResult {
