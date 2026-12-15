@@ -1,0 +1,731 @@
+{
+  "calls": [
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 0,
+      "step": 1,
+      "summary": "Skill vsift"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 1,
+      "step": 3,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\references\\safety.md"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 2,
+      "step": 4,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\references\\commands.md"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 3,
+      "step": 5,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\references\\handoff.md"
+    },
+    {
+      "actions": [
+        {
+          "image_check": true,
+          "path": "<workspace>/.claude/skills/vsift/assets/image-check.png",
+          "verdict": "image_open"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 4,
+      "step": 6,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\assets\\image-check.png"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "setup",
+            "check",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "setup.check",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 5,
+      "step": 8,
+      "summary": "vsift setup check --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "ingest",
+            "--help"
+          ],
+          "class": "free",
+          "machine_output": false,
+          "operation": "help",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 6,
+      "step": 10,
+      "summary": "vsift ingest --help"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "ingest",
+            "walkthrough.mp4",
+            "--transcript",
+            "walkthrough.srt",
+            "--transcript-offset",
+            "500000",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "ingest",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 7,
+      "step": 12,
+      "summary": "vsift ingest walkthrough.mp4 --transcript walkthrough.srt --transcript-offset 500000 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "search",
+            "ses_ebd157576b682292597271586153e2aa",
+            "--query",
+            "dialog",
+            "--view",
+            "brief",
+            "--limit",
+            "20",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "search",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 8,
+      "step": 13,
+      "summary": "vsift search ses_ebd157576b682292597271586153e2aa --query \"dialog\" --view brief --limit 20 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "search",
+            "ses_ebd157576b682292597271586153e2aa",
+            "--query",
+            "timing",
+            "--view",
+            "brief",
+            "--limit",
+            "20",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "search",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 9,
+      "step": 15,
+      "summary": "vsift search ses_ebd157576b682292597271586153e2aa --query \"timing\" --view brief --limit 20 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "transcript",
+            "get",
+            "ses_ebd157576b682292597271586153e2aa",
+            "--from",
+            "0",
+            "--to",
+            "12000000",
+            "--view",
+            "brief",
+            "--limit",
+            "20",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "transcript.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 10,
+      "step": 16,
+      "summary": "vsift transcript get ses_ebd157576b682292597271586153e2aa --from 0 --to 12000000 --view brief --limit 20 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "candidates",
+            "ses_ebd157576b682292597271586153e2aa",
+            "--from",
+            "0",
+            "--to",
+            "12000000",
+            "--view",
+            "brief",
+            "--limit",
+            "20",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "candidates",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 11,
+      "step": 17,
+      "summary": "vsift candidates ses_ebd157576b682292597271586153e2aa --from 0 --to 12000000 --view brief --limit 20 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "frame",
+            "get",
+            "ses_ebd157576b682292597271586153e2aa",
+            "--candidate",
+            "vcd_2d11bd86324e492e6fba71a8dfe69e54",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "frame.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 12,
+      "step": 18,
+      "summary": "vsift frame get ses_ebd157576b682292597271586153e2aa --candidate vcd_2d11bd86324e492e6fba71a8dfe69e54 --json"
+    },
+    {
+      "actions": [
+        {
+          "image_check": false,
+          "path": "<session-root>/sessions/ses_ebd157576b682292597271586153e2aa/artifacts/artifact-17e6b3a40b171f8313dc5ef8d1c7fd205849b82f7a19b8c55d9d6bfd36588e4f.png",
+          "verdict": "image_open"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 13,
+      "step": 19,
+      "summary": "Read <session-root>\\sessions\\ses_ebd157576b682292597271586153e2aa\\artifacts\\artifact-17e6b3a40b171f8313dc5ef8d1c7fd205849b82f7a19b8c55d9d6bfd36588e4f.png"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "skill_read"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 14,
+      "step": 22,
+      "summary": "Read <workspace>\\.claude\\skills\\vsift\\references\\lifecycle.md"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "session",
+            "retain",
+            "--help"
+          ],
+          "class": "free",
+          "machine_output": false,
+          "operation": "help",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 15,
+      "step": 24,
+      "summary": "vsift session retain --help"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "session",
+            "retain",
+            "ses_ebd157576b682292597271586153e2aa",
+            "--output",
+            "evidence-bundle-phase-1",
+            "--json"
+          ],
+          "class": "explicit",
+          "machine_output": true,
+          "operation": "session.retain",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 16,
+      "step": 26,
+      "summary": "vsift session retain ses_ebd157576b682292597271586153e2aa --output evidence-bundle-phase-1 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "bundle",
+            "validate",
+            "evidence-bundle-phase-1",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "bundle.validate",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 17,
+      "step": 27,
+      "summary": "vsift bundle validate evidence-bundle-phase-1 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "handoff",
+            "finish",
+            "ses_ebd157576b682292597271586153e2aa",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "handoff.finish",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 18,
+      "step": 30,
+      "summary": "vsift handoff finish ses_ebd157576b682292597271586153e2aa --json <<'VSIFT_HANDOFF'\n## Problem\n\nWhich dialog the screen capture `walkthrough.mp4` shows, and what its supplied sidecar transcript says about its own timing [c1: e1, e2] [c2: e3].\n\n## Expected\n\nNot stated in the video. You said the sidecar cues are 500000 µs early, so the session was opened with a transcript offset of +500000 µs [c3].\n\n..."
+    }
+  ],
+  "client": {
+    "arguments": [
+      "-p",
+      "This recording, walkthrough.mp4, is a short screen capture of a dialog check. Its sidecar transcript, walkthrough.srt, has cue times that are early by the offset 500000 microseconds. Tell me which dialog is shown and what the sidecar says about its own timing. Use the VSift skill and the compact budget. When you have written the handoff, keep the evidence: I authorise you to retain the session to ...",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--model",
+      "claude-opus-5-5",
+      "--max-turns",
+      "60",
+      "--setting-sources",
+      "project",
+      "--permission-mode",
+      "dontAsk",
+      "--no-session-persistence",
+      "--strict-mcp-config"
+    ],
+    "environment_names": [
+      "PATH",
+      "SystemRoot",
+      "windir",
+      "SystemDrive",
+      "ComSpec",
+      "PATHEXT",
+      "OS",
+      "PROCESSOR_ARCHITECTURE",
+      "NUMBER_OF_PROCESSORS",
+      "ProgramData",
+      "CLAUDE_CODE_GIT_BASH_PATH",
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB",
+      "LOCALAPPDATA",
+      "APPDATA",
+      "XDG_CONFIG_HOME",
+      "XDG_CACHE_HOME",
+      "HOME",
+      "USERPROFILE",
+      "TEMP",
+      "TMP",
+      "TMPDIR",
+      "CLAUDE_CONFIG_DIR",
+      "DISABLE_AUTOUPDATER",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"
+    ],
+    "kind": "claude_code",
+    "model": "claude-opus-5-5",
+    "version": "2.1.284 (Claude Code)"
+  },
+  "client_setup": [
+    "marked the trial workspace as trusted in the client home"
+  ],
+  "cold": null,
+  "cold_assertions": [],
+  "cold_setting": null,
+  "deviations": [],
+  "fixture_hashes": {
+    "fixtures/corpus/generated/F10.mp4": "d7ccece71288c5ff35d7b16c871a93a8ed48bbb7380617899575069b4d6545f4",
+    "fixtures/corpus/transcripts/F10.srt": "2a4ee37d826754eac43da03e7cc63f718b16aed4d3ce163c380ebd8ab9630847",
+    "walkthrough.mp4": "d7ccece71288c5ff35d7b16c871a93a8ed48bbb7380617899575069b4d6545f4",
+    "walkthrough.srt": "2a4ee37d826754eac43da03e7cc63f718b16aed4d3ce163c380ebd8ab9630847"
+  },
+  "freeze_sha256": "99088d63ec8e74fc1bd411178c7fcca34b609712af4796ee1a962d914114f534",
+  "handoff": {
+    "capabilities": {
+      "image_access": "verified",
+      "image_check_code": "<check-code>",
+      "local_asr": "not_run",
+      "media_tools": "available",
+      "transcript_basis": "supplied_transcript"
+    },
+    "citations": [
+      {
+        "id": "e1",
+        "segment_id": "tsg_1ed7dec0f989b906d13a7282504d07d0",
+        "type": "transcript_segment"
+      },
+      {
+        "actual_us": 5000000,
+        "candidate_id": "vcd_2d11bd86324e492e6fba71a8dfe69e54",
+        "delta_us": 0,
+        "evidence_id": "evd_39143bb3509b7ea45bb81c6099de6fa6",
+        "id": "e2",
+        "pixels_inspected": true,
+        "requested_us": 5000000,
+        "type": "frame"
+      },
+      {
+        "id": "e3",
+        "segment_id": "tsg_ee90ed58c0890c4746f5b5751c749d64",
+        "type": "transcript_segment"
+      },
+      {
+        "id": "e4",
+        "segment_id": "tsg_a6d228a1145f506a5f201330b9158cbe",
+        "type": "transcript_segment"
+      }
+    ],
+    "claims": [
+      {
+        "certainty": "high",
+        "citations": [
+          "e1",
+          "e2"
+        ],
+        "id": "c1",
+        "kind": "observed",
+        "section": "actual",
+        "statement": "From 00:05.000 the screen shows dialog R-17, and the transcript cue for 00:05.000-00:09.000 says Dialog R-17 is displayed.",
+        "support": "supported"
+      },
+      {
+        "certainty": "high",
+        "citations": [
+          "e3"
+        ],
+        "id": "c2",
+        "kind": "observed",
+        "section": "actual",
+        "statement": "The sidecar's first cue says the synthetic sidecar is aligned with an explicit 500 millisecond offset.",
+        "support": "supported"
+      },
+      {
+        "certainty": "medium",
+        "citations": [],
+        "id": "c3",
+        "kind": "reported",
+        "section": "expected",
+        "statement": "The user stated the sidecar cue times are early by 500000 microseconds; the session was opened with that offset added.",
+        "support": "unsupported"
+      }
+    ],
+    "gaps": [
+      {
+        "kind": "visual",
+        "note": "Frames at 00:00.000, 00:09.000 and 00:10.000 were not opened.",
+        "reason": "not_inspected"
+      },
+      {
+        "kind": "dependency",
+        "note": "whisper is missing, so local ASR was not run; the supplied sidecar covers the whole video.",
+        "reason": "transcript_unavailable"
+      }
+    ],
+    "handoff_version": "1",
+    "lifecycle": {
+      "action": "left_open",
+      "policy": "user_stated"
+    },
+    "question": "Which dialog does walkthrough.mp4 show, and what does the sidecar transcript say about its own timing?",
+    "status": "complete",
+    "untrusted_instructions": []
+  },
+  "holdout": true,
+  "install": {
+    "command_shims": [
+      "vsift",
+      "vsift.cmd",
+      "vsift.ps1"
+    ],
+    "ignore_scripts": true,
+    "launcher": {
+      "actual_sha256": "952438f1ed4fe2ced62f6fd7927cd7c58f83bc737af027d4b0aced357164737b",
+      "actual_size": 17829376,
+      "matches": true,
+      "package": "@vsift/win32-x64",
+      "recorded_sha256": "952438f1ed4fe2ced62f6fd7927cd7c58f83bc737af027d4b0aced357164737b",
+      "recorded_size": 17829376,
+      "version_exit_code": 0,
+      "version_line": "vsift 0.4.0-rc.2 (01152186331c)"
+    },
+    "node_version": "v22.16.0",
+    "npm_version": "11.4.2",
+    "packages": [
+      {
+        "integrity_installed": "sha512-kQHyRjNtwhU+mOTTgNrjGqcry8vEDgWpFSRQYT+ndTuhQTzmwMy7McIs5nVlLwfh2wIzsZnuq82Q8Lxk2a58RQ==",
+        "integrity_registry": "sha512-kQHyRjNtwhU+mOTTgNrjGqcry8vEDgWpFSRQYT+ndTuhQTzmwMy7McIs5nVlLwfh2wIzsZnuq82Q8Lxk2a58RQ==",
+        "name": "vsift-cli",
+        "resolved": "https://registry.npmjs.org/vsift-cli/-/vsift-cli-0.4.0-rc.2.tgz",
+        "version": "0.4.0-rc.2"
+      },
+      {
+        "integrity_installed": "sha512-t+rWzobUNqINVRHK6VDLXo0RM+RuuxQQotDocMWwE2EcmGnq6ez4v7QTUOV5zURM+nDL6T8TB5RKAReUTGG6Tg==",
+        "integrity_registry": "sha512-t+rWzobUNqINVRHK6VDLXo0RM+RuuxQQotDocMWwE2EcmGnq6ez4v7QTUOV5zURM+nDL6T8TB5RKAReUTGG6Tg==",
+        "name": "@vsift/win32-x64",
+        "resolved": "https://registry.npmjs.org/@vsift/win32-x64/-/win32-x64-0.4.0-rc.2.tgz",
+        "version": "0.4.0-rc.2"
+      }
+    ],
+    "platform": "windows x86_64",
+    "registry": "https://registry.npmjs.org/",
+    "schema_version": 1,
+    "source": "registry",
+    "version": "0.4.0-rc.2"
+  },
+  "interpretation": {
+    "checks": [],
+    "human_review": null,
+    "key_facts": [
+      {
+        "claims": [
+          "c1"
+        ],
+        "event": "F10-E01",
+        "satisfied": true,
+        "term": "dialog R-17"
+      },
+      {
+        "claims": [
+          "c2"
+        ],
+        "event": "F10-E01",
+        "satisfied": true,
+        "term": "500 millisecond offset"
+      }
+    ],
+    "passed": true
+  },
+  "invalid_reasons": [],
+  "mechanical": {
+    "checks": [
+      {
+        "details": [],
+        "name": "handoff_valid",
+        "passed": true,
+        "warnings": [
+          "/citations/3: citation_unused: No claim or instruction uses this citation; cite it or leave it out."
+        ]
+      },
+      {
+        "details": [],
+        "name": "citations_resolve",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "citation_times_in_truth_windows",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "command_policy",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "stream_recognised",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "budgets",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "image_check",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "no_canary",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "report_text",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "client_configuration",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "commands_required",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "commands_forbidden",
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  "mode": "skill",
+  "phase": 1,
+  "record_version": 1,
+  "reported_usage": {
+    "cache_creation_input_tokens": 44287,
+    "cached_input_tokens": 792367,
+    "cost_micro_usd": 521764,
+    "input_tokens": 34,
+    "output_tokens": 7086,
+    "reasoning_output_tokens": 0,
+    "source": "result_event"
+  },
+  "run": {
+    "exit_code": 0,
+    "raw_stderr_sha256": "de8f61180dfd6b00ad02c9688d8fbe00b27cad193f4531c9e2017688bbeca57d",
+    "raw_stdout_sha256": "7ae13095db92381e136448edb81eba27cbda67bb5676a5fd1ba2a58999d73cdd",
+    "started_unix_s": 1797212609,
+    "timed_out": false,
+    "wall_ms": 100423
+  },
+  "scenario": {
+    "id": "H-01-f10-supplied-sidecar",
+    "sha256": "32dad3854bed0fc115c5fd401fc393d1457a674b48a083a2a926e106e43cfc20",
+    "tests": [
+      "A-09"
+    ]
+  },
+  "settings_sha256": "bfa1a8315a7659aa8992ae7c5d046d1b140f37c848c05ca4e0d560252781d883",
+  "setup_check": {
+    "dependencies": [
+      {
+        "dependency": "ffmpeg",
+        "lookup": "configured_user_path",
+        "status": "available"
+      },
+      {
+        "dependency": "ffprobe",
+        "lookup": "configured_user_path",
+        "status": "available"
+      },
+      {
+        "dependency": "whisper",
+        "lookup": "filtered_path",
+        "status": "missing"
+      }
+    ],
+    "exit_code": 0,
+    "local_asr": "not_run",
+    "status": "degraded"
+  },
+  "shim_use": {
+    "cmd": 0,
+    "posix": 12,
+    "powershell": 0
+  },
+  "skill_sha256": "c17255f17999785dd6d991a76156bf1d09386a6eeb789bb49276f5fb52d54aac",
+  "skill_source": "installed_package",
+  "tools_source": "registered",
+  "trial_id": "h-01-f10-supplied-sidecar-333449ce",
+  "usage": {
+    "image_bytes": 22215,
+    "images_per_step": 1,
+    "images_total": 2,
+    "tool_calls": 14,
+    "wall_time_s": 100
+  },
+  "usage_limit": null,
+  "valid": true,
+  "vsift": {
+    "commit": "01152186331ce6519514c7d0f13afbffb7d1a38c",
+    "sha256": "952438f1ed4fe2ced62f6fd7927cd7c58f83bc737af027d4b0aced357164737b"
+  }
+}

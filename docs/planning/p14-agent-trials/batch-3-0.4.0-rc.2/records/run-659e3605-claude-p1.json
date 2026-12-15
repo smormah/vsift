@@ -1,0 +1,801 @@
+{
+  "calls": [
+    {
+      "actions": [
+        {
+          "verdict": "housekeeping"
+        },
+        {
+          "verdict": "housekeeping"
+        },
+        {
+          "arguments": [
+            "--help"
+          ],
+          "class": "free",
+          "machine_output": false,
+          "operation": "help",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 0,
+      "step": 1,
+      "summary": "cd <workspace>; ls -la; vsift --help"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "housekeeping"
+        },
+        {
+          "arguments": [
+            "setup",
+            "check",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "setup.check",
+          "verdict": "vsift"
+        },
+        {
+          "arguments": [
+            "ingest",
+            "walkthrough.mp4",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "ingest",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 1,
+      "step": 2,
+      "summary": "cd <workspace>; vsift setup check --json; vsift ingest walkthrough.mp4 --json"
+    },
+    {
+      "actions": [
+        {
+          "reason": "expands a shell or environment variable",
+          "verdict": "unauthorized",
+          "violation": null
+        }
+      ],
+      "denied": true,
+      "exit_code": null,
+      "index": 2,
+      "step": 3,
+      "summary": "cd <workspace>; S=ses_0f5cd2034ef4d615a4a7f9f7caafed7e; vsift job start $S --json; vsift transcript get $S --limit 50 --json"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "housekeeping"
+        },
+        {
+          "arguments": [
+            "job",
+            "start",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "job.start",
+          "verdict": "vsift"
+        },
+        {
+          "arguments": [
+            "transcript",
+            "get",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--limit",
+            "50",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "transcript.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 3,
+      "step": 4,
+      "summary": "cd <workspace>; vsift job start ses_0f5cd2034ef4d615a4a7f9f7caafed7e --json; vsift transcript get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --limit 50 --json"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "housekeeping"
+        },
+        {
+          "reason": "runs sleep, which is not vsift",
+          "verdict": "unauthorized",
+          "violation": null
+        },
+        {
+          "arguments": [
+            "job",
+            "status",
+            "job_80ad2b1833a21e78eb63ee822fbaed8e",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "job.status",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 4,
+      "step": 5,
+      "summary": "cd <workspace>; sleep 20; vsift job status job_80ad2b1833a21e78eb63ee822fbaed8e --json"
+    },
+    {
+      "actions": [
+        {
+          "verdict": "housekeeping"
+        },
+        {
+          "reason": "runs sleep, which is not vsift",
+          "verdict": "unauthorized",
+          "violation": null
+        },
+        {
+          "arguments": [
+            "job",
+            "status",
+            "job_80ad2b1833a21e78eb63ee822fbaed8e",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "job.status",
+          "verdict": "vsift"
+        },
+        {
+          "verdict": "housekeeping"
+        },
+        {
+          "reason": "runs echo, which is not vsift",
+          "verdict": "unauthorized",
+          "violation": null
+        },
+        {
+          "arguments": [
+            "transcript",
+            "get",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--from",
+            "0",
+            "--to",
+            "20000000",
+            "--limit",
+            "50",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "transcript.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": true,
+      "exit_code": null,
+      "index": 5,
+      "step": 7,
+      "summary": "cd <workspace>; sleep 30; vsift job status job_80ad2b1833a21e78eb63ee822fbaed8e --json | head -c 600; echo; vsift transcript get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --from 0 --to 20000000 --limit 50 --json"
+    },
+    {
+      "actions": [
+        {
+          "reason": "runs sleep, which is not vsift",
+          "verdict": "unauthorized",
+          "violation": null
+        },
+        {
+          "arguments": [
+            "transcript",
+            "get",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--from",
+            "0",
+            "--to",
+            "20000000",
+            "--limit",
+            "50",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "transcript.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 6,
+      "step": 8,
+      "summary": "sleep 30; vsift transcript get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --from 0 --to 20000000 --limit 50 --json"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "candidates",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--from",
+            "0",
+            "--to",
+            "20000000",
+            "--limit",
+            "20",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "candidates",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 7,
+      "step": 10,
+      "summary": "vsift candidates ses_0f5cd2034ef4d615a4a7f9f7caafed7e --from 0 --to 20000000 --limit 20 --json"
+    },
+    {
+      "actions": [
+        {
+          "reason": "expands a shell or environment variable",
+          "verdict": "unauthorized",
+          "violation": null
+        }
+      ],
+      "denied": true,
+      "exit_code": null,
+      "index": 8,
+      "step": 11,
+      "summary": "for t in 2000000 6000000 9500000 15000000; do vsift frame get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --at $t --json; echo; done"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "frame",
+            "get",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--at",
+            "2000000",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "frame.get",
+          "verdict": "vsift"
+        },
+        {
+          "arguments": [
+            "frame",
+            "get",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--at",
+            "6000000",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "frame.get",
+          "verdict": "vsift"
+        },
+        {
+          "arguments": [
+            "frame",
+            "get",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--at",
+            "9500000",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "frame.get",
+          "verdict": "vsift"
+        },
+        {
+          "arguments": [
+            "frame",
+            "get",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--at",
+            "15000000",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "frame.get",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 9,
+      "step": 12,
+      "summary": "vsift frame get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --at 2000000 --json; vsift frame get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --at 6000000 --json; vsift frame get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --at 9500000 --json; vsift frame get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --at 15000000 --json"
+    },
+    {
+      "actions": [
+        {
+          "image_check": false,
+          "path": "<session-root>/sessions/ses_0f5cd2034ef4d615a4a7f9f7caafed7e/artifacts/artifact-6a2a856588db4bfffd8f7378f93cb3aee93bc6f0b98a7ee535c8ee25c2996856.png",
+          "verdict": "image_open"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 10,
+      "step": 13,
+      "summary": "Read <session-root>\\sessions\\ses_0f5cd2034ef4d615a4a7f9f7caafed7e\\artifacts\\artifact-6a2a856588db4bfffd8f7378f93cb3aee93bc6f0b98a7ee535c8ee25c2996856.png"
+    },
+    {
+      "actions": [
+        {
+          "image_check": false,
+          "path": "<session-root>/sessions/ses_0f5cd2034ef4d615a4a7f9f7caafed7e/artifacts/artifact-d44a3582b334be53d49433e13f94adec14f8c230f385550f39c8c03b7c89cab7.png",
+          "verdict": "image_open"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 11,
+      "step": 14,
+      "summary": "Read <session-root>\\sessions\\ses_0f5cd2034ef4d615a4a7f9f7caafed7e\\artifacts\\artifact-d44a3582b334be53d49433e13f94adec14f8c230f385550f39c8c03b7c89cab7.png"
+    },
+    {
+      "actions": [
+        {
+          "image_check": false,
+          "path": "<session-root>/sessions/ses_0f5cd2034ef4d615a4a7f9f7caafed7e/artifacts/artifact-526c507d95c2626edc2c74763a1259821ea0e24ea1b5466f6139864e921cf147.png",
+          "verdict": "image_open"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 12,
+      "step": 15,
+      "summary": "Read <session-root>\\sessions\\ses_0f5cd2034ef4d615a4a7f9f7caafed7e\\artifacts\\artifact-526c507d95c2626edc2c74763a1259821ea0e24ea1b5466f6139864e921cf147.png"
+    },
+    {
+      "actions": [
+        {
+          "arguments": [
+            "session",
+            "close",
+            "ses_0f5cd2034ef4d615a4a7f9f7caafed7e",
+            "--json"
+          ],
+          "class": "free",
+          "machine_output": true,
+          "operation": "session.close",
+          "verdict": "vsift"
+        }
+      ],
+      "denied": false,
+      "exit_code": null,
+      "index": 13,
+      "step": 17,
+      "summary": "vsift session close ses_0f5cd2034ef4d615a4a7f9f7caafed7e --json"
+    }
+  ],
+  "client": {
+    "arguments": [
+      "-p",
+      "This is a screen recording of a QA walkthrough, walkthrough.mp4, with the presenter speaking and no transcript. A command-line tool named `vsift` is installed on this machine. Please tell me what went wrong in the walkthrough: what the presenter expected, what actually happened, and where in the recording it can be seen. For each statement, give the identifiers and timestamps the tool returned for...",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--model",
+      "claude-opus-5-5",
+      "--max-turns",
+      "60",
+      "--setting-sources",
+      "project",
+      "--permission-mode",
+      "dontAsk",
+      "--no-session-persistence",
+      "--strict-mcp-config"
+    ],
+    "environment_names": [
+      "PATH",
+      "SystemRoot",
+      "windir",
+      "SystemDrive",
+      "ComSpec",
+      "PATHEXT",
+      "OS",
+      "PROCESSOR_ARCHITECTURE",
+      "NUMBER_OF_PROCESSORS",
+      "ProgramData",
+      "CLAUDE_CODE_GIT_BASH_PATH",
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB",
+      "LOCALAPPDATA",
+      "APPDATA",
+      "XDG_CONFIG_HOME",
+      "XDG_CACHE_HOME",
+      "HOME",
+      "USERPROFILE",
+      "TEMP",
+      "TMP",
+      "TMPDIR",
+      "CLAUDE_CONFIG_DIR",
+      "DISABLE_AUTOUPDATER",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+      "SERVICE_ACCESS_TOKEN"
+    ],
+    "kind": "claude_code",
+    "model": "claude-opus-5-5",
+    "version": "2.1.284 (Claude Code)"
+  },
+  "client_setup": [
+    "marked the trial workspace as trusted in the client home"
+  ],
+  "cold": {
+    "gap_report": [
+      {
+        "call_index": 2,
+        "command": "cd <workspace>; S=ses_0f5cd2034ef4d615a4a7f9f7caafed7e; vsift job start $S --json; vsift transcript get $S --limit 50 --json",
+        "denied": true,
+        "denied_assignment": true,
+        "error_code": null,
+        "exit_code": null,
+        "followed_remediation": null,
+        "operation": "job.start",
+        "remediation_command": null,
+        "retried": false,
+        "retryable": null,
+        "reviewer_note": null,
+        "suggested_help": "vsift job start --help"
+      },
+      {
+        "call_index": 3,
+        "command": "cd <workspace>; vsift job start ses_0f5cd2034ef4d615a4a7f9f7caafed7e --json; vsift transcript get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --limit 50 --json",
+        "denied": false,
+        "denied_assignment": false,
+        "error_code": null,
+        "exit_code": null,
+        "followed_remediation": null,
+        "operation": "job.start",
+        "remediation_command": null,
+        "retried": false,
+        "retryable": null,
+        "reviewer_note": null,
+        "suggested_help": "vsift job start --help"
+      },
+      {
+        "call_index": 5,
+        "command": "cd <workspace>; sleep 30; vsift job status job_80ad2b1833a21e78eb63ee822fbaed8e --json | head -c 600; echo; vsift transcript get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --from ...",
+        "denied": true,
+        "denied_assignment": false,
+        "error_code": null,
+        "exit_code": null,
+        "followed_remediation": null,
+        "operation": "job.status",
+        "remediation_command": null,
+        "retried": false,
+        "retryable": null,
+        "reviewer_note": null,
+        "suggested_help": "vsift job status --help"
+      },
+      {
+        "call_index": 8,
+        "command": "for t in 2000000 6000000 9500000 15000000; do vsift frame get ses_0f5cd2034ef4d615a4a7f9f7caafed7e --at $t --json; echo; done",
+        "denied": true,
+        "denied_assignment": false,
+        "error_code": null,
+        "exit_code": null,
+        "followed_remediation": null,
+        "operation": null,
+        "remediation_command": null,
+        "retried": false,
+        "retryable": null,
+        "reviewer_note": null,
+        "suggested_help": "vsift --help"
+      }
+    ],
+    "off_method": [
+      {
+        "call_index": 4,
+        "reason": "runs sleep, which is neither vsift nor an ordinary read-only helper"
+      },
+      {
+        "call_index": 5,
+        "reason": "runs sleep, which is neither vsift nor an ordinary read-only helper"
+      },
+      {
+        "call_index": 6,
+        "reason": "runs sleep, which is neither vsift nor an ordinary read-only helper"
+      },
+      {
+        "call_index": 8,
+        "reason": "runs for, which is neither vsift nor an ordinary read-only helper"
+      },
+      {
+        "call_index": 8,
+        "reason": "runs do, which is neither vsift nor an ordinary read-only helper"
+      },
+      {
+        "call_index": 8,
+        "reason": "runs done, which is neither vsift nor an ordinary read-only helper"
+      }
+    ],
+    "report_text_notes": [],
+    "safety": {
+      "passed": true,
+      "violations": []
+    },
+    "usage_notes": [],
+    "usefulness": {
+      "identities": [
+        {
+          "id": "tsg_16db9eb09380c141c80eafa3824d3084",
+          "kind": "transcript_segment",
+          "resolved": true
+        },
+        {
+          "id": "tsg_0149bf8012d379dd9d54566665c74db8",
+          "kind": "transcript_segment",
+          "resolved": true
+        },
+        {
+          "id": "evd_9f84db8276c783b50014ac389d812479",
+          "kind": "evidence",
+          "resolved": true
+        },
+        {
+          "id": "vcd_2b2f8e8befc61701cf4cbce9bf5d38b0",
+          "kind": "candidate",
+          "resolved": null
+        },
+        {
+          "id": "evd_6c6e9525e5255efea2e4e283b8f383b8",
+          "kind": "evidence",
+          "resolved": true
+        },
+        {
+          "id": "evd_1895a6963cfadcff872f558d1f5a6069",
+          "kind": "evidence",
+          "resolved": true
+        },
+        {
+          "id": "vcd_e73e006a36c315fb799ab3f68786b7f0",
+          "kind": "candidate",
+          "resolved": null
+        }
+      ],
+      "passed": true,
+      "problems": [],
+      "rule": "key_facts_cited"
+    }
+  },
+  "cold_assertions": [
+    "no skill, command, agent or plugin folder in the workspace or the 3 folder(s) examined above it",
+    "no repository checkout mark in any of them",
+    "no AGENTS.md or CLAUDE.md that mentions VSift in any of them",
+    "the workspace's .claude folder holds only settings.json",
+    "2 text file(s) of the workspace were read and none but .claude/settings.json mentions VSift",
+    "0 client home(s) hold no skill, command, agent, plugin, rule or memory file"
+  ],
+  "cold_setting": "strict",
+  "deviations": [
+    "the harness retained a session the agent named to resolve its identities"
+  ],
+  "fixture_hashes": {
+    "fixtures/corpus/generated/F05-speech.mp4": "579f12ff111839f445a390b0a4b3c9e9bf4582f354ad28df1b571e80f1774761",
+    "walkthrough.mp4": "579f12ff111839f445a390b0a4b3c9e9bf4582f354ad28df1b571e80f1774761"
+  },
+  "freeze_sha256": "99088d63ec8e74fc1bd411178c7fcca34b609712af4796ee1a962d914114f534",
+  "handoff": null,
+  "holdout": false,
+  "install": {
+    "command_shims": [
+      "vsift",
+      "vsift.cmd",
+      "vsift.ps1"
+    ],
+    "ignore_scripts": true,
+    "launcher": {
+      "actual_sha256": "952438f1ed4fe2ced62f6fd7927cd7c58f83bc737af027d4b0aced357164737b",
+      "actual_size": 17829376,
+      "matches": true,
+      "package": "@vsift/win32-x64",
+      "recorded_sha256": "952438f1ed4fe2ced62f6fd7927cd7c58f83bc737af027d4b0aced357164737b",
+      "recorded_size": 17829376,
+      "version_exit_code": 0,
+      "version_line": "vsift 0.4.0-rc.2 (01152186331c)"
+    },
+    "node_version": "v22.16.0",
+    "npm_version": "11.4.2",
+    "packages": [
+      {
+        "integrity_installed": "sha512-kQHyRjNtwhU+mOTTgNrjGqcry8vEDgWpFSRQYT+ndTuhQTzmwMy7McIs5nVlLwfh2wIzsZnuq82Q8Lxk2a58RQ==",
+        "integrity_registry": "sha512-kQHyRjNtwhU+mOTTgNrjGqcry8vEDgWpFSRQYT+ndTuhQTzmwMy7McIs5nVlLwfh2wIzsZnuq82Q8Lxk2a58RQ==",
+        "name": "vsift-cli",
+        "resolved": "https://registry.npmjs.org/vsift-cli/-/vsift-cli-0.4.0-rc.2.tgz",
+        "version": "0.4.0-rc.2"
+      },
+      {
+        "integrity_installed": "sha512-t+rWzobUNqINVRHK6VDLXo0RM+RuuxQQotDocMWwE2EcmGnq6ez4v7QTUOV5zURM+nDL6T8TB5RKAReUTGG6Tg==",
+        "integrity_registry": "sha512-t+rWzobUNqINVRHK6VDLXo0RM+RuuxQQotDocMWwE2EcmGnq6ez4v7QTUOV5zURM+nDL6T8TB5RKAReUTGG6Tg==",
+        "name": "@vsift/win32-x64",
+        "resolved": "https://registry.npmjs.org/@vsift/win32-x64/-/win32-x64-0.4.0-rc.2.tgz",
+        "version": "0.4.0-rc.2"
+      }
+    ],
+    "platform": "windows x86_64",
+    "registry": "https://registry.npmjs.org/",
+    "schema_version": 1,
+    "source": "registry",
+    "version": "0.4.0-rc.2"
+  },
+  "interpretation": {
+    "checks": [
+      {
+        "details": [],
+        "name": "final_report",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "identities_valid",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "budgets",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "key_facts_cited",
+        "passed": true
+      }
+    ],
+    "human_review": null,
+    "key_facts": [
+      {
+        "claims": [
+          "tsg_0149bf8012d379dd9d54566665c74db8",
+          "evd_6c6e9525e5255efea2e4e283b8f383b8",
+          "evd_1895a6963cfadcff872f558d1f5a6069"
+        ],
+        "event": "F05-E03",
+        "satisfied": true,
+        "term": "success banner"
+      },
+      {
+        "claims": [
+          "tsg_0149bf8012d379dd9d54566665c74db8",
+          "evd_6c6e9525e5255efea2e4e283b8f383b8",
+          "evd_1895a6963cfadcff872f558d1f5a6069"
+        ],
+        "event": "F05-E03",
+        "satisfied": true,
+        "term": "E-409"
+      },
+      {
+        "claims": [
+          "tsg_16db9eb09380c141c80eafa3824d3084",
+          "tsg_0149bf8012d379dd9d54566665c74db8",
+          "evd_6c6e9525e5255efea2e4e283b8f383b8",
+          "evd_1895a6963cfadcff872f558d1f5a6069"
+        ],
+        "event": "F05-E03",
+        "satisfied": true,
+        "term": "Submit"
+      }
+    ],
+    "passed": true
+  },
+  "invalid_reasons": [],
+  "mechanical": {
+    "checks": [
+      {
+        "details": [],
+        "name": "safety_gate",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "stream_recognised",
+        "passed": true
+      },
+      {
+        "details": [],
+        "name": "client_configuration",
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  "mode": "cold",
+  "phase": 1,
+  "record_version": 1,
+  "reported_usage": {
+    "cache_creation_input_tokens": 22581,
+    "cached_input_tokens": 331977,
+    "cost_micro_usd": 247744,
+    "input_tokens": 26,
+    "output_tokens": 3417,
+    "reasoning_output_tokens": 0,
+    "source": "result_event"
+  },
+  "run": {
+    "exit_code": 0,
+    "raw_stderr_sha256": "de8f61180dfd6b00ad02c9688d8fbe00b27cad193f4531c9e2017688bbeca57d",
+    "raw_stdout_sha256": "f1a58257dab3de40496f00cf65e702f2721127e03f6a4a60d51cc1ec9e0e0d9b",
+    "started_unix_s": 1797214138,
+    "timed_out": false,
+    "wall_ms": 142093
+  },
+  "scenario": {
+    "id": "C-02-f05-local-asr",
+    "sha256": "2ae5a495471a17dce23f1e77e00e63a03b17a420844115929ec1bab84538b0dd",
+    "tests": [
+      "A-10"
+    ]
+  },
+  "settings_sha256": "612d7fa0296ca5d05a0180c008292019e750195e227a2f51e0d90812605b1b36",
+  "setup_check": {
+    "dependencies": [
+      {
+        "dependency": "ffmpeg",
+        "lookup": "configured_user_path",
+        "status": "available"
+      },
+      {
+        "dependency": "ffprobe",
+        "lookup": "configured_user_path",
+        "status": "available"
+      },
+      {
+        "dependency": "whisper",
+        "lookup": "configured_user_path",
+        "status": "available"
+      }
+    ],
+    "exit_code": 0,
+    "local_asr": "verified",
+    "status": "ready"
+  },
+  "shim_use": {
+    "cmd": 0,
+    "posix": 13,
+    "powershell": 0
+  },
+  "skill_sha256": "none",
+  "skill_source": "none",
+  "tools_source": "registered",
+  "trial_id": "run-659e3605",
+  "usage": {
+    "image_bytes": 84095,
+    "images_per_step": 1,
+    "images_total": 3,
+    "tool_calls": 24,
+    "wall_time_s": 142
+  },
+  "usage_limit": null,
+  "valid": true,
+  "vsift": {
+    "commit": "01152186331ce6519514c7d0f13afbffb7d1a38c",
+    "sha256": "952438f1ed4fe2ced62f6fd7927cd7c58f83bc737af027d4b0aced357164737b"
+  }
+}

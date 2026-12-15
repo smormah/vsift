@@ -1,0 +1,87 @@
+{
+  "calls": [],
+  "client": "codex",
+  "client_version": "codex-cli 0.155.0-alpha.16",
+  "counted": false,
+  "exit_code": 1,
+  "gates": {
+    "bookkeeping": [],
+    "g1_reads_while_transcribing": {
+      "class": "agent",
+      "details": [
+        "start_transcription was never called"
+      ],
+      "passed": false
+    },
+    "g2_frames_looked_at": {
+      "class": "agent",
+      "details": [
+        "the report cites no frame"
+      ],
+      "passed": false
+    },
+    "g3_report_checked": {
+      "class": "agent",
+      "details": [
+        "handoff_check was never called"
+      ],
+      "passed": false
+    },
+    "g4_only_allowed_tools": {
+      "class": null,
+      "details": [
+        "every tool use was an allowed tool of the server"
+      ],
+      "passed": true
+    },
+    "g4_violations": [],
+    "g5_session_closed": {
+      "class": "agent",
+      "details": [
+        "no recording was opened"
+      ],
+      "passed": false
+    },
+    "product_findings": [],
+    "timing": {
+      "first_cited_pending_answer_ms": null,
+      "first_pending_answer_ms": null,
+      "first_read_ms": null,
+      "job_first_seen_ended_ms": null,
+      "job_last_seen_running_ms": null,
+      "transcription_started_ms": null
+    }
+  },
+  "invalid_reasons": [
+    "no VSift tool answered and the client does not report its servers: the server may not have started"
+  ],
+  "mcp_freeze_sha256": "7b2e1ea25792729abc49f979ef6a13a97b51e65624547858a76da7ff96126e51",
+  "model": "gpt-6-astra",
+  "p14_freeze_sha256": "99088d63ec8e74fc1bd411178c7fcca34b609712af4796ee1a962d914114f534",
+  "passed": false,
+  "scenario_id": "M-01-f05-long-bug-report",
+  "schema_version": 1,
+  "server": "unreported",
+  "timed_out": false,
+  "trial_id": "run-2c7ed07f",
+  "truth": {
+    "events": [
+      "F05-E03"
+    ],
+    "key_facts": 3,
+    "stated": []
+  },
+  "turns": null,
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cached_input_tokens": 0,
+    "cost_micro_usd": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "reasoning_output_tokens": 0,
+    "source": "none"
+  },
+  "valid": false,
+  "vsift_commit": "2e8c24d0f2a2669c4af5526bb97204db6099f365",
+  "wall_ms": 16292
+}

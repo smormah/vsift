@@ -18,58 +18,61 @@ or Bun 1.2 or later, runs the launcher.
 
 ## Which version you get
 
-**Version 0.3.0 is the minor release after 0.2.4**, and the commands above, without a tag, install it: it
-replaces 0.2.4 under the dist-tag `latest`, where 0.2.0 (2026-10-09) was the first release and 0.2.1
-(2026-10-15), 0.2.2 (2026-10-18), 0.2.3 (2026-10-25) and 0.2.4 (2026-11-05) the ones before this. Yarn 4 holds back a version for a day after it is
-published, so Yarn users get 0.3.0 a day after the publish (the installation guide has the setting that lets it through).
+**Version 0.4.0 is the minor release after 0.3.0**, and the commands above, without a tag, install it: it
+replaces 0.3.0 under the dist-tag `latest`, where 0.2.0 (2026-10-09) was the first release and 0.2.1
+(2026-10-15), 0.2.2 (2026-10-18), 0.2.3 (2026-10-25), 0.2.4 (2026-11-05) and 0.3.0 (2026-12-02) the ones before this. Yarn 4 holds back a version for a day after it is
+published, so Yarn users get 0.4.0 a day after the publish (the installation guide has the setting that lets it through).
 
-The dist-tag `next` is for release candidates and you do not need it: it names `0.3.0-rc.4`,
-the release candidate that 0.3.0 was built from, or a later candidate or release. The older
-candidates stay published; `0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.1-rc.3` and `0.2.2-rc.1` are deprecated and superseded, and so are `0.2.3-rc.1` and `0.2.4-rc.1` since 2026-11-06.
-The four candidates of 0.3.0, `0.3.0-rc.1` to `0.3.0-rc.4`, stay published too and are deprecated since 2026-12-02; you do not need any of them.
-The release candidates of later releases go to `next` when they are published and never to `latest`. The first candidate of the next release,
-`0.4.0-rc.1`, was cut on 2026-12-06; until 0.4.0 itself is published, the commands above install 0.3.0.
+The dist-tag `next` is for release candidates and you do not need it: it names `0.4.0-rc.2`,
+the release candidate that 0.4.0 was built from, or a later candidate or release. The older
+candidates stay published; `0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.1-rc.3` and `0.2.2-rc.1` are deprecated and superseded, and so are `0.2.3-rc.1` and `0.2.4-rc.1` since 2026-11-06
+and the four candidates of 0.3.0, `0.3.0-rc.1` to `0.3.0-rc.4`, since 2026-12-02.
+The two candidates of 0.4.0, `0.4.0-rc.1` and `0.4.0-rc.2`, stay published too and are deprecated since 2026-12-15; you do not need either of them.
+The release candidates of later releases go to `next` when they are published and never to `latest`.
 
-## What changed since 0.2.4
+## What changed since 0.3.0
 
 The changelog has the detail. In short:
 
-- **One command for a video.** `vsift ./meeting.mp4` writes a transcript, subtitles and the moments the screen
-  changed beside the video, shows how far it has got, keeps the run when you press Ctrl-C and continues it when you
-  run the command again.
-- **Setting up.** Plain `vsift setup` checks what is there, offers what is missing and installs it on your yes.
-  VSift now installs FFmpeg, whisper.cpp and the speech model for you on Windows x64 and macOS on Apple silicon as
-  well as on Ubuntu 24.04, and two optional parts the same way: on-screen text and speaker labels.
-- **New questions you can ask:** who said what, what the screen showed (searchable with the speech), what changed on
-  screen between two times, when something happened in the world (from the recording's own time or a clock on the
-  screen), one search over the recordings you kept, and a video from a link (a direct `https://` link to the file,
-  or a public video page through a yt-dlp you add yourself).
-- **Long recordings.** `vsift job start` runs a long transcription in the background and says how it is going within
-  seconds; the finished part can be read and searched while the rest runs.
-- **For AI assistants.** Help that starts with the person and says how to cite; `vsift skill install` puts the agent
-  skill where each client reads it; `handoff skeleton` and `handoff finish` start and close a checked report.
-- **A newer FFmpeg.** The FFmpeg VSift installs for you moves to the 9.1 line on every system (a build of
-  2026-11-30). It has the fixes of four High FFmpeg security records that the build of 0.2.4 lacks, and of the MP4
-  with very many `pssh` boxes (CVE-2026-107678) that 0.2.4 left open. A machine set up by 0.2.4 or earlier keeps
-  its FFmpeg, and `vsift setup check` says it is superseded for security fixes until you run `vsift setup plan` and
-  `vsift setup install` again. On a new Ubuntu machine the managed install works again: 0.2.3 and 0.2.4 cannot
-  fetch their FFmpeg since the builds repository moved.
+- **VSift for an AI assistant that speaks MCP.** `vsift mcp`, new in this release, is a small server that the
+  assistant's client starts; it offers fourteen of VSift's commands as tools: open a recording, start a transcription
+  and read and search it while it is made, look at frames and on-screen text, label speakers and record the names you
+  give them, start and check a report, and close the session. Nothing that installs or downloads is offered. **In its
+  first trial with AI assistants, the assistants did not yet use it well:** they stopped waiting before a long
+  recording's transcript was readable, and answered without the checked report. Version 0.4.1 changes the server for
+  that. Connecting a client is described in
+  [`docs/agents/mcp.md`](https://github.com/smormah/vsift/blob/main/docs/agents/mcp.md).
+- **A larger speech model, if you want it.** `vsift setup --include larger-speech-model` installs a larger model
+  (488 MB) on Windows, macOS and Ubuntu in place of the default; a transcription with it takes about three times as
+  long. `setup configure-model` now accepts only a model VSift has reviewed, and keeps the one you had when it refuses
+  another.
+- **Speaker labels on a whole recording.** `transcript speakers` now labels a recording whose speech runs to its very
+  end, and every refusal of it says what to do.
+- **Search finds part of an identifier.** `ZX` finds `ZX-5`, after every whole-word match.
+- **A warning where the recogniser may have repeated itself.** On noisy recordings the speech recogniser can loop; a
+  read now marks such stretches and says to listen before quoting them. Nothing is removed or changed.
+- **On-screen text on a small session root** now works with the default number of threads.
 
-No command or JSON field was removed; the changes are additive. The agent skill changed.
+A managed install made by 0.3.0 keeps its tools: 0.4.0 pins the same FFmpeg and whisper.cpp. No command or JSON field
+was removed; the changes are additive, except that `setup configure-model` refuses a file that is not a reviewed model.
+The agent skill changed.
 
 ## What was not tried
 
-0.3.0 is built from the same source as the release candidate `0.3.0-rc.4` and differs from it
+0.4.0 is built from the same source as the release candidate `0.4.0-rc.2` and differs from it
 only in its version numbers, this README and the installation guide. That candidate was tried on hosted runners, on a
 synthetic corpus and a synthetic voice, with a few real recordings for on-screen text and speaker labels: the installs
-and upgrades, the managed install on all three systems, the journeys on all three systems, the test with
-deliberately malformed and malicious files, the local speech recognition accuracy set and the dependency scan passed.
-**The long runs did not run on it:** the fuzzing hour, the load run, the power-loss and durability campaigns and the
-runbook walk passed on an earlier candidate, and the maintainer waived them for this one; the stress run is waived
-for 0.3.0 (one slow repetition under load on Windows, with the right answer); the agent-trial runs passed on the
-candidate before it, whose skill is this release's. None of those waivers is a pass. The executables of 0.3.0 itself
-were checked after its publish, on 2026-12-02, and passed. The accuracy set with noisy speech was not run on hosted macOS runners. Two things were
-not tried before this release, and it ships without them:
+and upgrades, the managed install on all three systems with every optional part, the journeys on all three systems,
+speaker labels end to end and the dependency scan passed on it. **The long runs passed on the first candidate,
+`0.4.0-rc.1`:** the fuzzing hour, the stress and load runs, the power-loss and durability campaigns, the runbook walk,
+the test with deliberately malformed and malicious files and the local speech recognition accuracy set; they count for
+0.4.0 because the changes since touch none of the code they run, which is a reading of the changes, not a run.
+**Two agent trials did not pass, and 0.4.0 ships without them by the maintainer's decision:** in the trial without
+the skill, one assistant in eleven started on-screen text reading that nobody had asked for, because the help of the
+explicit commands never says to ask the person first (VSift refused it and changed nothing); and in the trial of
+`vsift mcp`, none of five runs met every requirement. Both are being fixed in 0.4.1. The trial with the skill passed.
+The executables of 0.4.0 itself are checked after its publish. The accuracy set with noisy speech was not run on
+hosted macOS runners. Two things were not tried before this release, and it ships without them:
 
 - **Windows Smart App Control, SmartScreen and macOS Gatekeeper** have not been seen reacting
   to VSift, and no machine without a developer's tools has installed this package. The
