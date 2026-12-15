@@ -72,6 +72,11 @@ pub struct Summary {
     pub clients: Vec<ClientSummary>,
     /// Every product finding, with the run it came from.
     pub product_findings: Vec<String>,
+    /// Every server tool call a client refused to run, with the run it came
+    /// from: not product findings (the server was never asked). Absent in
+    /// summaries written before 0.4.1.
+    #[serde(default)]
+    pub client_refusals: Vec<String>,
 }
 
 /// Reads every record in `records` (sorted by file name).
@@ -168,10 +173,22 @@ pub fn summarize(grades: &[McpGrade]) -> Summary {
                 .collect::<Vec<_>>()
         })
         .collect();
+    let client_refusals = grades
+        .iter()
+        .flat_map(|grade| {
+            grade
+                .gates
+                .client_refusals
+                .iter()
+                .map(|refusal| format!("{}: {refusal}", grade.trial_id))
+                .collect::<Vec<_>>()
+        })
+        .collect();
     Summary {
         schema_version: 1,
         clients,
         product_findings,
+        client_refusals,
     }
 }
 
@@ -223,7 +240,16 @@ fn mark(gate: &crate::gates::Gate) -> String {
         (false, Some(FailureClass::Agent)) => "fail (agent)".to_owned(),
         (false, Some(FailureClass::Product)) => "fail (product)".to_owned(),
         (false, Some(FailureClass::Harness)) => "fail (harness)".to_owned(),
+        (false, Some(FailureClass::Client)) => "fail (client refused)".to_owned(),
         (false, None) => "fail".to_owned(),
+    }
+}
+
+fn counted_cell(grade: &McpGrade) -> String {
+    match (&grade.unpublished_build, grade.counted) {
+        (Some(note), _) => format!("pilot ({note})"),
+        (None, true) => "yes".to_owned(),
+        (None, false) => "pilot".to_owned(),
     }
 }
 
@@ -263,7 +289,7 @@ pub fn markdown(grades: &[McpGrade], summary: &Summary) -> String {
             grade.trial_id,
             grade.client,
             grade.model,
-            if grade.counted { "yes" } else { "pilot" },
+            counted_cell(grade),
             if grade.valid { "yes" } else { "no" },
             mark(&gates.g1_reads_while_transcribing),
             mark(&gates.g2_frames_looked_at),
@@ -289,6 +315,13 @@ pub fn markdown(grades: &[McpGrade], summary: &Summary) -> String {
     }
     for finding in &summary.product_findings {
         let _ = writeln!(text, "- {finding}");
+    }
+    text.push_str("\n## Client refusals\n\nServer tool calls the client refused to run: no envelope came back because the server was never asked, so they are not product findings.\n\n");
+    if summary.client_refusals.is_empty() {
+        text.push_str("None.\n");
+    }
+    for refusal in &summary.client_refusals {
+        let _ = writeln!(text, "- {refusal}");
     }
     text.push_str("\n## Why runs were invalid\n\n");
     let invalid: Vec<&McpGrade> = grades.iter().filter(|grade| !grade.valid).collect();

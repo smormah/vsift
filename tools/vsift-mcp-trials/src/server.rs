@@ -5,7 +5,10 @@
 //! unchanged, and adds only the server:
 //!
 //! - Claude Code keeps `--strict-mcp-config` (so no user, project or plugin
-//!   server is loaded) and gains `--mcp-config <harness>/mcp-config.json`, a
+//!   server is loaded) and gains `--tools ""` ([`CLAUDE_NO_BUILT_IN_TOOLS`]:
+//!   the client offers the model none of its built-in tools, so the only
+//!   tools it has are the server's) and `--mcp-config
+//!   <harness>/mcp-config.json`, a
 //!   file that names one stdio server, [`SERVER_NAME`]. Its command is the
 //!   **absolute path of the native executable** `install` verified, never
 //!   npm's `.cmd` shim, which some clients cannot start without a shell
@@ -18,9 +21,10 @@
 //!   variables of its own environment unless told.
 //!
 //! The project settings Claude Code reads ([`CLAUDE_MCP_SETTINGS`]) allow
-//! only the server's allowed tools; Codex has no per-tool allow list in this
-//! configuration, so for it the grader alone enforces G4 from the event
-//! stream, as P14 enforces the command policy on both clients (ADR 0022
+//! only the server's allowed tools, and deny the built-ins by name as a
+//! second line should `--tools` ever offer one. Codex has no per-tool
+//! allow list in this configuration, so for it the grader alone enforces G4
+//! from the event stream, as P14 enforces the command policy on both clients (ADR 0022
 //! decision 7).
 
 use std::{
@@ -38,6 +42,17 @@ pub use crate::scenario::SERVER_NAME;
 /// The committed Claude Code settings of an MCP trial, relative to the
 /// repository.
 pub const CLAUDE_MCP_SETTINGS: &str = "tools/vsift-mcp-trials/claude-mcp-trial-settings.json";
+
+/// Claude Code's own way of limiting its tool set: `--tools ""` offers the
+/// model **no built-in tool** (Claude Code 2.1.284's help: `Use "" to disable
+/// all tools`), so the model is offered only the MCP servers' tools.
+///
+/// *Why not a longer deny list:* a deny rule refuses a tool only when the
+/// tool asks for permission, and some built-ins never ask. In the
+/// `0.4.0-rc.2` trial `ScheduleWakeup`, on no deny list and needing no
+/// permission, ran (run-09f329dc). An allowlist of the tool set cannot miss
+/// a built-in that a later client version adds.
+pub const CLAUDE_NO_BUILT_IN_TOOLS: [&str; 2] = ["--tools", ""];
 
 /// The Claude Code server configuration file, below the trial's harness
 /// folder (outside the workspace the agent works in).
@@ -152,8 +167,9 @@ pub fn codex_overrides(launch: &ServerLaunch) -> Result<Vec<String>, TrialError>
 
 /// The client's arguments with the server: `default` (the P14 arguments,
 /// unchanged) plus the server's flags. For Claude Code they follow the last
-/// default argument; for Codex they go before the prompt, which `codex exec`
-/// takes as its last positional argument.
+/// default argument, [`CLAUDE_NO_BUILT_IN_TOOLS`] first; for Codex they go
+/// before the prompt, which `codex exec` takes as its last positional
+/// argument.
 ///
 /// # Errors
 ///
@@ -168,6 +184,7 @@ pub fn with_server(
     let mut arguments = default;
     match client {
         ClientKind::ClaudeCode | ClientKind::ProcedureWalker => {
+            arguments.extend(CLAUDE_NO_BUILT_IN_TOOLS.map(str::to_owned));
             arguments.push("--mcp-config".to_owned());
             arguments.push(plain(config_file)?);
         }

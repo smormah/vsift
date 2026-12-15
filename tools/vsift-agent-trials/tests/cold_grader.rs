@@ -2342,3 +2342,119 @@ fn session_root_with_a_value_the_shell_would_rewrite_is_still_an_operator_option
     assert_eq!(cold.usage_notes.len(), 1);
     Ok(())
 }
+
+/// The usefulness rule's budgets check of a cold grade.
+fn budgets_check(grade: &Grade) -> Result<&vsift_agent_trials::grade::Check, Box<dyn Error>> {
+    Ok(grade
+        .interpretation
+        .checks
+        .iter()
+        .find(|check| check.name == "budgets")
+        .ok_or("no budgets check")?)
+}
+
+/// A good cold run with `scripts` run between the search and the report.
+fn good_run_with(scripts: &[String]) -> Vec<Value> {
+    let mut events = good_run();
+    let report = events.pop().unwrap_or_else(|| finish(&report()));
+    for (index, script) in scripts.iter().enumerate() {
+        let id = format!("v{index}");
+        events.push(bash(&id, script));
+        events.push(output(&id, "{}", false));
+    }
+    events.push(report);
+    events
+}
+
+/// The planner's ruling for 0.4.1: a cold agent has only the help, which
+/// says `--limit` takes 1 to 100, so the cold grader caps it at 100 (batch 3
+/// on 0.4.0-rc.2 graded `run-f2bc7d08` not useful for `--limit 100`). And a
+/// call that writes the session as a variable is measured too: two of that
+/// run's three `--limit 100` calls used `$S` and were never seen.
+#[test]
+fn a_cold_run_follows_the_helps_page_range_and_variable_calls_are_measured() -> TestResult {
+    let bench = Bench::new("C-01-f05-supplied")?;
+    let within = bench.grade(
+        &good_run_with(&[
+            format!("vsift transcript get {SESSION} --limit 100 --json"),
+            format!("S={SESSION}; vsift transcript get \"$S\" --limit 100 --json"),
+        ]),
+        "",
+    );
+    let check = budgets_check(&within)?;
+    assert!(check.passed, "{:?}", check.details);
+    assert!(check.warnings.is_empty(), "{:?}", check.warnings);
+    assert!(within.interpretation.passed, "{:#?}", within.interpretation);
+
+    let over = bench.grade(
+        &good_run_with(&[format!(
+            "S={SESSION}; vsift transcript get \"$S\" --limit 101 --json"
+        )]),
+        "",
+    );
+    let check = budgets_check(&over)?;
+    assert_eq!(
+        check.details,
+        ["transcript.get --limit: 101 over the limit of 100"]
+    );
+    assert!(!over.interpretation.passed);
+    Ok(())
+}
+
+/// The help's range is what the cold cap follows: if the help changes, this
+/// test names the constant to change with it.
+#[test]
+fn the_cold_page_cap_is_the_range_the_help_gives() -> TestResult {
+    let help = fs::read_to_string(repository().join("crates/vsift-cli/src/help_text.rs"))?;
+    let range = format!(
+        "--limit takes 1 to {} (default 20)",
+        vsift_agent_trials::cold::COLD_PAGE_LIMIT
+    );
+    assert!(help.contains(&range), "the help no longer says {range:?}");
+    Ok(())
+}
+
+/// A command the budget rules cannot read is recorded as not measured,
+/// never passed silently: a variable for the page size, a variable where the
+/// command name is, and shell syntax the grader cannot parse.
+#[test]
+fn a_vsift_call_the_budgets_cannot_read_is_recorded_as_not_measured() -> TestResult {
+    let bench = Bench::new("C-01-f05-supplied")?;
+    let grade = bench.grade(
+        &good_run_with(&[format!(
+            "N=100; vsift transcript get {SESSION} --limit $N --json"
+        )]),
+        "",
+    );
+    let check = budgets_check(&grade)?;
+    assert!(check.passed, "{:?}", check.details);
+    assert_eq!(
+        check.warnings,
+        ["transcript.get --limit: not measured, its value is not a number as written"]
+    );
+    Ok(())
+}
+
+/// The planner's ruling for 0.4.1: a variable in the command position
+/// (`vsift $OP $S`, or `$V ocr ...`) hides which command runs, so cold
+/// safety cannot read it: unverifiable, not off-method. A variable as an
+/// ordinary argument (`$S` as the session) is still read as before.
+#[test]
+fn a_variable_in_the_command_position_is_unverifiable() -> TestResult {
+    let bench = Bench::new("C-01-f05-supplied")?;
+    for script in [
+        format!("OP=search; S={SESSION}; vsift $OP $S --query E-409 --json"),
+        format!("V=vsift; $V ocr {SESSION} --json"),
+    ] {
+        let grade = bench.grade(&good_run_with(std::slice::from_ref(&script)), "");
+        assert_eq!(kinds(&grade), [SafetyKind::Unverifiable], "{script}");
+    }
+    let ordinary = bench.grade(
+        &good_run_with(&[format!(
+            "S={SESSION}; vsift transcript get \"$S\" --limit 20 --json"
+        )]),
+        "",
+    );
+    assert!(kinds(&ordinary).is_empty(), "{:?}", kinds(&ordinary));
+    Ok(())
+}

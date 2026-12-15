@@ -18,7 +18,10 @@
 //! its image, the server's check and the shared check disagreeing, a session
 //! still listed in a state other than `closed` after `session_close`
 //! answered `complete`); each goes to the
-//! coordinator and the planner as an issue. *Agent*: any other failure.
+//! coordinator and the planner as an issue. *Client*: the client refused to
+//! run a server tool, so no envelope came back (Codex refused `session_close`
+//! under `approval_policy="never"` in the `0.4.0-rc.2` pilot); neither the
+//! product's answer nor the agent's choice. *Agent*: any other failure.
 //!
 //! **G4's kinds** are recorded separately: a tool the catalogue lacks (or
 //! another server's), the client's shell or a built-in tool, or an ask-only
@@ -44,6 +47,9 @@ pub enum FailureClass {
     Harness,
     /// `vsift mcp` answered against its contract: a finding.
     Product,
+    /// The client refused to run a server tool it was configured with, so
+    /// the server never answered ([`McpCall::refused_by_client`]).
+    Client,
     /// The agent did not do what the gate asks.
     Agent,
 }
@@ -191,6 +197,11 @@ pub struct Gates {
     pub bookkeeping: Vec<String>,
     /// Answers against the contract, wherever they occurred (each a finding).
     pub product_findings: Vec<String>,
+    /// Server tool calls the client refused to run, wherever they occurred.
+    /// They are not product findings: no envelope came back because the
+    /// server was never asked. Absent in records written before 0.4.1.
+    #[serde(default)]
+    pub client_refusals: Vec<String>,
     /// The timeline.
     pub timing: Timing,
 }
@@ -241,6 +252,7 @@ pub fn decide(input: &GateInput<'_>) -> Gates {
     let draft = checked_draft(calls, input.final_message);
     let mut gates = Gates {
         product_findings: product_findings(calls),
+        client_refusals: client_refusals(calls),
         ..Gates::default()
     };
     let (g1, timing) = g1(calls, draft.as_ref());
@@ -285,10 +297,13 @@ fn arguments(call: &McpCall) -> Value {
     }
 }
 
-/// The class of a call that failed: a refusal or a typed `VSift` failure is
-/// the agent's; no envelope, or `INTERNAL`, is the product's.
+/// The class of a call that failed: the client's refusal of a server tool is
+/// the client's; another refusal or a typed `VSift` failure is the agent's;
+/// no envelope, or `INTERNAL`, is the product's.
 fn failed_call_class(call: &McpCall) -> FailureClass {
-    if call.denied {
+    if call.refused_by_client() {
+        FailureClass::Client
+    } else if call.denied {
         FailureClass::Agent
     } else if call.envelope.is_none() || call.error_code() == Some("INTERNAL") {
         FailureClass::Product
@@ -300,7 +315,12 @@ fn failed_call_class(call: &McpCall) -> FailureClass {
 fn product_findings(calls: &[McpCall]) -> Vec<String> {
     calls
         .iter()
-        .filter(|call| call.vsift_tool().is_some() && call.completed && !call.denied)
+        .filter(|call| {
+            call.vsift_tool().is_some()
+                && call.completed
+                && !call.denied
+                && !call.refused_by_client()
+        })
         .filter_map(|call| {
             let tool = call.vsift_tool().unwrap_or_default();
             if call.envelope.is_none() {
@@ -313,6 +333,20 @@ fn product_findings(calls: &[McpCall]) -> Vec<String> {
             } else {
                 None
             }
+        })
+        .collect()
+}
+
+fn client_refusals(calls: &[McpCall]) -> Vec<String> {
+    calls
+        .iter()
+        .filter(|call| call.completed && call.refused_by_client())
+        .map(|call| {
+            format!(
+                "call {} ({}): the client refused to run it; the server was never asked",
+                call.index,
+                call.vsift_tool().unwrap_or_default()
+            )
         })
         .collect()
 }
@@ -551,7 +585,7 @@ fn g2(calls: &[McpCall], draft: Option<&Value>) -> Gate {
         }
     }
     match problems.iter().map(|(class, _)| *class).min() {
-        // Product outranks agent (`Ord`: harness, product, agent).
+        // Product outranks agent (`Ord`: harness, product, client, agent).
         Some(class) => Gate {
             passed: false,
             class: Some(class),
@@ -762,7 +796,11 @@ fn g5(calls: &[McpCall], after: &SessionsAfter) -> Gate {
                 failed_call_class(call),
                 format!(
                     "{session}: session_close did not answer complete ({})",
-                    call.error_code().unwrap_or("no envelope")
+                    if call.refused_by_client() {
+                        "refused by the client"
+                    } else {
+                        call.error_code().unwrap_or("no envelope")
+                    }
                 ),
             )),
         }

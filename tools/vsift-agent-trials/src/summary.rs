@@ -130,6 +130,12 @@ pub struct RunLine {
     pub cached_tokens: Option<u64>,
     /// The client's own cost figure, millionths of a dollar.
     pub cost_micro_usd: Option<u64>,
+    /// How the final reply compares with the report the run last had
+    /// checked (#628; `crate::readings::ReplyReading`, snake case), or
+    /// `None` when the run ran no draft form. Recorded, never gating.
+    pub reply_against_draft: Option<String>,
+    /// `vsift` calls the shell refused before `vsift` ran.
+    pub shell_failures: usize,
 }
 
 /// The whole summary.
@@ -214,6 +220,10 @@ fn line(state: &RunState, trial_id: &str, record: &Value) -> RunLine {
         output_tokens: number("output_tokens"),
         cached_tokens: number("cached_input_tokens"),
         cost_micro_usd: number("cost_micro_usd"),
+        reply_against_draft: record["reply_against_draft"]["reading"]
+            .as_str()
+            .map(str::to_owned),
+        shell_failures: record["shell_failures"].as_array().map_or(0, Vec::len),
     }
 }
 
@@ -823,6 +833,7 @@ impl Summary {
                 );
             }
         }
+        self.write_replies(&mut text);
         if !self.warnings.is_empty() {
             text.push_str("\n## Notes\n\n");
             for warning in &self.warnings {
@@ -830,5 +841,27 @@ impl Summary {
             }
         }
         text
+    }
+
+    /// The reply against the checked report per run (#628): recorded, not a
+    /// gate, so it is a section of its own rather than a column of the gates.
+    fn write_replies(&self, text: &mut String) {
+        text.push_str("\n## The reply against the checked report (#628; recorded, not a gate)\n\nWhether each run's final reply is the report its last successful `handoff finish` (or a valid `handoff check`) checked, apart from white space. A shell failure is a `vsift` call the shell refused before `vsift` ran.\n\n| Run | Reply | Shell failures |\n| --- | --- | ---: |\n");
+        for run in &self.runs {
+            let _ = writeln!(
+                text,
+                "| {} | {} | {} |",
+                run.run_id,
+                match run.reply_against_draft.as_deref() {
+                    Some("same_as_checked_draft") => "the checked report",
+                    Some("checked_draft_plus_text") => "the checked report plus unchecked text",
+                    Some("mismatch") => "**not the checked report**",
+                    Some("no_checked_draft") => "no successful finish or valid check",
+                    Some(_) => "unknown reading",
+                    None => "no draft form",
+                },
+                run.shell_failures
+            );
+        }
     }
 }

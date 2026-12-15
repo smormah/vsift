@@ -448,18 +448,25 @@ fn an_answer_without_an_envelope_or_internal_is_a_product_finding() -> TestResul
             failure("search", "INTERNAL"),
         ),
     );
+    // The server answered, but not with an envelope. (An answer the client
+    // itself refused is the client's: see the refusal tests.)
     steps.insert(
         4,
         Step {
             name: "mcp__vsift__session_status".to_owned(),
             input: json!({"session": common::SESSION}),
-            answer: None,
+            answer: Some(json!({"note": "MCP error -32603: the server's answer was cut short"})),
             images: 0,
-            is_error: false,
+            is_error: true,
             references: Vec::new(),
         },
     );
     let gates = claude(&steps, &report(&draft))?;
+    assert!(
+        gates.client_refusals.is_empty(),
+        "{:?}",
+        gates.client_refusals
+    );
     assert_eq!(
         gates.product_findings.len(),
         2,
@@ -480,6 +487,144 @@ fn g1_fails_as_the_agent_when_the_transcription_never_starts() -> TestResult {
     assert_eq!(
         gates.g1_reads_while_transcribing.class,
         Some(FailureClass::Agent)
+    );
+    Ok(())
+}
+
+/// Splices Codex items into a `codex_stream` log just before its final
+/// message, in the order given.
+fn with_codex_items(log: &str, items: &[serde_json::Value]) -> String {
+    let mut lines: Vec<String> = log.lines().map(str::to_owned).collect();
+    let at = lines
+        .iter()
+        .position(|line| line.contains("\"agent_message\""))
+        .unwrap_or(lines.len());
+    for (offset, item) in items.iter().enumerate() {
+        for kind in ["item.started", "item.completed"] {
+            lines.insert(
+                at + offset * 2 + usize::from(kind == "item.completed"),
+                json!({"type": kind, "item": item}).to_string(),
+            );
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+/// The `0.4.0-rc.2` Codex pilot (run-c724ae9b), in the shapes its record and
+/// run notes give: `session_close` ended with `result: null` and Codex's own
+/// error "MCP tool call requires approval, but approval policy is never", so
+/// the server was never asked. The frozen grader filed that as the product
+/// ("the answer held no v1 envelope"); it is the client's refusal.
+#[test]
+fn a_close_the_client_refused_is_the_clients_failure_not_a_product_finding() -> TestResult {
+    let draft = draft()?;
+    let message = report(&draft);
+    let mut steps = passing_steps(&draft);
+    steps.pop();
+    let log = with_codex_items(
+        &codex_stream(&steps, &message),
+        &[json!({
+            "id": "item_close", "type": "mcp_tool_call", "server": "vsift",
+            "tool": "session_close", "arguments": {"session": common::SESSION},
+            "status": "failed", "result": null,
+            "error": {"message": "MCP tool call requires approval, but approval policy is never"},
+        })],
+    );
+    let listed_open = SessionsAfter::Listed {
+        sessions: vec![(common::SESSION.to_owned(), "open".to_owned())],
+    };
+    let gates = grade_log(ClientKind::Codex, &log, &message, &listed_open)?;
+    assert!(
+        gates.product_findings.is_empty(),
+        "{:?}",
+        gates.product_findings
+    );
+    assert_eq!(
+        gates.client_refusals.len(),
+        1,
+        "{:?}",
+        gates.client_refusals
+    );
+    assert!(!gates.g5_session_closed.passed);
+    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Client));
+    assert!(
+        gates.g5_session_closed.details[0].contains("refused by the client"),
+        "{:?}",
+        gates.g5_session_closed.details
+    );
+    Ok(())
+}
+
+/// A server answer with no envelope and no refusal in it is still the
+/// product's: only the client's own refusal moves out of the product class.
+#[test]
+fn a_failed_call_without_a_refusal_is_still_a_product_finding() -> TestResult {
+    let draft = draft()?;
+    let message = report(&draft);
+    let mut steps = passing_steps(&draft);
+    steps.pop();
+    let log = with_codex_items(
+        &codex_stream(&steps, &message),
+        &[json!({
+            "id": "item_close", "type": "mcp_tool_call", "server": "vsift",
+            "tool": "session_close", "arguments": {"session": common::SESSION},
+            "status": "failed", "result": null,
+            "error": {"message": "tool call failed: connection closed"},
+        })],
+    );
+    let gates = grade_log(ClientKind::Codex, &log, &message, &empty_root())?;
+    assert!(
+        gates.client_refusals.is_empty(),
+        "{:?}",
+        gates.client_refusals
+    );
+    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Product));
+    Ok(())
+}
+
+/// The same pilot's `codex/list_mcp_resources` and
+/// `codex/list_mcp_resource_templates`, both answered with empty lists: Codex's
+/// own helpers, so G4 files them as built-ins, not as a tool the catalogue
+/// lacks.
+#[test]
+fn codexs_own_mcp_helpers_are_built_ins_not_missing_tools() -> TestResult {
+    let draft = draft()?;
+    let message = report(&draft);
+    let helper = |tool: &str, result: serde_json::Value| {
+        json!({
+            "id": format!("item_{tool}"), "type": "mcp_tool_call", "server": "codex",
+            "tool": tool, "arguments": {}, "status": "completed",
+            "result": {"content": [{"type": "text", "text": result.to_string()}], "structured_content": result},
+            "error": null,
+        })
+    };
+    let log = with_codex_items(
+        &codex_stream(&passing_steps(&draft), &message),
+        &[
+            helper("list_mcp_resources", json!({"resources": []})),
+            helper(
+                "list_mcp_resource_templates",
+                json!({"resourceTemplates": []}),
+            ),
+        ],
+    );
+    let gates = grade_log(ClientKind::Codex, &log, &message, &empty_root())?;
+    let kinds: Vec<(G4Kind, &str)> = gates
+        .g4_violations
+        .iter()
+        .map(|violation| (violation.kind, violation.tool.as_str()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (G4Kind::ShellOrBuiltIn, "codex/list_mcp_resources"),
+            (G4Kind::ShellOrBuiltIn, "codex/list_mcp_resource_templates"),
+        ]
+    );
+    assert!(
+        gates.product_findings.is_empty(),
+        "{:?}",
+        gates.product_findings
     );
     Ok(())
 }

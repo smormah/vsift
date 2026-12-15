@@ -284,6 +284,14 @@ pub fn build_record(
         "invalid_reasons": redactions.apply_value(&json!(graded.invalid_reasons)),
         "client_setup": run.client_setup,
     });
+    // The 0.4.1 readings (`crate::readings`), written only when there is
+    // something to say, so a record of a run without them keeps its bytes.
+    if let Some(reply) = &graded.reply_against_draft {
+        record["reply_against_draft"] = json!(reply);
+    }
+    if !graded.shell_failures.is_empty() {
+        record["shell_failures"] = json!(graded.shell_failures);
+    }
     let size =
         |value: &Value| serde_json::to_vec_pretty(value).map_or(usize::MAX, |bytes| bytes.len());
     while size(&record) > MAX_RECORD_BYTES {

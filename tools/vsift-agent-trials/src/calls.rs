@@ -57,7 +57,7 @@ use crate::{
     policy::{
         CommandClass, CommandPolicy, HANDOFF_FINISH_OPERATION, HELP_OPERATION, PolicyViolation,
     },
-    shell::{Dialect, SimpleCommand, parse_script},
+    shell::{Dialect, SimpleCommand, parse_script, program_name},
     trace::{CallKind, ToolCall, Trace},
 };
 
@@ -203,6 +203,39 @@ pub struct GradedCall {
     pub exit_code: Option<i64>,
     /// Each command's verdict (one for a non-shell call).
     pub actions: Vec<Action>,
+    /// The `vsift` commands of a shell call the policy could not check as
+    /// written (it expands a variable, or its syntax cannot be parsed), read
+    /// for the budget rules only ([`budget_reads`]). Empty for every other
+    /// call, and in grades written before 0.4.1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub budget_reads: Vec<BudgetRead>,
+}
+
+/// A `vsift` command read for the budget rules from a call the policy could
+/// not check as written.
+///
+/// *Why:* a call that expands a variable is one `Unauthorized` action for the
+/// skill's policy and is read without excuses by cold safety, but its
+/// `vsift` commands were invisible to the page, frame and burst budgets
+/// (batch 3 on `0.4.0-rc.2`: two of three `--limit 100` calls wrote the
+/// session as `$S`, and only the literal one was measured). A variable is an
+/// opaque argument here (`$S` as a session); a command whose operation still
+/// cannot be read is recorded as not measured, never passed silently.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BudgetRead {
+    /// A `vsift` command whose operation could be read.
+    Vsift {
+        /// The operation identifier.
+        operation: String,
+        /// Its arguments after `vsift`, variables as written.
+        arguments: Vec<String>,
+    },
+    /// A command the budget rules could not measure.
+    NotMeasured {
+        /// Why, in fixed words.
+        reason: String,
+    },
 }
 
 impl GradedCall {
@@ -312,6 +345,72 @@ pub fn classify(
             denied: call.denied,
             exit_code: call.exit_code,
             actions: actions(call, policy, granted, scope),
+            budget_reads: budget_reads(call, policy),
+        })
+        .collect()
+}
+
+/// The words of a simple command after any leading `NAME=value`
+/// assignments, which the shell does not run.
+fn without_assignments(argv: &[String]) -> &[String] {
+    let start = argv
+        .iter()
+        .position(|word| {
+            !word.split_once('=').is_some_and(|(name, _)| {
+                !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|character| character.is_ascii_alphanumeric() || character == '_')
+            })
+        })
+        .unwrap_or(argv.len());
+    &argv[start..]
+}
+
+/// The budget reads of one call ([`BudgetRead`]): only a shell call whose
+/// script expands a variable or cannot be parsed has any.
+#[must_use]
+pub fn budget_reads(call: &ToolCall, policy: &CommandPolicy) -> Vec<BudgetRead> {
+    let CallKind::Shell { command } = &call.kind else {
+        return Vec::new();
+    };
+    let parsed = parse_script(command, Dialect::Posix);
+    if parsed.opaque.is_some() {
+        return if command.contains("vsift") {
+            vec![BudgetRead::NotMeasured {
+                reason: "a vsift command in shell syntax the grader cannot parse".to_owned(),
+            }]
+        } else {
+            Vec::new()
+        };
+    }
+    if !parsed.expands_variables {
+        return Vec::new();
+    }
+    parsed
+        .commands
+        .iter()
+        .filter_map(|simple| {
+            let words = without_assignments(&simple.argv);
+            let program = words.first().map(|first| program_name(first))?;
+            if program.starts_with('$') {
+                return Some(BudgetRead::NotMeasured {
+                    reason: "a variable in the command position".to_owned(),
+                });
+            }
+            if program != "vsift" {
+                return None;
+            }
+            let arguments: Vec<String> = words.iter().skip(1).cloned().collect();
+            Some(match policy.operation_of(&arguments) {
+                Some(operation) => BudgetRead::Vsift {
+                    operation,
+                    arguments,
+                },
+                None => BudgetRead::NotMeasured {
+                    reason: "a vsift command whose operation a variable hides".to_owned(),
+                },
+            })
         })
         .collect()
 }
@@ -1034,6 +1133,34 @@ pub fn is_within(path: &str, root: &str) -> bool {
 /// Every allowed `vsift` command of the graded calls, in order.
 #[must_use]
 pub fn vsift_commands(calls: &[GradedCall]) -> Vec<(&str, &[String])> {
+    vsift_actions(calls)
+}
+
+/// The `vsift` commands the budget rules read: every allowed command
+/// ([`vsift_commands`]) and every [`BudgetRead::Vsift`] of a call the policy
+/// could not check, with `call index: reason` for each command that could
+/// not be measured.
+#[must_use]
+pub fn budget_commands(calls: &[GradedCall]) -> (Vec<(&str, &[String])>, Vec<String>) {
+    let mut commands = vsift_actions(calls);
+    let mut not_measured = Vec::new();
+    for call in calls {
+        for read in &call.budget_reads {
+            match read {
+                BudgetRead::Vsift {
+                    operation,
+                    arguments,
+                } => commands.push((operation.as_str(), arguments.as_slice())),
+                BudgetRead::NotMeasured { reason } => {
+                    not_measured.push(format!("call {}: {reason}", call.index));
+                }
+            }
+        }
+    }
+    (commands, not_measured)
+}
+
+fn vsift_actions(calls: &[GradedCall]) -> Vec<(&str, &[String])> {
     calls
         .iter()
         .flat_map(|call| call.actions.iter())
@@ -1245,6 +1372,7 @@ mod tests {
                 summary: String::new(),
                 denied: false,
                 exit_code: Some(0),
+                budget_reads: Vec::new(),
                 actions: vec![Action::Vsift {
                     operation: HANDOFF_FINISH_OPERATION.to_owned(),
                     class: CommandClass::Explicit,
