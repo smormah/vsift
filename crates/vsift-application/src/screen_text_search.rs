@@ -16,8 +16,8 @@
 use vsift_domain::{
     CursorError, CursorToken, MAX_SCREEN_TEXT_LINES, MediaTime, PageLimit, QueryDigest, ReadTarget,
     ScreenTextCoverage, ScreenTextIndex, ScreenTextIndexId, ScreenTextOccurrence, SearchMatch,
-    SearchPosition, SearchQuery, SessionId, TimeRange, VisualCandidateId, VisualIndex, plan_reads,
-    screen_text_occurrences,
+    SearchMatchCounts, SearchPosition, SearchQuery, SessionId, TimeRange, VisualCandidateId,
+    VisualIndex, plan_reads, screen_text_occurrences,
 };
 
 use crate::{clip_to_source, missing_windows, transcript::sha256_hex};
@@ -42,10 +42,12 @@ pub struct ScreenTextPageRequest {
 /// One bounded page of on-screen occurrences.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScreenTextPage<'a> {
-    /// Occurrences in rank order: phrase before all-terms, each by first appearance.
+    /// Occurrences in rank order: by tier, each by first appearance.
     pub hits: Vec<ScreenTextOccurrence<'a>>,
     /// How many occurrences the whole search has, on every page.
     pub total_hits: usize,
+    /// [`Self::total_hits`] by the tier each occurrence matched in.
+    pub total_hits_by_match: SearchMatchCounts,
     /// Token for the next page, absent on the last page.
     pub next_cursor: Option<CursorToken>,
 }
@@ -75,6 +77,7 @@ pub fn page_screen_text<'a>(
     };
     let occurrences = screen_text_occurrences(index, &request.query, request.range);
     let total_hits = occurrences.len();
+    let total_hits_by_match = SearchMatchCounts::of(occurrences.iter().map(|hit| hit.tier));
     let limit = usize::from(request.limit.get());
     let mut hits: Vec<ScreenTextOccurrence<'a>> = occurrences
         .into_iter()
@@ -96,12 +99,14 @@ pub fn page_screen_text<'a>(
     Ok(ScreenTextPage {
         hits,
         total_hits,
+        total_hits_by_match,
         next_cursor,
     })
 }
 
 /// Digest of the canonical on-screen search: index identity, range and
-/// normalised query words, one a line (they hold no line break).
+/// normalised query words, one a line (they hold no line break), then the
+/// written words when one differs, as [`crate::search_query_digest`] adds them.
 ///
 /// # Errors
 ///
@@ -126,6 +131,7 @@ pub fn screen_text_query_digest(
         material.push('\n');
         material.push_str(term);
     }
+    crate::search::push_written_terms(&mut material, query);
     QueryDigest::parse(sha256_hex(material.as_bytes()))
 }
 
@@ -182,12 +188,7 @@ fn position_key(position: SearchPosition) -> String {
 fn parse_position(key: &str) -> Result<SearchPosition, CursorError> {
     let invalid = CursorError::InvalidLastItemKey;
     let (tier, ordinal) = key.split_once(KEY_SEPARATOR).ok_or(invalid)?;
-    let tier = match tier {
-        "1" => SearchMatch::Phrase,
-        "2" => SearchMatch::AllTerms,
-        "3" => SearchMatch::Part,
-        _ => return Err(invalid),
-    };
+    let tier = SearchMatch::from_tier_key(tier).ok_or(invalid)?;
     let canonical = !ordinal.starts_with('0') && ordinal.bytes().all(|byte| byte.is_ascii_digit());
     let ordinal = ordinal
         .parse::<u32>()
