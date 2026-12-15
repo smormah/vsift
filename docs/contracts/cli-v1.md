@@ -2107,7 +2107,7 @@ found). A query stays literal: one
 written in notation, such as `<U+202E>`, is the words `u` and `202e` and never
 matches a hidden character. A segment matches as a `phrase` when the query words
 joined without spaces equal consecutive segment words joined without spaces (`AB 731`
-finds `AB-731`, `dialog r 17` finds `Dialog R-17`, `407` never finds `4407`), or by
+finds `AB-731`, `dialog r 17` finds `Dialog R-17`; as a phrase `407` never finds `4407`), or by
 `all_terms` when every query word is one of its words. **Since `0.4.0`** a segment that matches
 neither matches as `part` when one of them would hold once every hyphen-joined word is also read as
 its parts, the words on either side of each joining hyphen: `zx` and `5` find `ZX-5`, `409` finds
@@ -2122,7 +2122,7 @@ becomes its digits or a decimal is trimmed, so `ten` finds `tenant` and `twel` f
 query word must be found in the segment, in any order, and the hit takes the tier of the query word
 found worst: `word_start` when each is a whole word or part, or begins a word or a hyphen part
 (`inves` finds `investigation`, `gate` finds `API-Gateway`, `zx` finds `ZX5`); `inside_word` when each
-lies at least inside a word (`gation` finds `investigation`, `409` finds `E409`, `ai` finds `OpenAI`);
+lies at least inside a word (`gation` finds `investigation`, `409` finds `E409`, `ai` finds `email`);
 `inside_number` when one only begins or ends strictly inside a run of digits (`407` finds `4407`,
 `127` finds `127.50`, `e40` finds `E409`), where a run of digits holds the decimal point between two
 digits and ends at a joining hyphen. A query word of one character is matched only as a whole word

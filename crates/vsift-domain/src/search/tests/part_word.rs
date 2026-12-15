@@ -31,7 +31,7 @@ fn a_query_finds_the_words_it_begins_or_lies_inside() -> TestResult {
         ("API", "an apiary", Some(SearchMatch::WordStart)),
         ("gate", "the API-Gateway", Some(SearchMatch::WordStart)),
         ("pigate", "the API-Gateway", Some(SearchMatch::InsideWord)),
-        ("ai", "OpenAI", Some(SearchMatch::InsideWord)),
+        ("ai", "email", Some(SearchMatch::InsideWord)),
         ("ux", "DevUX", Some(SearchMatch::InsideWord)),
         ("409", "HTTP E409", Some(SearchMatch::InsideWord)),
         ("zx", "error ZX5", Some(SearchMatch::WordStart)),

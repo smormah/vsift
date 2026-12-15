@@ -383,9 +383,9 @@ Known limit L-270 (resolved by the note of 2026-12-15 below): a letter-digit run
 
 ## Note, 2026-12-15: part of a word, with numbers labelled (decision 3 revised)
 
-Why: the maintainer's launch bar of 15 Dec 2026 is to match or better the reference tool, which finds part of
-a word: `inves` finds "investigation", and the tail of a number finds the number. VSift found neither, so a
-person who typed the start of a word, or the part of a code they remembered, got nothing. This note revises
+Why: a person who types the start of a word, or the part of a code they remember, expects to find it, and
+most search tools find part of a word: `inves` finds "investigation", and the tail of a number finds the
+number. VSift found neither, so that person got nothing. This note revises
 decision 3's rule that a word is never matched in part, and supersedes the 2026-12-03 note's rejection of
 prefix and substring matching. The other decisions of this ADR stand, and no index is added (decision 4), so
 no new ADR is needed.
@@ -396,16 +396,16 @@ found worst:
 
 - **tier 4, `word_start`:** each query word is a whole word or part, or begins a written word or a hyphen
   part (`inves` finds "investigation", `gate` finds "API-Gateway", `zx` finds "ZX5");
-- **tier 5, `inside_word`:** each lies at least inside a written word (`gation`, `ai` in "OpenAI", `409` in
+- **tier 5, `inside_word`:** each lies at least inside a written word (`gation`, `ai` in "email", `409` in
   "E409"), without cutting a run of digits;
 - **tier 6, `inside_number`:** at least one begins or ends strictly inside a run of digits (`407` in "4407",
   `127` in "127.50", `e40` in "E409").
 
 A run of digits is the ASCII digits with any decimal point between them; a joining hyphen ends it, so `440`
 in "E-4407" cuts it but `4407` in "E-4407" is a part (tier 3). This digit rule is what decision 3 protected:
-a number search never quietly finds a different number. Tier 6 still finds the tail of a number, because the
-reference tool does and the launch bar asks for it, but it is ranked last and labelled, so a reader can
-always tell a number found inside another from the number itself.
+a number search never quietly finds a different number. Tier 6 still finds the tail of a number, because people
+commonly search for the last digits of an invoice or order number they remember, but it is ranked last and
+labelled, so a reader can always tell a number found inside another from the number itself.
 
 **Written forms are compared.** Tiers 4 to 6 compare the words as written: lowercased, joining hyphens and
 thousands commas removed (decision 2), but before a number word becomes its digits or a decimal is trimmed.

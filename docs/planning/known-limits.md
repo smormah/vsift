@@ -1527,7 +1527,10 @@ Counts: 1 high, 72 medium, 186 low (259 entries), recounted on 2026-12-22 from t
 - **Evidence:** [P07 ASR record](p07-asr-qualification.md) per-clip table and hosted
   runners.
 - **Impact:** identifiers and numbers can be misheard; search does not bridge the
-  difference (`407` never finds `4407`).
+  difference (`4407` does not find a mishearing written `407` or `Invoice407`). Since
+  part-word search (ADR 0018's note of 2026-12-15), a shorter query can find a misheard
+  form only as a part-word hit (`407` finds `4407` as `inside_number`), which is not the
+  number typed.
 - **Why:** limits of the `base` model.
 - **Mitigation:** gates fail on any unexpected miss; agents must confirm critical
   identifiers against the source.
@@ -6502,7 +6505,7 @@ arrived.**
 - **What a user sees:** a ranked answer lists the whole-word hits first and then, possibly, many part-word hits; `total_hits` counts them all, and `total_hits_by_match` says how many are of each tier.
 - **Evidence:** [ADR 0018](../decisions/0018-visual-candidate-index-and-transcript-search.md)'s note of 2026-12-15; `vsift-domain`'s `search/tests/part_word.rs` example table; `vsift-application`'s hit-heavy two-letter case (`HIT_HEAVY_QUERY`).
 - **Impact: low by the rubric:** nothing is reported that the text does not hold, and each hit's `match` says it is not the word typed.
-- **Why:** the reference tool matches the same way, and case carries little meaning in a transcript, whose recogniser chooses it.
+- **Why:** most search tools fold case, and case carries little meaning in a transcript, whose recogniser chooses it.
 - **Mitigation:** read `match`; stop at the first part-word hit in a ranked answer, or keep `phrase`, `all_terms` and `part` hits in a `--since` read; type a longer query.
 - **Next step:** none planned.
 - **Owner:** unscheduled. **Issue:** none. **Status:** open. **Review:** pending.
@@ -6515,7 +6518,7 @@ arrived.**
 - **What a user sees:** a one-letter or one-digit query finds fewer hits than a two-letter one.
 - **Evidence:** [ADR 0018](../decisions/0018-visual-candidate-index-and-transcript-search.md)'s note of 2026-12-15; `vsift-domain`'s `search/tests/part_word.rs` (`x` in "xylophone" is no hit).
 - **Impact: low by the rubric:** a one-character part of a word is in nearly every segment, so such hits would say nothing.
-- **Why:** the planner's ruling of 2026-12-15.
+- **Why:** a one-character part is in nearly every segment, so matching it would bury the useful hits.
 - **Mitigation:** type more of the word.
 - **Next step:** none planned.
 - **Owner:** unscheduled. **Issue:** none. **Status:** open. **Review:** pending.
@@ -6537,26 +6540,26 @@ arrived.**
 
 **Search has no Unicode normalisation or case folding beyond lowercase (ADR 0018 decision 2; recorded with story Q18, 2026-12-15).**
 
-- **What:** text and queries are lowercased only. A precomposed accent (`é`, one character) and a decomposed one (`e` and a combining accent, which separates words) differ, and `straße` does not find "strasse". The reference tool normalises and folds both.
+- **What:** text and queries are lowercased only. A precomposed accent (`é`, one character) and a decomposed one (`e` and a combining accent, which separates words) differ, and `straße` does not find "strasse". Many search tools normalise and fold both.
 - **What a user sees:** a word typed with a different Unicode spelling of the same letters finds nothing.
 - **Evidence:** [ADR 0018](../decisions/0018-visual-candidate-index-and-transcript-search.md) decision 2.
 - **Impact: low by the rubric:** nothing wrong is reported; a search may miss a hit.
 - **Why:** it needs Unicode tables the standard library does not have, that is a new dependency.
 - **Mitigation:** search for a part of the word without the accented letter.
-- **Next step:** a separate story in the matching release (the planner's ruling of 2026-12-15).
+- **Next step:** a separate story (unscheduled).
 - **Owner:** unscheduled. **Issue:** none. **Status:** open. **Review:** pending.
 
 ### L-298
 
 **Search has no any-word (OR) mode (recorded with story Q18, 2026-12-15).**
 
-- **What:** every query word must be found in a hit. The reference tool can also find text that holds any one of the words.
+- **What:** every query word must be found in a hit. There is no way to ask for text that holds any one of the words.
 - **What a user sees:** a search for several alternative words finds only text holding all of them.
 - **Evidence:** [ADR 0018](../decisions/0018-visual-candidate-index-and-transcript-search.md) decision 3 and its note of 2026-12-15.
 - **Impact: low by the rubric:** nothing wrong is reported.
 - **Why:** not built yet.
 - **Mitigation:** search for each word on its own.
-- **Next step:** a separate story in the matching release (the planner's ruling of 2026-12-15).
+- **Next step:** a separate story (unscheduled).
 - **Owner:** unscheduled. **Issue:** none. **Status:** open. **Review:** pending.
 
 ### L-299

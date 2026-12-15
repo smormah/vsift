@@ -409,6 +409,10 @@ pub struct SearchMatchCounts {
 
 impl SearchMatchCounts {
     /// No hits in any tier.
+    ///
+    /// The same value as `Default`, which the contract's serialisable wrapper
+    /// derives; this one is a `const fn`, so an answer that read nothing can be
+    /// built in a `const` context.
     #[must_use]
     pub const fn none() -> Self {
         Self {
@@ -426,7 +430,7 @@ impl SearchMatchCounts {
     /// The counts of `tiers`, one hit each.
     #[must_use]
     pub fn of(tiers: impl IntoIterator<Item = SearchMatch>) -> Self {
-        let mut counts = Self::default();
+        let mut counts = Self::none();
         for tier in tiers {
             counts.add(tier);
         }
