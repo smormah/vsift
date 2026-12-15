@@ -363,9 +363,31 @@ pub struct WhisperCli {
     host_isolation: HostIsolation,
     output_limits: WhisperOutputLimits,
     chunk_deadline: Duration,
+    prompt_for_experiment: Option<String>,
+    language_for_experiment: Option<String>,
 }
 
 impl WhisperCli {
+    /// THROWAWAY BRANCH ONLY (Q20's domain-terms experiment, never merged):
+    /// passes `prompt` as whisper.cpp's `--prompt` on every decoding of every
+    /// chunk, so the measurement can see what a prompt of the user's terms
+    /// gains and what it invents. The text reaches whisper.cpp as one argument
+    /// of an explicit argument list, never through a shell.
+    #[must_use]
+    pub fn with_prompt_for_experiment(mut self, prompt: impl Into<String>) -> Self {
+        self.prompt_for_experiment = Some(prompt.into());
+        self
+    }
+
+    /// THROWAWAY BRANCH ONLY (Q20's domain-terms experiment, never merged):
+    /// replaces `-l auto` with `-l <language>`, so every chunk is decoded in one
+    /// given language instead of detecting it chunk by chunk.
+    #[must_use]
+    pub fn with_language_for_experiment(mut self, language: impl Into<String>) -> Self {
+        self.language_for_experiment = Some(language.into());
+        self
+    }
+
     /// Selects a trusted executable and a model file for the R0 decoding profile.
     ///
     /// # Errors
@@ -396,6 +418,8 @@ impl WhisperCli {
             host_isolation,
             output_limits: WhisperOutputLimits::R0,
             chunk_deadline,
+            prompt_for_experiment: None,
+            language_for_experiment: None,
         })
     }
 
@@ -444,12 +468,23 @@ impl WhisperCli {
         arguments.push(chunk_wav.as_os_str().to_owned());
         arguments.push("-of".into());
         arguments.push(output_base.as_os_str().to_owned());
-        for flag in ["-ojf", "-np", "-l", "auto", "-t"] {
+        for flag in ["-ojf", "-np", "-l"] {
             arguments.push(flag.into());
         }
+        arguments.push(
+            self.language_for_experiment
+                .as_deref()
+                .unwrap_or("auto")
+                .into(),
+        );
+        arguments.push("-t".into());
         arguments.push(self.threads.get().to_string().into());
         for flag in ["-p", "1", "-bs", "5", "-bo", "5", "-sns", "-ng"] {
             arguments.push(flag.into());
+        }
+        if let Some(prompt) = &self.prompt_for_experiment {
+            arguments.push("--prompt".into());
+            arguments.push(prompt.into());
         }
         if decoding == WhisperDecoding::AfterALoop {
             for flag in SECOND_DECODING_ARGUMENTS {
