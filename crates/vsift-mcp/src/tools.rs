@@ -275,8 +275,10 @@ impl ToolName {
             }
             Self::Search => {
                 "Search the transcript for literal words (at most 256 bytes; never a pattern). Whole \
-                 words match first; part of a hyphenated name or code is found too, after them (ZX \
-                 finds ZX-5, match part); it is never a substring search. Pages of 20 by default and \
+                 words match first, then part of a hyphenated name or code (ZX finds ZX-5, match part), \
+                 then part of a word (inves finds investigation: match word_start, inside_word, or \
+                 inside_number for part of a number, last). A part-word hit is not the word asked for: \
+                 quote the segment's own word. Pages of 20 by default and \
                  100 at most (limit), followed by cursor; an optional from_us and to_us range; since follows a \
                  transcription that is still running (the answer is then partial), and before its first \
                  part is published the search is refused as transcript_get is. view defaults to brief. \
@@ -301,7 +303,8 @@ impl ToolName {
             Self::OcrSearch => {
                 "Search the on-screen text that ocr has read, for literal words, matched as search \
                  matches the transcript: whole words first, then part of a hyphenated name or code \
-                 (match part); never a substring. Each hit cites its frame, time and region. The answer is partial, and says how much was read, until ocr \
+                 (match part), then part of a word (match word_start, inside_word, inside_number). \
+                 Each hit cites its frame, time and region. The answer is partial, and says how much was read, until ocr \
                  has read every planned frame: text on a frame not read cannot be found. Pages with \
                  limit and cursor. Read-only."
             }
