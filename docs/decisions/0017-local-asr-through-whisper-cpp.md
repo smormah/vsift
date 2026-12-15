@@ -1227,3 +1227,74 @@ The order of 2026-12-03 stands: a model registered with `setup configure-model` 
 - **One rule, in the application crate** (`SpeechModelInUse::resolve`): the tier the model comes from (`registered`, `managed_small`, `managed_base`), and whether a registration hides the installed larger model. A registration of the `small` profile itself is the larger model in use; any other registration, `small_q5_1` included, hides it. The engine feeds the rule from the same lookups a transcription uses (`ManagedLookup::model_tier`, or beside a registration only whether the larger model verifies; the registration as `read_model` gives it), so what `setup` says cannot drift from what runs.
 - **`setup check`** names the model in use on a `Speech model:` line and in `local_asr.model.source`; **`setup install`** and the setup door's unattended result say so when the larger model they installed or found current is hidden. Both name the registered file by its name only, never its folder, rendered by the contract as untrusted text (control characters as U+FFFD, hidden characters as `<U+XXXX>`, then at most 255 characters, so JSON and text show the same value), and give one step that an existing command supports: register a small model file in its place with `setup configure-model --file`. No command removes a registration (L-263); adding one is a decision for the maintainer, not taken here.
 - **Not changed:** the order of the tiers, an existing registration (never removed or replaced without being asked), and the `Setup complete` verdict, which is about whether speech recognition works, not which model it uses.
+
+## 2026-12-15 note: a segment cut at the video's end is kept, and every rejection records why (story Q19, E1 and S6)
+
+Amends the rule that rejects a segment "outside the source" (section 3, and the note of 2026-10-04's list of
+rejections) for a segment that starts inside the video; the bound of the 2026-10-04 note, the merge, the chunk plan and
+the decoding profile do not change. It is the first change of story Q19; a longer allowance for a closed tail (E2a), the
+coverage rule for a wordless tail and any re-hearing are later changes, each with its own note; until then a tail
+rejected by the bound or for an empty range is lost, and listed ([L-294](../planning/known-limits.md#l-294)).
+
+**What was seen.** On the maintainer's re-run of `0.4.0` with `small` (15 Dec), the last 2.4 s of a recording's speech
+were missing; VSift listed the stretch in `unplaced_ranges`, so the recogniser wrote words there and VSift rejected the
+segment that held them. The step-1 diagnosis (planner's handoff, 15 Dec) found from the code that three checks can
+reject such a tail and that VSift could not tell which: the count `provider_segments_rejected` carried no kind. One of
+the three is a fault of VSift, not of the recogniser's answer: **a segment whose end, cut at the audio's end, lay past
+the video's end by even a microsecond was rejected.** The decoded audio of a recording's last chunk can run past the
+video: the sample count is rounded to whole 62.5 µs samples, a container's timescale (600 or 90,000 per second) lies off
+that grid, and audio whose timestamps overlap decoded 32 ms more than its window (L-141). Which of the three caused the
+maintainer's loss is not known; the probe below and the record S6 adds will say.
+
+**The decisions** (the planner's rulings of 2026-12-15, Q19 items 3 and 8):
+
+1. **E1, option (a): the source goes to the one placement rule.** `place_asr_segment` (`crates/vsift-domain/src/asr.rs`)
+   places a segment from its audio, **the source segment's range** and its provider times. A segment that starts inside
+   the video and whose end (as reported, or cut at the audio's end) lies past the video's end is kept with its end at the
+   video's end. A segment that starts before the video's start or at or after its end is rejected, as before. The stored
+   revision's check (`validate_segment_origin`, `crates/vsift-domain/src/transcript.rs`) calls the same rule with the
+   revision's source segment, so a segment a run kept is one its stored revision accepts, and a stored end anywhere else
+   is `AlignmentMismatch`. The trim flag is not widened: `ProviderEndTrim` (and `end_trimmed`) still says only whether
+   the end was cut at the audio's end, and the cut at the video's end is recognisable by its end. Option (b), a third
+   trim value, would change the stored and the public value lists for something the end already says; option (c),
+   clamping a chunk's decoded audio to the video, would redefine `audio` from what was decoded. The cut end is the
+   video's end, not evidence of where speech stopped, as for the audio's end (L-130).
+2. **S6: every rejected segment is recorded with its kind and its chunk.** `TranscriptWarnings` keeps, beside the
+   count, a breakdown by chunk ordinal and `SegmentRejectionKind` (`empty_range`, `starts_after_audio`, `end_past_bound`,
+   `outside_source`, the first that applies in that order), as counts per chunk and kind: bounded by the run's chunks and
+   the four kinds whatever a recogniser answers, and still saying the kind and chunk of every rejection.
+   `record_rejection` adds to both, so they agree by construction; a stored breakdown must be in order, add up to the
+   count, and name only transcribed chunks of the revision's own run. It is presented as `local_asr.rejected_segments` and
+   stored as the record member `rejected_segments`, each written only when there is any. An unusable chunk is not broken
+   down: its rejections are not counted as segments either (`provider_chunks_rejected` counts the chunk).
+3. **`MERGE_RULES_VERSION` goes to 3.** Its rule is that any change to what the merge or a chunk's validation makes of
+   the same chunks bumps it. Only a run's last chunk can hold a segment cut at the video's end, so the merge digest of
+   the test sweep does not move; an open revision written under version 2 and resumed under 3 is sealed as stopped, the
+   safe answer.
+
+**What does not change.** The audio-end cut and its bound, every other rejection, the unplaced stretch of a rejected
+segment, the merge rules, the decoding profile (`r0-v2`), the warning codes and their counts, and every revision that
+holds neither a cut at the video's end nor a breakdown, which is stored and presented byte for byte as before. A
+checkpoint holds the recogniser's raw answer, so a job resumed by this version places its segments by this rule.
+
+**Rolling back.** A release before this one recomputes a segment cut at the video's end as ending at the audio's end
+and reads its revision as damaged (`INTEGRITY_FAILURE`), and it reads the record member `rejected_segments` as damage;
+such a release reads newest first, so a session whose newest revision holds either cannot be read there
+([L-044](../planning/known-limits.md#l-044)). Since every rejected segment is now recorded, most real runs write the
+member. Start a new session in the older release.
+
+**Evidence, and what is not proven.**
+- Domain tests (`asr::tests::source_end`) reproduce each path with synthetic segment times: E-c at 9 µs and 32 ms over
+  the video's end (kept, cut at its end, accepted by the stored check, and nothing else accepted); E-d(i) a closed tail
+  2.2 s past a full chunk and a 29.6 s final chunk, E-d(ii) a pass with no timestamp, E-e an empty range and E-f a start
+  in the padding (each still rejected, recorded with its kind and chunk, and its stretch listed); a start before the
+  video; the order of the kinds; the breakdown's totals and order; and the revision check of the breakdown.
+- The contract test `the_last_words_of_a_recording_are_kept_cut_at_its_end` runs the application over a 55 s stand-in
+  whose last chunk decodes one sample past the end: the last segment is kept, presented with `end_us` the video's end,
+  and the read of the end is complete. `every_rejection_kind_is_published_in_each_schema_that_lists_them` and the store
+  tests `a_records_breakdown_of_rejections_is_checked_on_reading` and
+  `a_segment_cut_at_the_source_end_round_trips_and_nothing_else_does` hold the record.
+- **Not measured.** How often real containers decode past the video's end (E-c), and which of E-c, E-d and E-e whisper.cpp
+  produces at a cut-off tail, are for the synthetic tail probe (P1, the `P07 local ASR` input `tail_probe`), which this
+  change adds and does not run; the coordinator dispatches it. Every whisper.cpp behaviour in the diagnosis is read from
+  the v1.9.5 source, not observed.

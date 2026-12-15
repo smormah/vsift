@@ -176,11 +176,11 @@ pub use transcript::{
     ImportedCue, InheritedRevision, LanguageTag, LanguageTagError, MAX_CARRIED_UNTRANSCRIBED,
     MAX_CUE_TEXT_BYTES, MAX_SUPPLIED_TRANSCRIPT_BYTES, MAX_TRANSCRIPT_CUES,
     MAX_TRANSCRIPT_OFFSET_MICROS, MAX_UNPLACED_STRETCHES, ParsedTranscript, ProviderEndTrim,
-    RevisionState, SegmentOrigin, SidecarIdentity, SourceSegment, SourceSegmentState,
-    TranscriptFormat, TranscriptImportError, TranscriptOffset, TranscriptProvenance,
-    TranscriptRejection, TranscriptRevision, TranscriptRevisionError, TranscriptRevisionParts,
-    TranscriptSegment, TranscriptSegmentParts, TranscriptSlice, TranscriptWarning,
-    TranscriptWarningKind, TranscriptWarnings, align_imported_cues,
+    RevisionState, SegmentOrigin, SegmentRejectionCount, SegmentRejectionKind, SidecarIdentity,
+    SourceSegment, SourceSegmentState, TranscriptFormat, TranscriptImportError, TranscriptOffset,
+    TranscriptProvenance, TranscriptRejection, TranscriptRevision, TranscriptRevisionError,
+    TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentParts, TranscriptSlice,
+    TranscriptWarning, TranscriptWarningKind, TranscriptWarnings, align_imported_cues,
 };
 pub use visual::{
     CandidateChange, CandidateDraft, CandidateOmission, CandidateReason, CandidateStability,

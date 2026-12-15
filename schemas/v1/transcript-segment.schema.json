@@ -116,7 +116,7 @@
           }
         },
         {
-          "description": "Recognised locally: the chunk whose decoded audio the recognizer heard, the provider's times relative to that audio's first sample, and the recognizer. start_us = chunk_audio_start_us + provider_start_us; end_us = chunk_audio_start_us + provider_end_us, or chunk_audio_end_us when end_trimmed (the provider reported an end past the decoded audio, as far as the recognizer's padded 30 s window, for a segment that starts inside it; before P14 PR 7 only an end less than one second past was trimmed. The trimmed end is the audio's end, not evidence that speech continued there).",
+          "description": "Recognised locally: the chunk whose decoded audio the recognizer heard, the provider's times relative to that audio's first sample, and the recognizer. start_us = chunk_audio_start_us + provider_start_us; end_us = chunk_audio_start_us + provider_end_us, or chunk_audio_end_us when end_trimmed (the provider reported an end past the decoded audio, as far as the recognizer's padded 30 s window, for a segment that starts inside it; before P14 PR 7 only an end less than one second past was trimmed. The trimmed end is the audio's end, not evidence that speech continued there). Since the release after 0.4.1 (story Q19), when that end lies past the end of the video, end_us is the video's end instead, with end_trimmed true or false: the decoded audio of the last chunk can run a few microseconds to tens of milliseconds past the video, and such a segment, the recording's last words, used to be rejected. That end, too, is not evidence of where speech stopped.",
           "type": "object",
           "additionalProperties": false,
           "required": [

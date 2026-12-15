@@ -23,8 +23,8 @@
 use serde::Serialize;
 use vsift_domain::{
     AlignmentOrigin, AsrChunkOutcome, AsrRun, JobId, MAX_CUE_TEXT_BYTES, ProviderEndTrim,
-    SearchCoverage, SegmentOrigin, SessionId, SourceSegment, SpeakerRecord, TimeRange,
-    TranscriptImportError, TranscriptOffset, TranscriptProvenance, TranscriptRejection,
+    SearchCoverage, SegmentOrigin, SegmentRejectionCount, SessionId, SourceSegment, SpeakerRecord,
+    TimeRange, TranscriptImportError, TranscriptOffset, TranscriptProvenance, TranscriptRejection,
     TranscriptRevision, TranscriptSegment, TranscriptWarningKind,
 };
 use vsift_domain::{MediaTime, TimeAnchors};
@@ -106,7 +106,11 @@ impl TranscriptRevisionData {
                 None,
                 None,
                 Some(LocalAsrRevisionData {
-                    local_asr: LocalAsrRunData::new(run, revision.unplaced()),
+                    local_asr: LocalAsrRunData::new(
+                        run,
+                        revision.unplaced(),
+                        revision.warnings().rejected_segments(),
+                    ),
                     supersedes: revision.supersedes().map(|id| id.as_str().to_owned()),
                     replaced_range: revision.replaced_range().map(RangeData::new),
                     carried_segment_count: revision
@@ -190,10 +194,26 @@ struct LocalAsrRunData {
     /// them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     unplaced_ranges: Vec<RangeData>,
+    /// Why the recogniser's rejected segments were rejected, and in which
+    /// chunk (story Q19): one entry per chunk and kind, in chunk order, whose
+    /// counts add up to the `provider_segments_rejected` warning's. Present
+    /// only when the run rejected a segment, so a revision with none is
+    /// presented exactly as before; a revision recorded before the breakdown
+    /// existed has the count alone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rejected_segments: Vec<RejectedSegmentsData>,
+}
+
+/// One chunk's count of rejected segments of one kind.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+struct RejectedSegmentsData {
+    chunk_ordinal: u32,
+    kind: &'static str,
+    count: u32,
 }
 
 impl LocalAsrRunData {
-    fn new(run: &AsrRun, unplaced: &[TimeRange]) -> Self {
+    fn new(run: &AsrRun, unplaced: &[TimeRange], rejected: &[SegmentRejectionCount]) -> Self {
         let count = |wanted: fn(&AsrChunkOutcome) -> bool| {
             run.chunks()
                 .iter()
@@ -228,6 +248,14 @@ impl LocalAsrRunData {
             }))
             .filter(|not_reached| *not_reached > 0),
             unplaced_ranges: unplaced.iter().copied().map(RangeData::new).collect(),
+            rejected_segments: rejected
+                .iter()
+                .map(|entry| RejectedSegmentsData {
+                    chunk_ordinal: entry.chunk_ordinal().get(),
+                    kind: entry.kind().identifier(),
+                    count: entry.count().get(),
+                })
+                .collect(),
         }
     }
 }

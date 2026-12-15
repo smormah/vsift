@@ -29,8 +29,8 @@ use std::{
 
 use crate::{
     Confidence, ConfidenceOrigin, CueText, LanguageTag, MAX_UNPLACED_STRETCHES, MediaTime,
-    ProviderEndTrim, SourceSegment, SourceSegmentId, TimeRange, TranscriptRevisionError,
-    TranscriptWarningKind, TranscriptWarnings,
+    ProviderEndTrim, SegmentRejectionKind, SourceSegment, SourceSegmentId, TimeRange,
+    TranscriptRevisionError, TranscriptWarningKind, TranscriptWarnings,
     spans::{Span, SpanSet, join_nearest, merged, overlaps_any, span, subtract, to_ranges},
 };
 
@@ -1451,42 +1451,89 @@ const fn provider_end_limit(decoded: u64) -> u64 {
     }
 }
 
-/// Places one provider segment's chunk-relative times on the source timeline.
+/// Places one provider segment's chunk-relative times on the source timeline,
+/// for the stored-revision check ([`crate::transcript`]): the range that
+/// [`place_asr_segment`] gives, or `None` when it rejects the segment or when
+/// the stored trim flag `trimmed` is not the one it derives.
 ///
-/// This is the single conversion for local ASR, used both when output is
-/// validated and when a stored revision is rebuilt. It returns `None` for any
-/// range the trim policy does not allow.
+/// This and [`validate_chunk_output`] share one rule, so a segment a run kept
+/// is a segment its stored revision accepts, and the stored check needs the
+/// same `source` the run had: since story Q19 a segment that runs past the
+/// source's end is kept, cut there.
 pub(crate) fn asr_source_range(
     audio: TimeRange,
+    source: TimeRange,
     provider_start: ChunkTime,
     provider_end: ChunkTime,
     trimmed: ProviderEndTrim,
 ) -> Option<TimeRange> {
+    place_asr_segment(audio, source, provider_start, provider_end)
+        .ok()
+        .filter(|(_, derived)| *derived == trimmed)
+        .map(|(range, _)| range)
+}
+
+/// The single placement of a local-ASR segment on the source timeline: its
+/// range and whether its end was cut at the audio's end, or why it cannot be
+/// placed.
+///
+/// - A range that is empty or reversed, or that starts at or after the end of
+///   the decoded `audio`, is rejected. Those are faults of the recogniser's
+///   answer whatever the source is.
+/// - An end past the audio is cut at the audio's end, up to the bound of
+///   [`provider_end_limit`] (the recogniser's end timestamps are predicted and
+///   run on past audio cut mid-speech, #274); an end beyond it rejects the
+///   segment.
+/// - A segment that starts before the source's start, or at or after its end,
+///   is rejected: no part of it is a time of the video.
+/// - **A segment that starts inside the source and ends past the source's end
+///   is kept, its end cut at the source's end (story Q19, E1).** The decoded
+///   audio of a chunk can run past the source's end: its sample count is
+///   rounded to whole 62.5 µs samples, a container's timescale can lie off
+///   that grid, and audio whose timestamps overlap decoded 32 ms more than
+///   its window (L-141). Until Q19 such a segment, typically the recording's
+///   last words, was rejected over a few microseconds and its stretch listed
+///   as words nobody placed. The cut end is the source's end, not evidence of
+///   where speech stopped, as the audio-end cut is not (L-130). The trim flag
+///   still says only whether the end was cut at the audio's end; a segment cut
+///   at the source's end is recognisable by its end, which is the source's.
+pub(crate) fn place_asr_segment(
+    audio: TimeRange,
+    source: TimeRange,
+    provider_start: ChunkTime,
+    provider_end: ChunkTime,
+) -> Result<(TimeRange, ProviderEndTrim), SegmentRejectionKind> {
     let decoded = audio.duration_micros();
     let (start, end) = (provider_start.as_micros(), provider_end.as_micros());
-    if end <= start || start >= decoded {
-        return None;
+    if end <= start {
+        return Err(SegmentRejectionKind::EmptyRange);
     }
-    let source_start = audio.start().as_micros().checked_add(start)?;
-    let source_end = match trimmed {
-        ProviderEndTrim::Unchanged if end <= decoded => {
-            audio.start().as_micros().checked_add(end)?
-        }
+    if start >= decoded {
+        return Err(SegmentRejectionKind::StartsAfterAudio);
+    }
+    let (audio_end, trim) = if end <= decoded {
+        (end, ProviderEndTrim::Unchanged)
+    } else if end <= provider_end_limit(decoded) {
         // The segment starts inside the audio (checked above), so its end is
         // cut at the audio end however far past it the provider put it, up to
         // the bound of `provider_end_limit`.
-        ProviderEndTrim::TrimmedToAudioEnd
-            if end > decoded && end <= provider_end_limit(decoded) =>
-        {
-            audio.end().as_micros()
-        }
-        ProviderEndTrim::Unchanged | ProviderEndTrim::TrimmedToAudioEnd => return None,
+        (decoded, ProviderEndTrim::TrimmedToAudioEnd)
+    } else {
+        return Err(SegmentRejectionKind::EndPastBound);
     };
+    let outside = SegmentRejectionKind::OutsideSource;
+    let first = audio.start().as_micros();
+    let source_start = first.checked_add(start).ok_or(outside)?;
+    let source_end = first.checked_add(audio_end).ok_or(outside)?;
+    if source_start < source.start().as_micros() || source_start >= source.end().as_micros() {
+        return Err(outside);
+    }
     TimeRange::new(
         MediaTime::from_micros(source_start),
-        MediaTime::from_micros(source_end),
+        MediaTime::from_micros(source_end.min(source.end().as_micros())),
     )
-    .ok()
+    .map(|range| (range, trim))
+    .map_err(|_| outside)
 }
 
 /// Validates one chunk's provider output against its decoded audio (T-05/T-06).
@@ -1494,7 +1541,11 @@ pub(crate) fn asr_source_range(
 /// Structural faults fail the whole chunk: out-of-order segments, a token
 /// probability that is not a finite number in `[0, 1]`, or oversized output.
 /// A segment whose range is empty or reversed, starts at or after the decoded
-/// audio end, or would leave `source`, is rejected and counted. The chunk
+/// audio end, or starts outside `source`, is rejected and counted, with its
+/// kind and its chunk ([`SegmentRejectionKind`],
+/// [`TranscriptWarnings::rejected_segments`], story Q19); one that starts
+/// inside `source` and ends past its end is kept, cut at the source's end
+/// ([`place_asr_segment`] says why). The chunk
 /// fails when **every** text segment is rejected, or, with at least
 /// [`MIN_SEGMENTS_FOR_REJECTION_RATIO`] text segments, when more than a quarter
 /// are, because the provider evidently did not describe this audio. With fewer
@@ -1544,8 +1595,12 @@ pub fn validate_chunk_output(
             return Err(ProviderOutputError::InvalidTokenProbability);
         }
     }
-    let decoded = audio.duration_micros();
     let (mut considered, mut rejected, mut trimmed, mut markers) = (0_u32, 0_u32, 0_u32, 0_u32);
+    // Rejections are recorded one by one, with their kind (story Q19), so the
+    // warnings are begun before the loop; the rejection count is the first
+    // warning, as it always was.
+    let mut warnings = TranscriptWarnings::default();
+    let ordinal = chunk.ordinal();
     let mut segments = Vec::with_capacity(output.segments.len());
     let mut unplaced = Vec::new();
     // The start of each segment in provider order, markers and rejected ones
@@ -1566,20 +1621,18 @@ pub fn validate_chunk_output(
             continue;
         };
         considered = considered.saturating_add(1);
-        let trim = if segment.end.as_micros() > decoded {
-            ProviderEndTrim::TrimmedToAudioEnd
-        } else {
-            ProviderEndTrim::Unchanged
-        };
-        let Some(range) = asr_source_range(audio, segment.start, segment.end, trim)
-            .filter(|range| range.start() >= source.start() && range.end() <= source.end())
-        else {
-            rejected = rejected.saturating_add(1);
-            unplaced.extend(
-                limits.and_then(|limits| unplaced_stretch(audio, limits, &text, &starts, position)),
-            );
-            continue;
-        };
+        let (range, trim) =
+            match place_asr_segment(audio, source, segment.start, segment.end) {
+                Ok(placed) => placed,
+                Err(kind) => {
+                    rejected = rejected.saturating_add(1);
+                    warnings.record_rejection(kind, ordinal);
+                    unplaced.extend(limits.and_then(|limits| {
+                        unplaced_stretch(audio, limits, &text, &starts, position)
+                    }));
+                    continue;
+                }
+            };
         if trim == ProviderEndTrim::TrimmedToAudioEnd {
             trimmed = trimmed.saturating_add(1);
         }
@@ -1595,13 +1648,6 @@ pub fn validate_chunk_output(
     if rejections_make_chunk_unusable(considered, rejected) {
         return Err(ProviderOutputError::TooManyRejectedSegments);
     }
-    let mut warnings = TranscriptWarnings::default();
-    let ordinal = chunk.ordinal();
-    warnings.add(
-        TranscriptWarningKind::ProviderSegmentsRejected,
-        rejected,
-        ordinal,
-    );
     warnings.add(TranscriptWarningKind::ProviderEndTrimmed, trimmed, ordinal);
     warnings.add(
         TranscriptWarningKind::NonSpeechMarkersRemoved,

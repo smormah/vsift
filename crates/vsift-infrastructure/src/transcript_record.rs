@@ -27,11 +27,12 @@ use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
     AsrProviderBuild, AsrRun, AsrRunParts, CarriedFrom, ChunkPlan, ChunkTime, Confidence,
     ConfidenceOrigin, CueSource, CueText, CueTiming, InheritedRevision, LanguageTag,
-    LanguageTagError, MediaTime, PlannedChunk, ProviderEndTrim, SegmentOrigin, Sha256Hex,
-    SidecarIdentity, SourceId, SourceSegment, SourceSegmentId, SourceSegmentState, SpeakerLabel,
-    TimeRange, TranscriptFormat, TranscriptOffset, TranscriptProvenance, TranscriptRevision,
-    TranscriptRevisionId, TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentId,
-    TranscriptSegmentParts, TranscriptWarning, TranscriptWarningKind, TranscriptWarnings,
+    LanguageTagError, MediaTime, PlannedChunk, ProviderEndTrim, SegmentOrigin,
+    SegmentRejectionCount, SegmentRejectionKind, Sha256Hex, SidecarIdentity, SourceId,
+    SourceSegment, SourceSegmentId, SourceSegmentState, SpeakerLabel, TimeRange, TranscriptFormat,
+    TranscriptOffset, TranscriptProvenance, TranscriptRevision, TranscriptRevisionId,
+    TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentId, TranscriptSegmentParts,
+    TranscriptWarning, TranscriptWarningKind, TranscriptWarnings,
 };
 
 /// Largest encoded transcript record a session will store or read.
@@ -397,7 +398,62 @@ struct StoredAsrTranscript {
     published_until_us: Option<u64>,
     language: Option<String>,
     warnings: Vec<StoredWarning>,
+    /// The breakdown of the `provider_segments_rejected` warning: how many of
+    /// each chunk's segments were rejected for each reason (story Q19), in
+    /// chunk order and then kind order. Written only when there is any, so
+    /// every other record is written exactly as before; a release before it
+    /// reads the member as damage. Its counts must add up to the warning's,
+    /// which the domain checks on reading. A record written before the member
+    /// existed keeps its count alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    rejected_segments: Vec<StoredRejectedSegments>,
     segments: Vec<StoredAsrEntry>,
+}
+
+/// One chunk's count of segments rejected for one reason.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct StoredRejectedSegments {
+    chunk_ordinal: u32,
+    kind: StoredRejectionKind,
+    count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredRejectionKind {
+    EmptyRange,
+    StartsAfterAudio,
+    EndPastBound,
+    OutsideSource,
+}
+
+impl StoredRejectedSegments {
+    const fn from_domain(entry: SegmentRejectionCount) -> Self {
+        Self {
+            chunk_ordinal: entry.chunk_ordinal().get(),
+            kind: match entry.kind() {
+                SegmentRejectionKind::EmptyRange => StoredRejectionKind::EmptyRange,
+                SegmentRejectionKind::StartsAfterAudio => StoredRejectionKind::StartsAfterAudio,
+                SegmentRejectionKind::EndPastBound => StoredRejectionKind::EndPastBound,
+                SegmentRejectionKind::OutsideSource => StoredRejectionKind::OutsideSource,
+            },
+            count: entry.count().get(),
+        }
+    }
+
+    fn into_domain(self) -> Option<SegmentRejectionCount> {
+        Some(SegmentRejectionCount::new(
+            NonZeroU32::new(self.chunk_ordinal)?,
+            match self.kind {
+                StoredRejectionKind::EmptyRange => SegmentRejectionKind::EmptyRange,
+                StoredRejectionKind::StartsAfterAudio => SegmentRejectionKind::StartsAfterAudio,
+                StoredRejectionKind::EndPastBound => SegmentRejectionKind::EndPastBound,
+                StoredRejectionKind::OutsideSource => SegmentRejectionKind::OutsideSource,
+            },
+            NonZeroU32::new(self.count)?,
+        ))
+    }
 }
 
 /// One segment of a version-2 record: recognised by the record's own run, or
@@ -618,6 +674,13 @@ impl StoredAsrTranscript {
                 .collect(),
             language: revision.language().map(|tag| tag.as_str().to_owned()),
             warnings: stored_warnings(revision.warnings()),
+            rejected_segments: revision
+                .warnings()
+                .rejected_segments()
+                .iter()
+                .copied()
+                .map(StoredRejectedSegments::from_domain)
+                .collect(),
             segments: revision
                 .segments()
                 .iter()
@@ -671,6 +734,13 @@ impl StoredAsrTranscript {
         for range in self.unplaced_ranges {
             unplaced.push(stored_range(range.start_us, range.end_us)?);
         }
+        let mut rejected = Vec::with_capacity(self.rejected_segments.len());
+        for entry in self.rejected_segments {
+            rejected.push(entry.into_domain()?);
+        }
+        let warnings = domain_warnings(self.warnings)?
+            .with_rejected_segments(rejected)
+            .ok()?;
         Some((
             TranscriptRevisionParts {
                 id: TranscriptRevisionId::parse(self.revision_id).ok()?,
@@ -685,7 +755,7 @@ impl StoredAsrTranscript {
                 unplaced,
                 language: optional_language(self.language).ok()?,
                 segments,
-                warnings: domain_warnings(self.warnings)?,
+                warnings,
             },
             published_until,
         ))
