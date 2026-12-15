@@ -4,12 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       fixture_set:
-        description: "corpus: the speech variants of fixtures/corpus/manifest.json; noisy-speech: generate the set of fixtures/corpus/noisy-speech/manifest.json (#150); noisy-speech-check: fetch its utterances from the test-media release, verify the committed clips and rebuild them"
+        description: "corpus: the speech variants of fixtures/corpus/manifest.json; noisy-speech: generate the set of fixtures/corpus/noisy-speech/manifest.json (#150); noisy-speech-check: fetch its utterances from the test-media release, verify the committed clips and rebuild them; q20-s1: THROWAWAY BRANCH ONLY, set S1 of the Q20 domain-terms experiment (tools/q20-experiment/s1-manifest.json), never committed"
         type: choice
         options:
           - corpus
           - noisy-speech
           - noisy-speech-check
+          - q20-s1
         default: corpus
 
 # Generates speech test-fixture candidates on a disposable runner. Nothing is committed
@@ -164,6 +165,49 @@ jobs:
         with:
           name: p07-noisy-speech-fixtures
           path: ${{ runner.temp }}/p07-noisy-speech
+          if-no-files-found: error
+          retention-days: 14
+
+      # THROWAWAY BRANCH ONLY (Q20, never merged): set S1 of the domain-terms experiment,
+      # spoken from its committed script with the noisy-speech recipe unchanged. The clips
+      # are kept as a short-lived artifact for the experiment run of P14 real media
+      # (mode q20-experiment, input q20_s1_run_id) and are never committed.
+      - name: Check the Q20 S1 script with the recipe's rules
+        if: inputs.fixture_set == 'q20-s1'
+        run: python tools/q20-experiment/generate_s1.py check
+
+      - name: Synthesize the Q20 S1 passages offline
+        if: inputs.fixture_set == 'q20-s1'
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: >-
+          "$RUNNER_TEMP/p07-venv/bin/python" tools/q20-experiment/generate_s1.py synthesize
+          --assets "$RUNNER_TEMP/p07-assets"
+          --output-dir "$RUNNER_TEMP/q20-s1"
+          --pip-report "$RUNNER_TEMP/p07-environment/pip-report-torch.json"
+          --pip-report "$RUNNER_TEMP/p07-environment/pip-report-requirements.json"
+
+      - name: Assemble the Q20 S1 clips without PyTorch
+        if: inputs.fixture_set == 'q20-s1'
+        run: >-
+          python tools/q20-experiment/generate_s1.py assemble
+          --output-dir "$RUNNER_TEMP/q20-s1"
+          --ffmpeg "$RUNNER_TEMP/p07-ffmpeg/bin/ffmpeg"
+
+      # The reviewer reads how Kokoro pronounced each made-up name (its phonemes) here.
+      - name: Summarize the Q20 S1 set for review
+        if: inputs.fixture_set == 'q20-s1'
+        run: |
+          python tools/q20-experiment/generate_s1.py review --output-dir "$RUNNER_TEMP/q20-s1" | tee -a "$GITHUB_STEP_SUMMARY"
+          du -b -s "$RUNNER_TEMP/q20-s1"
+
+      - name: Keep the Q20 S1 clips for the experiment run
+        if: inputs.fixture_set == 'q20-s1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: q20-s1-fixtures
+          path: ${{ runner.temp }}/q20-s1
           if-no-files-found: error
           retention-days: 14
 
