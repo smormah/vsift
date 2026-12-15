@@ -10,11 +10,12 @@
 
 use std::time::{Duration, Instant};
 
-use vsift_domain::{CursorError, CursorToken, SearchMatch, SearchQuery};
+use vsift_domain::{CursorError, CursorToken, PageLimit, SearchMatch, SearchQuery};
 
 use super::{Built, EXPIRES, NOW, TestResult, all_pages, request, revision, s11_texts, session};
 use crate::{
-    TranscriptQueryError, search::page_search, search_query_digest, transcript::sha256_hex,
+    TranscriptQueryError, page_since, search::page_search, search_query_digest,
+    transcript::sha256_hex,
 };
 
 /// The digest material every query had before part-word matching: revision,
@@ -252,4 +253,68 @@ fn q18_part_word_search_cost_at_the_import_bound() -> TestResult {
         &worst_case_texts(20_000),
         &[WORST_CASE_QUERY, HIT_HEAVY_QUERY],
     )
+}
+
+/// A `--since` read walks the segments in start order (ADR 0033), not rank
+/// order, so part-word hits come between whole-word ones with their tier, and
+/// a page cut by its limit can hold part-word hits only: a reader that wants
+/// whole words reads `match` (ADR 0018's note of 2026-12-15).
+#[test]
+fn a_since_read_gives_part_word_hits_in_start_order_with_their_tier() -> TestResult {
+    let revision = revision(
+        &[
+            "the investigation began",
+            "invest now",
+            "nothing here",
+            "we reinvest",
+            "invest again",
+        ],
+        1,
+    )?;
+    let session = session("0123456789abcdef")?;
+    let query = SearchQuery::parse("invest")?;
+    let page = page_since(
+        &session,
+        &revision,
+        0,
+        None,
+        Some(&query),
+        PageLimit::new(100)?,
+        EXPIRES,
+    )?;
+    let tiers: Vec<_> = page
+        .segments
+        .iter()
+        .map(|(segment, tier)| (segment.text().text().to_owned(), *tier))
+        .collect();
+    assert_eq!(
+        tiers,
+        [
+            (
+                "the investigation began".to_owned(),
+                Some(SearchMatch::WordStart)
+            ),
+            ("invest now".to_owned(), Some(SearchMatch::Phrase)),
+            ("we reinvest".to_owned(), Some(SearchMatch::InsideWord)),
+            ("invest again".to_owned(), Some(SearchMatch::Phrase)),
+        ]
+    );
+    let first = page_since(
+        &session,
+        &revision,
+        0,
+        None,
+        Some(&query),
+        PageLimit::new(1)?,
+        EXPIRES,
+    )?;
+    assert_eq!(first.segments.len(), 1);
+    assert!(first.more);
+    assert!(
+        first
+            .segments
+            .iter()
+            .all(|(_, tier)| *tier == Some(SearchMatch::WordStart))
+    );
+    Ok(())
 }
