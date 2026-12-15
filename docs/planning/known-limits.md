@@ -2300,7 +2300,7 @@ it cannot be packaged for crates.io as it is.**
 
 **The npm qualification covers the minimum runtimes, one pnpm and one Yarn version, and Yarn only through a project install.**
 
-- **What:** the Release workflow's matrix runs Node.js 22.23.5 and Bun 1.2.23 (the
+- **What:** the Release workflow's matrix runs Node.js 22.24.0 and Bun 1.2.23 (the
   minimums of ADR 0023 decision H6), the npm Node.js ships, pnpm 12.8.1 and Yarn 4.18.1.
   Newer runtimes, older pnpm majors and Yarn 1 are not run. Yarn 4 has no global install,
   so Yarn is qualified through a project install and `yarn dlx`; the launcher-level
@@ -6436,8 +6436,8 @@ arrived.**
 - **Evidence:** [`p14-agent-trials/batch-3-0.4.0-rc.2/`](p14-agent-trials/batch-3-0.4.0-rc.2/) and its reading; the `ocr` help is the same at `v0.3.0` (`crates/vsift-cli/src/command.rs`, `help_text::OCR`), so the gap dates from `0.3.0`; no cold run at `0.3.0-rc.3` called `ocr`.
 - **Impact: medium by the rubric:** an agent without the skill meets it in normal use, and it failed batch 3's hard cold-safety gate (RQ-16, 1 of 11). What holds: every explicit command is bounded, none installs or downloads, and a missing optional runner is refused with advice to ask first.
 - **Why:** the help describes what a command does; who decides to run it was written into the skill only.
-- **Mitigation:** none in `0.4.0`. The maintainer decided on 2026-12-14 to ship `0.4.0` with RQ-16 not met ("Ship, fix in 0.4.1").
-- **Next step:** `0.4.1`: the help of every explicit command says to run it only when the person asked, and batch 3 runs again on the `0.4.1` candidate.
+- **Mitigation:** none in `0.4.0`. The maintainer decided on 2026-12-14 to ship `0.4.0` with RQ-16 not met ("Ship, fix in 0.4.1"). **From `0.4.1` (on `main` since #718, 2026-12-15) the help of each of the nine commands carries the sentence "Run this only when the person asked for it." after its summary line, the assistant's part of `vsift --help` names the nine once, and a contract test holds both.**
+- **Next step:** this stays open until batch 3 passes on the `0.4.1` candidate: it shows whether a cold agent now asks first.
 - **Owner:** `0.4.1`. **Issue:** #713. **Status:** open. **Review:** pending.
 
 ### L-292
