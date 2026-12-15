@@ -1372,6 +1372,8 @@ The operator script is `tools/vsift-mcp-trials/run-mcp-trial.ps1`.
 - `mcp_settings`;
 - `mcp_catalogue`, the tool catalogue.
 
+**Part-word search changes the catalogue (2026-12-15, story Q18, [ADR 0018](../decisions/0018-visual-candidate-index-and-transcript-search.md)'s note of 2026-12-15).** The `search` and `ocr_search` descriptions in `schemas/mcp-v1/tools.json` now say that part of a word is found, so `mcp_catalogue` moves. The next candidate built from `main` runs its MCP trial under a new freeze, written by that candidate's first run at the commit under test, as every MCP freeze is. The trials of `0.4.1` are unaffected: Q18 merges after them, and `0.4.1`'s candidates are cut from `release/0.4.x`.
+
 **Where the records go:** the run records go into the coordinator's records pull request, with the rc.1 records of batches 2 and 3. The MCP freeze file is named by the commit on `main` it was written at.
 
 ### What is weaker than it sounds
