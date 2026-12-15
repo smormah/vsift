@@ -207,6 +207,15 @@ pub(super) fn install(envelope: &Envelope<SetupInstall>) -> Result<RenderedText,
             .push_value(&group.next_step)
             .end_line();
     }
+    if let Some(hidden) = &data.larger_model_not_in_use {
+        super::setup_check::push_registered_model(
+            &mut text,
+            &hidden.file_name,
+            &hidden.status,
+            hidden.profile.as_deref(),
+        );
+        super::setup_check::push_larger_model_not_in_use(&mut text);
+    }
     push_install_cleanup(&mut text, &data.cleanup);
     text.push_fixed("Next: ")
         .push_value(&data.next_step)

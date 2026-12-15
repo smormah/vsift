@@ -1,0 +1,14 @@
+VSift setup check
+
+  Part        Status      Uses         What it's for
+  Video       ready       FFmpeg       reading videos, taking frames
+  Speech      ready       whisper.cpp  turning speech into text
+  Web videos  none added  yt-dlp       web page videos (optional)
+
+Speech model: a model you registered, ggml-base.bin (base)
+The larger speech model is installed but not in use: a model you registered comes first.
+To use the larger model, register a small model file in its place: vsift setup configure-model --file <full-path-to-ggml-small.bin>
+
+Setup complete: video and speech both work.
+Optional extras: web videos. Add one with: vsift setup --include web-videos
+Next: vsift ingest ./your-video.mp4

@@ -1219,3 +1219,11 @@ between decodings):
 - the fingerprint test of `local_asr_verification`, now with both profiles.
 
 The examples a new run produces say `r0-v2`. The F01 examples of `0.1.0` keep `r0-v1`, because their read is pinned to the published bytes. The measurement on the real-media campaign and P07 is in `real-media-set.md` and the P07 record.
+
+## 2026-12-15 note: setup says when the larger model is not the one in use (0.4.1, Q17)
+
+The order of 2026-12-03 stands: a model registered with `setup configure-model` comes first, then the `speech_small` group's model, then the core `base` model. The maintainer's re-run on `0.4.0` found its cost: after `vsift setup --include larger-speech-model`, the first transcription used a `base` model an earlier release had registered, and nothing said so. The silence was the fault, not the order.
+
+- **One rule, in the application crate** (`SpeechModelInUse::resolve`): the tier the model comes from (`registered`, `managed_small`, `managed_base`), and whether a registration hides the installed larger model. A registration of the `small` profile itself is the larger model in use; any other registration, `small_q5_1` included, hides it. The engine feeds the rule from the same lookups a transcription uses (`ManagedLookup::model_tier`, or beside a registration only whether the larger model verifies; the registration as `read_model` gives it), so what `setup` says cannot drift from what runs.
+- **`setup check`** names the model in use on a `Speech model:` line and in `local_asr.model.source`; **`setup install`** and the setup door's unattended result say so when the larger model they installed or found current is hidden. Both name the registered file by its name only, never its folder, rendered by the contract as untrusted text (control characters as U+FFFD, hidden characters as `<U+XXXX>`, then at most 255 characters, so JSON and text show the same value), and give one step that an existing command supports: register a small model file in its place with `setup configure-model --file`. No command removes a registration (L-263); adding one is a decision for the maintainer, not taken here.
+- **Not changed:** the order of the tiers, an existing registration (never removed or replaced without being asked), and the `Setup complete` verdict, which is about whether speech recognition works, not which model it uses.

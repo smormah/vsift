@@ -26,7 +26,7 @@ use vsift::{
     Cancellation, CorePartSet, DEFAULT_LOCAL_ASR_CHECK_BUDGET, Engine, ExecutableSelections,
     FailureCode, LocalAsrSetupStatus, ManagedPlanAvailability, ManagedUpdate, OptionalCapability,
     OptionalComponent, OptionalComponentSet, ProgressObserver, RuntimeDependency, RuntimeDiagnosis,
-    SetupCheckRequest, SetupInstallRequest,
+    SetupCheckRequest, SetupInstallRequest, SpeechModelInUse,
 };
 use vsift_contract::{CommandName, DependencyLookup, OperationResponse, SavedSetupPlan};
 
@@ -238,6 +238,8 @@ pub(crate) struct CheckedSetup {
     /// Where each probed executable came from, in `RuntimeDependency::ALL`
     /// order.
     pub(crate) lookups: [DependencyLookup; 3],
+    /// Which model a transcription would use and from which tier (Q17).
+    pub(crate) speech_model: SpeechModelInUse,
 }
 
 impl CheckedSetup {
@@ -248,6 +250,7 @@ impl CheckedSetup {
             by_dependency: self.by_dependency,
             updates: &self.updates,
             optional: &self.optional,
+            speech_model: &self.speech_model,
         }
     }
 
@@ -409,6 +412,7 @@ impl SetupSteps for EngineSteps<'_> {
             updates: report.managed_updates().to_vec(),
             optional: report.optional_components().to_vec(),
             lookups: RuntimeDependency::ALL.map(|dependency| report.lookup(dependency)),
+            speech_model: report.speech_model().clone(),
         })
     }
 

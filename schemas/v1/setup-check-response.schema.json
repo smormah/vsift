@@ -21,13 +21,44 @@
       "additionalProperties": false,
       "required": ["model", "verification"],
       "properties": {
+        "larger_model_not_in_use": {
+          "description": "Added in 0.4.1, absent from earlier builds and absent when it does not apply: the larger speech model (the speech_small group's whisper_model_small) is installed and verifies, but a model registered with setup configure-model comes first, so transcriptions use the registered one. registered_file_name is that file's name, never its folder, rendered as untrusted text: each control character becomes U+FFFD and each hidden character <U+XXXX> notation, and the rendered text is cut to 255 characters; registered_status and registered_profile say what it is, as model.status and model.profile do. A registration of the small model itself is the larger model in use and is never reported. reason is always registered_model_first. next_step says how to switch: register a small model file in its place with setup configure-model (no command removes a registration).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["registered_file_name", "registered_status", "registered_profile", "reason", "next_step"],
+          "properties": {
+            "registered_file_name": { "type": "string", "maxLength": 255 },
+            "registered_status": { "enum": ["known_pinned", "unrecognised", "unreadable"] },
+            "registered_profile": { "enum": [null, "base", "base_q5_1", "small_q5_1"] },
+            "reason": { "const": "registered_model_first" },
+            "next_step": { "type": "string", "minLength": 1, "maxLength": 240 }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "registered_status": { "const": "known_pinned" },
+                "registered_profile": { "enum": ["base", "base_q5_1", "small_q5_1"] }
+              }
+            },
+            {
+              "properties": {
+                "registered_status": { "enum": ["unrecognised", "unreadable"] },
+                "registered_profile": { "type": "null" }
+              }
+            }
+          ]
+        },
         "model": {
           "type": "object",
           "additionalProperties": false,
           "required": ["status", "profile"],
           "properties": {
             "status": { "enum": ["not_selected", "unreadable", "unrecognised", "known_pinned"] },
-            "profile": { "enum": [null, "base", "base_q5_1", "small", "small_q5_1"] }
+            "profile": { "enum": [null, "base", "base_q5_1", "small", "small_q5_1"] },
+            "source": {
+              "description": "Added in 0.4.1, absent from earlier builds: the tier the model a transcription started now would use comes from, in the order every transcription resolves it. registered: a model registered with setup configure-model, which always comes first; managed_small: the larger model of the speech_small group, installed by VSift; managed_base: the core model VSift installed; host: a recognizer the embedding host supplied; none: no model.",
+              "enum": ["registered", "managed_small", "managed_base", "host", "none"]
+            }
           },
           "oneOf": [
             {

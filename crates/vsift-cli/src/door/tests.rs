@@ -240,6 +240,7 @@ fn checked(
         updates: Vec::new(),
         optional: vec![(OptionalComponent::OnlineLinks, web_videos)],
         lookups: [DependencyLookup::FilteredPath; 3],
+        speech_model: vsift::SpeechModelInUse::NOT_FOUND,
     }
 }
 
@@ -1726,6 +1727,76 @@ async fn unattended_larger_speech_model_is_refused_by_name_and_reported_by_part(
     assert_eq!(part["requested"], true);
     assert_eq!(exit, ProcessExit::Success);
     assert_eq!((steps.planned.get(), steps.installed.get()), (0, 0));
+    Ok(())
+}
+
+/// Q17: the larger speech model is added, but a registered model comes
+/// first. The unattended result's part says so with the step that switches,
+/// and the readable result shows the model line and the warning; with no
+/// registration the part has nothing to do.
+#[tokio::test]
+async fn an_added_larger_model_that_a_registration_hides_gives_the_step() -> TestResult {
+    let installed = || {
+        OptionalCapability::Installed(vec![(
+            ManagedComponent::WhisperModelSmall,
+            String::from("whisper-small-multilingual-5359861"),
+        )])
+    };
+    let hidden = || {
+        let mut checked = with_larger_speech_model(all_ready(), installed());
+        checked.speech_model = vsift::SpeechModelInUse::resolve(
+            Some(vsift::RegisteredSpeechModel::new(
+                "ggml-base.bin",
+                LocalAsrModelStatus::KnownPinned(vsift::ReviewedAsrModel::Base),
+            )),
+            Some(vsift::ManagedSpeechModel::Small),
+        );
+        checked
+    };
+    let include = OptionalComponentSet::EMPTY.with(OptionalComponent::SpeechSmall);
+    let larger_part = |stdout: &str| -> Result<Value, Box<dyn std::error::Error>> {
+        let result: Value = serde_json::from_str(stdout)?;
+        result["data"]["parts"]
+            .as_array()
+            .and_then(|parts| {
+                parts
+                    .iter()
+                    .find(|part| part["part"] == "larger_speech_model")
+                    .cloned()
+            })
+            .ok_or_else(|| "no larger_speech_model part".into())
+    };
+
+    let steps = ScriptedSteps::new(vec![hidden()]);
+    let (exit, stdout, _) =
+        unattended_including(&steps, CorePartSet::EMPTY, include, None, OutputMode::Json).await?;
+    let part = larger_part(&stdout)?;
+    assert_eq!(part["status"], "added", "{part}");
+    assert_eq!(
+        part["next_step"],
+        vsift_contract::LARGER_MODEL_NOT_IN_USE_NEXT_STEP
+    );
+    assert_eq!(exit, ProcessExit::Success);
+
+    let steps = ScriptedSteps::new(vec![hidden()]);
+    let (_, text, _) =
+        unattended_including(&steps, CorePartSet::EMPTY, include, None, OutputMode::Human).await?;
+    assert!(
+        text.contains("Speech model: a model you registered, ggml-base.bin (base)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("The larger speech model is installed but not in use"),
+        "{text}"
+    );
+
+    let mut in_use = with_larger_speech_model(all_ready(), installed());
+    in_use.speech_model =
+        vsift::SpeechModelInUse::resolve(None, Some(vsift::ManagedSpeechModel::Small));
+    let steps = ScriptedSteps::new(vec![in_use]);
+    let (_, stdout, _) =
+        unattended_including(&steps, CorePartSet::EMPTY, include, None, OutputMode::Json).await?;
+    assert_eq!(larger_part(&stdout)?["next_step"], Value::Null);
     Ok(())
 }
 

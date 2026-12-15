@@ -26,8 +26,9 @@ use sha2::{Digest, Sha256};
 use tar::{Builder, Header};
 use vsift_domain::{ArtifactIntegrity, ManagedComponent};
 use vsift_infrastructure::{
-    ArchiveInventoryBounds, ManagedArtifactStore, ManagedRuntimeIdentity, ReviewedArchiveFile,
-    ReviewedPayloadArchive, ReviewedRuntimeLayout, StagedManagedCandidate,
+    ArchiveInventoryBounds, ManagedArtifactStore, ManagedRuntimeIdentity, ManagedRuntimeRole,
+    ReviewedArchiveFile, ReviewedPayloadArchive, ReviewedRuntimeLayout, StagedManagedCandidate,
+    UserDependencyConfigStore,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -67,6 +68,17 @@ impl Base {
 
     fn store(&self) -> Result<ManagedArtifactStore, Box<dyn Error>> {
         Ok(ManagedArtifactStore::at(self.managed_root())?)
+    }
+
+    /// Where the binary keeps the per-user configuration under this base.
+    fn config_root(&self) -> PathBuf {
+        #[cfg(windows)]
+        let base = self.0.join("local");
+        #[cfg(target_os = "macos")]
+        let base = self.0.join("Library/Application Support");
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let base = self.0.join("config");
+        base.join("vsift")
     }
 
     fn vsift(&self) -> Result<Command, Box<dyn Error>> {
@@ -179,6 +191,24 @@ fn publish(store: &ManagedArtifactStore, version: &str) -> TestResult {
     )?;
     let guard = store.try_install_guard()?;
     let identity = ManagedRuntimeIdentity::new("whisper_cli", version)?;
+    let (published, _) = candidate.publish_and_select(&guard, &identity);
+    published?;
+    Ok(())
+}
+
+/// Publishes and selects a stand-in of the larger speech model, the
+/// `speech_small` group's one raw file (it never runs: lookup is under test).
+fn publish_small_model(store: &ManagedArtifactStore) -> TestResult {
+    let bytes = b"stand-in ggml-small.bin".to_vec();
+    let staged = store.import_verified(&bytes[..], integrity_of(&bytes)?)?;
+    let candidate = StagedManagedCandidate::prepare_raw_file(
+        staged,
+        ManagedComponent::WhisperModelSmall,
+        &[(ManagedRuntimeRole::SpeechModel, "ggml-small.bin")],
+        "ggml-small.bin",
+    )?;
+    let guard = store.try_install_guard()?;
+    let identity = ManagedRuntimeIdentity::new("whisper_model_small", "fixture-small-1")?;
     let (published, _) = candidate.publish_and_select(&guard, &identity);
     published?;
     Ok(())
@@ -582,5 +612,70 @@ fn setup_check_names_a_superseded_managed_whisper_and_the_step() -> TestResult {
         validate("setup-check-response.schema.json", &value)?;
         assert_eq!(value["managed_updates"], serde_json::json!([]), "{version}");
     }
+    Ok(())
+}
+
+/// Q17 through the binary, on every platform: with the larger speech model
+/// installed and nothing registered, `setup check` names the managed larger
+/// model and says nothing more; once a model registered by an older release
+/// comes first, the JSON and the text both say the larger model is not in
+/// use, name the registered file by its name only, and give the step.
+#[test]
+fn setup_check_says_when_a_registration_hides_the_larger_model() -> TestResult {
+    let base = Base::new()?;
+    publish_small_model(&base.store()?)?;
+
+    let value = json(&base.run(&["setup", "check", "--json"])?)?;
+    validate("setup-check-response.schema.json", &value)?;
+    assert_eq!(value["local_asr"]["model"]["source"], "managed_small");
+    assert!(
+        value["local_asr"].get("larger_model_not_in_use").is_none(),
+        "{}",
+        value["local_asr"]
+    );
+
+    // An older release registered any file; `setup configure-model` refuses
+    // this stand-in since 0.4.0, so the record is seeded as it wrote it.
+    let folder = base.0.join("private-folder-q17");
+    fs::create_dir(&folder)?;
+    let registered = folder.join("ggml-base.bin");
+    fs::write(&registered, b"stand-in registered model")?;
+    UserDependencyConfigStore::at(base.config_root())?.configure_model(&registered)?;
+
+    let check = base.run(&["setup", "check", "--json"])?;
+    let value = json(&check)?;
+    validate("setup-check-response.schema.json", &value)?;
+    let local = &value["local_asr"];
+    assert_eq!(local["model"]["source"], "registered");
+    let warning = &local["larger_model_not_in_use"];
+    assert_eq!(warning["registered_file_name"], "ggml-base.bin");
+    assert_eq!(warning["registered_status"], "unrecognised");
+    assert_eq!(warning["registered_profile"], Value::Null);
+    assert_eq!(warning["reason"], "registered_model_first");
+    assert!(
+        warning["next_step"]
+            .as_str()
+            .is_some_and(|step| step.contains("setup configure-model --file")),
+        "{warning}"
+    );
+    assert!(!String::from_utf8_lossy(&check.stdout).contains("private-folder-q17"));
+
+    let human = base.run(&["setup", "check"])?;
+    let text = String::from_utf8(human.stdout)?;
+    assert!(
+        text.contains(
+            "Speech model: a model you registered, ggml-base.bin (not a model VSift has reviewed)"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("The larger speech model is installed but not in use"),
+        "{text}"
+    );
+    assert!(
+        text.contains("vsift setup configure-model --file <full-path-to-ggml-small.bin>"),
+        "{text}"
+    );
+    assert!(!text.contains("private-folder-q17"), "{text}");
     Ok(())
 }

@@ -17,10 +17,10 @@ use vsift::{
     OptionalComponent, OptionalComponentSet, RuntimeDependency,
 };
 use vsift_contract::{
-    CommandName, SETUP_NEXT_AFTER_VIDEO, SETUP_NEXT_AGAIN, SETUP_NEXT_CANCELLED,
-    SETUP_NEXT_CONNECTION, SETUP_NEXT_SPACE, STALE_PLAN_REMEDIATION, SetupOutcome, SetupPartName,
-    SetupPartResult, SetupPartStatus, SetupResponse, setup_door_response, setup_failure_code,
-    setup_next_install,
+    CommandName, LARGER_MODEL_NOT_IN_USE_NEXT_STEP, SETUP_NEXT_AFTER_VIDEO, SETUP_NEXT_AGAIN,
+    SETUP_NEXT_CANCELLED, SETUP_NEXT_CONNECTION, SETUP_NEXT_SPACE, STALE_PLAN_REMEDIATION,
+    SetupOutcome, SetupPartName, SetupPartResult, SetupPartStatus, SetupResponse,
+    setup_door_response, setup_failure_code, setup_next_install,
 };
 
 use super::{CheckedSetup, InstallResults, SetupSteps, Stop, extra_capability, show};
@@ -279,7 +279,17 @@ fn response(
             },
             requested: true,
             status,
-            next_step: (status != SetupPartStatus::Added).then(|| SETUP_NEXT_AGAIN.to_owned()),
+            next_step: if status != SetupPartStatus::Added {
+                Some(SETUP_NEXT_AGAIN.to_owned())
+            } else if extra == OptionalComponent::SpeechSmall
+                && after.speech_model.larger_model_hidden_by().is_some()
+            {
+                // Added, but a registered model comes first (Q17): the one
+                // thing to do is the step that switches.
+                Some(LARGER_MODEL_NOT_IN_USE_NEXT_STEP.to_owned())
+            } else {
+                None
+            },
         });
     }
     SetupResponse {

@@ -1053,6 +1053,13 @@ fn install_the_speech_small_group(base: &Base, pinned_bytes: u64) -> TestResult 
     assert_eq!(optional.len(), 1);
     assert_eq!(optional[0]["component"], "whisper_model_small");
     assert_eq!(optional[0]["status"], "activated", "{}", optional[0]);
+    // Nothing is registered, so the larger model is the one in use (Q17).
+    assert!(
+        installed["data"].get("larger_model_not_in_use").is_none(),
+        "{}",
+        installed["data"]
+    );
+    assert_eq!(installed["warnings"], serde_json::json!([]));
     Ok(())
 }
 
@@ -1141,6 +1148,7 @@ fn real_managed_install_with_speech_small_transcribes_with_the_larger_model() ->
     let model = checked_model_profile(&base)?;
     assert_eq!(model["status"], "known_pinned", "{model}");
     assert_eq!(model["profile"], "small", "{model}");
+    assert_eq!(model["source"], "managed_small", "{model}");
     assert_transcribed_with(&base, "small")?;
 
     let removed = base
@@ -1150,6 +1158,7 @@ fn real_managed_install_with_speech_small_transcribes_with_the_larger_model() ->
     assert_eq!(removed.status.code(), Some(0));
     let model = checked_model_profile(&base)?;
     assert_eq!(model["profile"], "base", "{model}");
+    assert_eq!(model["source"], "managed_base", "{model}");
     assert_transcribed_with(&base, "base")
 }
 

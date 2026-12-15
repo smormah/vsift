@@ -24,6 +24,7 @@
 
 use std::path::PathBuf;
 
+use vsift_application::ManagedSpeechModel;
 use vsift_domain::{ManagedComponent, RuntimeDependency};
 use vsift_infrastructure::{
     ManagedArtifactStore, ManagedRuntimeHold, ManagedRuntimeRole, TrustedExecutable,
@@ -184,6 +185,27 @@ impl ManagedLookup<'_> {
             .or_else(|| self.model_of(ManagedComponent::WhisperModel))
     }
 
+    /// Which managed model [`Self::model`] supplies, by the same order, so
+    /// a report names the tier the model a transcription uses comes from
+    /// (Q17). Each version is opened at most once per lookup, so asking
+    /// after [`Self::model`] costs no more hashing.
+    pub(crate) fn model_tier(&mut self) -> Option<ManagedSpeechModel> {
+        if self.model_of(ManagedComponent::WhisperModelSmall).is_some() {
+            Some(ManagedSpeechModel::Small)
+        } else if self.model_of(ManagedComponent::WhisperModel).is_some() {
+            Some(ManagedSpeechModel::Base)
+        } else {
+            None
+        }
+    }
+
+    /// Whether the `speech_small` group's model is selected and verifies,
+    /// without opening the core model: beside a registration, which comes
+    /// first, only whether it hides the larger model matters (Q17).
+    pub(crate) fn small_model_verifies(&mut self) -> bool {
+        self.model_of(ManagedComponent::WhisperModelSmall).is_some()
+    }
+
     /// The one model file of the selected version of `component`, a
     /// whisper.cpp model component, with its version's hold.
     fn model_of(&mut self, component: ManagedComponent) -> Option<ManagedModel> {
@@ -257,9 +279,15 @@ mod tests {
     };
 
     use sha2::{Digest, Sha256};
-    use vsift_domain::{ArtifactIntegrity, ManagedComponent};
+    use vsift_application::{
+        ComponentInstallFailure, ComponentInstallOutcome, ComponentInstallReport,
+        InstallFailureReason, InstallStep, LocalAsrModelStatus, ManagedInstallReport,
+        ManagedSpeechModel,
+    };
+    use vsift_domain::{ArtifactIntegrity, ManagedComponent, ReviewedAsrModel};
     use vsift_infrastructure::{
         ManagedArtifactStore, ManagedRuntimeIdentity, ManagedRuntimeRole, StagedManagedCandidate,
+        UserDependencyConfigStore,
     };
 
     use crate::engine::{
@@ -359,9 +387,14 @@ mod tests {
         let managed = root.0.join("managed");
         let engine = root.engine();
         assert_eq!(chosen_model(&engine), None);
+        assert_eq!(engine.managed_lookup().model_tier(), None);
 
         publish_model(&managed, ManagedComponent::WhisperModel, "ggml-base.bin")?;
         assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-base.bin"));
+        assert_eq!(
+            engine.managed_lookup().model_tier(),
+            Some(ManagedSpeechModel::Base)
+        );
 
         publish_model(
             &managed,
@@ -369,6 +402,10 @@ mod tests {
             "ggml-small.bin",
         )?;
         assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-small.bin"));
+        assert_eq!(
+            engine.managed_lookup().model_tier(),
+            Some(ManagedSpeechModel::Small)
+        );
 
         // A group model whose bytes changed is never used: the core model is.
         let version = managed
@@ -381,6 +418,104 @@ mod tests {
         }
         fs::write(&version, &altered)?;
         assert_eq!(chosen_model(&engine).as_deref(), Some("ggml-base.bin"));
+        assert_eq!(
+            engine.managed_lookup().model_tier(),
+            Some(ManagedSpeechModel::Base)
+        );
+        Ok(())
+    }
+
+    /// An install whose plan included the larger model, which ended
+    /// `outcome`, onto a current core.
+    fn larger_model_install(outcome: ComponentInstallOutcome) -> ManagedInstallReport {
+        ManagedInstallReport {
+            components: vec![ComponentInstallReport {
+                component: ManagedComponent::WhisperModel,
+                version: String::from("fixture-1"),
+                outcome: ComponentInstallOutcome::AlreadyCurrent,
+                stage: None,
+            }],
+            optional: vec![ComponentInstallReport {
+                component: ManagedComponent::WhisperModelSmall,
+                version: String::from("fixture-1"),
+                outcome,
+                stage: None,
+            }],
+        }
+    }
+
+    /// Q17, the case the maintainer met: `setup install` leaves the larger
+    /// model installed while a registration made by an earlier release comes
+    /// first. What the install reports is decided on the engine's own
+    /// lookups and the registration as that release wrote it: a newly
+    /// activated or already current larger model is named as hidden; a
+    /// failed one, a plan without it and a machine with no registration
+    /// say nothing.
+    #[test]
+    fn an_install_that_leaves_the_larger_model_hidden_names_the_registration() -> TestResult {
+        let root = OwnedRoot::new()?;
+        let managed = root.0.join("managed");
+        let engine = root.engine();
+        publish_model(&managed, ManagedComponent::WhisperModel, "ggml-base.bin")?;
+        publish_model(
+            &managed,
+            ManagedComponent::WhisperModelSmall,
+            "ggml-small.bin",
+        )?;
+        assert_eq!(
+            engine.larger_model_hidden_after(&larger_model_install(
+                ComponentInstallOutcome::Activated
+            )),
+            None,
+            "with nothing registered the larger model is the one in use"
+        );
+
+        let folder = root.0.join("private-models");
+        fs::create_dir(&folder)?;
+        let registered = folder.join("ggml-base.bin");
+        fs::write(&registered, b"stand-in registered model")?;
+        UserDependencyConfigStore::at(root.0.join("config"))?.configure_model(&registered)?;
+
+        for outcome in [
+            ComponentInstallOutcome::Activated,
+            ComponentInstallOutcome::AlreadyCurrent,
+        ] {
+            let hidden_by = engine
+                .larger_model_hidden_after(&larger_model_install(outcome))
+                .ok_or("the registration hides the larger model")?;
+            assert_eq!(hidden_by.file_name(), "ggml-base.bin");
+            assert_eq!(hidden_by.model(), LocalAsrModelStatus::Unrecognised);
+        }
+        let failed = ComponentInstallOutcome::Failed(ComponentInstallFailure::at(
+            InstallStep::Import,
+            InstallFailureReason::ArtifactMissing,
+        ));
+        assert_eq!(
+            engine.larger_model_hidden_after(&larger_model_install(failed)),
+            None,
+            "a larger model this install did not leave installed is not reported"
+        );
+        let without_larger_model = ManagedInstallReport {
+            optional: Vec::new(),
+            ..larger_model_install(ComponentInstallOutcome::Activated)
+        };
+        assert_eq!(
+            engine.larger_model_hidden_after(&without_larger_model),
+            None
+        );
+
+        // A registration of the small model itself is the larger model in
+        // use. The reviewed small file (487,601,967 bytes) cannot be staged
+        // in a unit test, so the same lookup is asked with the registration
+        // identified as `small`, as identification would report it.
+        let registered_small = engine.speech_model_in_use(
+            Some((
+                &registered,
+                LocalAsrModelStatus::KnownPinned(ReviewedAsrModel::Small),
+            )),
+            &mut engine.managed_lookup(),
+        );
+        assert_eq!(registered_small.larger_model_hidden_by(), None);
         Ok(())
     }
 }

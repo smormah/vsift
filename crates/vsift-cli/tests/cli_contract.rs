@@ -473,7 +473,7 @@ fn setup_check_reports_an_unreviewed_model_without_running_or_disclosing_it()
     assert_eq!(
         value["local_asr"],
         serde_json::json!({
-            "model": {"status": "unrecognised", "profile": null},
+            "model": {"status": "unrecognised", "profile": null, "source": "registered"},
             "verification": {
                 "status": "not_run", "source": null, "not_run_reason": "model_not_pinned",
                 "check": null, "reason": null

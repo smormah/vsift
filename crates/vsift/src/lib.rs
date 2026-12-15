@@ -215,11 +215,12 @@ pub use vsift_application::{
     AsrFailure, AsrFailureReason, AsrStage, Clock, ClockError, IdentifierGenerationError,
     IdentifierSource, LocalAsrCheckFailure, LocalAsrCheckOutcome, LocalAsrModelStatus,
     LocalAsrNotRunReason, LocalAsrSetupStatus, LocalAsrVerification, LocalAsrVerificationFailure,
-    LocalAsrVerificationSource, LocalAsrVerifier, MediaToolCheck, MediaToolFailure,
-    MediaToolPreflightFailure, MediaToolVerification, MediaToolVerifier, ModelVerification,
-    OpenSessionError, OpenSessionOutcome, PlanAcceptanceError, RecognizerIdentity, Resumability,
-    RuntimeDiagnosis, SessionStorageError, SetupProfile, SourcePathFault, SourceProbeError,
-    SpecialFileKind, SpeechPcm, SpeechRecognitionError, SpeechRecognizer, TranscriptBuildError,
+    LocalAsrVerificationSource, LocalAsrVerifier, ManagedSpeechModel, MediaToolCheck,
+    MediaToolFailure, MediaToolPreflightFailure, MediaToolVerification, MediaToolVerifier,
+    ModelVerification, OpenSessionError, OpenSessionOutcome, PlanAcceptanceError,
+    RecognizerIdentity, RegisteredSpeechModel, Resumability, RuntimeDiagnosis, SessionStorageError,
+    SetupProfile, SourcePathFault, SourceProbeError, SpecialFileKind, SpeechModelInUse,
+    SpeechModelSource, SpeechPcm, SpeechRecognitionError, SpeechRecognizer, TranscriptBuildError,
     TranscriptQueryError, UnusableChunk, UnusableChunks,
 };
 /// Screen-change values that appear in this API (ADR 0034).

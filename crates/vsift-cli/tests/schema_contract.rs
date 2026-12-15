@@ -76,6 +76,10 @@ fn every_published_example_validates_against_its_schema() -> Result<(), Box<dyn 
             "examples/setup-check.managed-update.json",
         ),
         (
+            "setup-check-response.schema.json",
+            "examples/setup-check.larger-model-not-in-use.json",
+        ),
+        (
             "operation-response.schema.json",
             "examples/operation-error.json",
         ),
