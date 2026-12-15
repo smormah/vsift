@@ -96,4 +96,39 @@ function subsetProblems(before, after, pointer = '') {
   );
 }
 
-module.exports = { findVsiftEntries, isEmptyTree, subsetProblems, vsiftFolders };
+/**
+ * The message of a check that needs a value an earlier check was to measure.
+ * Without the earlier value the later check says so, instead of failing on a
+ * property of `undefined`: the first reading of RQ-04 on Ubuntu from 0.4.0
+ * (run 49443275838) ended in a `TypeError` that hid the one real failure.
+ */
+const NOT_MEASURED = 'not measured: the earlier check failed';
+
+/** Returns `value`, or throws the "not measured" message when it was never set. */
+function measured(value) {
+  if (value === undefined || value === null) {
+    throw new Error(NOT_MEASURED);
+  }
+  return value;
+}
+
+/**
+ * Whether the upgrade check must write the configuration itself, with
+ * `setup configure js-runtime`, before it upgrades.
+ *
+ * On macOS and Windows `setup configure ffmpeg` writes the configuration; on
+ * Ubuntu the tools are managed and nothing is configured. Until 0.4.0 the
+ * stand-in model registered with `setup configure-model` was the configuration
+ * there; from 0.4.0 that command registers only a reviewed model and refuses
+ * the stand-in, so a managed install from 0.4.0 or later holds no configuration
+ * file unless the check writes one. `js-runtime` is the setting to write: it
+ * needs no download and no reviewed model, `setup configure` only records its
+ * absolute path without running it, and VSift uses it only with a yt-dlp the
+ * user supplied, so neither the managed tools nor what `setup check` proves
+ * about them depend on it. The upgrade must keep that file byte for byte.
+ */
+function mustWriteConfiguration({ managed, refusesStandInModel }) {
+  return managed && refusesStandInModel;
+}
+
+module.exports = { NOT_MEASURED, findVsiftEntries, isEmptyTree, measured, mustWriteConfiguration, subsetProblems, vsiftFolders };

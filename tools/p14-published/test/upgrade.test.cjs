@@ -57,3 +57,32 @@ test('an older answer must still be inside a newer one: additive members are fin
   assert.deepEqual(upgrade.subsetProblems(null, null), []);
   assert.equal(upgrade.subsetProblems(1, 2).length, 1);
 });
+
+test('a managed install from 0.4.0 or later is given a configuration to keep; every other start is left exactly as it was', () => {
+  // Ubuntu (managed tools), start 0.4.0 or later: no other write reaches the configuration, because
+  // setup configure-model refuses the stand-in model (run 49443275838 found no file to keep).
+  assert.equal(upgrade.mustWriteConfiguration({ managed: true, refusesStandInModel: true }), true);
+  // Ubuntu from a start before 0.4.0: the stand-in model is the configuration, as before.
+  assert.equal(upgrade.mustWriteConfiguration({ managed: true, refusesStandInModel: false }), false);
+  // macOS and Windows: setup configure ffmpeg writes it, from any start.
+  assert.equal(upgrade.mustWriteConfiguration({ managed: false, refusesStandInModel: true }), false);
+  assert.equal(upgrade.mustWriteConfiguration({ managed: false, refusesStandInModel: false }), false);
+});
+
+test('a check that needs an earlier check\'s value says "not measured" and never throws a TypeError', () => {
+  assert.equal(upgrade.NOT_MEASURED, 'not measured: the earlier check failed');
+  assert.throws(() => upgrade.measured(undefined), { name: 'Error', message: upgrade.NOT_MEASURED });
+  assert.throws(() => upgrade.measured(null), { message: upgrade.NOT_MEASURED });
+  const present = { command: 'setup.check', dependencies: [] };
+  assert.equal(upgrade.measured(present), present);
+  assert.equal(upgrade.measured(0), 0);
+  assert.equal(upgrade.measured(''), '');
+});
+
+test('the upgrade script reads the earlier check through measured() and writes js-runtime only when told to', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'upgrade.cjs'), 'utf8');
+  assert.match(source, /const checkedBefore = measured\(checkBefore\);/);
+  assert.doesNotMatch(source, /lookups\(checkBefore\)/);
+  assert.match(source, /if \(mustWriteConfiguration\(\{ managed, refusesStandInModel: refusesStandIn \}\)\)/);
+  assert.match(source, /'setup', 'configure', 'js-runtime', '--executable'/);
+});

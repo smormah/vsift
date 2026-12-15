@@ -58,7 +58,7 @@ const { AWKWARD, managerEnvironment, managerProfile } = require('./lib/managers.
 const { LOCAL_REGISTRY, publishLocal, requireLoopback, startRegistry, stopRegistry } = require('./lib/local-registry.cjs');
 const { compareVersions, npmView, parseVersion } = require('./lib/release.cjs');
 const { describeResolution, namesOf, scrubbedEnvironment } = require('./lib/scrub.cjs');
-const { findVsiftEntries, subsetProblems, vsiftFolders } = require('./lib/upgrade.cjs');
+const { findVsiftEntries, measured, mustWriteConfiguration, subsetProblems, vsiftFolders } = require('./lib/upgrade.cjs');
 const { fetchPlanArtifacts, plansAMovedAddress } = require('./lib/plan-artifacts.cjs');
 
 const MODES = ['registry', 'local'];
@@ -234,6 +234,20 @@ async function main() {
       expect(result.status === 0, `${describeStatus(result)} ${result.stdout.slice(0, 300)}`);
       return 'registered';
     });
+    if (mustWriteConfiguration({ managed, refusesStandInModel: refusesStandIn })) {
+      // A managed install from 0.4.0 or later holds no configuration (see
+      // mustWriteConfiguration), and this run is to prove that a configuration
+      // survives the upgrade byte for byte. This is the Node.js that runs the
+      // check: it exists on every runner, nothing is downloaded, and the
+      // command records the path without running it.
+      await recorder.check('configuration: setup configure js-runtime registers the Node.js running this check (a managed install from 0.4.0 holds no other configuration)', () => {
+        const executable = fs.realpathSync(process.execPath);
+        const result = vsift(['setup', 'configure', 'js-runtime', '--executable', executable, '--json']);
+        const document = parseJson(result);
+        expect(result.status === 0 && document.status === 'complete', `${describeStatus(result)} ${JSON.stringify(document.error || document.status)}`);
+        return `registered ${executable}`;
+      });
+    }
     const configSnapshot = () => {
       const files = new Map();
       const walk = (directory) => {
@@ -344,6 +358,7 @@ async function main() {
 
     // ---------------------------------------------------------- what survived
     await recorder.check('the configuration is unchanged byte for byte, and setup check reports the same tools', () => {
+      const checkedBefore = measured(checkBefore);
       const after = configSnapshot();
       // The configuration proper is what `setup configure` wrote; the folder
       // also holds the media-tool check record, which commands rewrite.
@@ -353,7 +368,7 @@ async function main() {
       const record = others.map(([file, digest]) => `${file} ${after.get(file) === digest ? 'unchanged' : after.has(file) ? 'rewritten' : 'removed'}`);
       const result = parseJson(vsift(['setup', 'check', '--json']));
       const lookups = (document) => document.dependencies.map((dependency) => `${dependency.dependency}:${dependency.status}:${dependency.lookup}`);
-      expect(JSON.stringify(lookups(result)) === JSON.stringify(lookups(checkBefore)), `before ${lookups(checkBefore)}, after ${lookups(result)}`);
+      expect(JSON.stringify(lookups(result)) === JSON.stringify(lookups(checkedBefore)), `before ${lookups(checkedBefore)}, after ${lookups(result)}`);
       return `${[...configBefore.keys()].join(', ')} identical${record.length > 0 ? `; also in the folder: ${record.join(', ')}` : ''}; ${lookups(result).join(', ')}`;
     });
     if (managed) {
