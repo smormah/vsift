@@ -268,7 +268,8 @@ fn s1_items(items_manifest: &Value, directory: &Path) -> Built<Vec<Item>> {
                 } else {
                     level.clone()
                 },
-                path: directory.join(format!("{id}-{level}.m4a")),
+                // S1 is PCM in Matroska (tools/q20-experiment/generate_s1.py).
+                path: directory.join(format!("{id}-{level}.mkv")),
                 truth: scripted(
                     id,
                     "q20-s1",
@@ -297,7 +298,8 @@ fn noise_only(set: Set, level: &str, directory: &Path, decoys: &[String]) -> Ite
         name: String::from("noise-only"),
         level: level.to_owned(),
         group: String::from("noise-only"),
-        path: directory.join(format!("noise-only-{level}.m4a")),
+        // S1's file name; S3 replaces the path with its committed clip.
+        path: directory.join(format!("noise-only-{level}.mkv")),
         truth: Truth::NoiseOnly,
         language: None,
         true_terms: Vec::new(),

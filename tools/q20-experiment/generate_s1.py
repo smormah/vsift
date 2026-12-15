@@ -4,7 +4,8 @@ S1 is spoken from its committed script, `tools/q20-experiment/s1-manifest.json`,
 reviewed recipe of the noisy-speech set (`tools/generate_p07_noisy_speech.py`), unchanged:
 the pinned Kokoro revision and voice, the sentence-by-sentence synthesis, the 2 s lead-in,
 `office-v1` noise at the manifest's levels and a noise-only clip per noisy level. Only the
-set's identity and its record's name differ, so S1 never mixes with the committed
+set's identity, its record's name and the clips' encoding (16-bit PCM in Matroska, not AAC
+in .m4a; see below) differ, so S1 never mixes with the committed
 noisy-speech set. Kokoro and PyTorch run only on the disposable runner of
 `.github/workflows/p07-speech-fixtures.yml` (`fixture_set: q20-s1`); nothing generated here
 is committed.
@@ -34,6 +35,24 @@ S1_MANIFEST = Path(__file__).resolve().with_name("s1-manifest.json")
 noisy.SET_ID = "vsift-q20-s1-terms"
 noisy.GENERATOR_ID = "tools/q20-experiment/generate_s1.py (throwaway, Q20)"
 noisy.PROVENANCE_NAME = "q20-s1-provenance.json"
+
+
+# S1 is written as 16-bit PCM in Matroska, not as the recipe's AAC in an .m4a file. On
+# 15 Dec 2026 (P07 run 49637908137) the recipe's first .m4a encode did not finish within
+# its 120 s with the FFmpeg 9.1 pin, while the corpus recipe's AAC-in-MP4 encodes in the
+# same job took seconds; S1 does not need a lossy track, so it avoids that encode.
+def s1_clip_name(subject: str, level_id: str) -> str:
+    return f"{subject}-{level_id}.mkv"
+
+
+def s1_encode_argv(ffmpeg: str, track: str, output: str) -> list[str]:
+    return [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-n", "-i", track,
+            "-map", "0:a:0", "-c:a", "pcm_s16le", "-ar", str(noisy.recipe.OUTPUT_AUDIO_RATE), "-ac", "1",
+            "-fflags", "+bitexact", "-f", "matroska", output]
+
+
+noisy.clip_name = s1_clip_name
+noisy.encode_argv = s1_encode_argv
 
 
 def main(argv: Sequence[str] | None = None) -> None:
