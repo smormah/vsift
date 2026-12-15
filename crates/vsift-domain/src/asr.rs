@@ -50,14 +50,43 @@ pub const MAX_PLANNED_CHUNKS: usize = 1_024;
 /// verification (`setup check`), which compares a fixture's segment with the
 /// recorded speech span.
 ///
-/// For a chunk's provider end it is only part of the bound that
-/// [`validate_chunk_output`] applies: the padded window of
-/// [`MAX_CHUNK_WINDOW_MICROS`], or this much past audio that fills it, whichever
-/// is later. Until P14 PR 7 (#274) a second past the decoded audio was the whole
-/// bound, and a range cut mid-speech failed because whisper.cpp's segment ends
-/// are predicted timestamp tokens, quantised coarsely on a small model, and are
-/// not limited by the audio's length. A 5 s cut ended its last segment at 7 s.
+/// It was once the bound on a chunk's provider end too. Until P14 PR 7 (#274) a
+/// second past the decoded audio was the whole bound, and a range cut
+/// mid-speech failed because whisper.cpp's segment ends are predicted
+/// timestamp tokens, quantised coarsely on a small model, and are not limited
+/// by the audio's length (a 5 s cut ended its last segment at 7 s); from then
+/// until story Q19 it was the allowance past audio that fills the window. Since
+/// story Q19 that allowance is [`PROVIDER_RUN_ON_ALLOWANCE_MICROS`], and this
+/// value bounds only the verification.
 pub const PROVIDER_END_TOLERANCE_MICROS: u64 = 1_000_000;
+/// How far past a chunk's decoded audio a segment's end may run and still be
+/// cut at the audio's end when that audio (nearly) fills the recogniser's
+/// window: two seconds (story Q19, E2a). The bound that
+/// [`validate_chunk_output`] applies is the padded window of
+/// [`MAX_CHUNK_WINDOW_MICROS`] from the chunk's start, or this much past the
+/// audio, whichever is later.
+///
+/// When a chunk's audio is cut while speech goes on (at a seam, or at the end
+/// of a recording), whisper.cpp closes the last words with an end timestamp
+/// that runs on past the audio. The synthetic tail probe (P1, `P07 local ASR`
+/// run 49646066922) measured such run-ons of 1.26 to 1.36 s past a 29.6 s final
+/// chunk under `base` and `small`, which the earlier allowance of one second
+/// rejected, and L-130 records run-ons of 1 to 2 s on `base_q5_1`. A pass that
+/// writes no timestamp at all ends 30 s after its own start, far beyond this,
+/// and stays rejected: keeping it could turn a listed gap into unlisted text.
+/// A kept segment is still cut at the audio's end, so the allowance never
+/// claims time past the audio.
+///
+/// **Why it differs from [`PROVIDER_END_TOLERANCE_MICROS`] (one second).** The
+/// two bound different errors. That one is the `setup check` verification's
+/// slack between a fixture's known speech and the segment that should hold it:
+/// wider slack would let a recogniser that misplaces text pass the check. This
+/// one is how far a predicted end may run past audio cut mid-speech before the
+/// segment, and the real words in it, are thrown away: too little loses them,
+/// and the cut at the audio's end keeps a longer allowance from claiming time.
+/// The two were one value until story Q19, when the measured run-on outgrew the
+/// verification's slack.
+pub const PROVIDER_RUN_ON_ALLOWANCE_MICROS: u64 = 2_000_000;
 /// Most provider segments accepted for one chunk.
 pub const MAX_PROVIDER_SEGMENTS: usize = 256;
 /// Most provider tokens accepted for one segment.
@@ -1438,12 +1467,12 @@ impl ValidatedChunk {
 /// audio (#274), but they stay inside the padded window it works in, so the
 /// bound is the window ([`MAX_CHUNK_WINDOW_MICROS`], 30 s): an end beyond it is
 /// not a timestamp of this audio at all and the segment is rejected. The bound
-/// is never below [`PROVIDER_END_TOLERANCE_MICROS`] past the audio, which is
-/// what 0.1.0 applied to every chunk, so a stored revision that 0.1.0 accepted
-/// (a full window with an end a few hundred milliseconds past it) is still
-/// valid here.
+/// is never below [`PROVIDER_RUN_ON_ALLOWANCE_MICROS`] past the audio (two
+/// seconds since story Q19; one second, the figure 0.1.0 applied to every
+/// chunk, before it). The bound only widens, so every revision an earlier
+/// release stored is still valid here.
 const fn provider_end_limit(decoded: u64) -> u64 {
-    let tolerated = decoded.saturating_add(PROVIDER_END_TOLERANCE_MICROS);
+    let tolerated = decoded.saturating_add(PROVIDER_RUN_ON_ALLOWANCE_MICROS);
     if tolerated > MAX_CHUNK_WINDOW_MICROS {
         tolerated
     } else {
@@ -1560,8 +1589,9 @@ pub(crate) fn place_asr_segment(
 /// (whisper.cpp ended a 5 s cut's last segment at 7 s, #274), so an end past
 /// the audio says nothing about the audio's content, and the cut end is the
 /// audio's end, not evidence that speech continued there. An end beyond that
-/// window (or, for audio that fills it, more than a second past the audio, the
-/// bound 0.1.0 applied) is not a time of this audio and rejects the segment.
+/// window (or, for audio that fills it, more than two seconds past the audio,
+/// [`PROVIDER_RUN_ON_ALLOWANCE_MICROS`]; one second until story Q19) is not a
+/// time of this audio and rejects the segment.
 /// Whole-segment non-speech markers and empty segments are removed and
 /// counted; an empty *text* is a marker, not a rejection, and never counts
 /// towards the share. Confidence is the mean probability of text tokens,
