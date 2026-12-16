@@ -130,6 +130,15 @@ struct HitData {
 }
 
 impl HitData {
+    /// Whether the hit's segment carries a flag of ADR 0040.
+    fn holds_prompt_flags(&self) -> bool {
+        match &self.segment {
+            Some(HitSegment::Full(segment)) => segment.holds_prompt_flags(),
+            Some(HitSegment::Brief(segment)) => segment.holds_prompt_flags(),
+            None => false,
+        }
+    }
+
     fn new(hit: &BundleHit<TranscriptSegmentData>, view: ResultView) -> Self {
         let (segment, line) = match &hit.evidence {
             BundleHitEvidence::Transcript(segment) => (
@@ -506,6 +515,10 @@ pub fn bundle_search_response(
     }
     if not_private {
         warnings.push(BUNDLE_NOT_PRIVATE_WARNING);
+    }
+    // A hit shown in a segment of a prompted run (ADR 0040 section 7).
+    if data.hits.iter().any(HitData::holds_prompt_flags) {
+        warnings.push(crate::search::PROMPTED_TERMS_IN_RESULT_WARNING);
     }
     Ok(if warnings.is_empty() {
         response

@@ -127,6 +127,45 @@ fn start_transcription_is_never_quick_and_takes_a_whole_first_window() -> TestRe
     Ok(())
 }
 
+/// ADR 0040: `terms` becomes one `--terms` value joined by a comma and a
+/// space; a term holding a comma, which the list could not carry, is refused
+/// before any command runs. The CLI checks the rest.
+#[test]
+fn start_transcription_takes_the_persons_terms_as_one_flag() -> TestResult {
+    let built = line(
+        ToolName::StartTranscription,
+        json!({"session": "ses_x", "terms": ["Lexeme Forms", "-dev", "SQL"]}),
+    )?;
+    assert!(
+        built.contains(&"--terms=Lexeme Forms, -dev, SQL".to_owned()),
+        "{built:?}"
+    );
+    let without = line(ToolName::StartTranscription, json!({"session": "ses_x"}))?;
+    assert!(
+        without
+            .iter()
+            .all(|argument| !argument.starts_with("--terms")),
+        "{without:?}"
+    );
+    assert_eq!(
+        line(
+            ToolName::StartTranscription,
+            json!({"session": "ses_x", "terms": ["Lexeme, Forms"]})
+        ),
+        Err(Refusal::CommaInTerm)
+    );
+    for refused in [json!([]), json!("SQL"), json!([1])] {
+        assert_eq!(
+            line(
+                ToolName::StartTranscription,
+                json!({"session": "ses_x", "terms": refused})
+            ),
+            Err(Refusal::Schema)
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn reads_default_to_the_brief_view_and_keep_full_on_request() -> TestResult {
     let built = line(

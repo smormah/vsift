@@ -47,6 +47,14 @@
     "repetition_suspected": {
       "description": "As in the full segment (0.4.0, #678): true when the recogniser may have invented the words by looping; listen before quoting. Absent otherwise.",
       "const": true
+    },
+    "prompt_flags": {
+      "description": "As in the full segment (0.4.1, ADR 0040): the reading rules that apply to a segment of a run prompted with the person's terms; listen before quoting. Absent when none applies.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": { "enum": ["holds_prompted_term", "prompt_echo"] }
     }
   }
 }

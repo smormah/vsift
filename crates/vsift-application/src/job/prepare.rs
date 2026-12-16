@@ -36,20 +36,21 @@ use std::future::Future;
 
 use vsift_domain::{
     AttemptFailure, JobId, JobMode, JobState, OperationKey, PrepareStream, ProgressUpdate,
-    RecognitionKey, SessionId, TimeRange, TranscriptRevisionId,
+    PromptTerms, RecognitionKey, SessionId, TimeRange, TranscriptRevisionId,
 };
 
 use super::{
     CommitLedger, JobChange, JobCommit, JobKeyError, JobOwner, JobRequest, JobSpec, JobStore,
-    JobStoreError, RequestDigest, digest_lines, job_id, reconcile,
+    JobStoreError, RequestDigest, digest_lines, digest_lines_and, job_id, reconcile,
 };
-use crate::{Clock, SessionStorageError};
+use crate::{Clock, SessionStorageError, transcript::prompt_terms_line};
 
 /// Command name bound into a `prepare` job's request digest.
 const PREPARE_COMMAND: &str = "job.start";
 
 /// The request digest of `job start` (`vsift.prepare-request.v1`): the
-/// session, the mode and the first window.
+/// session, the mode and the first window, and the person's terms (ADR 0040)
+/// only when given, so every request without them keeps its digest.
 ///
 /// # Errors
 ///
@@ -58,6 +59,7 @@ pub fn prepare_request_digest(
     session_id: &SessionId,
     mode: JobMode,
     first: Option<TimeRange>,
+    terms: Option<&PromptTerms>,
 ) -> Result<RequestDigest, JobKeyError> {
     let first = first.map_or_else(
         || "first=none".to_owned(),
@@ -69,7 +71,7 @@ pub fn prepare_request_digest(
             )
         },
     );
-    digest_lines(
+    digest_lines_and(
         "vsift.prepare-request.v1",
         &[
             session_id.as_str(),
@@ -77,6 +79,7 @@ pub fn prepare_request_digest(
             &format!("mode={}", mode.identifier()),
             &first,
         ],
+        terms.map(prompt_terms_line).as_deref(),
     )
     .map(RequestDigest)
 }
@@ -103,7 +106,7 @@ pub fn prepare_operation_key(
 
 /// Everything that identifies the `prepare` job of `session_id` in `mode`,
 /// transcribing `first` first when it is given, starting from the sealed
-/// revision `base`.
+/// revision `base`, its transcription prompted with `terms` when given.
 ///
 /// The record's recognition key derives from the operation key
 /// (`vsift.prepare-recognition.v1`): a `prepare` job recognises nothing
@@ -117,8 +120,9 @@ pub fn prepare_spec(
     mode: JobMode,
     first: Option<TimeRange>,
     base: Option<&TranscriptRevisionId>,
+    terms: Option<&PromptTerms>,
 ) -> Result<JobSpec, JobKeyError> {
-    let request_digest = prepare_request_digest(session_id, mode, first)?;
+    let request_digest = prepare_request_digest(session_id, mode, first, terms)?;
     let operation_key = prepare_operation_key(&request_digest, base)?;
     let recognition_key = RecognitionKey::new(digest_lines(
         "vsift.prepare-recognition.v1",
@@ -130,7 +134,11 @@ pub fn prepare_spec(
         request_digest,
         operation_key,
         recognition_key,
-        request: JobRequest::Prepare { mode, first },
+        request: JobRequest::Prepare {
+            mode,
+            first,
+            terms: terms.cloned(),
+        },
         planned_chunks: None,
     })
 }

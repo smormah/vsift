@@ -1264,6 +1264,63 @@ it. It fails for good only when one chunk failed three times with the same code,
 recogniser's answers were unusable for most chunks, which a resume could only repeat; the same
 command then starts it again from nothing.
 
+### The person's terms (`--terms`, 0.4.1, ADR 0040)
+
+```console
+vsift ./demo.mp4 --terms "Lexeme Forms, Wikidata, SQL"
+vsift transcript retranscribe ses_0123456789abcdef --terms "Lexeme Forms, SQL" --json
+vsift job start ses_0123456789abcdef --terms "Lexeme Forms, SQL" --json
+```
+
+**A hint for names the recogniser does not know
+([ADR 0040](../decisions/0040-the-users-terms.md)).** `--terms <LIST>` on `vsift <video>` (and
+`vsift watch`), `job start` and `transcript retranscribe`, a `terms` array on a `job run`/`job batch`
+`retranscribe` step, and a `terms` argument of the MCP tool `start_transcription` give whisper.cpp
+the person's terms (product names, technical words) as its initial prompt. `LIST` is the terms
+separated by commas. Each is trimmed and empty pieces are dropped; a term is 1 to 64 bytes, holds a
+letter or digit and no control character or comma; terms that are the same words with other case or
+spacing are kept once, the first as given; at most 32 terms, and the prompt (the terms joined by `, `)
+at most 200 bytes, which always fits whisper.cpp's 223-token prompt window whole. Anything else is
+refused before any work: `INVALID_ARGUMENT` (exit 2), with a fixed summary and a remediation that
+names the rule broken and never a term. With a host's own recogniser (the embeddable engine) the
+option is refused the same way: only whisper.cpp takes a prompt.
+
+**Opt-in, and its own work.** Without the option nothing changes: the argument list, every key, job
+id, revision id and record are byte for byte what they were. With it, the recogniser is given
+`--prompt <terms>` as one argument, on every chunk's first decoding and on a chunk's second decoding
+(decoding profile `r0-v2`). The terms are part of the recognition, seed and operation keys, the
+request digests and the revision id, and are stored with the job, so a prompted run never reuses an
+unprompted one, a resume prompts the same way, and the same `--operation-id` with other terms is
+`IDEMPOTENCY_CONFLICT`. The local-ASR preflight runs unprompted and its pass is shared.
+
+**What the result says.** The revision's `local_asr.prompt_terms` lists the terms as kept (absent for
+an unprompted run). Every read decides two flags for a locally recognised segment of a prompted run,
+by the run's own terms (a carried segment by its own run's), and never stores them:
+`holds_prompted_term` when its words hold a term (compared as search compares words; a term matches
+consecutive words joined without spaces, so `watch list` holds `watchlist`), and `prompt_echo` when it
+has at least 2 words and at least 80 % of them are words of the terms. A segment carries those that
+apply as `prompt_flags`, in that order, in both views, in a search hit, in `--events jsonl` records and
+in a `bundle search` hit; it is absent otherwise. An answer that holds a flagged segment carries one
+fixed warning (`PROMPTED_TERMS_IN_RESULT`), which never names a term: `Part of this result was
+transcribed with your terms as a prompt, and some segments hold one of the terms or read like the list
+itself (prompt_flags on each such segment). The prompt helps spell the terms, but it can also make the
+recogniser write a term nobody said, most of all over noise or silence. Listen to a marked segment
+(vsift audio with --from and --to) before quoting it.` The status stays `complete`: the transcript is
+whole, and the flag tells the reader how to weigh a segment
+([L-302](../planning/known-limits.md#l-302)). A term that is never spoken can also turn a nearby ordinary word into one
+of its words; that word is neither a term nor the list, so no flag marks it (measured, ADR 0040 section 12's note). The
+option's help therefore says to give only terms expected to be spoken. The text views print the number of terms (they are the
+person's own text, as a query is) and mark a flagged segment; `vsift <video>`'s transcript file names
+the number in its header and marks each flagged line. Examples:
+[`transcript-get.prompted.json`](../../schemas/v1/examples/transcript-get.prompted.json) and
+[`search.prompted.json`](../../schemas/v1/examples/search.prompted.json).
+
+**Where the terms never appear:** job status, progress and stream events, errors, warnings and logs.
+They are visible to other processes of the same machine while `whisper-cli` runs, because whisper.cpp
+takes the prompt only as an argument ([L-304](../planning/known-limits.md#l-304)): do not put a secret
+in them. The prompt is a hint, not a rule: whisper.cpp drops it in a fallback pass and a later pass
+inside a chunk can push it out ([L-303](../planning/known-limits.md#l-303)).
+
 ### P10 recoverable jobs
 
 ```console
@@ -1805,7 +1862,8 @@ object, at most 64 KiB and 16 levels deep; every member is required except
 - `target`: `{"ingest": {"source": <path>, "transcript": {"path": <path>, "offset_us":
   <signed us>} | null}}` or `{"session_id": "ses_..."}`;
 - `steps` (at most 8, run in order after the target): `{"retranscribe": {"range":
-  {"from_us", "to_us"} | null}}`, `{"candidates": {"range": ... | null}}`,
+  {"from_us", "to_us"} | null}}` (since 0.4.1 with an optional `"terms": [<term>, ...]`, the
+  person's terms of ADR 0040, 1 to 32 strings, each a term as `--terms` takes it), `{"candidates": {"range": ... | null}}`,
   `{"retain": {"bundle_name": "[a-z0-9][a-z0-9_-]{0,63}", "include_source": bool}}`
   and `{"close": {}}`. `retain` at most once and followed only by `close`; `close` at
   most once and last; a session target needs a step.
@@ -1823,7 +1881,8 @@ rejection and fixed remediation, never an echo of the input: `request_too_large`
 `request_too_deep`, `malformed_request`, `unsupported_schema_version`,
 `invalid_operation_id`, `invalid_session_id`, `invalid_path`,
 `invalid_transcript_offset`, `invalid_deadline`, `invalid_range`, `invalid_bundle_name`,
-`too_many_steps`, `step_order`, `no_work`, `invalid_recorded_at` (0.3.0), and, decided by
+`too_many_steps`, `step_order`, `no_work`, `invalid_recorded_at` (0.3.0), `invalid_terms`
+(0.4.1, ADR 0040: a `terms` list `--terms` would refuse), and, decided by
 the host, `path_outside_input_root`, `duplicate_operation_id` (another line of the same
 batch) and `workspace_not_durable`.
 

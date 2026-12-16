@@ -167,6 +167,8 @@ pub(crate) async fn start(
     cancellation: &Cancellation,
     progress: ProgressObserver,
 ) -> Result<Response, CommandFailure> {
+    // Refused before anything is read (ADR 0040 section 2).
+    let terms = crate::terms::parse_terms(arguments.terms.as_deref())?;
     let plan = engine.job_start(&JobStartRequest {
         session: arguments.session.clone(),
         mode: arguments.mode.map(Into::into),
@@ -174,6 +176,7 @@ pub(crate) async fn start(
             from_micros: first.from_us,
             to_micros: first.to_us,
         }),
+        terms,
     })?;
     if !plan.start().needs_runner() {
         return started(&plan, plan.status(), JobRunner::None);

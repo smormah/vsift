@@ -48,13 +48,14 @@ fn base_record(state: JobState) -> Built<JobRecord> {
     let requested = Some(range(5_500_000, 6_000_000)?);
     Ok(JobRecord {
         job_id: job_id(&session, &operation_key)?,
-        request_digest: retranscribe_request_digest(&session, requested)?,
+        request_digest: retranscribe_request_digest(&session, requested, None)?,
         session_id: session,
         operation_key,
         recognition_key: RecognitionKey::new(Sha256Hex::parse(RECOGNITION_KEY)?),
         request: JobRequest::Retranscribe {
             range: requested,
             share: vsift_domain::RecognitionShare::Whole,
+            terms: None,
         },
         planned_chunks: Some(1),
         operation_ids: vec![OperationId::parse("op_4f0c2b8e9a1d3c5e7f60718293a4b5c6")?],

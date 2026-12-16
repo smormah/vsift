@@ -1372,6 +1372,12 @@ The operator script is `tools/vsift-mcp-trials/run-mcp-trial.ps1`.
 - `mcp_settings`;
 - `mcp_catalogue`, the tool catalogue.
 
+**The catalogue after `0.4.0-rc.2`.** Story Q20 ([ADR 0040](../decisions/0040-the-users-terms.md) section 8, 2026-12-16)
+adds the optional `terms` argument to `start_transcription`, so `schemas/mcp-v1/tools.json`, and with it the
+`mcp_catalogue` digest, differs from the one `mcp-0.4.0-rc.2/freeze.json` records. That freeze stays as it was for the
+rc.2 records; the next candidate's trial writes its own freeze on its first run, as every candidate's does. The skill
+does not change, so the P14 freeze is untouched.
+
 **Where the records go:** the run records go into the coordinator's records pull request, with the rc.1 records of batches 2 and 3. The MCP freeze file is named by the commit on `main` it was written at.
 
 ### What is weaker than it sounds

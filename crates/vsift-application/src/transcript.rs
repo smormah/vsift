@@ -11,9 +11,9 @@ use std::{error::Error, fmt, future::Future, num::NonZeroU32};
 
 use sha2::{Digest, Sha256};
 use vsift_domain::{
-    Confidence, CursorError, CursorToken, MediaTime, PageLimit, ParsedTranscript, QueryDigest,
-    SearchCoverage, SegmentOrigin, SessionId, SidecarIdentity, SourceId, SourceSegment,
-    SourceSegmentId, TimeAnchor, TimeRange, TranscriptImportError, TranscriptOffset,
+    Confidence, CursorError, CursorToken, MediaTime, PageLimit, ParsedTranscript, PromptTerms,
+    QueryDigest, SearchCoverage, SegmentOrigin, SessionId, SidecarIdentity, SourceId,
+    SourceSegment, SourceSegmentId, TimeAnchor, TimeRange, TranscriptImportError, TranscriptOffset,
     TranscriptProvenance, TranscriptRevision, TranscriptRevisionError, TranscriptRevisionId,
     TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentId, TranscriptSegmentParts,
     align_imported_cues,
@@ -461,6 +461,14 @@ pub(crate) fn derived_identity(prefix: &str, domain: &str, parts: &[&str]) -> St
         "{prefix}{}",
         digest.get(..IDENTITY_HEX_LENGTH).unwrap_or_default()
     )
+}
+
+/// The line a key or identity adds for a run prompted with `terms` (ADR 0040
+/// section 4): `terms=` and the SHA-256 of the prompt the recogniser is given.
+/// Keys of runs without terms add nothing, so they keep the values they had
+/// before terms existed.
+pub(crate) fn prompt_terms_line(terms: &PromptTerms) -> String {
+    format!("terms={}", sha256_hex(terms.prompt().as_bytes()))
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {

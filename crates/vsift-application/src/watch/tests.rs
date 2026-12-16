@@ -21,7 +21,7 @@ use vsift_domain::{
 use super::{
     ClaimedOutputs, EarlierWatch, FinalisedOutputs, FrameRefusal, OpenedWatchSession, PrepareStop,
     PreparedRun, PreparedTranscript, PublishedPart, Repetition, ScreenChange, ScreenChangeEntry,
-    ScreenChangeSummary, ScreenChanges, SessionFrame, SnapshotState, TranscriptEntry,
+    ScreenChangeSummary, ScreenChanges, SessionFrame, SnapshotState, TermsPrompt, TranscriptEntry,
     TranscriptLine, UnfinishedWatch, WatchDocuments, WatchError, WatchFile, WatchOutputError,
     WatchOutputKind, WatchOutputs, WatchProgress, WatchProvenance, WatchSnapshot, WatchSteps,
     run_watch,
@@ -118,6 +118,7 @@ impl FakeSteps {
                     end: seconds(4),
                     text: "Good morning.".to_owned(),
                     repetition: Repetition::NotSuspected,
+                    terms_prompt: TermsPrompt::NotMarked,
                 }],
                 published_until: seconds(30),
                 duration: seconds(60),
@@ -140,6 +141,7 @@ impl FakeSteps {
                 end: seconds(4),
                 text: "Good morning.".to_owned(),
                 repetition: Repetition::NotSuspected,
+                terms_prompt: TermsPrompt::NotMarked,
             }],
             changes: vec![change(1)?, change(0)?],
             evidence_slots: 384,
@@ -352,6 +354,7 @@ impl WatchSteps for FakeSteps {
             made_at: "2026-11-20 14:05 UTC".to_owned(),
             video_sha256: "a".repeat(64),
             session_id: session.as_str().to_owned(),
+            prompt_term_count: 0,
         })
     }
 
@@ -652,6 +655,7 @@ async fn a_failed_chunk_becomes_a_stated_gap_in_time_order() -> TestResult {
         end: seconds(28),
         text: "After the gap.".to_owned(),
         repetition: Repetition::NotSuspected,
+        terms_prompt: TermsPrompt::NotMarked,
     });
     let mut outputs = FakeOutputs::default();
     let outcome = run_watch(&steps, &mut outputs, Path::new(VIDEO), None, None)

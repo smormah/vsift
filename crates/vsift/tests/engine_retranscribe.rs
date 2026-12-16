@@ -34,11 +34,11 @@ use vsift::{
     AsrProvider, AsrProviderBuild, AsrStage, Cancellation, ChunkTime, CueText, Engine,
     EngineConfig, EngineError, EnginePorts, FailureCode, HostIsolation, IngestRequest, LanguageTag,
     LocalAsrVerification, LocalAsrVerificationFailure, LocalAsrVerifier, ManagedRootLocation,
-    MediaToolVerification, MediaToolVerifier, PlannedChunk, ProgressObserver, ProviderChunkOutput,
-    ProviderSegment, ProviderToken, ProviderTokenKind, RecognizerIdentity, RetranscribeRange,
-    RetranscribeRequest, RuntimeDependency, SessionId, SessionRootLocation, Sha256Hex, SpeechPcm,
-    SpeechRecognitionError, SpeechRecognizer, TranscriptProvenance, TranscriptQuery,
-    TranscriptWarningKind, UserConfigurationLocation,
+    MediaToolVerification, MediaToolVerifier, OperationId, PlannedChunk, ProgressObserver,
+    PromptTerms, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind,
+    RecognizerIdentity, RetranscribeRange, RetranscribeRequest, RuntimeDependency, SessionId,
+    SessionRootLocation, Sha256Hex, SpeechPcm, SpeechRecognitionError, SpeechRecognizer,
+    TranscriptProvenance, TranscriptQuery, TranscriptWarningKind, UserConfigurationLocation,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -144,6 +144,7 @@ impl CountingRecognizer {
             model: AsrModel::new(self.profile, digest),
             decoding: AsrDecodingProfile::R0V1,
             threads: NonZeroU16::MIN,
+            prompt_terms: None,
         })
     }
 
@@ -296,6 +297,7 @@ fn request(session: &SessionId, range: Option<(u64, u64)>) -> RetranscribeReques
         publication: vsift::RetranscribePublication::AtTheSeal,
         share: vsift::RecognitionShare::Whole,
         seed: None,
+        terms: None,
     }
 }
 
@@ -410,6 +412,68 @@ async fn missing_dependencies_and_bad_ranges_fail_before_any_work() -> TestResul
     }
     assert_eq!(harness.recognizer.calls(), (0, 0));
     assert!(!harness.root.path("sessions").exists());
+    Ok(())
+}
+
+/// ADR 0040 section 3: only whisper.cpp is prompted, so terms with a host's
+/// recognizer are refused before any session is read or any audio is
+/// recognised, and the refusal names no term.
+#[tokio::test]
+async fn terms_with_a_hosts_recognizer_are_refused_before_any_work() -> TestResult {
+    let harness = Harness::passing(AsrModelProfile::Base, Speech::Words)?;
+    let engine = harness.engine();
+    harness.stand_in_tools(&engine)?;
+    let session = SessionId::parse("ses_0123456789abcdef")?;
+    let error = engine
+        .retranscribe(RetranscribeRequest {
+            terms: Some(PromptTerms::parse_list("Lexeme Forms, SQL")?),
+            ..request(&session, None)
+        })
+        .await
+        .err()
+        .ok_or("a host's recognizer ran with terms")?;
+    assert!(matches!(error, EngineError::TermsNeedWhisper));
+    assert_eq!(error.failure_code(), FailureCode::InvalidArgument);
+    let said = error.to_string();
+    assert!(!said.contains("Lexeme") && !said.contains("SQL"), "{said}");
+    assert_eq!(harness.recognizer.calls().1, 0);
+    assert_eq!(harness.verifier.calls(), 0);
+    assert!(!harness.root.path("sessions").exists());
+    Ok(())
+}
+
+/// ADR 0040 section 4: the terms bind the request digest, so an operation id
+/// used for a run without terms is a conflict when it comes back with terms,
+/// answered before the recognizer is even selected.
+#[tokio::test]
+#[ignore = "requires FFmpeg and FFprobe on PATH"]
+async fn the_same_operation_id_with_terms_is_a_conflict() -> TestResult {
+    let harness = Harness::passing(AsrModelProfile::Base, Speech::Words)?;
+    let engine = harness.engine();
+    let session = harness
+        .plain_session(&engine, fixture("F05-speech.mp4"))
+        .await?;
+    let operation = OperationId::parse("op_7777777777777777")?;
+    engine
+        .retranscribe(RetranscribeRequest {
+            operation_id: Some(operation.clone()),
+            ..request(&session, None)
+        })
+        .await?;
+    let calls = harness.recognizer.calls();
+    let conflict = engine
+        .retranscribe(RetranscribeRequest {
+            operation_id: Some(operation),
+            terms: Some(PromptTerms::parse_list("Lexeme Forms")?),
+            ..request(&session, None)
+        })
+        .await
+        .err()
+        .ok_or("the same operation id ran with other terms")?;
+    assert!(matches!(conflict, EngineError::IdempotencyConflict { .. }));
+    assert_eq!(conflict.failure_code(), FailureCode::IdempotencyConflict);
+    assert!(!conflict.to_string().contains("Lexeme"));
+    assert_eq!(harness.recognizer.calls(), calls, "nothing ran again");
     Ok(())
 }
 

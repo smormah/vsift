@@ -22,10 +22,10 @@
 
 use serde::Serialize;
 use vsift_domain::{
-    AlignmentOrigin, AsrChunkOutcome, AsrRun, JobId, MAX_CUE_TEXT_BYTES, ProviderEndTrim,
-    SearchCoverage, SegmentOrigin, SessionId, SourceSegment, SpeakerRecord, TimeRange,
-    TranscriptImportError, TranscriptOffset, TranscriptProvenance, TranscriptRejection,
-    TranscriptRevision, TranscriptSegment, TranscriptWarningKind,
+    AlignmentOrigin, AsrChunkOutcome, AsrRun, JobId, MAX_CUE_TEXT_BYTES, MAX_PROMPT_TERM_BYTES,
+    PromptFlags, ProviderEndTrim, SearchCoverage, SegmentOrigin, SessionId, SourceSegment,
+    SpeakerRecord, TimeRange, TranscriptImportError, TranscriptOffset, TranscriptProvenance,
+    TranscriptRejection, TranscriptRevision, TranscriptSegment, TranscriptWarningKind,
 };
 use vsift_domain::{MediaTime, TimeAnchors};
 
@@ -190,6 +190,11 @@ struct LocalAsrRunData {
     /// them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     unplaced_ranges: Vec<RangeData>,
+    /// The person's terms the run was prompted with (ADR 0040), in the order
+    /// given. Present only for a prompted run, so every other run is
+    /// presented exactly as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_terms: Option<Vec<String>>,
 }
 
 impl LocalAsrRunData {
@@ -228,8 +233,21 @@ impl LocalAsrRunData {
             }))
             .filter(|not_reached| *not_reached > 0),
             unplaced_ranges: unplaced.iter().copied().map(RangeData::new).collect(),
+            prompt_terms: run.prompt_terms().map(|terms| {
+                terms
+                    .terms()
+                    .iter()
+                    .map(|term| presented_term(term))
+                    .collect()
+            }),
         }
     }
+}
+
+/// A term as JSON carries it: the person's own text, made safe to show as any
+/// untrusted text is (it is bounded and holds no control character already).
+fn presented_term(term: &str) -> String {
+    sanitize_untrusted_text(term, MAX_PROMPT_TERM_BYTES)
 }
 
 /// One ordered source segment a revision covers.
@@ -314,9 +332,30 @@ pub struct TranscriptSegmentData {
     /// unflagged record is byte for byte what it was.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     repetition_suspected: bool,
+    /// The flags of ADR 0040 that apply to a segment of a run prompted with
+    /// the person's terms (`holds_prompted_term`, `prompt_echo`), in that
+    /// order. Absent when none apply, which is always for an unprompted run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    prompt_flags: Vec<&'static str>,
 }
 
 impl TranscriptSegmentData {
+    /// Adds the flags of ADR 0040 the segment carries
+    /// ([`SearchCoverage::prompt_flags`] of the revision it belongs to, or
+    /// [`vsift_domain::prompt_flags_of`] for a single segment): it holds one of
+    /// its run's terms, or reads like the list of terms itself. A quoted record
+    /// then carries the flag.
+    #[must_use]
+    pub fn with_prompt_flags(mut self, flags: PromptFlags) -> Self {
+        self.prompt_flags = prompt_flag_names(flags);
+        self
+    }
+
+    /// Whether the segment carries a flag of ADR 0040.
+    pub(crate) fn holds_prompt_flags(&self) -> bool {
+        !self.prompt_flags.is_empty()
+    }
+
     /// Marks the segment `repetition_suspected` when `coverage`, of the
     /// revision it belongs to, flags it (#678). An assistant that quotes one
     /// record then sees the flag without reading the coverage.
@@ -455,6 +494,7 @@ impl TranscriptSegmentData {
             clock_time: None,
             speaker_label: None,
             repetition_suspected: false,
+            prompt_flags: Vec::new(),
         }
     }
 }
@@ -499,6 +539,9 @@ pub(crate) struct BriefTranscriptSegmentData {
     /// before quoting the segment (#678).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     repetition_suspected: bool,
+    /// As in the full item, kept for the same reason (ADR 0040).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    prompt_flags: Vec<&'static str>,
 }
 
 /// A speaker without its raw label: the label to quote and where it came from.
@@ -506,6 +549,13 @@ pub(crate) struct BriefTranscriptSegmentData {
 struct BriefSpeakerData {
     display_label: String,
     origin: &'static str,
+}
+
+impl BriefTranscriptSegmentData {
+    /// Whether the segment carries a flag of ADR 0040.
+    pub(crate) fn holds_prompt_flags(&self) -> bool {
+        !self.prompt_flags.is_empty()
+    }
 }
 
 impl From<&TranscriptSegmentData> for BriefTranscriptSegmentData {
@@ -526,6 +576,7 @@ impl From<&TranscriptSegmentData> for BriefTranscriptSegmentData {
                 .as_ref()
                 .map(SegmentSpeakerLabelData::brief),
             repetition_suspected: full.repetition_suspected,
+            prompt_flags: full.prompt_flags.clone(),
         }
     }
 }
@@ -804,6 +855,7 @@ impl TranscriptPageData {
                     TranscriptSegmentData::labelled(page.revision, segment, speakers)
                         .with_clock_time(page.time_anchors)
                         .with_repetition(page.coverage, segment)
+                        .with_prompt_flags(page.coverage.prompt_flags(segment))
                 })
                 .collect(),
             next_cursor: page.next_cursor.map(str::to_owned),
@@ -963,9 +1015,15 @@ pub fn transcript_get_response_with_speakers(
             OperationResponse::complete(command, &TranscriptBriefPageData::from(&full))?
         }
     };
-    Ok(with_unlabelled_warning(
+    let response = with_unlabelled_warning(
         finish_transcript_read(response.with_lifecycle(lifecycle), page.coverage),
         speakers,
+    );
+    Ok(crate::search::with_prompted_terms_warning(
+        response,
+        page.segments
+            .iter()
+            .any(|segment| page.coverage.prompt_flags(segment).any()),
     ))
 }
 
@@ -1203,4 +1261,13 @@ const fn speaker_origin(origin: AlignmentOrigin) -> &'static str {
         // exists only because the match is exhaustive.
         AlignmentOrigin::LocalAsr => "local_asr",
     }
+}
+
+/// The public names of `flags`, in their fixed order (ADR 0040).
+pub(crate) fn prompt_flag_names(flags: PromptFlags) -> Vec<&'static str> {
+    flags
+        .flags()
+        .into_iter()
+        .map(vsift_domain::PromptFlag::identifier)
+        .collect()
 }

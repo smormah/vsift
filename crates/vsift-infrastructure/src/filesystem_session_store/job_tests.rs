@@ -78,6 +78,7 @@ fn identity() -> Built<RecognizerIdentity> {
         model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(DIGEST)?),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
+        prompt_terms: None,
     })
 }
 
@@ -248,12 +249,13 @@ fn resolve(store: &FilesystemSessionStore, requested: Option<TimeRange>) -> Buil
         spec: JobSpec {
             job_id: job_id(&session, &operation_key)?,
             session_id: session.clone(),
-            request_digest: retranscribe_request_digest(&session, requested)?,
+            request_digest: retranscribe_request_digest(&session, requested, None)?,
             operation_key,
             recognition_key: key,
             request: JobRequest::Retranscribe {
                 range: requested,
                 share: vsift_domain::RecognitionShare::Whole,
+                terms: None,
             },
             planned_chunks: None,
         },
@@ -410,6 +412,7 @@ fn a_job_is_created_indexed_owned_and_listed() -> TestResult {
     forged.request = JobRequest::Retranscribe {
         range: None,
         share: vsift_domain::RecognitionShare::Whole,
+        terms: None,
     };
     assert!(matches!(
         store.open_or_create(&forged, now()?),
@@ -496,6 +499,7 @@ fn a_retranscriptions_share_is_recorded_when_it_is_not_the_whole() -> TestResult
     resolved.spec.request = JobRequest::Retranscribe {
         range: requested()?,
         share: RecognitionShare::LeavingOneFree,
+        terms: None,
     };
     drop(store.open_or_create(&resolved.spec, now()?)?);
     let written = fs::read_to_string(&path)?;
@@ -511,6 +515,7 @@ fn a_retranscriptions_share_is_recorded_when_it_is_not_the_whole() -> TestResult
     whole.request = JobRequest::Retranscribe {
         range: requested()?,
         share: RecognitionShare::Whole,
+        terms: None,
     };
     drop(store.open_or_create(&whole, now()?)?);
     let view = store.job(&session, &job)?.ok_or("no view")?;
@@ -559,7 +564,8 @@ fn a_prepare_job_and_its_progress_record_read_back_strictly() -> TestResult {
     let store = open_session(&fixture, StoredDurability::Ephemeral)?;
     let session = session_id()?;
     let first = range(25 * SECOND, 85 * SECOND)?;
-    let spec = vsift_application::prepare_spec(&session, JobMode::Watched, Some(first), None)?;
+    let spec =
+        vsift_application::prepare_spec(&session, JobMode::Watched, Some(first), None, None)?;
     let job = spec.job_id.clone();
     drop(store.open_or_create(&spec, now()?)?);
     let view = store.job(&session, &job)?.ok_or("no view")?;
@@ -567,7 +573,8 @@ fn a_prepare_job_and_its_progress_record_read_back_strictly() -> TestResult {
         view.record.request,
         JobRequest::Prepare {
             mode: JobMode::Watched,
-            first: Some(first)
+            first: Some(first),
+            terms: None,
         }
     );
     assert_eq!(view.record.planned_chunks, None);
@@ -986,7 +993,7 @@ fn a_watch_claim_reads_back_strictly_and_older_reads_ignore_it() -> TestResult {
     let fixture = Fixture::new()?;
     let store = open_session(&fixture, StoredDurability::Ephemeral)?;
     let session = session_id()?;
-    let spec = vsift_application::prepare_spec(&session, JobMode::Watched, None, None)?;
+    let spec = vsift_application::prepare_spec(&session, JobMode::Watched, None, None, None)?;
     let job = spec.job_id.clone();
     drop(store.open_or_create(&spec, now()?)?);
     let folder = fs::canonicalize(&fixture.path)?;
