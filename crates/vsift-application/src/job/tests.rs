@@ -1280,13 +1280,7 @@ async fn a_cancel_after_published_parts_seals_a_stopped_revision() -> TestResult
     };
     // Chunk 3 raises the flag; the watcher then files `job cancel`.
     harness.recognizer.fault_at(3, Fault::Raises);
-    let flag = Arc::clone(&harness.recognizer.flag);
-    let watcher = std::thread::spawn(move || {
-        while !flag.load(Ordering::SeqCst) {
-            std::thread::yield_now();
-        }
-        cancelling()
-    });
+    let (filing, watcher) = CancelFiling::watch(&harness.recognizer.flag, cancelling);
     let never = Flag(Arc::new(AtomicBool::new(false)));
     let mut guard = CountingGuard::default();
     let outcome = run_retranscription(
@@ -1309,7 +1303,7 @@ async fn a_cancel_after_published_parts_seals_a_stopped_revision() -> TestResult
             weight: harness.identity.threads,
         },
         RetranscriptionPorts {
-            store: &SlowStore(&harness.store),
+            store: &SlowStore(&harness.store, filing),
             audio: &harness.audio,
             recognizer: &harness.recognizer,
             cancellation: &never,
@@ -3047,13 +3041,7 @@ async fn a_cancel_requested_during_the_run_wins_before_the_commit() -> TestResul
     harness.recognizer.fault_at(1, Fault::Raises);
     // The flag the recognizer raises is not the caller's here: the run must
     // stop because of the job request alone.
-    let flag = Arc::clone(&harness.recognizer.flag);
-    let watcher = std::thread::spawn(move || {
-        while !flag.load(Ordering::SeqCst) {
-            std::thread::yield_now();
-        }
-        cancelling()
-    });
+    let (filing, watcher) = CancelFiling::watch(&harness.recognizer.flag, cancelling);
     let never = Flag(Arc::new(AtomicBool::new(false)));
     let mut guard = CountingGuard::default();
     // The slow store waits at chunk 2 until the request has reached the record.
@@ -3077,7 +3065,7 @@ async fn a_cancel_requested_during_the_run_wins_before_the_commit() -> TestResul
             weight: harness.identity.threads,
         },
         RetranscriptionPorts {
-            store: &SlowStore(&harness.store),
+            store: &SlowStore(&harness.store, filing),
             audio: &harness.audio,
             recognizer: &harness.recognizer,
             cancellation: &never,
@@ -3104,30 +3092,58 @@ async fn a_cancel_requested_during_the_run_wins_before_the_commit() -> TestResul
     Ok(())
 }
 
-/// A store that waits, at each checkpoint read, until a pending cancel
-/// request (raised by the recognizer's flag) has reached the record, so the
-/// test is deterministic.
-struct SlowStore<'a>(&'a MemoryStore);
+/// The `job cancel` a watcher thread files, as another process would, once
+/// the recognizer raises its flag, and the signal that it has been filed.
+#[derive(Clone)]
+struct CancelFiling {
+    raised: Arc<AtomicBool>,
+    filed: Arc<AtomicBool>,
+}
 
-impl SlowStore<'_> {
-    fn settle(&self) {
-        for _ in 0..10_000 {
-            let raised = self
-                .0
-                .with(|shared| {
-                    shared
-                        .jobs
-                        .values()
-                        .any(|record| record.state == JobState::Cancelling)
-                })
-                .unwrap_or(true);
-            if raised {
-                return;
+impl CancelFiling {
+    /// Starts the watcher. It says it has filed only after the request has
+    /// returned, so a run that waits for that signal sees the request in the
+    /// record. It says so whether the request succeeded or failed, so a wait
+    /// for it always ends.
+    fn watch(
+        raised: &Arc<AtomicBool>,
+        cancelling: impl FnOnce() -> Result<CancelRequest, JobStoreError> + Send + 'static,
+    ) -> (
+        Self,
+        std::thread::JoinHandle<Result<CancelRequest, JobStoreError>>,
+    ) {
+        let filing = Self {
+            raised: Arc::clone(raised),
+            filed: Arc::new(AtomicBool::new(false)),
+        };
+        let watcher = filing.clone();
+        let handle = std::thread::spawn(move || {
+            while !watcher.raised.load(Ordering::SeqCst) {
+                std::thread::yield_now();
             }
+            let filed = cancelling();
+            watcher.filed.store(true, Ordering::SeqCst);
+            filed
+        });
+        (filing, handle)
+    }
+
+    /// Holds the run until the cancel of a raised flag has been filed.
+    /// Before the flag is raised there is nothing to wait for. The wait has
+    /// no fixed bound on purpose: on a loaded machine the watcher thread may
+    /// not be scheduled for a long time, and a run that went on without the
+    /// cancel would end before it was filed.
+    fn settle(&self) {
+        while self.raised.load(Ordering::SeqCst) && !self.filed.load(Ordering::SeqCst) {
             std::thread::yield_now();
         }
     }
 }
+
+/// A store that waits, at each checkpoint read after the first two, until
+/// the cancel the recognizer's flag asked for has reached the record, so the
+/// test is deterministic.
+struct SlowStore<'a>(&'a MemoryStore, CancelFiling);
 
 impl JobStore for SlowStore<'_> {
     type Owner = SlowOwner;
@@ -3163,7 +3179,7 @@ impl JobStore for SlowStore<'_> {
     ) -> Result<(Self::Owner, bool), JobStoreError> {
         self.0
             .open_or_create(spec, now)
-            .map(|(owner, created)| (SlowOwner(owner, self.0.clone()), created))
+            .map(|(owner, created)| (SlowOwner(owner, self.1.clone()), created))
     }
 
     fn acquire(
@@ -3173,7 +3189,7 @@ impl JobStore for SlowStore<'_> {
     ) -> Result<Self::Owner, JobStoreError> {
         self.0
             .acquire(session_id, job_id)
-            .map(|owner| SlowOwner(owner, self.0.clone()))
+            .map(|owner| SlowOwner(owner, self.1.clone()))
     }
 
     fn request_cancel(
@@ -3280,12 +3296,12 @@ impl RevisionStore for SlowStore<'_> {
     }
 }
 
-struct SlowOwner(MemoryOwner, MemoryStore);
+struct SlowOwner(MemoryOwner, CancelFiling);
 
 impl ChunkCheckpoints for SlowOwner {
     fn load(&self, index: u32) -> CheckpointRead {
         if index > 1 {
-            SlowStore(&self.1).settle();
+            self.1.settle();
         }
         self.0.load(index)
     }
