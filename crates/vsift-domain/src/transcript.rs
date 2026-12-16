@@ -1369,6 +1369,11 @@ pub struct TranscriptRevisionParts {
     /// import and for a run that rejected nothing it could not account for. See
     /// [`TranscriptRevision::unplaced`].
     pub unplaced: Vec<TimeRange>,
+    /// The stretches of the revision's own run where a chunk wrote no words
+    /// over audio that is not silent (story Q19), in start order and merged;
+    /// empty for an import and for a run with none. See
+    /// [`TranscriptRevision::wordless`].
+    pub wordless: Vec<TimeRange>,
     /// Declared or detected language, if known.
     pub language: Option<LanguageTag>,
     /// Segments in start order.
@@ -1409,6 +1414,7 @@ pub struct TranscriptRevision {
     inherited: Vec<InheritedRevision>,
     carried_untranscribed: Vec<TimeRange>,
     unplaced: Vec<TimeRange>,
+    wordless: Vec<TimeRange>,
     language: Option<LanguageTag>,
     segments: Vec<TranscriptSegment>,
     warnings: TranscriptWarnings,
@@ -1542,9 +1548,7 @@ impl TranscriptRevision {
             run.validate_within(&parts.source_segment)?;
         }
         validate_inherited(&parts)?;
-        validate_carried_untranscribed(&parts, bounds)?;
-        validate_unplaced(&parts, bounds)?;
-        validate_rejected_segments(&parts)?;
+        validate_recorded_gaps(&parts, bounds)?;
         // What the run could not read and wrote nothing over keeps the text the
         // superseded revision had there, so a carried segment may lie in the
         // replaced range (#353).
@@ -1626,6 +1630,7 @@ impl TranscriptRevision {
             inherited: parts.inherited,
             carried_untranscribed: parts.carried_untranscribed,
             unplaced: parts.unplaced,
+            wordless: parts.wordless,
             language: parts.language,
             segments: parts.segments,
             warnings: parts.warnings,
@@ -1754,6 +1759,25 @@ impl TranscriptRevision {
     #[must_use]
     pub fn unplaced(&self) -> &[TimeRange] {
         &self.unplaced
+    }
+
+    /// The stretches of this revision's own run where a chunk wrote no words
+    /// over audio that is not silent, in start order and merged (story Q19):
+    /// what [`crate::MergedTranscript::wordless`] found. Empty for an import,
+    /// for a run whose chunks wrote words to the end of what only they heard
+    /// (or fell silent there), and for every revision written before the
+    /// member existed.
+    ///
+    /// Each stretch runs from a chunk's last written words to the end of the
+    /// part of the recording only that chunk hears, is longer than
+    /// [`crate::WORDLESS_TAIL_MIN_MICROS`] there, and is not silent by the
+    /// -50 dBFS test ([`crate::is_silent_pcm`]), less what a kept segment or an
+    /// unplaced stretch covers. **It may be a pause**: room noise passes the
+    /// silence test. Coverage never counts it as transcribed, but unlike an
+    /// unplaced stretch it does not on its own make an answer incomplete.
+    #[must_use]
+    pub fn wordless(&self) -> &[TimeRange] {
+        &self.wordless
     }
 
     /// What a revision that supersedes this one over `replaced`, carrying text
@@ -1949,7 +1973,11 @@ fn validate_growth(
             .iter()
             .filter(|segment| !stopped || segment.carried_from.is_none())
             .any(|segment| segment.range.start() > until)
-        || parts.unplaced.iter().any(|stretch| stretch.end() > until)
+        || parts
+            .unplaced
+            .iter()
+            .chain(&parts.wordless)
+            .any(|stretch| stretch.end() > until)
     {
         return Err(TranscriptRevisionError::InvalidGrowth);
     }
@@ -1990,22 +2018,38 @@ fn validate_carried_untranscribed(
     Ok(())
 }
 
-/// What a local-ASR revision records as unplaced is in order, merged (no two
-/// stretches overlap or touch), inside the source and inside the range its own
-/// run covered, and no longer than [`MAX_UNPLACED_STRETCHES`]; an import has
-/// none. "Inside" is [`crate::asr::unplaced_limits`], the definition the run's
-/// own validation of a chunk applies with the chunk's window, so a stretch that
-/// a run makes is one that this accepts.
-///
-/// It is not checked against the segments: a stretch is what the run's kept
-/// segments left, but a list bounded by joining the nearest stretches may run
-/// over a segment, and coverage already counts a segment as covering whatever
-/// is under it.
-fn validate_unplaced(
+/// What a revision records about the parts it does not transcribe: the parts
+/// it carries as untranscribed, its run's unplaced and wordless stretches,
+/// and the breakdown of its rejected segments, each by its own rule.
+fn validate_recorded_gaps(
     parts: &TranscriptRevisionParts,
     bounds: TimeRange,
 ) -> Result<(), TranscriptRevisionError> {
-    if parts.unplaced.is_empty() {
+    validate_carried_untranscribed(parts, bounds)?;
+    validate_run_stretches(parts, &parts.unplaced, bounds)?;
+    validate_run_stretches(parts, &parts.wordless, bounds)?;
+    validate_rejected_segments(parts)
+}
+
+/// What a local-ASR revision records as unplaced ([`TranscriptRevision::unplaced`])
+/// or as wordless ([`TranscriptRevision::wordless`]) is, list by list, in
+/// order, merged (no two stretches overlap or touch), inside the source and
+/// inside the range its own run covered, and no longer than
+/// [`MAX_UNPLACED_STRETCHES`]; an import has none. "Inside" is
+/// [`crate::asr::unplaced_limits`], the definition the run's own validation of
+/// a chunk applies with the chunk's window, so a stretch that a run makes is
+/// one that this accepts.
+///
+/// It is not checked against the segments, nor one list against the other: a
+/// stretch is what the run's kept segments left, but a list bounded by joining
+/// the nearest stretches may run over a segment or the other list's stretch,
+/// and coverage already counts a segment as covering whatever is under it.
+fn validate_run_stretches(
+    parts: &TranscriptRevisionParts,
+    stretches: &[TimeRange],
+    bounds: TimeRange,
+) -> Result<(), TranscriptRevisionError> {
+    if stretches.is_empty() {
         return Ok(());
     }
     let invalid = TranscriptRevisionError::InvalidAsrRun;
@@ -2015,16 +2059,15 @@ fn validate_unplaced(
     let Some(covered) = run.covered_range() else {
         return Err(invalid);
     };
-    if parts.unplaced.len() > MAX_UNPLACED_STRETCHES {
+    if stretches.len() > MAX_UNPLACED_STRETCHES {
         return Err(invalid);
     }
     let Some(limits) = unplaced_limits(covered, bounds) else {
         return Err(invalid);
     };
-    let listed: Vec<Span> = parts.unplaced.iter().copied().map(span).collect();
+    let listed: Vec<Span> = stretches.iter().copied().map(span).collect();
     if merged(listed.clone()) != listed
-        || parts
-            .unplaced
+        || stretches
             .iter()
             .any(|stretch| stretch.start() < limits.start() || stretch.end() > limits.end())
     {
@@ -2481,6 +2524,7 @@ mod tests {
             inherited: Vec::new(),
             carried_untranscribed: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             language: None,
             segments,
             warnings: TranscriptWarnings::default(),
@@ -2510,6 +2554,7 @@ mod tests {
             inherited: Vec::new(),
             carried_untranscribed: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             language: None,
             segments: revision.segments().to_vec(),
             warnings: TranscriptWarnings::default(),

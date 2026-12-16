@@ -63,6 +63,23 @@
 //! second decoding dropped without writing words there: a gap, not a flagged
 //! stretch, because nothing is left there to quote.
 //!
+//! **Where a run wrote no words over sound (story Q19).** A chunk can stop
+//! writing words partway through and say nothing: the recogniser's own early
+//! ending, with no segment rejected and so nothing unplaced. The revision
+//! records the stretch after the chunk's last words, in the part only it
+//! heard, where its audio is not silent ([`TranscriptRevision::wordless`]).
+//! Such a stretch is **neither transcribed nor untranscribed**: it is listed
+//! on its own ([`SearchCoverage::wordless`]), because it may well be a pause
+//! (the silence test passes room noise), so it does not make coverage
+//! incomplete, and because a word said there cannot be found, so it is not
+//! counted as transcribed either. A segment of the revision or a window the
+//! run found silent covers it, as for unplaced words. Since story Q19 the
+//! transcribed, untranscribed and wordless parts split the searched range,
+//! with the no-speech parts inside the transcribed ones. A spliced revision
+//! keeps a wordless stretch of the revision it supersedes only as an
+//! untranscribed part (see [`carried_untranscribed_for`]): it marks more
+//! untranscribed and never less.
+//!
 //! No-speech ranges never contain a segment of the revision.
 //!
 //! **Repetition the recogniser may have invented (#678).** Coverage also
@@ -123,6 +140,7 @@ pub struct SearchCoverage {
     transcribed: Vec<TimeRange>,
     untranscribed: Vec<TimeRange>,
     no_speech: Vec<TimeRange>,
+    wordless: Vec<TimeRange>,
     pending: Vec<TimeRange>,
     repetition_suspected: Vec<TimeRange>,
     repeated_segments: BTreeSet<TranscriptSegmentId>,
@@ -141,7 +159,7 @@ impl SearchCoverage {
             None => Some(source),
             Some(window) => intersection(span(window), source),
         };
-        let (basis, transcribed, no_speech) = revision_coverage(revision, source);
+        let (basis, transcribed, no_speech, wordless) = revision_coverage(revision, source);
         let Some(searched_span) = searched else {
             return Self {
                 basis,
@@ -149,6 +167,7 @@ impl SearchCoverage {
                 transcribed: Vec::new(),
                 untranscribed: Vec::new(),
                 no_speech: Vec::new(),
+                wordless: Vec::new(),
                 pending: Vec::new(),
                 repetition_suspected: Vec::new(),
                 repeated_segments: BTreeSet::new(),
@@ -190,7 +209,14 @@ impl SearchCoverage {
                 .chain(segments_in_cut)
                 .collect(),
         );
-        let untranscribed = subtract(&[searched_span], &transcribed);
+        // A wordless stretch is never published past the time an open or
+        // stopped revision is published until, so the cut does not hold one;
+        // it is taken out of the cut anyway, so that the parts stay apart.
+        let wordless = subtract(
+            &subtract(&clip(&wordless, searched_span), &cut),
+            &transcribed,
+        );
+        let untranscribed = subtract(&subtract(&[searched_span], &transcribed), &wordless);
         let no_speech = subtract(&clip(&no_speech, searched_span), &cut);
         let pending = if revision.state() == RevisionState::Open {
             subtract(&cut, &transcribed)
@@ -204,6 +230,7 @@ impl SearchCoverage {
             transcribed: to_ranges(&transcribed),
             untranscribed: to_ranges(&untranscribed),
             no_speech: to_ranges(&no_speech),
+            wordless: to_ranges(&wordless),
             pending: to_ranges(&pending),
             repetition_suspected: to_ranges(&clip(&repetition.spans, searched_span)),
             repeated_segments: repetition.segments,
@@ -253,11 +280,25 @@ impl SearchCoverage {
         &self.no_speech
     }
 
-    /// Whether every part of the searched range is transcribed.
+    /// Parts of the searched range where a run wrote no words over audio that
+    /// is not silent (story Q19, [`TranscriptRevision::wordless`]). Neither
+    /// transcribed nor untranscribed: a word said there cannot be found, but
+    /// it may well be a pause. In start order, merged and clipped to the
+    /// searched range; with [`Self::transcribed`] and [`Self::untranscribed`]
+    /// it splits the searched range.
+    #[must_use]
+    pub fn wordless(&self) -> &[TimeRange] {
+        &self.wordless
+    }
+
+    /// Whether every part of the searched range is transcribed, or wordless.
     ///
     /// A stretch of suspected repetition does not make coverage incomplete:
     /// it is transcribed, and its words are read and found
-    /// ([`Self::repetition_suspected`]).
+    /// ([`Self::repetition_suspected`]). Nor does a wordless stretch
+    /// ([`Self::wordless`]): it may be a pause, and saying "incomplete" over
+    /// every pause on a clean recording would teach a reader to ignore it.
+    /// It is listed instead.
     #[must_use]
     pub fn is_complete(&self) -> bool {
         self.untranscribed.is_empty()
@@ -359,19 +400,25 @@ fn run_windows(run: &AsrRun) -> RunWindows {
     windows
 }
 
-/// The basis, transcribed spans and no-speech spans of a whole revision,
-/// before clipping to a searched range.
+/// The basis, transcribed spans, no-speech spans and wordless spans of a
+/// whole revision, before clipping to a searched range.
 fn revision_coverage(
     revision: &TranscriptRevision,
     source: Span,
-) -> (CoverageBasis, Vec<Span>, Vec<Span>) {
+) -> (CoverageBasis, Vec<Span>, Vec<Span>, Vec<Span>) {
     let run = match revision.provenance() {
         TranscriptProvenance::Imported { .. } => {
-            return (CoverageBasis::SuppliedTranscript, vec![source], Vec::new());
+            return (
+                CoverageBasis::SuppliedTranscript,
+                vec![source],
+                Vec::new(),
+                Vec::new(),
+            );
         }
         TranscriptProvenance::LocalAsr(run) => run,
     };
     let own = run_windows(run);
+    let own_covered = own.covered();
     let segments: Vec<Span> = revision
         .segments()
         .iter()
@@ -385,15 +432,25 @@ fn revision_coverage(
     // and has nothing to show for it, so the window it read does not cover that
     // stretch, unless a segment of the revision does, or a window the run found
     // silent (the words are then the recogniser's, over audio with no signal).
+    let heard_or_written = merged(
+        own.quiet
+            .iter()
+            .chain(&segments)
+            .copied()
+            .collect::<Vec<Span>>(),
+    );
     let unplaced = subtract(
         &merged(revision.unplaced().iter().copied().map(span).collect()),
-        &merged(
-            own.quiet
-                .iter()
-                .chain(&segments)
-                .copied()
-                .collect::<Vec<Span>>(),
+        &heard_or_written,
+    );
+    // Where a chunk wrote nothing over sound (story Q19) the same holds, and
+    // what is unplaced there is reported as unplaced, which says more.
+    let wordless = subtract(
+        &subtract(
+            &merged(revision.wordless().iter().copied().map(span).collect()),
+            &heard_or_written,
         ),
+        &unplaced,
     );
     // What an earlier revision covers is counted only outside the windows this
     // run examined, an unusable one included (the run replaced what the
@@ -433,7 +490,17 @@ fn revision_coverage(
     } else {
         CoverageBasis::LocalAsr
     };
-    (basis, subtract(&merged(covered), &unplaced), no_speech)
+    let not_transcribed = merged(
+        unplaced
+            .into_iter()
+            .chain(wordless.iter().copied())
+            .collect(),
+    );
+    let transcribed = subtract(&merged(covered), &not_transcribed);
+    // A wordless stretch is only what this revision's covered parts would
+    // otherwise count: a part no run read is untranscribed, not wordless.
+    let wordless = subtract(&wordless, &subtract(&wordless, &own_covered));
+    (basis, transcribed, no_speech, wordless)
 }
 
 /// What an inherited revision's provenance claims to cover of `source`: a
@@ -467,12 +534,19 @@ pub(crate) fn carried_untranscribed_for(
 ) -> Vec<TimeRange> {
     let source = span(base.source_segment().range());
     let replaced = span(replaced);
-    let untranscribed: Vec<Span> = SearchCoverage::of(base, None)
-        .untranscribed()
-        .iter()
-        .copied()
-        .map(span)
-        .collect();
+    // The superseded revision's wordless stretches (story Q19) are kept as
+    // untranscribed parts: this revision records no wordless stretch of a run
+    // it does not hold, and marking them untranscribed says more, never less.
+    let coverage = SearchCoverage::of(base, None);
+    let untranscribed: Vec<Span> = merged(
+        coverage
+            .untranscribed()
+            .iter()
+            .chain(coverage.wordless())
+            .copied()
+            .map(span)
+            .collect(),
+    );
     let claimed = merged(
         inherited
             .iter()

@@ -147,6 +147,10 @@ pub(crate) struct LocalAsrRun {
     /// and from every result written before 0.2.1.
     #[serde(default)]
     pub(crate) unplaced_ranges: Vec<Range>,
+    /// Absent from a revision whose run wrote words to the end of every part
+    /// only one chunk heard, and from every result written before story Q19.
+    #[serde(default)]
+    pub(crate) wordless_ranges: Vec<Range>,
 }
 
 /// One transcript segment, without its raw text.
@@ -666,6 +670,9 @@ pub(crate) struct TranscriptCoverage {
     /// Where the recogniser wrote the same words again and again (#678).
     #[serde(default)]
     pub(crate) repetition_suspected_ranges: Vec<Range>,
+    /// Where no words were written over sound (story Q19); absent when none.
+    #[serde(default)]
+    pub(crate) wordless_ranges: Vec<Range>,
 }
 
 /// An earlier revision that holds text over what is pending (ADR 0033).

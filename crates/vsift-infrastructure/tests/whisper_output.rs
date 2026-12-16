@@ -295,6 +295,7 @@ fn a_local_asr_revision_round_trips_through_record_version_2() -> TestResult {
             language,
             segments: merged.segments,
             unplaced: merged.unplaced,
+            wordless: merged.wordless,
             warnings,
         },
         splice: None,

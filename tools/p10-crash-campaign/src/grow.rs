@@ -897,6 +897,7 @@ mod tests {
             inherited: revision.inherited().to_vec(),
             carried_untranscribed: revision.carried_untranscribed().to_vec(),
             unplaced: revision.unplaced().to_vec(),
+            wordless: revision.wordless().to_vec(),
             language: revision.language().cloned(),
             segments: revision.segments().to_vec(),
             warnings: revision.warnings().clone(),

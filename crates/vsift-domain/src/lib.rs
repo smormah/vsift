@@ -57,9 +57,9 @@ pub use asr::{
     ProviderChunkOutput, ProviderOutputError, ProviderSegment, ProviderToken, ProviderTokenKind,
     RecognitionPace, ReviewedAsrModel, SEAM_COVERAGE_TOLERANCE_MICROS, SPEECH_SAMPLE_RATE,
     SettledTranscript, Sha256Hex, UNUSABLE_CHUNK_SHARE_DENOMINATOR, ValidatedChunk,
-    align_to_chunk_grid, decoded_audio_range, is_below_recognition_floor, is_silent_pcm,
-    merge_chunks, plan_chunks, rounds_to_no_pcm_sample, settled_merge, unusable_chunks_end_the_run,
-    validate_chunk_output,
+    WORDLESS_TAIL_MIN_MICROS, align_to_chunk_grid, audible_tail, decoded_audio_range,
+    is_below_recognition_floor, is_silent_pcm, merge_chunks, plan_chunks, rounds_to_no_pcm_sample,
+    settled_merge, unusable_chunks_end_the_run, validate_chunk_output,
 };
 pub use checkpoint::{CheckpointOutcome, ChunkCheckpoint, RecognitionKey};
 pub use clock_face::{

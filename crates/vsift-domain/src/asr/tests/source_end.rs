@@ -89,6 +89,7 @@ fn final_chunk_revision(
         inherited: Vec::new(),
         carried_untranscribed: Vec::new(),
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         language: None,
         segments: vec![segment],
         warnings: TranscriptWarnings::default(),

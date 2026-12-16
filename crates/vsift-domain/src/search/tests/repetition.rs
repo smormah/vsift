@@ -75,6 +75,7 @@ fn recognised(segments: &[(u64, u64, &str)]) -> Built<TranscriptRevision> {
         inherited: Vec::new(),
         carried_untranscribed: Vec::new(),
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         language: None,
         segments: built,
         warnings: TranscriptWarnings::default(),
@@ -319,6 +320,7 @@ fn a_supplied_cue_ends_a_run_of_recognised_copies() -> TestResult {
         inherited: vec![InheritedRevision::new(base, imported_provenance()?, None)],
         carried_untranscribed: Vec::new(),
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         language: None,
         segments: vec![
             recognised_copy(1, 27 * SECOND)?,

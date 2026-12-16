@@ -395,6 +395,12 @@ const SEARCH_NOT_TRANSCRIBED: &str = "Not transcribed (words said there cannot b
 const READ_NOT_TRANSCRIBED: &str =
     "Not transcribed (no words are read there; that does not mean none were said):";
 
+/// The label over the wordless ranges of a search or a read, and of a run
+/// (story Q19): the recogniser wrote no words there over audio that is not
+/// silent. It may be a pause, which is why it is not a gap.
+const WORDLESS: &str =
+    "No words over sound that may be speech (it may be a pause; listen to be sure):";
+
 /// Writes what a transcript does not cover of a range, and where it covers it
 /// with no speech: the lines `search` and `transcript get` share, because one
 /// rule decides both (#373), each over its own label. Nothing is written for a
@@ -410,6 +416,7 @@ fn push_coverage_ranges(
         "Transcribed without speech:",
         &coverage.no_speech_ranges,
     );
+    push_ranges(text, WORDLESS, &coverage.wordless_ranges);
     push_ranges(
         text,
         "Pending (the transcription is still running; it will be published there):",
@@ -499,6 +506,7 @@ fn push_revision(text: &mut TerminalText, revision: &TranscriptRevision) {
             &run.unplaced_ranges,
             MAX_PRINTED_STRETCHES,
         );
+        push_ranges_cut_at(text, WORDLESS, &run.wordless_ranges, MAX_PRINTED_STRETCHES);
     }
     if let Some(supersedes) = &revision.supersedes {
         text.push_fixed("Supersedes: ")

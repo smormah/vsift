@@ -308,6 +308,7 @@ impl Chain {
             inherited: newest.inherited().to_vec(),
             carried_untranscribed: whole,
             unplaced: newest.unplaced().to_vec(),
+            wordless: newest.wordless().to_vec(),
             language: newest.language().cloned(),
             segments: newest.segments().to_vec(),
             warnings: newest.warnings().clone(),
@@ -425,6 +426,17 @@ impl Chain {
         Ok((
             seconds_of(coverage.transcribed().iter().copied()),
             seconds_of(coverage.untranscribed().iter().copied()),
+        ))
+    }
+
+    /// The seconds the newest revision reports as wordless: audible, and no
+    /// words written over them (story Q19).
+    fn wordless(&self) -> Built<BTreeSet<u64>> {
+        Ok(seconds_of(
+            SearchCoverage::of(self.newest()?, None)
+                .wordless()
+                .iter()
+                .copied(),
         ))
     }
 
@@ -767,7 +779,9 @@ async fn a_later_run_that_reads_the_unread_part_covers_it() -> TestResult {
 /// A chain in which no run left anything unread is written and presented as
 /// before: nothing is recorded, and the source is covered after every run (the
 /// runs keep the first run's, or the file's, text at 1-3 s or 5-7 s, so that
-/// what they cover is still recorded in the revision).
+/// what they cover is still recorded in the revision). Covered, not all
+/// transcribed: a chunk that answers nothing over its audible four seconds
+/// leaves them wordless (story Q19), and the two lists split the source.
 #[tokio::test]
 async fn a_chain_without_an_unread_part_records_nothing_and_covers_the_source() -> TestResult {
     for base in [
@@ -783,7 +797,9 @@ async fn a_chain_without_an_unread_part_records_nothing_and_covers_the_source() 
             assert!(chain.step(from, to, &answers).await?);
             let (transcribed, untranscribed) = chain.coverage()?;
             assert!(untranscribed.is_empty(), "{from}-{to}: {untranscribed:?}");
-            assert_eq!(transcribed, seconds(0..70));
+            let wordless = chain.wordless()?;
+            assert!(transcribed.is_disjoint(&wordless), "{from}-{to}");
+            assert_eq!(union(&[transcribed, wordless]), seconds(0..70));
             assert_eq!(chain.newest()?.carried_untranscribed(), []);
         }
     }
