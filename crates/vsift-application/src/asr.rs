@@ -937,7 +937,9 @@ where
     let mut unchecked: Option<Answered> = None;
     for (started, chunk) in (0_u64..).zip(chunks.iter().cloned()) {
         let at_chunk = failure_at(chunk.index());
-        let step = async {
+        // On the heap: it runs beside the identity read, so the run's future
+        // would otherwise hold both (clippy's `large_futures`).
+        let step = Box::pin(async {
             ready_for_chunk(scope.as_ref(), cancellation, started).await?;
             let reused = scope
                 .as_ref()
@@ -948,7 +950,7 @@ where
                     .await
                     .map(|(result, outcome)| Step::Fresh(result, outcome)),
             }
-        };
+        });
         let step = match unchecked.take() {
             None => step.await,
             Some(answered) => {
@@ -1058,31 +1060,23 @@ where
 {
     let mut read = pin!(ensure_identity(recognizer, expected));
     let mut step = pin!(step);
-    let first = poll_fn(|context| {
+    // `None` when the read ended first and found the expected recognizer; the
+    // next chunk's outcome when that ended first. A refused read ends the run.
+    let ended_first = poll_fn(|context| {
         if let Poll::Ready(read) = read.as_mut().poll(context) {
-            return Poll::Ready(FirstToEnd::Read(read));
+            return Poll::Ready(read.map(|()| None));
         }
-        step.as_mut().poll(context).map(FirstToEnd::Step)
+        step.as_mut().poll(context).map(|stepped| Ok(Some(stepped)))
     })
-    .await;
-    match first {
-        FirstToEnd::Read(read) => {
-            read?;
-            keeper.keep_answered(answered)?;
-            Ok(step.await)
-        }
-        FirstToEnd::Step(stepped) => {
-            read.await?;
-            keeper.keep_answered(answered)?;
-            Ok(stepped)
-        }
+    .await?;
+    if let Some(stepped) = ended_first {
+        read.await?;
+        keeper.keep_answered(answered)?;
+        Ok(stepped)
+    } else {
+        keeper.keep_answered(answered)?;
+        Ok(step.await)
     }
-}
-
-/// Which of an identity read and the chunk beside it ended first.
-enum FirstToEnd {
-    Read(Result<(), AsrFailure>),
-    Step(Result<Step, AsrFailure>),
 }
 
 /// Keeps a run's finished chunks in plan order: in its seed, its checkpoints,
