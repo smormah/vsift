@@ -176,6 +176,7 @@ fn recognised(
         inherited: Vec::new(),
         carried_untranscribed: Vec::new(),
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         language: None,
         segments: built,
         warnings: TranscriptWarnings::default(),

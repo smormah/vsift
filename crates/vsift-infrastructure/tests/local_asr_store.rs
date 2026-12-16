@@ -157,6 +157,7 @@ fn heard_over(
         language,
         segments: merged.segments,
         unplaced: merged.unplaced,
+        wordless: merged.wordless,
         warnings,
     })
 }
@@ -205,6 +206,7 @@ fn f01_revisions() -> Built<(TranscriptRevision, TranscriptRevision)> {
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings,
         },
         splice: Some(RevisionSplice {
@@ -288,6 +290,7 @@ fn a_profile_run_round_trips(
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings: TranscriptWarnings::default(),
         },
         splice: None,
@@ -346,6 +349,7 @@ fn each_decoding_profile_round_trips_and_an_unknown_one_is_damage() -> TestResul
                 language: None,
                 segments: Vec::new(),
                 unplaced: Vec::new(),
+                wordless: Vec::new(),
                 warnings,
             },
             splice: None,
@@ -420,6 +424,7 @@ fn an_unusable_chunk_round_trips_and_conforms_to_the_record_schema() -> TestResu
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings,
         },
         splice: None,
@@ -486,6 +491,7 @@ fn text_kept_in_an_unreadable_part_round_trips_and_is_checked_on_reading() -> Te
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings,
         },
         splice: Some(RevisionSplice {
@@ -550,6 +556,7 @@ fn what_an_earlier_revision_left_untranscribed_is_recorded_and_checked_on_readin
                 language: None,
                 segments: Vec::new(),
                 unplaced: Vec::new(),
+                wordless: Vec::new(),
                 warnings: TranscriptWarnings::default(),
             },
             splice: Some(RevisionSplice {

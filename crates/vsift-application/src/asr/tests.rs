@@ -1484,16 +1484,20 @@ async fn a_range_run_keeps_the_earlier_text_of_a_chunk_it_could_not_read() -> Te
     );
 
     // The kept cue is covered, as supplied text; the rest of the part of the
-    // range that no chunk transcribed is not.
+    // range that no chunk transcribed is not. The second chunk, the run's last,
+    // wrote two seconds and nothing after them over audio that is audible to
+    // its end: that is its wordless tail (story Q19), never transcribed.
     let coverage = SearchCoverage::of(&revision, None);
     assert_eq!(
         coverage.transcribed(),
         [
             range(0, 10 * SECOND)?,
             range(12 * SECOND, 14 * SECOND)?,
-            range(35 * SECOND, 70 * SECOND)?,
+            range(35 * SECOND, 43 * SECOND)?,
+            range(65 * SECOND, 70 * SECOND)?,
         ]
     );
+    assert_eq!(coverage.wordless(), [range(43 * SECOND, 65 * SECOND)?]);
     assert_eq!(
         coverage.untranscribed(),
         [

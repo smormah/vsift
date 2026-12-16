@@ -6,6 +6,9 @@ Local ASR: whisper_cpp, model base, decoding r0-v2, 4 threads
   Chunks: 2 (2 transcribed, 0 silent, 0 without audio)
 Words were heard in these stretches, but they are missing from the transcript: their times could not be placed, or they were one phrase written again and again, which a second try dropped. Each stretch is the longest they could cover (they probably took less), and a search counts it as not transcribed. A transcript file for the video, if you have one, can fill them in (ingest the video again with --transcript):
   00:00:01.000000 to 00:00:03.000000 (--from 1000000 --to 3000000)
+No words over sound that may be speech (it may be a pause; listen to be sure):
+  00:00:03.500000 to 00:00:25.000000 (--from 3500000 --to 25000000)
+  00:00:33.000000 to 00:00:55.000000 (--from 33000000 --to 55000000)
 Segments carried from earlier revisions: 0
 Revision warning: provider_segments_rejected (count 1, first at cue 1)
 Requested range: the whole source

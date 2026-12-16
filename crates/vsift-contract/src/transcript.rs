@@ -109,6 +109,7 @@ impl TranscriptRevisionData {
                     local_asr: LocalAsrRunData::new(
                         run,
                         revision.unplaced(),
+                        revision.wordless(),
                         revision.warnings().rejected_segments(),
                     ),
                     supersedes: revision.supersedes().map(|id| id.as_str().to_owned()),
@@ -194,6 +195,15 @@ struct LocalAsrRunData {
     /// them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     unplaced_ranges: Vec<RangeData>,
+    /// The stretches where a chunk of the run stopped writing words over audio
+    /// that is not silent (story Q19, the coverage rule): the end of the part
+    /// of the recording only that chunk heard, after its last words, when
+    /// longer than one second. No words are known lost there: it may be a
+    /// pause. All of them, like `unplaced_ranges`, and present only when there
+    /// is any. A search of the revision lists these stretches as wordless,
+    /// never as transcribed, unless a segment covers them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    wordless_ranges: Vec<RangeData>,
     /// Why the recogniser's rejected segments were rejected, and in which
     /// chunk (story Q19): one entry per chunk and kind, in chunk order, whose
     /// counts add up to the `provider_segments_rejected` warning's. Present
@@ -213,7 +223,12 @@ struct RejectedSegmentsData {
 }
 
 impl LocalAsrRunData {
-    fn new(run: &AsrRun, unplaced: &[TimeRange], rejected: &[SegmentRejectionCount]) -> Self {
+    fn new(
+        run: &AsrRun,
+        unplaced: &[TimeRange],
+        wordless: &[TimeRange],
+        rejected: &[SegmentRejectionCount],
+    ) -> Self {
         let count = |wanted: fn(&AsrChunkOutcome) -> bool| {
             run.chunks()
                 .iter()
@@ -248,6 +263,7 @@ impl LocalAsrRunData {
             }))
             .filter(|not_reached| *not_reached > 0),
             unplaced_ranges: unplaced.iter().copied().map(RangeData::new).collect(),
+            wordless_ranges: wordless.iter().copied().map(RangeData::new).collect(),
             rejected_segments: rejected
                 .iter()
                 .map(|entry| RejectedSegmentsData {

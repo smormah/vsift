@@ -290,6 +290,7 @@ impl StoredTranscript {
             inherited: Vec::new(),
             carried_untranscribed: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             language: optional_language(self.language).ok()?,
             segments,
             warnings,
@@ -390,6 +391,14 @@ struct StoredAsrTranscript {
     /// the decoder's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unplaced_ranges: Vec<StoredRange>,
+    /// The stretches of this record's own run where a chunk wrote no words
+    /// over audio that is not silent (story Q19), in start order and merged.
+    /// Written only when there is any, so every other record is written
+    /// exactly as before; a release before it reads the member as damage. An
+    /// empty list is read as no stretch, as for `unplaced_ranges`, and what a
+    /// list may hold is the revision's own validation on reading.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    wordless_ranges: Vec<StoredRange>,
     /// For a stopped revision (ADR 0033, D1), the time its run had published
     /// until when it stopped; for an open revision's part, the time it is
     /// published until. Written only then, so every sealed record is written
@@ -672,6 +681,12 @@ impl StoredAsrTranscript {
                 .copied()
                 .map(StoredRange::from_domain)
                 .collect(),
+            wordless_ranges: revision
+                .wordless()
+                .iter()
+                .copied()
+                .map(StoredRange::from_domain)
+                .collect(),
             language: revision.language().map(|tag| tag.as_str().to_owned()),
             warnings: stored_warnings(revision.warnings()),
             rejected_segments: revision
@@ -734,6 +749,10 @@ impl StoredAsrTranscript {
         for range in self.unplaced_ranges {
             unplaced.push(stored_range(range.start_us, range.end_us)?);
         }
+        let mut wordless = Vec::with_capacity(self.wordless_ranges.len());
+        for range in self.wordless_ranges {
+            wordless.push(stored_range(range.start_us, range.end_us)?);
+        }
         let mut rejected = Vec::with_capacity(self.rejected_segments.len());
         for entry in self.rejected_segments {
             rejected.push(entry.into_domain()?);
@@ -753,6 +772,7 @@ impl StoredAsrTranscript {
                 inherited,
                 carried_untranscribed,
                 unplaced,
+                wordless,
                 language: optional_language(self.language).ok()?,
                 segments,
                 warnings,

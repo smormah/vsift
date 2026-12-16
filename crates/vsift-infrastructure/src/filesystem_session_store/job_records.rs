@@ -394,6 +394,16 @@ struct StoredOutput {
     /// do anyway: the decoding profile is part of the recognition key.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     dropped_loop: Vec<StoredRange>,
+    /// The audible parts of the stretch after the chunk's last words (story
+    /// Q19), judged from its audio when it was recognised: none, one or two.
+    /// **Always written, and required on reading**, unlike `dropped_loop`: an
+    /// empty list says the chunk was judged and has none, and a checkpoint
+    /// without the member was written before the judgement existed, so it is
+    /// read as damaged and the chunk is recognised again, rather than reused
+    /// as if its tail had been judged. A release before it reads the member as
+    /// damage too and recognises the chunk again. Inside the payload, so its
+    /// digest guards it.
+    audible_tail: Vec<StoredRange>,
 }
 
 /// `chunks/<ordinal>.json` v1.
@@ -449,9 +459,11 @@ pub(super) fn encode_checkpoint(checkpoint: &ChunkCheckpoint) -> Option<Vec<u8>>
             audio,
             output,
             dropped_loop,
+            audible_tail,
         } => {
             let stored = StoredOutput {
                 dropped_loop: dropped_loop.iter().copied().map(StoredRange::of).collect(),
+                audible_tail: audible_tail.iter().copied().map(StoredRange::of).collect(),
                 language: output.language.as_ref().map(|tag| tag.as_str().to_owned()),
                 segments: output
                     .segments
@@ -513,11 +525,12 @@ pub(super) fn decode_checkpoint(bytes: &[u8], ordinal: u32) -> Option<ChunkCheck
             if stored.payload_sha256.as_deref() != Some(sha256_hex(payload.as_bytes()).as_str()) {
                 return None;
             }
-            let (output, dropped_loop) = decode_output(&payload)?;
+            let (output, dropped_loop, audible_tail) = decode_output(&payload)?;
             CheckpointOutcome::Recognised {
                 audio: audio.range()?,
                 output,
                 dropped_loop,
+                audible_tail,
             }
         }
         ("unusable", Some(audio), Some(payload)) => {
@@ -539,17 +552,24 @@ pub(super) fn decode_checkpoint(bytes: &[u8], ordinal: u32) -> Option<ChunkCheck
     ))
 }
 
-/// The raw output and the dropped loop's stretches of a `recognised`
-/// payload, or `None` for one that is not valid. A chunk has at most as many
-/// flagged stretches as segments, so more stretches than
-/// [`MAX_PROVIDER_SEGMENTS`] is damage.
-fn decode_output(payload: &str) -> Option<(ProviderChunkOutput, Vec<TimeRange>)> {
+/// The raw output, the dropped loop's stretches and the audible tail of a
+/// `recognised` payload, or `None` for one that is not valid. A chunk has at
+/// most as many flagged stretches as segments, so more stretches than
+/// [`MAX_PROVIDER_SEGMENTS`] is damage, and an audible tail has at most two
+/// parts.
+fn decode_output(payload: &str) -> Option<(ProviderChunkOutput, Vec<TimeRange>, Vec<TimeRange>)> {
     let stored: StoredOutput = serde_json::from_str(payload).ok()?;
     if stored.segments.len() > MAX_PROVIDER_SEGMENTS
         || stored.dropped_loop.len() > MAX_PROVIDER_SEGMENTS
+        || stored.audible_tail.len() > 2
     {
         return None;
     }
+    let audible_tail = stored
+        .audible_tail
+        .into_iter()
+        .map(StoredRange::range)
+        .collect::<Option<Vec<TimeRange>>>()?;
     let dropped_loop = stored
         .dropped_loop
         .into_iter()
@@ -590,7 +610,11 @@ fn decode_output(payload: &str) -> Option<(ProviderChunkOutput, Vec<TimeRange>)>
             tokens,
         });
     }
-    Some((ProviderChunkOutput { language, segments }, dropped_loop))
+    Some((
+        ProviderChunkOutput { language, segments },
+        dropped_loop,
+        audible_tail,
+    ))
 }
 
 /// Decodes a job record (`job.json` v1) of `job_id` in `session_id`, exactly
@@ -692,6 +716,7 @@ mod tests {
                     ],
                 },
                 dropped_loop: Vec::new(),
+                audible_tail: Vec::new(),
             },
         ))
     }
@@ -739,6 +764,7 @@ mod tests {
                 audio,
                 output,
                 dropped_loop,
+                audible_tail: Vec::new(),
             },
         );
         let bytes = encode_checkpoint(&checkpoint).ok_or("not encoded")?;
