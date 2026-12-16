@@ -4708,8 +4708,11 @@ that week.**
   - **Checkpoints written by `0.2.1` or earlier** in a session that still holds the interrupted job were stored the old way, and
     a resume by this version reuses them under the same key. That takes a swap and a swap back during a run of the old version,
     an interruption and an upgrade before the resume.
-  - **The cost:** one more hash of the model per recognised chunk (about 0.3 s in a release build, against several seconds of
-    recognition per 30 s chunk at the real-time factors measured, [L-025](#l-025)). It has not been measured on a long recording.
+  - **The cost:** one more hash of the model per recognised chunk: about 0.3 s for `base` in a release build, and 1.3 to
+    1.4 s for `small` (488 MB) on a six-core test machine ([L-025](#l-025)). Since the release after `0.4.1` (story Q21; ADR
+    0017 note of 2026-12-16) that read runs beside the next chunk's recognition, and the answer waits for it before it is kept.
+    So only the last chunk's read adds to a run. A swap undone within the window from the read before a chunk's recognition
+    to the end of the read beside the next chunk is still not seen.
 - **Evidence:** [#361](https://github.com/smormah/vsift/issues/361); [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)
   and [ADR 0020](../decisions/0020-recoverable-jobs-and-durable-publication.md), notes of 2026-10-17. Use-case tests with stand-ins
   (`vsift-application`, `job/tests.rs`): `a_model_swapped_and_put_back_lends_no_text_to_the_resumed_job` and
