@@ -102,6 +102,13 @@ pub fn recognizer_threads(parallelism: Option<NonZeroUsize>, capacity: NonZeroU1
     machine_threads(parallelism).min(capacity)
 }
 
+/// The fewest machine threads from which a background recognition leaves one
+/// free (see [`recognizer_allotment`]).
+pub const THREADS_TO_SPARE_ONE: NonZeroU16 = match NonZeroU16::new(4) {
+    Some(threads) => threads,
+    None => NonZeroU16::MIN,
+};
+
 /// Who set a root's admission capacity, which decides whether that capacity
 /// also bounds a recognizer's threads.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -148,12 +155,16 @@ impl RecognizerAllotment {
 /// `share` of a root of `capacity` set by `origin` (Q21, 2026-12-16).
 ///
 /// - A whole recognition runs [`machine_threads`].
-/// - A background one (ADR 0033, D4) runs one thread fewer, at least one,
-///   whenever its share leaves a unit free: the free unit admits evidence
-///   calls (`frame get`, crops, audio clips), and the free core lets them
-///   answer promptly. On a six-core machine a frame took 0.21 to 0.27 s
-///   beside five recognizer threads and up to 1.2 s beside six; the sixth
-///   thread gave the recognition 4%.
+/// - A background one (ADR 0033, D4), whose share leaves a unit free, runs
+///   one thread fewer on a machine of [`THREADS_TO_SPARE_ONE`] or more: the
+///   free unit admits evidence calls (`frame get`, crops, audio clips), and
+///   the free core lets them answer promptly. On a six-core machine a frame
+///   took 0.21 to 0.27 s beside five recognizer threads and up to 1.2 s
+///   beside six; the sixth thread gave the recognition 4%. A smaller machine
+///   keeps the count it had before (its threads, at most its share), because
+///   there one thread is a third to a half of the recognition's pace, and no
+///   machine runs fewer threads than it did (the planner's ruling of
+///   2026-12-16).
 /// - On a root whose operator set the slots, the threads are also at most
 ///   the share of those slots.
 ///
@@ -170,10 +181,12 @@ pub fn recognizer_allotment(
 ) -> RecognizerAllotment {
     let units = share.of(capacity);
     let machine = machine_threads(parallelism);
-    let threads = if units < capacity {
+    let threads = if units == capacity {
+        machine
+    } else if machine >= THREADS_TO_SPARE_ONE {
         NonZeroU16::new(machine.get() - 1).unwrap_or(NonZeroU16::MIN)
     } else {
-        machine
+        machine.min(units)
     };
     let threads = match origin {
         CapacityOrigin::DesktopDefault => threads,
@@ -435,10 +448,14 @@ mod tests {
             // Four threads: as before.
             (Some(cores(4)?), 4, Whole, DesktopDefault, 4, 4),
             (Some(cores(4)?), 4, LeavingOneFree, DesktopDefault, 3, 3),
-            // Small machines: the weight is the threads, never more.
+            // Below four threads a background run keeps the count of 0.4.x:
+            // the machine's threads, at most its share.
+            (Some(cores(3)?), 4, Whole, DesktopDefault, 3, 3),
+            (Some(cores(3)?), 4, LeavingOneFree, DesktopDefault, 3, 3),
             (Some(cores(2)?), 4, Whole, DesktopDefault, 2, 2),
-            (Some(cores(2)?), 4, LeavingOneFree, DesktopDefault, 1, 1),
+            (Some(cores(2)?), 4, LeavingOneFree, DesktopDefault, 2, 2),
             (Some(cores(1)?), 4, LeavingOneFree, DesktopDefault, 1, 1),
+            (Some(cores(3)?), 2, LeavingOneFree, OperatorSlots, 1, 1),
             // Large machines: at most eight threads.
             (Some(cores(32)?), 4, Whole, DesktopDefault, 8, 4),
             (Some(cores(32)?), 4, LeavingOneFree, DesktopDefault, 7, 3),
