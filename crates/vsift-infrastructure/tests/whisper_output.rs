@@ -25,13 +25,14 @@ use vsift_application::{
 use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
     AsrProviderBuild, AsrRun, AsrRunParts, ChunkPlan, ConfidenceOrigin, MediaTime, PlannedChunk,
-    ProviderOutputError, ProviderTokenKind, SessionId, Sha256Hex, SourceId, SourceSegmentId,
-    TimeRange, TranscriptRejection, merge_chunks, plan_chunks, validate_chunk_output,
+    PromptTerms, ProviderOutputError, ProviderTokenKind, SessionId, Sha256Hex, SourceId,
+    SourceSegmentId, TimeRange, TranscriptRejection, merge_chunks, plan_chunks,
+    validate_chunk_output,
 };
 use vsift_infrastructure::{
-    HostIsolation, SECOND_DECODING_ARGUMENTS, TrustedExecutable, WhisperCli, WhisperDecoding,
-    WhisperOutputError, WhisperOutputLimits, decode_transcript_record, encode_speech_wav,
-    encode_transcript_record, parse_whisper_full_json,
+    HostIsolation, SECOND_DECODING_ARGUMENTS, TrustedExecutable, WHISPER_PROMPT_FLAG, WhisperCli,
+    WhisperDecoding, WhisperOutputError, WhisperOutputLimits, decode_transcript_record,
+    encode_speech_wav, encode_transcript_record, parse_whisper_full_json,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -423,6 +424,70 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
             HostIsolation::ProcessOnly,
         )
         .is_err()
+    );
+    Ok(())
+}
+
+/// With the person's terms both decodings end their list with `--prompt` and
+/// the prompt as one argument (ADR 0040). A term that starts with `-` stays
+/// inside that one argument: whisper-cli reads the argument after `--prompt`
+/// as its value whatever it starts with. Without terms the list is the
+/// reviewed one above.
+#[test]
+fn the_persons_terms_are_one_prompt_argument_on_both_decodings() -> TestResult {
+    let model = env::temp_dir().join(format!("vsift-whisper-prompt-{}.bin", std::process::id()));
+    fs::write(&model, b"model")?;
+    let cli = WhisperCli::new(
+        TrustedExecutable::explicit(env::current_exe()?)?,
+        &model,
+        NonZeroU16::new(4).ok_or("zero")?,
+        HostIsolation::ProcessOnly,
+    );
+    fs::remove_file(&model)?;
+    let plain = cli?;
+    let terms = PromptTerms::parse_list("-dev, Lexeme Forms, SQL")?;
+    let prompted = plain.clone().with_prompt_terms(Some(terms));
+    let work = Path::new("/work");
+    let argv_of = |cli: &WhisperCli, decoding| -> Vec<String> {
+        cli.argv(
+            decoding,
+            &work.join("chunk-00001.wav"),
+            &work.join("chunk-00001"),
+        )
+        .into_iter()
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect()
+    };
+    let first = argv_of(&plain, WhisperDecoding::First);
+    assert!(!first.iter().any(|argument| argument == WHISPER_PROMPT_FLAG));
+    let prompt = ["--prompt".to_owned(), "-dev, Lexeme Forms, SQL".to_owned()];
+    assert_eq!(WHISPER_PROMPT_FLAG, "--prompt");
+    assert_eq!(
+        argv_of(&prompted, WhisperDecoding::First),
+        first
+            .iter()
+            .cloned()
+            .chain(prompt.clone())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        argv_of(&prompted, WhisperDecoding::AfterALoop),
+        first
+            .iter()
+            .cloned()
+            .chain(prompt)
+            .chain(SECOND_DECODING_ARGUMENTS.map(str::to_owned))
+            .collect::<Vec<_>>()
+    );
+    let prompted_args = argv_of(&prompted, WhisperDecoding::AfterALoop);
+    assert!(
+        !prompted_args
+            .iter()
+            .any(|argument| argument == "--carry-initial-prompt")
+    );
+    assert_eq!(
+        argv_of(&prompted.with_prompt_terms(None), WhisperDecoding::First),
+        first
     );
     Ok(())
 }

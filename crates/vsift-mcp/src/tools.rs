@@ -253,7 +253,9 @@ impl ToolName {
                  call job_status and read again once its transcript stream shows published_until_us. \
                  The video's visual index is built after the transcript. first_from_us and first_to_us (at most 30 minutes apart) transcribe \
                  the moment the person asked about first. mode queued waits its turn behind other \
-                 recordings. Call it once per session."
+                 recordings. terms (only words the person named) helps the recognizer spell them; \
+                 parts that hold a term or read like the list are marked prompt_flags, to check \
+                 against the audio. Call it once per session."
             }
             Self::JobStatus => {
                 "How far a transcription job is: its state, how much of the recording is published \
@@ -385,7 +387,8 @@ impl ToolName {
                     "session": session_property(),
                     "mode": {"type": "string", "enum": ["watched", "queued"], "default": "watched", "description": "watched runs now in the background; queued waits its turn behind other recordings."},
                     "first_from_us": {"type": "integer", "minimum": 0, "description": "Start of a moment to transcribe first; needs first_to_us."},
-                    "first_to_us": {"type": "integer", "minimum": 0, "description": "End of that moment, at most 30 minutes after first_from_us."}
+                    "first_to_us": {"type": "integer", "minimum": 0, "description": "End of that moment, at most 30 minutes after first_from_us."},
+                    "terms": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 32, "description": "Names and words the person said the recording uses (product names, people, technical terms), each its own string, to spell them right. Give them only when the person named them. A term can then appear where nobody said it; such parts are marked prompt_flags. At most 32 terms, 64 bytes each, 200 bytes in all."}
                 }),
                 vec!["session"],
             ),
@@ -541,17 +544,21 @@ pub(crate) enum Refusal {
     DraftTooLarge,
     /// A `speakers` range is longer than one call labels.
     SpeakerRangeTooLong,
+    /// A term of `start_transcription` holds a comma, which would split it
+    /// into two terms on the command line (ADR 0040).
+    CommaInTerm,
 }
 
 impl Refusal {
     /// Every refusal.
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Schema,
         Self::RelativePath,
         Self::NotLocalPath,
         Self::NulCharacter,
         Self::DraftTooLarge,
         Self::SpeakerRangeTooLong,
+        Self::CommaInTerm,
     ];
 
     /// The fixed remediation the failure carries.
@@ -578,6 +585,9 @@ impl Refusal {
                 "One speakers call labels at most 60 minutes of the recording: give from_us and to_us \
                  at most 3600000000 apart, around the moment the question is about. A person can label \
                  up to two hours at once with the VSift CLI."
+            }
+            Self::CommaInTerm => {
+                "Give each of terms as its own string, with no comma inside it: [\"Lexeme Forms\", \"SQL\"]."
             }
         }
     }
@@ -727,6 +737,7 @@ struct StartTranscription {
     mode: Option<TranscriptionMode>,
     first_from_us: Option<u64>,
     first_to_us: Option<u64>,
+    terms: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -901,6 +912,19 @@ pub(crate) fn invocation(
                 (Some(from), Some(to)) => line.number("first", format!("{from}:{to}")),
                 (None, None) => {}
                 _ => return Err(Refusal::Schema),
+            }
+            // The command checks the list (ADR 0040 section 2) and refuses it
+            // without echoing a term; a comma inside a term is refused here,
+            // because joined it would read as two terms.
+            if let Some(terms) = &request.terms {
+                // The schema's `minItems`: an empty list is no list.
+                if terms.is_empty() {
+                    return Err(Refusal::Schema);
+                }
+                if terms.iter().any(|term| term.contains(',')) {
+                    return Err(Refusal::CommaInTerm);
+                }
+                line.flag("terms", &terms.join(", "))?;
             }
             line.positional(&request.session)?;
             line

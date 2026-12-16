@@ -331,5 +331,11 @@ pub use vsift_domain::{
     CoverageBasis, MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_TERMS, SearchCoverage, SearchMatch,
     SearchQuery, SearchQueryRejection,
 };
+/// The person's terms for the recogniser's prompt, and the flags a read
+/// computes from them (ADR 0040).
+pub use vsift_domain::{
+    MAX_PROMPT_BYTES, MAX_PROMPT_TERM_BYTES, MAX_PROMPT_TERMS, PromptFlag, PromptFlags,
+    PromptTerms, PromptTermsError,
+};
 /// The reviewed managed components (P13).
 pub use vsift_domain::{ManagedComponent, ManagedVersionKey, ManagedVersionKeyError};

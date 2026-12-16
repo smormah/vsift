@@ -122,6 +122,7 @@ impl SpeechRecognizer for Sentences {
                     model: AsrModel::new(AsrModelProfile::Base, digest),
                     decoding: AsrDecodingProfile::R0V1,
                     threads: NonZeroU16::MIN,
+                    prompt_terms: None,
                 }),
         )
     }
@@ -198,6 +199,7 @@ fn request(source: &Path, output: Option<PathBuf>) -> WatchRequest {
         keep: None,
         cancellation: Cancellation::new(),
         progress: ProgressObserver::none(),
+        terms: None,
     }
 }
 
@@ -306,6 +308,7 @@ async fn a_stopped_run_keeps_its_session_and_the_same_request_continues_it() -> 
                     stop.cancel();
                 }
             }),
+            terms: None,
         })
         .await;
     assert!(
@@ -373,6 +376,7 @@ async fn a_rerun_while_the_first_run_is_live_is_refused_and_touches_nothing() ->
                     stop.cancel();
                 }
             }),
+            terms: None,
         })
         .await;
     assert!(
@@ -479,6 +483,7 @@ async fn a_record_that_names_another_folder_is_refused() -> TestResult {
                     stop.cancel();
                 }
             }),
+            terms: None,
         })
         .await;
     assert!(

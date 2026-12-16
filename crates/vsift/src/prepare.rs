@@ -41,7 +41,7 @@ use vsift_application::{
 use vsift_domain::{
     ADMISSION_RETRY_AFTER, AdmissionWait, AttemptFailure, ChunkPlan, JobId, JobMode, JobState,
     MAX_FIRST_WINDOW_MICROS, MediaProgress, PrepareStream, ProgressStage, ProgressUpdate,
-    ReviewedAsrModel, RevisionState, SessionId, TimeRange, VISUAL_WINDOW_MICROS,
+    PromptTerms, ReviewedAsrModel, RevisionState, SessionId, TimeRange, VISUAL_WINDOW_MICROS,
     align_to_chunk_grid,
 };
 use vsift_infrastructure::{FilesystemSessionStore, MonotonicStopwatch, QueuedEntry};
@@ -83,6 +83,9 @@ pub struct JobStartRequest {
     /// The window to transcribe first (`--first`, D5), at most
     /// [`MAX_FIRST_WINDOW_MICROS`] long; `None` for none.
     pub first: Option<RetranscribeRange>,
+    /// The person's terms the transcription is prompted with (`--terms`, ADR
+    /// 0040); `None` for none. Other terms are another job.
+    pub terms: Option<PromptTerms>,
 }
 
 /// Why a `prepare` job runs in its mode.
@@ -291,7 +294,7 @@ impl Engine {
                 .ok_or(EngineError::InvalidTimeRange)
             })
             .transpose()?;
-        let spec = prepare_spec(session, mode, first, base.as_ref())
+        let spec = prepare_spec(session, mode, first, base.as_ref(), request.terms.as_ref())
             .map_err(|_| EngineError::JobInvariant)?;
         if !session_open(&store, session, now)? {
             return Err(EngineError::JobSessionNotOpen {
@@ -339,13 +342,15 @@ impl Engine {
         })
     }
 
-    /// Runs a `prepare` job resumed by [`Engine::job_resume`].
+    /// Runs a `prepare` job resumed by [`Engine::job_resume`], in the mode and
+    /// with the terms (ADR 0040) its record keeps.
     pub(crate) async fn resume_prepare(
         &self,
         store: FilesystemSessionStore,
         session: SessionId,
         job: JobId,
         mode: JobMode,
+        terms: Option<PromptTerms>,
         request: crate::JobResumeRequest,
     ) -> Result<JobResumeReport, EngineError> {
         let streams = EngineStreams {
@@ -359,6 +364,7 @@ impl Engine {
             admission: request.admission,
             recorded: Arc::new(Mutex::new(Vec::new())),
             seed: RecognitionSeed::new(),
+            terms,
             turn: Mutex::new(None),
             outcome: Mutex::new(None),
             error: Mutex::new(None),
@@ -419,6 +425,9 @@ struct EngineStreams<'e> {
     recorded: Arc<Mutex<Vec<StreamProgress>>>,
     /// The first window's chunk answers, for the whole transcript (D5).
     seed: RecognitionSeed,
+    /// The person's terms every transcript stream is prompted with (ADR
+    /// 0040), as the job's record keeps them.
+    terms: Option<PromptTerms>,
     /// The root's queue turn, held while a queued job runs.
     turn: Mutex<Option<vsift_infrastructure::QueueTurn>>,
     /// The whole transcript's retranscription, once it committed.
@@ -531,6 +540,7 @@ impl EngineStreams<'_> {
                 RecognitionShare::Whole
             },
             seed: Some(self.seed.clone()),
+            terms: self.terms.clone(),
         }));
         self.watched(run).await
     }

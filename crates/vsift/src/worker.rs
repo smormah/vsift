@@ -719,7 +719,7 @@ impl Engine {
         match planned {
             PlannedStep::Ingest => self.ingest_step(context, session).await,
             PlannedStep::Requested { index, step } => match step {
-                WorkStep::Retranscribe { range } => {
+                WorkStep::Retranscribe { range, terms } => {
                     let operation_id = worker_step_operation_id(run.request.operation_id(), *index)
                         .map_err(|_| EngineError::JobInvariant)?;
                     let outcome = self
@@ -738,6 +738,7 @@ impl Engine {
                             publication: crate::RetranscribePublication::AtTheSeal,
                             share: crate::RecognitionShare::Whole,
                             seed: None,
+                            terms: terms.clone(),
                         })
                         .await
                         .map_err(|error| StepError {

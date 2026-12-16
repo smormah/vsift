@@ -16,6 +16,7 @@ mod job;
 mod media;
 mod pagination;
 mod progress;
+mod prompt_terms;
 mod provisioning;
 mod retry;
 mod screen_change;
@@ -105,6 +106,10 @@ pub use progress::{
     ESTIMATE_MIN_FRESH_CHUNKS, ESTIMATE_MIN_FRESH_MICROS, MediaProgress, ProgressStage,
     ProgressUnit, ProgressUpdate,
 };
+pub use prompt_terms::{
+    MAX_PROMPT_BYTES, MAX_PROMPT_TERM_BYTES, MAX_PROMPT_TERMS, PROMPT_ECHO_MIN_WORDS,
+    PROMPT_ECHO_PERCENT, PROMPT_SEPARATOR, PromptFlag, PromptFlags, PromptTerms, PromptTermsError,
+};
 pub use provisioning::{
     ArtifactIntegrity, ArtifactIntegrityError, MAX_MANAGED_ARTIFACT_BYTES, MAX_MANAGED_KEY_BYTES,
     MAX_SHARED_LIBRARY_NAME_BYTES, ManagedArtifactFormat, ManagedComponent, ManagedTarget,
@@ -133,8 +138,9 @@ pub use search::{
     BundleHitKey, BundleHitKind, BundleHitPosition, CoverageBasis, MAX_SEARCH_QUERY_BYTES,
     MAX_SEARCH_TERMS, ScreenTextOccurrence, ScreenTextSlice, SearchCoverage, SearchHit,
     SearchMatch, SearchPosition, SearchQuery, SearchQueryRejection, SearchSlice,
-    normalise_search_parts, normalise_search_text, rank_bundle_hits, screen_text_occurrences,
-    search_hits, search_revision, search_revision_among, search_screen_text,
+    normalise_search_parts, normalise_search_text, prompt_flags_of, rank_bundle_hits,
+    screen_text_occurrences, search_hits, search_revision, search_revision_among,
+    search_screen_text,
 };
 pub use session::{
     MAX_TRANSCRIPT_PARTS, SessionArtifactKind, SessionLifetime, SessionLifetimePolicy,

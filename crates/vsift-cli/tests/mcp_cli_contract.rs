@@ -536,6 +536,7 @@ fn start_transcription_answers_while_its_runner_is_still_alive() -> TestResult {
             MediaTime::from_micros(30 * SECOND),
         )?),
         None,
+        None,
     )?;
     let (owner, created) = store.open_or_create(&ahead, now()?)?;
     assert!(created);

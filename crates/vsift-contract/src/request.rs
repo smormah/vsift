@@ -31,7 +31,8 @@ use std::fmt;
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest as _, Sha256};
 use vsift_domain::{
-    ClockReading, FailureCode, MediaTime, OperationId, SessionId, TimeRange, TranscriptOffset,
+    ClockReading, FailureCode, MediaTime, OperationId, PromptTerms, SessionId, TimeRange,
+    TranscriptOffset,
 };
 
 pub use path::{
@@ -209,6 +210,9 @@ pub enum WorkStep {
     Retranscribe {
         /// The range; `None` for the whole source.
         range: Option<TimeRange>,
+        /// The person's terms the recogniser is prompted with (ADR 0040);
+        /// `None` for none.
+        terms: Option<PromptTerms>,
     },
     /// Visual candidates over the whole source or one range, analysing
     /// until no window of it is left unanalysed.
@@ -424,11 +428,13 @@ pub enum RequestRejection {
     DuplicateOperationId,
     /// A durable request in a workspace that is not durable.
     WorkspaceNotDurable,
+    /// A retranscribe step's `terms` that `--terms` would refuse (ADR 0040).
+    InvalidTerms,
 }
 
 impl RequestRejection {
     /// Every rejection, in declaration order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::TooLarge,
         Self::TooDeep,
         Self::Malformed,
@@ -447,6 +453,7 @@ impl RequestRejection {
         Self::DuplicateOperationId,
         Self::WorkspaceNotDurable,
         Self::InvalidRecordedAt,
+        Self::InvalidTerms,
     ];
 
     /// The stable identifier.
@@ -471,6 +478,7 @@ impl RequestRejection {
             Self::DuplicateOperationId => "duplicate_operation_id",
             Self::WorkspaceNotDurable => "workspace_not_durable",
             Self::InvalidRecordedAt => "invalid_recorded_at",
+            Self::InvalidTerms => "invalid_terms",
         }
     }
 
@@ -532,6 +540,9 @@ impl RequestRejection {
             Self::InvalidRecordedAt => {
                 "Give recorded_at in RFC 3339, such as 2026-10-21T14:03:12+01:00, or omit it."
             }
+            Self::InvalidTerms => {
+                "Give terms as 1 to 32 strings, each 1 to 64 bytes with a letter or digit and no comma or control character, at most 200 bytes joined by \", \", or omit it."
+            }
         }
     }
 
@@ -555,6 +566,7 @@ impl RequestRejection {
             Self::DuplicateOperationId => 15,
             Self::WorkspaceNotDurable => 16,
             Self::InvalidRecordedAt => 17,
+            Self::InvalidTerms => 18,
         }
     }
 }
@@ -704,6 +716,13 @@ fn validate(wire: WireRequest) -> Result<WorkRequest, RequestRejection> {
             Ok(match step {
                 WireStep::Retranscribe(step) => WorkStep::Retranscribe {
                     range: step.range.map(WireRange::range).transpose()?,
+                    terms: step
+                        .terms
+                        .map(|terms| {
+                            PromptTerms::from_terms(terms)
+                                .map_err(|_| RequestRejection::InvalidTerms)
+                        })
+                        .transpose()?,
                 },
                 WireStep::Candidates(step) => WorkStep::Candidates {
                     range: step.range.map(WireRange::range).transpose()?,
@@ -837,7 +856,7 @@ struct WireTranscript {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum WireStep {
-    Retranscribe(WireRangeStep),
+    Retranscribe(WireRetranscribeStep),
     Candidates(WireRangeStep),
     Retain(WireRetain),
     Close(WireEmpty),
@@ -848,6 +867,17 @@ enum WireStep {
 struct WireRangeStep {
     #[serde(deserialize_with = "required_nullable")]
     range: Option<WireRange>,
+}
+
+/// A retranscribe step: a range step that may also carry the person's terms
+/// (ADR 0040). Omitted terms are none.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireRetranscribeStep {
+    #[serde(deserialize_with = "required_nullable")]
+    range: Option<WireRange>,
+    #[serde(default)]
+    terms: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -927,6 +957,9 @@ impl CanonicalRange {
 enum CanonicalStep<'a> {
     Retranscribe {
         range: Option<CanonicalRange>,
+        // Absent without terms, so a request without them keeps its digest.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        terms: Option<&'a [String]>,
     },
     Candidates {
         range: Option<CanonicalRange>,
@@ -941,8 +974,9 @@ enum CanonicalStep<'a> {
 impl<'a> CanonicalStep<'a> {
     fn of(step: &'a WorkStep) -> Self {
         match step {
-            WorkStep::Retranscribe { range } => Self::Retranscribe {
+            WorkStep::Retranscribe { range, terms } => Self::Retranscribe {
                 range: range.map(CanonicalRange::of),
+                terms: terms.as_ref().map(PromptTerms::terms),
             },
             WorkStep::Candidates { range } => Self::Candidates {
                 range: range.map(CanonicalRange::of),

@@ -731,6 +731,7 @@ fn retranscription(range: Option<TimeRange>) -> JobRequest {
     JobRequest::Retranscribe {
         range,
         share: vsift_domain::RecognitionShare::Whole,
+        terms: None,
     }
 }
 
@@ -799,7 +800,7 @@ async fn retranscribe(
     let spec = JobSpec {
         session_id: session.clone(),
         job_id: job_id(session, &operation_key).map_err(CampaignError::JobKey)?,
-        request_digest: retranscribe_request_digest(session, requested)
+        request_digest: retranscribe_request_digest(session, requested, None)
             .map_err(CampaignError::JobKey)?,
         operation_key,
         recognition_key: key,

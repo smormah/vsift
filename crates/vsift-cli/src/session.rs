@@ -388,6 +388,8 @@ pub(crate) async fn retranscribe(
     cancellation: &Cancellation,
     progress: ProgressObserver,
 ) -> Result<Response, CommandFailure> {
+    // Refused before anything is read (ADR 0040 section 2).
+    let terms = crate::terms::parse_terms(arguments.terms.as_deref())?;
     let range = arguments
         .from
         .zip(arguments.to)
@@ -410,6 +412,7 @@ pub(crate) async fn retranscribe(
             },
             share: vsift::RecognitionShare::Whole,
             seed: None,
+            terms,
         })
         .await?;
     let presented = retranscription(&outcome)?;

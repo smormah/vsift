@@ -71,13 +71,20 @@
 //! audio before quoting, and their time within the searched range. That time
 //! is not a gap: it stays transcribed, and [`SearchCoverage::is_complete`]
 //! does not change for it.
+//!
+//! **Words the person's terms may have prompted (ADR 0040).** Coverage also
+//! carries the terms' reading rule: for each local-recognition segment whose
+//! run was prompted with the person's terms, which of the two flags of
+//! [`crate::PromptFlags`] apply. Like the repetition flag it is computed here,
+//! when the transcript is read, so `transcript get`, `search` and the
+//! library's read cannot disagree, and nothing is stored.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::repetition::suspected_repetition;
 use crate::{
-    AsrChunkOutcome, AsrRun, InheritedRevision, RevisionState, TimeRange, TranscriptProvenance,
-    TranscriptRevision, TranscriptSegment, TranscriptSegmentId,
+    AsrChunkOutcome, AsrRun, InheritedRevision, PromptFlags, RevisionState, SegmentOrigin,
+    TimeRange, TranscriptProvenance, TranscriptRevision, TranscriptSegment, TranscriptSegmentId,
     spans::{Span, join_nearest, merged, span, subtract, to_range, to_ranges},
 };
 
@@ -126,6 +133,7 @@ pub struct SearchCoverage {
     pending: Vec<TimeRange>,
     repetition_suspected: Vec<TimeRange>,
     repeated_segments: BTreeSet<TranscriptSegmentId>,
+    prompt_flagged: BTreeMap<TranscriptSegmentId, PromptFlags>,
 }
 
 impl SearchCoverage {
@@ -152,6 +160,7 @@ impl SearchCoverage {
                 pending: Vec::new(),
                 repetition_suspected: Vec::new(),
                 repeated_segments: BTreeSet::new(),
+                prompt_flagged: BTreeMap::new(),
             };
         };
         // An open or stopped revision's own run counts only before the time it
@@ -207,6 +216,7 @@ impl SearchCoverage {
             pending: to_ranges(&pending),
             repetition_suspected: to_ranges(&clip(&repetition.spans, searched_span)),
             repeated_segments: repetition.segments,
+            prompt_flagged: prompt_flagged(revision),
         }
     }
 
@@ -281,6 +291,57 @@ impl SearchCoverage {
     #[must_use]
     pub fn is_repetition_suspected(&self, segment: &TranscriptSegment) -> bool {
         self.repeated_segments.contains(segment.id())
+    }
+
+    /// The flags of ADR 0040 that `segment`, of the revision this coverage
+    /// was computed for, carries: none unless the run that wrote it was
+    /// prompted with the person's terms.
+    #[must_use]
+    pub fn prompt_flags(&self, segment: &TranscriptSegment) -> PromptFlags {
+        self.prompt_flagged
+            .get(segment.id())
+            .copied()
+            .unwrap_or(PromptFlags::NONE)
+    }
+
+    /// Whether any segment of the revision carries a flag of ADR 0040.
+    #[must_use]
+    pub fn any_prompt_flags(&self) -> bool {
+        !self.prompt_flagged.is_empty()
+    }
+}
+
+/// The flagged segments of `revision`: each local-recognition segment is read
+/// under the terms of the run that wrote it (a carried segment under its own
+/// run's), and kept only when a flag applies.
+fn prompt_flagged(revision: &TranscriptRevision) -> BTreeMap<TranscriptSegmentId, PromptFlags> {
+    revision
+        .segments()
+        .iter()
+        .filter_map(|segment| {
+            let flags = prompt_flags_of(revision, segment);
+            flags.any().then(|| (segment.id().clone(), flags))
+        })
+        .collect()
+}
+
+/// The flags of ADR 0040 that `segment` of `revision` carries: none unless it
+/// was recognised locally by a run prompted with the person's terms, read
+/// under that run's terms (a carried segment under its own run's). The rule a
+/// [`SearchCoverage`] applies to every segment, for a reader that presents
+/// single segments of a revision (search across kept bundles).
+#[must_use]
+pub fn prompt_flags_of(revision: &TranscriptRevision, segment: &TranscriptSegment) -> PromptFlags {
+    if !matches!(segment.origin(), SegmentOrigin::Asr { .. }) {
+        return PromptFlags::NONE;
+    }
+    match revision.segment_provenance(segment) {
+        TranscriptProvenance::LocalAsr(run) => {
+            run.prompt_terms().map_or(PromptFlags::NONE, |terms| {
+                terms.flags_for(segment.text().text())
+            })
+        }
+        TranscriptProvenance::Imported { .. } => PromptFlags::NONE,
     }
 }
 

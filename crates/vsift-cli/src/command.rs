@@ -194,6 +194,15 @@ pub(crate) struct WatchArguments {
     /// and on-screen text is not read.
     #[arg(long, value_name = "FOLDER")]
     pub keep: Option<PathBuf>,
+    /// Names and words the recording uses, such as product names, people or
+    /// technical terms, separated by commas: --terms "Lexeme Forms, SQL". The
+    /// speech recognizer is prompted with them, so they are more often spelt
+    /// right. It can also write a term nobody said, most of all over noise:
+    /// every segment that holds a term, or reads like the list itself, is
+    /// marked for checking against the audio. At most 32 terms, 64 bytes each,
+    /// 200 bytes in all.
+    #[arg(long, value_name = "LIST")]
+    pub terms: Option<String>,
 }
 
 /// Setup namespace arguments: plain `vsift setup` is the setup door (ADR
@@ -935,6 +944,15 @@ pub(crate) struct TranscriptRetranscribeArguments {
     /// `IDEMPOTENCY_CONFLICT`. Checked before anything is read.
     #[arg(long, value_name = "OPERATION_ID", hide_short_help = true)]
     pub operation_id: Option<OperationId>,
+    /// Names and words the recording uses, such as product names, people or
+    /// technical terms, separated by commas: --terms "Lexeme Forms, SQL". The
+    /// speech recognizer is prompted with them, so they are more often spelt
+    /// right. It can also write a term nobody said, most of all over noise:
+    /// every segment that holds a term, or reads like the list itself, is
+    /// marked for checking against the audio. At most 32 terms, 64 bytes each,
+    /// 200 bytes in all.
+    #[arg(long, value_name = "LIST")]
+    pub terms: Option<String>,
 }
 
 /// Speaker labels for a transcript revision (ADR 0031).
@@ -1786,6 +1804,15 @@ pub(crate) struct JobStartArguments {
     /// window's recognition, before the rest.
     #[arg(long, value_name = "FROM_US:TO_US", value_parser = parse_first_window)]
     pub first: Option<FirstWindow>,
+    /// Names and words the recording uses, such as product names, people or
+    /// technical terms, separated by commas: --terms "Lexeme Forms, SQL". The
+    /// speech recognizer is prompted with them, so they are more often spelt
+    /// right. It can also write a term nobody said, most of all over noise:
+    /// every segment that holds a term, or reads like the list itself, is
+    /// marked for checking against the audio. At most 32 terms, 64 bytes each,
+    /// 200 bytes in all.
+    #[arg(long, value_name = "LIST")]
+    pub terms: Option<String>,
 }
 
 /// A first window given as `<from_us>:<to_us>`.

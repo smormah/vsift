@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://vsift.dev/schemas/v1/job-request.schema.json",
   "title": "VSift worker job request v1",
-  "description": "One request of `job run --request <file>`, or one line of `job batch --requests <file>` (P11, ADR 0021). Strict: every member is required except deadline_ms, unknown members are refused, and a document is at most 64 KiB and 16 levels deep. Paths are relative to the operator's --input-root with / between names; besides this pattern the decoder also refuses . and .. names, names ending in a dot or space and Windows device names (CON, NUL, COM1, ...). Steps run in order after the target: retain at most once and followed only by close; close at most once and last; a session target needs at least one step. The request digest is SHA-256 over 'vsift.job-request.v1', a line feed and the canonical serialization of the decoded request without its operation_id.",
+  "description": "One request of `job run --request <file>`, or one line of `job batch --requests <file>` (P11, ADR 0021). Strict: every member is required except deadline_ms, a target's recorded_at and a retranscribe step's terms, unknown members are refused, and a document is at most 64 KiB and 16 levels deep. Paths are relative to the operator's --input-root with / between names; besides this pattern the decoder also refuses . and .. names, names ending in a dot or space and Windows device names (CON, NUL, COM1, ...). Steps run in order after the target: retain at most once and followed only by close; close at most once and last; a session target needs at least one step. The request digest is SHA-256 over 'vsift.job-request.v1', a line feed and the canonical serialization of the decoded request without its operation_id.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "operation_id", "durability", "target", "steps"],
@@ -99,13 +99,28 @@
       "required": ["range"],
       "properties": { "range": { "$ref": "#/$defs/range" } }
     },
+    "retranscribe_step": {
+      "description": "A retranscribe step. Since 0.4.1 (ADR 0040) it may carry terms, the person's terms the recogniser is prompted with, as --terms gives them: each 1 to 64 bytes with a letter or digit and no comma or control character, at most 200 bytes joined by \", \"; terms are trimmed, and terms that are the same words joined without spaces count once. A list --terms would refuse is invalid_terms. Terms bind the request digest only when given, so a request without them keeps its digest; a release before 0.4.1 refuses the member as malformed_request.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["range"],
+      "properties": {
+        "range": { "$ref": "#/$defs/range" },
+        "terms": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      }
+    },
     "step": {
       "oneOf": [
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["retranscribe"],
-          "properties": { "retranscribe": { "$ref": "#/$defs/ranged_step" } }
+          "properties": { "retranscribe": { "$ref": "#/$defs/retranscribe_step" } }
         },
         {
           "type": "object",

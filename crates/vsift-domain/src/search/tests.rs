@@ -22,6 +22,7 @@ use crate::{
     TranscriptSegmentParts, TranscriptWarnings, plan_chunks,
 };
 
+mod prompt_flags;
 mod repetition;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;

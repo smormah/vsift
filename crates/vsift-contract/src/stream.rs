@@ -228,7 +228,8 @@ impl EvidenceEventResponse {
             record: EvidenceRecord::TranscriptSegment(Box::new(
                 TranscriptSegmentData::labelled(revision, segment, speakers)
                     .with_clock_time(anchors)
-                    .with_repetition(coverage, segment),
+                    .with_repetition(coverage, segment)
+                    .with_prompt_flags(coverage.prompt_flags(segment)),
             )),
         }
     }
@@ -414,12 +415,18 @@ impl TranscriptEvidenceStream {
             since: page.growth.since.map(SinceData::new),
             speakers: speakers.map(SpeakersData::new),
         };
-        let result = with_unlabelled_warning(
-            finish_transcript_read(
-                OperationResponse::complete(command.identifier(), &data)?.with_lifecycle(lifecycle),
-                page.coverage,
+        let result = crate::search::with_prompted_terms_warning(
+            with_unlabelled_warning(
+                finish_transcript_read(
+                    OperationResponse::complete(command.identifier(), &data)?
+                        .with_lifecycle(lifecycle),
+                    page.coverage,
+                ),
+                speakers,
             ),
-            speakers,
+            page.segments
+                .iter()
+                .any(|segment| page.coverage.prompt_flags(segment).any()),
         );
         let terminal_sequence = u64::try_from(records.len()).unwrap_or(u64::MAX);
         Ok(Self {

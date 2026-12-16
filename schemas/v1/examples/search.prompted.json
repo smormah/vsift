@@ -1,0 +1,139 @@
+{
+  "command": "search",
+  "coverage": {
+    "gaps": [],
+    "reasons": [],
+    "truncated": false
+  },
+  "data": {
+    "hits": [
+      {
+        "match": "phrase",
+        "segment_id": "tsg_00000000000000000000000000000003"
+      }
+    ],
+    "items": [
+      {
+        "alignment": {
+          "chunk_audio_end_us": 55000000,
+          "chunk_audio_start_us": 25000000,
+          "chunk_index": 1,
+          "decoding_profile": "r0-v2",
+          "end_trimmed": false,
+          "executable_sha256": "95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d",
+          "model_profile": "base",
+          "model_sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+          "origin": "local_asr",
+          "provider": "whisper_cpp",
+          "provider_end_us": 17000000,
+          "provider_start_us": 15000000
+        },
+        "confidence": {
+          "origin": "unavailable",
+          "value_basis_points": null
+        },
+        "cue": null,
+        "display_text": "Lexeme Forms, SQL, watch list.",
+        "end_us": 42000000,
+        "language": null,
+        "markup": "none",
+        "original_text": null,
+        "prompt_flags": [
+          "holds_prompted_term",
+          "prompt_echo"
+        ],
+        "revision_id": "trv_6c2f0e4d8a1b3c5e7f9061728394a5b6",
+        "segment_id": "tsg_00000000000000000000000000000003",
+        "source_id": "src_sha256_4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796",
+        "source_segment_id": "sgm_039fe11d21abcca660ea6d515b22c297",
+        "speaker": null,
+        "start_us": 40000000,
+        "text": "Lexeme Forms, SQL, watch list."
+      }
+    ],
+    "next_cursor": null,
+    "query": {
+      "terms": [
+        "sql"
+      ]
+    },
+    "range": null,
+    "revision": {
+      "alignment": {
+        "origin": "local_asr"
+      },
+      "carried_segment_count": 0,
+      "language": null,
+      "local_asr": {
+        "audio_stream": 1,
+        "chunk_count": 3,
+        "covered_range": {
+          "from_us": 0,
+          "to_us": 60000000
+        },
+        "decoding_profile": "r0-v2",
+        "executable_sha256": "95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d",
+        "model_profile": "base",
+        "model_sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+        "no_audio_chunks": 0,
+        "overlap_us": 5000000,
+        "prompt_terms": [
+          "Lexeme Forms",
+          "SQL",
+          "watch list"
+        ],
+        "provider": "whisper_cpp",
+        "silent_chunks": 0,
+        "threads": 4,
+        "transcribed_chunks": 3,
+        "window_us": 30000000
+      },
+      "replaced_range": null,
+      "revision": 1,
+      "revision_id": "trv_6c2f0e4d8a1b3c5e7f9061728394a5b6",
+      "segment_count": 4,
+      "sidecar": null,
+      "source_id": "src_sha256_4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796",
+      "source_segments": [
+        {
+          "end_us": 60000000,
+          "index": 0,
+          "source_segment_id": "sgm_039fe11d21abcca660ea6d515b22c297",
+          "start_us": 0,
+          "state": "closed"
+        }
+      ],
+      "supersedes": null,
+      "warnings": []
+    },
+    "session_id": "ses_0123456789abcdef0123456789abcdef",
+    "transcript_coverage": {
+      "basis": "local_asr",
+      "no_speech_ranges": [],
+      "ranges_truncated": false,
+      "scope": "transcript_text",
+      "searched_range": {
+        "from_us": 0,
+        "to_us": 60000000
+      },
+      "transcribed_ranges": [
+        {
+          "from_us": 0,
+          "to_us": 60000000
+        }
+      ],
+      "untranscribed_ranges": []
+    }
+  },
+  "error": null,
+  "lifecycle": {
+    "expires_at": "2026-09-25T00:00:00Z",
+    "mode": "ephemeral"
+  },
+  "operation_id": null,
+  "schema_version": "1",
+  "status": "complete",
+  "warnings": [
+    "Part of this result was transcribed with your terms as a prompt, and some segments hold one of the terms or read like the list itself (prompt_flags on each such segment). The prompt helps spell the terms, but it can also make the recogniser write a term nobody said, most of all over noise or silence. Listen to a marked segment (vsift audio with --from and --to) before quoting it."
+  ]
+}

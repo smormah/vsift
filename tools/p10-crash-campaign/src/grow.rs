@@ -291,13 +291,14 @@ impl WholeRun {
         let spec = JobSpec {
             session_id: session.clone(),
             job_id: job_id(session, &operation_key).map_err(CampaignError::JobKey)?,
-            request_digest: retranscribe_request_digest(session, None)
+            request_digest: retranscribe_request_digest(session, None, None)
                 .map_err(CampaignError::JobKey)?,
             operation_key,
             recognition_key: key,
             request: JobRequest::Retranscribe {
                 range: None,
                 share: vsift_domain::RecognitionShare::Whole,
+                terms: None,
             },
             planned_chunks: Some(u32::try_from(planned.len()).map_err(|_| CampaignError::StandIn)?),
         };

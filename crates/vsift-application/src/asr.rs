@@ -22,18 +22,18 @@ use vsift_domain::{
     AsrProviderBuild, AsrRun, AsrRunParts, CarriedFrom, CheckpointOutcome, ChunkCheckpoint,
     ChunkLoops, ChunkPlan, ChunkPlanError, EarlierTextRule, InheritedRevision, LanguageTag,
     LoopRetryVerdict, MediaTime, MergedSegment, PlannedChunk, ProgressStage, ProgressUpdate,
-    ProviderChunkOutput, ProviderOutputError, RecognitionKey, SegmentOrigin, SessionId, SourceId,
-    SourceSegment, TimeRange, TranscriptProvenance, TranscriptRevision, TranscriptRevisionError,
-    TranscriptRevisionId, TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentParts,
-    TranscriptWarningKind, TranscriptWarnings, ValidatedChunk, decoded_audio_range,
-    is_below_recognition_floor, is_silent_pcm, merge_chunks, plan_chunks, settled_merge,
-    unusable_chunks_end_the_run, validate_chunk_output,
+    PromptTerms, ProviderChunkOutput, ProviderOutputError, RecognitionKey, SegmentOrigin,
+    SessionId, SourceId, SourceSegment, TimeRange, TranscriptProvenance, TranscriptRevision,
+    TranscriptRevisionError, TranscriptRevisionId, TranscriptRevisionParts, TranscriptSegment,
+    TranscriptSegmentParts, TranscriptWarningKind, TranscriptWarnings, ValidatedChunk,
+    decoded_audio_range, is_below_recognition_floor, is_silent_pcm, merge_chunks, plan_chunks,
+    settled_merge, unusable_chunks_end_the_run, validate_chunk_output,
 };
 
 use crate::{
     TranscriptBuildError,
     job::{CheckpointRead, ChunkCheckpoints, NoCheckpoints},
-    transcript::{derived_identity, transcript_segment_id},
+    transcript::{derived_identity, prompt_terms_line, transcript_segment_id},
 };
 
 /// Decoded mono 16 kHz signed 16-bit speech for one planned chunk.
@@ -160,6 +160,11 @@ pub struct RecognizerIdentity {
     pub decoding: AsrDecodingProfile,
     /// Recognizer threads.
     pub threads: NonZeroU16,
+    /// The person's terms every decoding is prompted with (ADR 0040), if any.
+    /// They change what the recogniser writes, so they are part of what
+    /// recognises: the recognition and seed keys and the revision identity
+    /// bind them when present, and a run records them.
+    pub prompt_terms: Option<PromptTerms>,
 }
 
 /// Port that recognizes speech in one chunk's PCM.
@@ -766,6 +771,7 @@ impl RunSoFar<'_> {
             audio_stream: self.request.audio_stream,
             chunks,
         })
+        .map(|run| run.with_prompt_terms(expected.prompt_terms.clone()))
         .map_err(|error| AsrFailure::at(AsrStage::Assembly, AsrFailureReason::InvalidRun(error)))
     }
 }
@@ -1001,6 +1007,7 @@ where
         audio_stream: request.audio_stream,
         chunks: gathered.records,
     })
+    .map(|run| run.with_prompt_terms(request.expected.prompt_terms.clone()))
     .map_err(|error| AsrFailure::at(AsrStage::Assembly, AsrFailureReason::InvalidRun(error)))?;
     Ok((
         AsrTranscription {
@@ -1839,6 +1846,7 @@ pub fn build_stopped_asr_revision(
         audio_stream: open_run.audio_stream(),
         chunks,
     })
+    .map(|run| run.with_prompt_terms(open_run.prompt_terms().cloned()))
     .map_err(TranscriptBuildError::Invalid)?;
     let mut segments = open.segments().to_vec();
     let mut inherited = open.inherited().to_vec();
@@ -1912,26 +1920,32 @@ fn assemble_asr_revision(
         ));
     }
     let supersedes = request.splice.map(|splice| splice.base.id().clone());
+    // Only a prompted run adds a line, so every other revision keeps the
+    // identity it had before terms existed (ADR 0040 section 4).
+    let prompt_terms_line = run.prompt_terms().map(prompt_terms_line);
+    let identity_parts: &[&str] = &[
+        request.session_id.as_str(),
+        &request.number.get().to_string(),
+        request.source_segment.id().as_str(),
+        run.provider().provider().identifier(),
+        run.provider().executable_sha256().as_str(),
+        run.model().profile().identifier(),
+        run.model().sha256().as_str(),
+        run.decoding().identifier(),
+        &run.plan().window_us().to_string(),
+        &run.plan().overlap_us().to_string(),
+        &run.threads().get().to_string(),
+        &run.audio_stream().to_string(),
+        &covered.start().as_micros().to_string(),
+        &covered.end().as_micros().to_string(),
+        supersedes.as_ref().map_or("", |id| id.as_str()),
+    ];
+    let mut parts = identity_parts.to_vec();
+    parts.extend(prompt_terms_line.as_deref());
     let revision_id = TranscriptRevisionId::parse(derived_identity(
         "trv_",
         "vsift.transcript-revision.local-asr.v1",
-        &[
-            request.session_id.as_str(),
-            &request.number.get().to_string(),
-            request.source_segment.id().as_str(),
-            run.provider().provider().identifier(),
-            run.provider().executable_sha256().as_str(),
-            run.model().profile().identifier(),
-            run.model().sha256().as_str(),
-            run.decoding().identifier(),
-            &run.plan().window_us().to_string(),
-            &run.plan().overlap_us().to_string(),
-            &run.threads().get().to_string(),
-            &run.audio_stream().to_string(),
-            &covered.start().as_micros().to_string(),
-            &covered.end().as_micros().to_string(),
-            supersedes.as_ref().map_or("", |id| id.as_str()),
-        ],
+        &parts,
     ))
     .map_err(|_| TranscriptBuildError::Invalid(TranscriptRevisionError::InvalidIdentity))?;
     // A run that could not use some answer, stopped before a chunk, or has not

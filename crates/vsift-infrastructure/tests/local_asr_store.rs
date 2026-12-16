@@ -21,10 +21,11 @@ use vsift_application::{
 use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
     AsrProviderBuild, AsrRun, AsrRunParts, ChunkPlan, ChunkTime, CueText, DurabilityRequirement,
-    LanguageTag, MediaTime, OperationId, ProviderChunkOutput, ProviderSegment, ProviderToken,
-    ProviderTokenKind, SessionArtifactKind, SessionId, Sha256Hex, SourceId, SourceSegment,
-    StorageGeneration, TimeRange, TranscriptOffset, TranscriptRevision, TranscriptRevisionId,
-    TranscriptWarningKind, TranscriptWarnings, merge_chunks, plan_chunks, validate_chunk_output,
+    LanguageTag, MediaTime, OperationId, PromptTerms, ProviderChunkOutput, ProviderSegment,
+    ProviderToken, ProviderTokenKind, SessionArtifactKind, SessionId, Sha256Hex, SourceId,
+    SourceSegment, StorageGeneration, TimeRange, TranscriptOffset, TranscriptRevision,
+    TranscriptRevisionId, TranscriptWarningKind, TranscriptWarnings, merge_chunks, plan_chunks,
+    validate_chunk_output,
 };
 use vsift_infrastructure::{
     BundleSourcePolicy, FilesystemSessionStore, SourceError, SourceSnapshot, WhisperOutputLimits,
@@ -353,6 +354,59 @@ fn each_decoding_profile_round_trips_and_an_unknown_one_is_damage() -> TestResul
         unknown["run"]["decoding_profile"] = serde_json::Value::from("r0-v3");
         assert_eq!(
             decode_transcript_record(&serde_json::to_vec(&unknown)?),
+            Err(SessionStorageError::IntegrityFailure)
+        );
+    }
+    Ok(())
+}
+
+/// ADR 0040: a run prompted with the person's terms stores them in the order
+/// given, conforms to the published record schema and decodes to the same
+/// revision; a run without terms writes no `prompt_terms` member. A stored
+/// list the domain would refuse, trim or merge is damage.
+#[test]
+fn prompted_terms_round_trip_and_a_list_no_run_wrote_is_damage() -> TestResult {
+    let session = SessionId::parse(EXAMPLE_SESSION)?;
+    let source_id = SourceId::parse(F01_SPEECH_SOURCE)?;
+    let source = whole_file_source_segment(&source_id, MediaTime::from_micros(6 * SECOND))?;
+    let revision_with = |terms: Option<PromptTerms>| -> Built<TranscriptRevision> {
+        let mut transcription = heard(&source, source.range(), recorded_f01()?)?;
+        transcription.run = transcription.run.with_prompt_terms(terms);
+        Ok(build_asr_revision(AsrRevisionRequest {
+            session_id: &session,
+            source_id: &source_id,
+            source_segment: &source,
+            number: NonZeroU32::MIN,
+            transcription,
+            splice: None,
+        })?)
+    };
+
+    let plain = encode_transcript_record(&revision_with(None)?)?;
+    let plain_value: serde_json::Value = serde_json::from_slice(&plain)?;
+    assert!(plain_value["run"].get("prompt_terms").is_none());
+
+    let prompted = revision_with(Some(PromptTerms::parse_list("Lexeme Forms, SQL")?))?;
+    let encoded = encode_transcript_record(&prompted)?;
+    let value: serde_json::Value = serde_json::from_slice(&encoded)?;
+    assert_eq!(
+        value["run"]["prompt_terms"],
+        serde_json::json!(["Lexeme Forms", "SQL"])
+    );
+    assert!(conforms_to_record_schema(&value)?);
+    assert_eq!(decode_transcript_record(&encoded)?, prompted);
+
+    for damaged in [
+        serde_json::json!([]),
+        serde_json::json!(["Lexeme Forms", "sql", "SQL"]),
+        serde_json::json!([" SQL"]),
+        serde_json::json!(["a, b"]),
+        serde_json::json!(["--"]),
+    ] {
+        let mut changed = value.clone();
+        changed["run"]["prompt_terms"] = damaged;
+        assert_eq!(
+            decode_transcript_record(&serde_json::to_vec(&changed)?),
             Err(SessionStorageError::IntegrityFailure)
         );
     }

@@ -32,7 +32,7 @@ tool runs one CLI command with `--json`:
 | Tool | Command it runs | Arguments (input schema members) |
 | --- | --- | --- |
 | `open_recording` | `ingest -- <path>` | `path` (absolute, required), `transcript` (absolute), `transcript_offset_us` |
-| `start_transcription` | `job start --mode=<mode> -- <session>` | `session`, `mode` (`watched`, the default, or `queued`), `first_from_us` and `first_to_us` (both or neither; `--first`) |
+| `start_transcription` | `job start --mode=<mode> -- <session>` | `session`, `mode` (`watched`, the default, or `queued`), `first_from_us` and `first_to_us` (both or neither; `--first`), and since `0.4.1` `terms` (1 to 32 strings, each a term without a comma; `--terms`, joined by `, `; [ADR 0040](../decisions/0040-the-users-terms.md)) |
 | `job_status` | `job status -- <job>` | `job` |
 | `transcript_get` | `transcript get --view=<view> -- <session>` | `session`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `view` (`brief`, the default here, or `full`) |
 | `search` | `search --query=<query> --view=<view> -- <session>` | `session`, `query`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `speaker`, `view` |
@@ -86,6 +86,16 @@ the managed install, as `ocr` does.
   publishing job in `affected_ids`; `job_status` on that job says when to call again. Nothing is
   committed.
 - `search`'s `speaker` takes a label (`S2`) or a name recorded with `name_speaker`.
+
+### The person's terms (`start_transcription`'s `terms`, `0.4.1`)
+
+- **`terms` gives the recogniser names the person expects** (ADR 0040): the server joins them with `, `
+  and passes `--terms=<list>`; the command validates them (at most 32, 200 bytes in all) and refuses
+  anything else with `INVALID_ARGUMENT`, never naming a term. A term holding a comma is refused by the
+  server before any command runs, since the list could not carry it.
+- **Pass only terms the person gave,** for a recording whose words must be spelt right. A segment that
+  may come from the terms carries `prompt_flags` in `transcript_get` and `search`, and the answer the
+  warning `PROMPTED_TERMS_IN_RESULT`: listen to it before quoting.
 
 ## Results
 

@@ -66,7 +66,7 @@ use std::{collections::BTreeSet, error::Error, fmt};
 
 pub use bundles::{BundleHitKey, BundleHitKind, BundleHitPosition, rank_bundle_hits};
 pub(crate) use coverage::carried_untranscribed_for;
-pub use coverage::{CoverageBasis, SearchCoverage};
+pub use coverage::{CoverageBasis, SearchCoverage, prompt_flags_of};
 pub(crate) use repetition::flagged_in_order;
 pub use screen_text::{
     ScreenTextOccurrence, ScreenTextSlice, screen_text_occurrences, search_screen_text,

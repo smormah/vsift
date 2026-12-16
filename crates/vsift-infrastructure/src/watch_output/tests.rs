@@ -2,8 +2,9 @@ use std::{error::Error, ffi::OsStr, fs, path::Path, time::Duration};
 
 use vsift_application::{
     ClaimedOutputs, IdentifierGenerationError, IdentifierSource, Repetition, ScreenChangeEntry,
-    ScreenChangeSummary, SnapshotState, TranscriptEntry, WatchDocuments, WatchOutputError,
-    WatchOutputKind, WatchOutputs as _, WatchProvenance, WatchSnapshot, WrittenFrame,
+    ScreenChangeSummary, SnapshotState, TermsPrompt, TranscriptEntry, WatchDocuments,
+    WatchOutputError, WatchOutputKind, WatchOutputs as _, WatchProvenance, WatchSnapshot,
+    WrittenFrame,
 };
 use vsift_domain::{
     CandidateReason, MediaTime, OperationId, SessionId, TranscriptRevisionId, WatchOutputNames,
@@ -30,6 +31,7 @@ fn provenance() -> WatchProvenance {
         made_at: "2026-11-20 14:05 UTC".to_owned(),
         video_sha256: "a".repeat(64),
         session_id: "ses_0123456789abcdef".to_owned(),
+        prompt_term_count: 0,
     }
 }
 
@@ -39,6 +41,7 @@ fn line(start_s: u64, end_s: u64, text: &str) -> TranscriptEntry {
         end: MediaTime::from_micros(end_s * 1_000_000),
         text: text.to_owned(),
         repetition: Repetition::NotSuspected,
+        terms_prompt: TermsPrompt::NotMarked,
     }
 }
 
@@ -446,6 +449,7 @@ fn a_line_suspected_of_repetition_says_so_in_the_transcript_and_not_in_the_subti
         end: MediaTime::from_micros((start_s + 1) * 1_000_000),
         text: "I don't know if it's true.".to_owned(),
         repetition: Repetition::Suspected,
+        terms_prompt: TermsPrompt::NotMarked,
     };
     let entries = [
         line(1, 2, "Thank you all."),
