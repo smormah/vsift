@@ -820,7 +820,9 @@ LOKI's six cores `small` ran at half the machine. Since the release after `0.4.1
 of 2026-12-16 on Q21's measurement):
 
 - **Threads.** A recognition runs the machine's logical processors, at most 8; a background one
-  (ADR 0033, D4) one fewer, at least one, whenever its share leaves a unit free. Only a worker
+  (ADR 0033, D4) one fewer whenever its share leaves a unit free and the machine has 4 or more
+  threads; a smaller machine keeps the count of `0.4.x`, its threads capped at its share, so no
+  machine runs fewer threads than before (the planner's ruling of 2026-12-16). Only a worker
   workspace's `--admission-slots`, which is the operator's bound on the machine, also caps them.
   `machine_threads` in `crates/vsift-domain/src/admission.rs` is the one place that says what a
   machine's processors are; logical processors were measured right (on a hosted runner of two cores

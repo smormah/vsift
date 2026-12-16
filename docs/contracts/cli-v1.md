@@ -1508,8 +1508,9 @@ does one left `cancelling` by a runner that died before it finished cancelling; 
 interrupted one is taken up again (`waiting`). The transcript runs as a whole-source
 retranscription job of its own, so its checkpoints, resume and commit are those of
 "P10 recoverable jobs". A watched recognition takes the root's capacity less one and
-runs one thread fewer than a foreground run (since the release after `0.4.1`; before,
-its threads were the root's capacity less one), which its provenance records, so its
+runs one thread fewer than a foreground run on a machine of 4 or more threads (since the
+release after `0.4.1`; before, its threads were the root's capacity less one, which a
+smaller machine keeps), which its provenance records, so its
 revision is not the same revision as a foreground run's (L-154). The transcript's job records that share, so
 `job resume` of it, from `job status` streams or `session status`, recognises with the
 same share and continues the same job.
@@ -1973,7 +1974,8 @@ root) limits the work it runs at once by weight: a visual-candidate window's `FF
 pass takes 2 units, a source copy, probe or evidence extraction 1, and a local
 speech-recognition attempt its recognizer threads, capped at its share of the root.
 Since the release after `0.4.1` the threads follow the machine: its logical processors,
-at most 8, one fewer for a watched (background) run; only a workspace's
+at most 8, one fewer for a watched (background) run on a machine of 4 or more (a smaller
+machine keeps its count of `0.4.x`); only a workspace's
 `--admission-slots` also caps them. Before, they were capped at the root's capacity, so a desktop root of 4 units ran at
 most 4 threads on any machine. The count is in the revision's provenance, so another
 count gives a different revision id with the same words (L-023). Work that needs

@@ -1554,7 +1554,7 @@ Counts: 1 high, 68 medium, 181 low (250 entries), recounted on 2026-12-15 from t
   runs it with `base` only. The recognizer's thread count is recorded in the run's
   provenance and is part of its identity. Since the release after `0.4.1` (Q21) it
   follows the machine: its logical processors, at most 8, one fewer for a watched
-  (background) run, and capped at a workspace's `--admission-slots` only; the run's
+  (background) run on a machine of 4 or more (below that, the count of `0.4.x`), and capped at a workspace's `--admission-slots` only; the run's
   admission weight is the count capped at its share of the root. Before, the count was
   capped at the root's capacity (a desktop root has 4 units). So the same audio
   recognised on a machine with another processor count, or in the foreground and the

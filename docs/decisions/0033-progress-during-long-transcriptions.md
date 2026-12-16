@@ -867,6 +867,9 @@ threads it runs. They were its share of the units, three on a desktop root on an
 now the machine's threads less one (ADR 0021, note of 2026-12-16): five on six cores, seven on a
 machine of eight or more. The free core is what keeps an evidence call prompt beside it: on LOKI a
 frame extraction took 0.21 to 0.27 s beside five recognizer threads, against 0.16 s idle and up to
-1.2 s beside six, and the sixth thread would have given the recognition 4%. On a machine of two
-threads a background recognition now runs one thread, where it ran two. A background revision is
+1.2 s beside six, and the sixth thread would have given the recognition 4%. A machine of fewer
+than 4 threads keeps the count it had (its threads, at most its share: 2 on two threads, 3 on
+three): there one thread is a third to a half of the recognition's pace, and the latency evidence
+for a free core was measured on six cores only (the planner's ruling of 2026-12-16), so no machine
+runs fewer threads than before. A background revision is
 still not the same revision as a foreground one (L-154). The text above is kept as written.
