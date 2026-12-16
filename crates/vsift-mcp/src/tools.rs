@@ -388,7 +388,7 @@ impl ToolName {
                     "mode": {"type": "string", "enum": ["watched", "queued"], "default": "watched", "description": "watched runs now in the background; queued waits its turn behind other recordings."},
                     "first_from_us": {"type": "integer", "minimum": 0, "description": "Start of a moment to transcribe first; needs first_to_us."},
                     "first_to_us": {"type": "integer", "minimum": 0, "description": "End of that moment, at most 30 minutes after first_from_us."},
-                    "terms": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 32, "description": "Names and words the person said the recording uses (product names, people, technical terms), each its own string, to spell them right. Give them only when the person named them. A term can then appear where nobody said it; such parts are marked prompt_flags. At most 32 terms, 64 bytes each, 200 bytes in all."}
+                    "terms": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 32, "description": "Names and words the person said the recording uses (product names, people, technical terms), each its own string, to spell them right. Give them only when the person named them and expects them to be said: a term never said can turn a nearby ordinary word into one of its words, unmarked. A whole term can also appear where nobody said it; such parts are marked prompt_flags. At most 32 terms, 64 bytes each, 200 bytes in all."}
                 }),
                 vec!["session"],
             ),

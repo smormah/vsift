@@ -201,7 +201,8 @@ The planner's condition: **a hit inside a flagged segment says so in the hit its
 1. **L-302: prompt-induced words.** A terms prompt can make the recogniser write a term nobody said, most of
    all over noise with no speech (measured: 32 decoy terms on noise-only clips with `small`, none on real
    pauses). Every such segment found so far is flagged (`prompt_echo` or `holds_prompted_term`), but a
-   flag is not proof either way. Q25 addresses the noise substrate.
+   flag is not proof either way. Q25 addresses the noise substrate. A term never spoken can also turn a
+   nearby ordinary word into one of its words, unflagged (section 12's note).
 2. **L-303: the prompt is dropped in a fallback pass at temperature 0.5 or above and in a later pass starting in a
    chunk's last 5 s, and in a later pass it can be pushed out of the 223-token window by the text already
    decoded.** Recall of the terms is uneven inside a chunk.
@@ -227,6 +228,22 @@ The planner's condition: **a hit inside a flagged segment says so in the hit its
 - **The gain must survive, not only the guard** (planner's addition 3): the same run with the true terms
   gives S1's recall at `small`, to be close to the experiment's V1 (74 of 87). If it falls well short,
   the planner sees it before the merge.
+
+*(Implementation note, 2026-12-16: **the ship test failed as written and was restated.** The evidence
+run (P14 run 49714201683, throwaway branch `q20/terms-evidence` at `d2534c35`, 81 job-minutes, Ubuntu)
+found **8 words** invented outside a flagged segment: 4 with `small` (ES03 of the noisy set at all four
+levels) and 4 with `base` (N05 of S1 at 10 dB, F05 of the corpus, EN01 of the noisy set clean and at
+20 dB), each with the decoys only. Each row has one more substitution than its unprompted control and
+no insertion, so these are prompt-induced. That the new word is the prompt's own word is checked where
+the control had no error (N05 at 10 dB, ES03 at 5 dB) and inferred elsewhere: the run kept counts,
+never words. None is a whole term, which would have flagged its segment (`holds_prompted_term`); every
+decoy had two words, the second an ordinary one. The planner restated the test as **no whole term
+outside a flagged segment**, and it passes: 0 in 578 prompted rows, and all 32 decoy terms the prompt
+invented over noise-only clips with `small` lie in flagged segments. The gain survives: S1 at `small`
+finds 74 of 87 terms, as in the experiment (`base` 53); the noisy set at `small` 186 of 196 against
+172 unprompted. The residue is [L-302](../planning/known-limits.md#l-302)'s, and `--terms`' help and
+the guide say to give only terms expected to be spoken. Flagging any segment that holds any word of a
+term was rejected: it would mark every segment with "pay" or "mail" in it.)*
 
 ## Decisions for the planner
 

@@ -93,7 +93,8 @@ the managed install, as `ocr` does.
   and passes `--terms=<list>`; the command validates them (at most 32, 200 bytes in all) and refuses
   anything else with `INVALID_ARGUMENT`, never naming a term. A term holding a comma is refused by the
   server before any command runs, since the list could not carry it.
-- **Pass only terms the person gave,** for a recording whose words must be spelt right. A segment that
+- **Pass only terms the person gave and expects to be said,** for a recording whose words must be spelt
+  right: a term never said can turn a nearby ordinary word into one of its words, unmarked. A segment that
   may come from the terms carries `prompt_flags` in `transcript_get` and `search`, and the answer the
   warning `PROMPTED_TERMS_IN_RESULT`: listen to it before quoting.
 

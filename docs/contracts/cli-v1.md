@@ -1307,7 +1307,9 @@ itself (prompt_flags on each such segment). The prompt helps spell the terms, bu
 recogniser write a term nobody said, most of all over noise or silence. Listen to a marked segment
 (vsift audio with --from and --to) before quoting it.` The status stays `complete`: the transcript is
 whole, and the flag tells the reader how to weigh a segment
-([L-302](../planning/known-limits.md#l-302)). The text views print the number of terms (they are the
+([L-302](../planning/known-limits.md#l-302)). A term that is never spoken can also turn a nearby ordinary word into one
+of its words; that word is neither a term nor the list, so no flag marks it (measured, ADR 0040 section 12's note). The
+option's help therefore says to give only terms expected to be spoken. The text views print the number of terms (they are the
 person's own text, as a query is) and mark a flagged segment; `vsift <video>`'s transcript file names
 the number in its header and marks each flagged line. Examples:
 [`transcript-get.prompted.json`](../../schemas/v1/examples/transcript-get.prompted.json) and

@@ -136,7 +136,9 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   wrongly and is never reported as silence: the safe error. Transcribing the stretch again, or the whole recording, clears it.
 - **Your terms help, and can also put words in** (`--terms`, `0.4.1`, [L-302](../planning/known-limits.md#l-302) to
   [L-304](../planning/known-limits.md#l-304)). Over noise or silence the recogniser can write one of your terms that nobody
-  said; every piece that holds a term or reads like the list is marked, but a mark is not proof either way. The hint does not
+  said; every piece that holds a term or reads like the list is marked, but a mark is not proof either way. A term that is
+  never spoken can also turn a nearby ordinary word into one of its words, unmarked, so give only terms you expect to be
+  spoken. The hint does not
   reach every part of a 30-second piece of audio, so a term can be spelt right early and wrong later. Other programs on the
   same computer can see the terms while the recogniser runs, so never give a secret.
 

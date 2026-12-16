@@ -197,10 +197,12 @@ pub(crate) struct WatchArguments {
     /// Names and words the recording uses, such as product names, people or
     /// technical terms, separated by commas: --terms "Lexeme Forms, SQL". The
     /// speech recognizer is prompted with them, so they are more often spelt
-    /// right. It can also write a term nobody said, most of all over noise:
-    /// every segment that holds a term, or reads like the list itself, is
-    /// marked for checking against the audio. At most 32 terms, 64 bytes each,
-    /// 200 bytes in all.
+    /// right. Give only terms you expect to be spoken: a term that is never
+    /// spoken can turn a nearby ordinary word into one of its words, unmarked.
+    /// The prompt can also write a whole term nobody said, most of all over
+    /// noise: every segment that holds a term, or reads like the list itself,
+    /// is marked for checking against the audio. At most 32 terms, 64 bytes
+    /// each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
 }
@@ -947,10 +949,12 @@ pub(crate) struct TranscriptRetranscribeArguments {
     /// Names and words the recording uses, such as product names, people or
     /// technical terms, separated by commas: --terms "Lexeme Forms, SQL". The
     /// speech recognizer is prompted with them, so they are more often spelt
-    /// right. It can also write a term nobody said, most of all over noise:
-    /// every segment that holds a term, or reads like the list itself, is
-    /// marked for checking against the audio. At most 32 terms, 64 bytes each,
-    /// 200 bytes in all.
+    /// right. Give only terms you expect to be spoken: a term that is never
+    /// spoken can turn a nearby ordinary word into one of its words, unmarked.
+    /// The prompt can also write a whole term nobody said, most of all over
+    /// noise: every segment that holds a term, or reads like the list itself,
+    /// is marked for checking against the audio. At most 32 terms, 64 bytes
+    /// each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
 }
@@ -1807,10 +1811,12 @@ pub(crate) struct JobStartArguments {
     /// Names and words the recording uses, such as product names, people or
     /// technical terms, separated by commas: --terms "Lexeme Forms, SQL". The
     /// speech recognizer is prompted with them, so they are more often spelt
-    /// right. It can also write a term nobody said, most of all over noise:
-    /// every segment that holds a term, or reads like the list itself, is
-    /// marked for checking against the audio. At most 32 terms, 64 bytes each,
-    /// 200 bytes in all.
+    /// right. Give only terms you expect to be spoken: a term that is never
+    /// spoken can turn a nearby ordinary word into one of its words, unmarked.
+    /// The prompt can also write a whole term nobody said, most of all over
+    /// noise: every segment that holds a term, or reads like the list itself,
+    /// is marked for checking against the audio. At most 32 terms, 64 bytes
+    /// each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
 }

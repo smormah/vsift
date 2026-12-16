@@ -827,7 +827,7 @@ Options:
           For operators who run a worker host; an agent leaves it out. Explicit private disposable-session root; defaults to the per-user cache
 
       --terms <LIST>
-          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. It can also write a term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
+          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
 
       --host-isolation <HOST_ISOLATION>
           For operators who run a worker host; an agent leaves it out. Isolation to run under; strict-linux is attested before any work
@@ -1092,7 +1092,7 @@ Options:
           [default: process-only]
 
       --terms <LIST>
-          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. It can also write a term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
+          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
 
   -h, --help
           Print help (see a summary with '-h')
@@ -2732,7 +2732,7 @@ Options:
           For operators who run a worker host; an agent leaves it out. Explicit private disposable-session root; defaults to the per-user cache
 
       --terms <LIST>
-          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. It can also write a term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
+          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
 
       --host-isolation <HOST_ISOLATION>
           For operators who run a worker host; an agent leaves it out. Isolation to run under; strict-linux is attested before any work

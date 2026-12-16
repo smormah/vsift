@@ -144,7 +144,10 @@ bytes in all. In a test on a product demo with the `small` model, 74 of 87 menti
 the terms, none without. The terms are a hint: they can also make the recogniser write a term nobody said, mostly over noise
 or silence ([L-302](../planning/known-limits.md#l-302)). So a piece that holds one of your terms, or reads like your list, is
 marked `May come from the terms prompt` when you read or search, the result ends with a warning, and `vsift <video>` marks the
-line in its `.txt`; listen to it before quoting it. Give terms only when you need the words spelt, and never a secret: other
+line in its `.txt`; listen to it before quoting it. Give only terms you expect to be spoken in the recording: a term that is
+never spoken can turn a nearby ordinary word into one of its words, and that word is not marked. With "Kaydence Pay" in the
+list and never said, a search for "pay" can find a word the prompt put there; the recording decides. Give terms only when
+you need the words spelt, and never a secret: other
 programs on the same computer can see them while the recogniser runs ([L-304](../planning/known-limits.md#l-304)).
 
 **Expect mistakes.** Recognition is a machine's best guess, tested here on a synthetic voice only. It can
