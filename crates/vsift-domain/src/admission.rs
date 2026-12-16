@@ -4,10 +4,11 @@
 //! A root has an immutable capacity in weight units (4 for a desktop root,
 //! 1 to 64 for a worker workspace). Every stage that occupies the machine
 //! reserves the weight of what it runs, not one unit per process: a whisper.cpp
-//! recognition takes its recognizer threads, a visual `FFmpeg` pass the two
-//! threads it is given, and a source copy or one evidence extraction one
-//! unit. The policy here is pure: the reservation itself is an OS-lock
-//! adapter, and waiting is the caller's side effect.
+//! recognition takes its recognizer threads, capped at its share of the root
+//! ([`recognizer_allotment`]), a visual `FFmpeg` pass the two threads it is
+//! given, and a source copy or one evidence extraction one unit. The policy
+//! here is pure: the reservation itself is an OS-lock adapter, and waiting is
+//! the caller's side effect.
 
 use std::{
     num::{NonZeroU16, NonZeroUsize},
@@ -28,7 +29,7 @@ pub const VISUAL_WINDOW_WEIGHT: NonZeroU16 = match NonZeroU16::new(2) {
 };
 
 /// Most recognizer threads a whisper.cpp run asks for. More gives little on
-/// the pinned base model and would starve the rest of the machine.
+/// the pinned models and would starve the rest of the machine.
 pub const MAX_RECOGNIZER_THREADS: NonZeroU16 = match NonZeroU16::new(8) {
     Some(threads) => threads,
     None => NonZeroU16::MIN,
@@ -68,16 +69,17 @@ pub fn screen_text_threads(capacity: NonZeroU16) -> NonZeroU16 {
     SCREEN_TEXT_THREADS.min(capacity)
 }
 
-/// The recognizer threads, and so the admission weight, of one whisper.cpp
-/// run on a root of `capacity`: the machine's parallelism (four when it is
-/// unknown), at most [`MAX_RECOGNIZER_THREADS`] and at most the root's
-/// capacity, so a recognition always fits the root it runs in.
+/// The threads the machine offers one recognizer: its parallelism (four when
+/// it is unknown), at most [`MAX_RECOGNIZER_THREADS`].
 ///
-/// The count is recorded in the run's provenance, so it takes part in the
-/// revision's identity: the same audio recognised on a root of smaller
-/// capacity is a different run (known limit L-023).
+/// This is the one place that decides what a machine's "cores" are for
+/// speech recognition. `parallelism` is what the standard library reports,
+/// which counts logical processors, and that is the right count: on a hosted
+/// runner of two cores with two threads each, `small` transcribed 14 to 17%
+/// faster with four threads than with two, and three gained 1 to 3% (Q21,
+/// 2026-12-16).
 #[must_use]
-pub fn recognizer_threads(parallelism: Option<NonZeroUsize>, capacity: NonZeroU16) -> NonZeroU16 {
+pub fn machine_threads(parallelism: Option<NonZeroUsize>) -> NonZeroU16 {
     let machine = parallelism
         .and_then(|threads| u16::try_from(threads.get()).ok())
         .and_then(NonZeroU16::new)
@@ -86,7 +88,114 @@ pub fn recognizer_threads(parallelism: Option<NonZeroUsize>, capacity: NonZeroU1
             Some(_) => MAX_RECOGNIZER_THREADS,
             None => UNKNOWN_PARALLELISM_THREADS,
         });
-    machine.min(MAX_RECOGNIZER_THREADS).min(capacity)
+    machine.min(MAX_RECOGNIZER_THREADS)
+}
+
+/// The threads, and so the admission weight, of one speaker-label run on a
+/// root of `capacity`: [`machine_threads`], at most the root's capacity, so
+/// the run always fits the root it runs in.
+///
+/// A whisper.cpp recognition no longer uses this rule: its threads follow the
+/// machine ([`recognizer_allotment`]).
+#[must_use]
+pub fn recognizer_threads(parallelism: Option<NonZeroUsize>, capacity: NonZeroU16) -> NonZeroU16 {
+    machine_threads(parallelism).min(capacity)
+}
+
+/// The fewest machine threads from which a background recognition leaves one
+/// free (see [`recognizer_allotment`]).
+pub const THREADS_TO_SPARE_ONE: NonZeroU16 = match NonZeroU16::new(4) {
+    Some(threads) => threads,
+    None => NonZeroU16::MIN,
+};
+
+/// Who set a root's admission capacity, which decides whether that capacity
+/// also bounds a recognizer's threads.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CapacityOrigin {
+    /// The fixed capacity every desktop root gets (four units). It counts
+    /// what may run at once and says nothing about the machine, so a
+    /// recognition's threads follow the machine, not the units.
+    DesktopDefault,
+    /// A worker workspace's `--admission-slots`: the operator's bound on how
+    /// much of the machine the root may use, so a recognition never runs
+    /// more threads than its share of the slots.
+    OperatorSlots,
+}
+
+/// The threads one whisper.cpp recognition runs and the admission weight it
+/// reserves of its root.
+///
+/// The two differ on a desktop root, whose four units say nothing about the
+/// machine: on six cores a recognition runs six threads and reserves the
+/// four units, so nothing else is admitted beside it, as before.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RecognizerAllotment {
+    threads: NonZeroU16,
+    weight: NonZeroU16,
+}
+
+impl RecognizerAllotment {
+    /// The recognizer threads, recorded in the run's provenance and so part
+    /// of the revision's identity (known limit L-023).
+    #[must_use]
+    pub const fn threads(self) -> NonZeroU16 {
+        self.threads
+    }
+
+    /// The admission weight the recognition reserves: its threads, capped
+    /// at its share of the root, so it always fits the root it runs in.
+    #[must_use]
+    pub const fn weight(self) -> NonZeroU16 {
+        self.weight
+    }
+}
+
+/// The threads and admission weight of one whisper.cpp recognition taking
+/// `share` of a root of `capacity` set by `origin` (Q21, 2026-12-16).
+///
+/// - A whole recognition runs [`machine_threads`].
+/// - A background one (ADR 0033, D4), whose share leaves a unit free, runs
+///   one thread fewer on a machine of [`THREADS_TO_SPARE_ONE`] or more: the
+///   free unit admits evidence calls (`frame get`, crops, audio clips), and
+///   the free core lets them answer promptly. On a six-core machine a frame
+///   took 0.21 to 0.27 s beside five recognizer threads and up to 1.2 s
+///   beside six; the sixth thread gave the recognition 4%. A smaller machine
+///   keeps the count it had before (its threads, at most its share), because
+///   there one thread is a third to a half of the recognition's pace, and no
+///   machine runs fewer threads than it did (the planner's ruling of
+///   2026-12-16).
+/// - On a root whose operator set the slots, the threads are also at most
+///   the share of those slots.
+///
+/// The weight is the threads, capped at the share. Threads change no word
+/// or timestamp of a recognition (measured on 76 chunks at three to six
+/// threads), only its pace, and the count is still part of the run's
+/// identity, because token probabilities move slightly with it.
+#[must_use]
+pub fn recognizer_allotment(
+    parallelism: Option<NonZeroUsize>,
+    capacity: NonZeroU16,
+    share: RecognitionShare,
+    origin: CapacityOrigin,
+) -> RecognizerAllotment {
+    let units = share.of(capacity);
+    let machine = machine_threads(parallelism);
+    let threads = if units == capacity {
+        machine
+    } else if machine >= THREADS_TO_SPARE_ONE {
+        NonZeroU16::new(machine.get() - 1).unwrap_or(NonZeroU16::MIN)
+    } else {
+        machine.min(units)
+    };
+    let threads = match origin {
+        CapacityOrigin::DesktopDefault => threads,
+        CapacityOrigin::OperatorSlots => threads.min(units),
+    };
+    RecognizerAllotment {
+        threads,
+        weight: threads.min(units),
+    }
 }
 
 /// The share of a root's admission `capacity` a background recognition takes
@@ -94,9 +203,10 @@ pub fn recognizer_threads(parallelism: Option<NonZeroUsize>, capacity: NonZeroU1
 /// one, so evidence calls (`frame get`, crops, audio clips) are admitted while
 /// it runs. A root of one unit has nothing to spare and gives it all.
 ///
-/// The share caps the recognizer's threads ([`recognizer_threads`]), which
-/// are part of the run's provenance: a background revision is not the same
-/// revision as a foreground one on the same root.
+/// The share caps the recognition's admission weight, and its threads leave
+/// one core free ([`recognizer_allotment`]). The threads are part of the run's
+/// provenance: a background revision is not the same revision as a
+/// foreground one on the same root.
 #[must_use]
 pub const fn leaving_one_free(capacity: NonZeroU16) -> NonZeroU16 {
     match NonZeroU16::new(capacity.get() - 1) {
@@ -108,9 +218,10 @@ pub const fn leaving_one_free(capacity: NonZeroU16) -> NonZeroU16 {
 /// The share of the root's admission capacity a recognition takes (ADR 0033,
 /// D4).
 ///
-/// The share caps whisper.cpp's threads, which are part of the recognition
-/// key and so of the job's identity: a job is resumed with the share it was
-/// recorded with, or the resume would be another job (RV-1 finding 2).
+/// The share decides whisper.cpp's threads ([`recognizer_allotment`]), which
+/// are part of the recognition key and so of the job's identity: a job is
+/// resumed with the share it was recorded with, or the resume would be
+/// another job (RV-1 finding 2).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum RecognitionShare {
     /// All of it, as before 0.3.0: interactive and quick runs.
@@ -118,7 +229,7 @@ pub enum RecognitionShare {
     Whole,
     /// One unit less, when that leaves at least one, so that evidence calls
     /// are admitted while it runs: a watched (background) run. The recognizer
-    /// runs with fewer threads, which its provenance records.
+    /// runs one thread fewer, which its provenance records.
     LeavingOneFree,
 }
 
@@ -291,7 +402,8 @@ mod tests {
 
     use super::{
         ADMISSION_RETRY_AFTER, AdmissionBudget, AdmissionBudgetError, AdmissionDecision,
-        AdmissionWait, MAX_ADMISSION_WAIT, MAX_RECOGNIZER_THREADS, leaving_one_free,
+        AdmissionWait, CapacityOrigin, MAX_ADMISSION_WAIT, MAX_RECOGNIZER_THREADS,
+        RecognitionShare, leaving_one_free, machine_threads, recognizer_allotment,
         recognizer_threads, screen_text_threads,
     };
     use crate::Jitter;
@@ -304,14 +416,84 @@ mod tests {
         assert_eq!(leaving_one_free(units(1)?), units(1)?);
         assert_eq!(leaving_one_free(units(2)?), units(1)?);
         assert_eq!(leaving_one_free(units(4)?), units(3)?);
-        // The threads follow the share: four on a machine of eight threads and
-        // a root of four units, three in the background.
+        // The weight follows the share: a recognition on a machine of eight
+        // threads and a desktop root of four units reserves four, three in the
+        // background.
         let eight = NonZeroUsize::new(8).ok_or("zero")?;
-        assert_eq!(recognizer_threads(Some(eight), units(4)?), units(4)?);
-        assert_eq!(
-            recognizer_threads(Some(eight), leaving_one_free(units(4)?)),
-            units(3)?
-        );
+        let capacity = units(4)?;
+        let desktop = |share| {
+            recognizer_allotment(Some(eight), capacity, share, CapacityOrigin::DesktopDefault)
+                .weight()
+        };
+        assert_eq!(desktop(RecognitionShare::Whole), units(4)?);
+        assert_eq!(desktop(RecognitionShare::LeavingOneFree), units(3)?);
+        Ok(())
+    }
+
+    /// Q21 (2026-12-16): a recognition's threads follow the machine, one fewer
+    /// in the background, and only an operator's slots bound them; its weight
+    /// is its threads capped at its share of the root.
+    #[test]
+    fn a_recognition_runs_the_machines_threads_and_reserves_at_most_its_share()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use CapacityOrigin::{DesktopDefault, OperatorSlots};
+        use RecognitionShare::{LeavingOneFree, Whole};
+        let units = |value| NonZeroU16::new(value).ok_or("zero");
+        let cores = |value| NonZeroUsize::new(value).ok_or("zero");
+        // (machine, root capacity, share, origin, threads, weight)
+        let cases = [
+            // LOKI: six cores, a desktop root of four units.
+            (Some(cores(6)?), 4, Whole, DesktopDefault, 6, 4),
+            (Some(cores(6)?), 4, LeavingOneFree, DesktopDefault, 5, 3),
+            // Four threads: as before.
+            (Some(cores(4)?), 4, Whole, DesktopDefault, 4, 4),
+            (Some(cores(4)?), 4, LeavingOneFree, DesktopDefault, 3, 3),
+            // Below four threads a background run keeps the count of 0.4.x:
+            // the machine's threads, at most its share.
+            (Some(cores(3)?), 4, Whole, DesktopDefault, 3, 3),
+            (Some(cores(3)?), 4, LeavingOneFree, DesktopDefault, 3, 3),
+            (Some(cores(2)?), 4, Whole, DesktopDefault, 2, 2),
+            (Some(cores(2)?), 4, LeavingOneFree, DesktopDefault, 2, 2),
+            (Some(cores(1)?), 4, LeavingOneFree, DesktopDefault, 1, 1),
+            (Some(cores(3)?), 2, LeavingOneFree, OperatorSlots, 1, 1),
+            // Large machines: at most eight threads.
+            (Some(cores(32)?), 4, Whole, DesktopDefault, 8, 4),
+            (Some(cores(32)?), 4, LeavingOneFree, DesktopDefault, 7, 3),
+            (Some(cores(1_000_000)?), 4, Whole, DesktopDefault, 8, 4),
+            // Unknown parallelism: four.
+            (None, 4, Whole, DesktopDefault, 4, 4),
+            (None, 4, LeavingOneFree, DesktopDefault, 3, 3),
+            // A root of one unit has nothing to spare: the whole machine.
+            (Some(cores(6)?), 1, LeavingOneFree, OperatorSlots, 1, 1),
+            (Some(cores(6)?), 1, LeavingOneFree, DesktopDefault, 6, 1),
+            // An operator's slots bound the threads.
+            (Some(cores(16)?), 2, Whole, OperatorSlots, 2, 2),
+            (Some(cores(16)?), 4, LeavingOneFree, OperatorSlots, 3, 3),
+            (Some(cores(16)?), 64, Whole, OperatorSlots, 8, 8),
+            (Some(cores(16)?), 64, LeavingOneFree, OperatorSlots, 7, 7),
+            (Some(cores(6)?), 64, Whole, OperatorSlots, 6, 6),
+        ];
+        for (machine, capacity, share, origin, threads, weight) in cases {
+            let root = units(capacity)?;
+            let allotment = recognizer_allotment(machine, root, share, origin);
+            let case = format!("{machine:?} {capacity} {share:?} {origin:?}");
+            assert_eq!(allotment.threads().get(), threads, "threads, {case}");
+            assert_eq!(allotment.weight().get(), weight, "weight, {case}");
+            assert!(allotment.weight() <= share.of(root), "{case}");
+            assert!(allotment.weight() <= allotment.threads(), "{case}");
+            assert!(allotment.threads() <= MAX_RECOGNIZER_THREADS, "{case}");
+        }
+        Ok(())
+    }
+
+    /// The machine's threads: its parallelism, four when unknown, at most
+    /// eight.
+    #[test]
+    fn machine_threads_are_the_parallelism_up_to_eight() -> Result<(), &'static str> {
+        let cores = |value| NonZeroUsize::new(value).ok_or("zero");
+        assert_eq!(machine_threads(Some(cores(6)?)).get(), 6);
+        assert_eq!(machine_threads(Some(cores(9)?)).get(), 8);
+        assert_eq!(machine_threads(None).get(), 4);
         Ok(())
     }
     #[test]

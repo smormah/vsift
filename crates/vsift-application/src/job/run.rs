@@ -273,9 +273,14 @@ pub struct RetranscriptionRun<'a> {
     pub observed: StorageGeneration,
     /// Current time in Unix seconds.
     pub now: u64,
-    /// How an attempt waits for its admission weight (the recognizer's
-    /// threads): at once for interactive callers, bounded for job hosts.
+    /// How an attempt waits for its admission weight: at once for
+    /// interactive callers, bounded for job hosts.
     pub admission: AdmissionWait,
+    /// The admission weight an attempt reserves of the root: the recognizer's
+    /// threads capped at the run's share of the root
+    /// ([`vsift_domain::recognizer_allotment`]), so a desktop root's four
+    /// units are never exceeded by a six-thread recognition.
+    pub weight: std::num::NonZeroU16,
 }
 
 /// The ports one run uses.
@@ -814,7 +819,7 @@ where
         .map_err(|error| (AttemptStop::failed(error), None))?;
     // Queued work holds its permit in a gate that gives it back at a chunk
     // boundary when someone waits for capacity (ADR 0033 section 6).
-    let gate = QueuedGate::holding(ports, run.transcribe.expected.threads, permit);
+    let gate = QueuedGate::holding(ports, run.weight, permit);
     let publisher = super::publish::Publisher::new(
         run,
         ports.store,
@@ -936,7 +941,7 @@ where
     C: AsrCancellation,
     T: RetryTimer,
 {
-    let weight = run.transcribe.expected.threads;
+    let weight = run.weight;
     let mut polls = 0_u32;
     let mut this_wait = Duration::ZERO;
     loop {

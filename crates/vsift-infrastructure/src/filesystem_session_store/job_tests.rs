@@ -290,6 +290,7 @@ async fn run(
             observed: resolved.observed,
             now: now()?,
             admission: vsift_domain::AdmissionWait::Immediate,
+            weight: identity.threads,
         },
         RetranscriptionPorts {
             store,
