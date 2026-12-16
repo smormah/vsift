@@ -823,6 +823,7 @@ async fn retranscribe(
             observed: head.generation,
             now,
             admission: vsift_domain::AdmissionWait::Immediate,
+            weight: identity.threads,
         },
         RetranscriptionPorts {
             store,

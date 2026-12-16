@@ -43,7 +43,6 @@ use vsift_domain::{
     AdmissionWait, AsrModelProfile, CheckpointOutcome, ChunkPlan, JobId, MediaSelection, MediaTime,
     OperationId, PlannedChunk, ProviderChunkOutput, RecognitionKey, ReviewedAsrModel,
     RuntimeDependency, SessionId, SessionPhase, TimeRange, TranscriptRevision, plan_chunks,
-    recognizer_threads,
 };
 use vsift_infrastructure::{
     BoundSource, ExecutableResolutionError, ExecutableResolver, FfmpegMedia, FfmpegSpeechAudio,
@@ -441,8 +440,8 @@ impl Engine {
 
         // 2. Resolve and identify everything before anything runs.
         let tools = self.local_asr_media_tools()?;
-        let capacity = request.share.of(self.admission_capacity_hint());
-        let recognizer = self.select_recognizer(capacity)?;
+        let allotment = self.recognizer_allotment(request.share);
+        let recognizer = self.select_recognizer(allotment.threads())?;
         let identity = match &recognizer {
             SelectedRecognizer::Whisper(cli) => cli.recognizer_identity().await,
             SelectedRecognizer::Host(host) => host.recognizer.identity_boxed().await,
@@ -485,9 +484,9 @@ impl Engine {
             }
             other => (other, None),
         };
-        // A recognition reserves its threads of the root (X-07): one that
+        // A recognition reserves its weight of the root (X-07): one that
         // could never fit is refused before any work.
-        admission_fits(&store, identity.threads)?;
+        admission_fits(&store, allotment.weight())?;
 
         // 4. Prove the tools and the recognizer work before touching user media.
         self.ensure_media_tools_verified(&tools).await?;
@@ -585,7 +584,7 @@ impl Engine {
 
         // 7. Recognise from the job's checkpoints and the audio, assemble the
         // complete revision, verify the copy and commit exactly once. Each
-        // attempt reserves the recognizer's threads of the root's capacity
+        // attempt reserves the recognizer's weight of the root's capacity
         // while it recognises (SEC-20, X-07); that reservation also covers
         // the chunk decoding between recognitions, so the decoding adapter
         // takes none of its own.
@@ -616,6 +615,7 @@ impl Engine {
             observed: status.generation(),
             now,
             admission: request.admission,
+            weight: allotment.weight(),
         };
         let mut guard = SourceUnchanged(&bound);
         let selected = match &recognizer {
@@ -785,7 +785,7 @@ impl Engine {
     /// configured model.
     fn select_recognizer(
         &self,
-        capacity: NonZeroU16,
+        threads: NonZeroU16,
     ) -> Result<SelectedRecognizer<'_>, EngineError> {
         if let Some(host) = self.host_asr() {
             return Ok(SelectedRecognizer::Host(host));
@@ -801,25 +801,24 @@ impl Engine {
             (managed.path, executable.retaining(managed.hold))
         };
         Ok(SelectedRecognizer::Whisper(
-            self.whisper_recognizer(executable, &model, capacity)?,
+            self.whisper_recognizer(executable, &model, threads)?,
         ))
     }
 
-    /// whisper.cpp with `model`, the host's isolation and the machine's
-    /// recognizer threads capped by the root's admission `capacity`
-    /// ([`recognizer_threads`]): the count is its admission weight and is
-    /// recorded in every run's provenance, so the same audio recognised on
-    /// a root of smaller capacity is a different run (known limit L-023).
+    /// whisper.cpp with `model`, the host's isolation and `threads`, from
+    /// [`Engine::recognizer_allotment`]: the count is recorded in every run's
+    /// provenance, so the same audio recognised with another count is a
+    /// different run (known limit L-023).
     pub(crate) fn whisper_recognizer(
         &self,
         executable: TrustedExecutable,
         model: &Path,
-        capacity: NonZeroU16,
+        threads: NonZeroU16,
     ) -> Result<WhisperCli, EngineError> {
         WhisperCli::new(
             executable,
             model,
-            recognizer_threads(std::thread::available_parallelism().ok(), capacity),
+            threads,
             self.config().host_isolation.into_infrastructure(),
         )
         .map_err(|_: WhisperError| EngineError::LocalAsrModelUnavailable)

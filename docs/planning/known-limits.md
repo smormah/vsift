@@ -1551,12 +1551,17 @@ Counts: 1 high, 68 medium, 181 low (250 entries), recounted on 2026-12-15 from t
   CPU backend at load time, and backends differ slightly in floating point. Transcripts,
   and therefore content-derived revision ids, can differ between machines. The P07
   checkpoint's whole-file stage fails with `base_q5_1` (F05 "in voice"), so the workflow
-  runs it with `base` only. Since P11 PR 2 the recognizer's thread count is also its
-  admission weight and is capped at min(available parallelism, 8, the root's admission
-  capacity); the count is recorded in the run's provenance, so the same audio
-  recognised on a root of smaller capacity (a desktop root has 4 units) is a different
-  run with a different revision id, and a job interrupted before the upgrade with more
-  threads starts afresh under its new identity instead of continuing.
+  runs it with `base` only. The recognizer's thread count is recorded in the run's
+  provenance and is part of its identity. Since the release after `0.4.1` (Q21) it
+  follows the machine: its logical processors, at most 8, one fewer for a watched
+  (background) run, and capped at a workspace's `--admission-slots` only; the run's
+  admission weight is the count capped at its share of the root. Before, the count was
+  capped at the root's capacity (a desktop root has 4 units). So the same audio
+  recognised on a machine with another processor count, or in the foreground and the
+  background, is a different run with a different revision id. On 76 chunks of real
+  speech, 3 to 6 threads gave identical words and timestamps; token probabilities moved
+  by at most 0.005. A job interrupted before an upgrade that changes its count is
+  refused on resume, with `job cancel` suggested (L-277).
 - **Evidence:** [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md)
   consequences; [P07 ASR record](p07-asr-qualification.md) hosted runners (run
   36198903762).

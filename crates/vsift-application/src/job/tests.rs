@@ -1116,6 +1116,7 @@ impl Harness {
                 observed: resolved.observed,
                 now: NOW,
                 admission: self.admission,
+                weight: self.identity.threads,
             },
             RetranscriptionPorts {
                 store: &self.store,
@@ -1305,6 +1306,7 @@ async fn a_cancel_after_published_parts_seals_a_stopped_revision() -> TestResult
             observed: resolved.observed,
             now: NOW,
             admission: AdmissionWait::Immediate,
+            weight: harness.identity.threads,
         },
         RetranscriptionPorts {
             store: &SlowStore(&harness.store),
@@ -2138,6 +2140,7 @@ impl Harness {
                 observed: resolved.observed,
                 now: NOW,
                 admission,
+                weight: self.identity.threads,
             },
             RetranscriptionPorts {
                 store: &self.store,
@@ -2186,6 +2189,61 @@ async fn a_bounded_admission_wait_polls_until_the_capacity_frees() -> TestResult
             .store
             .with(|shared| shared.admitted_weights.clone())?,
         vec![4; 7]
+    );
+    Ok(())
+}
+
+/// Q21: an attempt reserves the run's admission weight, not its recognizer
+/// threads. A recognition on a desktop root runs the machine's threads (six
+/// on six cores) and reserves at most its share of the root's four units.
+#[tokio::test]
+async fn an_attempt_reserves_the_runs_weight_not_its_threads() -> TestResult {
+    let harness = Harness::new()?;
+    let resolved = harness.resolve(None)?;
+    let weight = NonZeroU16::new(3).ok_or("zero")?;
+    assert_ne!(weight, harness.identity.threads);
+    let never = Flag(Arc::new(AtomicBool::new(false)));
+    let mut guard = CountingGuard::default();
+    let committed = run_retranscription(
+        RetranscriptionRun {
+            spec: &resolved.spec,
+            operation_id: None,
+            transcribe: TranscribeRangeRequest {
+                source_segment: &harness.source,
+                range: resolved.replaced,
+                plan: ChunkPlan::R0,
+                audio_stream: 1,
+                expected: &harness.identity,
+            },
+            source_id: &harness.source_id,
+            requested: None,
+            base: None,
+            observed: resolved.observed,
+            now: NOW,
+            admission: AdmissionWait::Immediate,
+            weight,
+        },
+        RetranscriptionPorts {
+            store: &harness.store,
+            audio: &harness.audio,
+            recognizer: &harness.recognizer,
+            cancellation: &never,
+            timer: &harness.timer,
+            classify,
+            progress: &NoProgress,
+            publication: crate::Publication::AtTheSeal,
+            stopwatch: &crate::StoppedStopwatch,
+            seed: None,
+        },
+        &mut guard,
+    )
+    .await?;
+    assert_eq!(committed.revision.number(), 1);
+    assert_eq!(
+        harness
+            .store
+            .with(|shared| shared.admitted_weights.clone())?,
+        vec![3]
     );
     Ok(())
 }
@@ -3014,6 +3072,7 @@ async fn a_cancel_requested_during_the_run_wins_before_the_commit() -> TestResul
             observed: resolved.observed,
             now: NOW,
             admission: AdmissionWait::Immediate,
+            weight: harness.identity.threads,
         },
         RetranscriptionPorts {
             store: &SlowStore(&harness.store),

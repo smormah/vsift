@@ -37,9 +37,10 @@ use std::time::Duration;
 
 pub use admission::{
     ADMISSION_RETRY_AFTER, AdmissionBudget, AdmissionBudgetError, AdmissionDecision, AdmissionWait,
-    MAX_ADMISSION_WAIT, MAX_RECOGNIZER_THREADS, QUEUED_ADMISSION_POLL, QUEUED_YIELD_POLL,
-    QUEUED_YIELD_WAIT, RecognitionShare, SCREEN_TEXT_THREADS, SINGLE_STAGE_WEIGHT,
-    VISUAL_WINDOW_WEIGHT, leaving_one_free, recognizer_threads, screen_text_threads,
+    CapacityOrigin, MAX_ADMISSION_WAIT, MAX_RECOGNIZER_THREADS, QUEUED_ADMISSION_POLL,
+    QUEUED_YIELD_POLL, QUEUED_YIELD_WAIT, RecognitionShare, RecognizerAllotment,
+    SCREEN_TEXT_THREADS, SINGLE_STAGE_WEIGHT, VISUAL_WINDOW_WEIGHT, leaving_one_free,
+    machine_threads, recognizer_allotment, recognizer_threads, screen_text_threads,
 };
 pub use agent_skill::{
     AgentClient, ReplacePolicy, SKILL_FOLDER_NAME, SKILL_MAIN_FILE, SkillBundle, SkillBundleError,

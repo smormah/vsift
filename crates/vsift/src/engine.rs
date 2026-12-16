@@ -13,7 +13,10 @@ use vsift_application::{
     Clock, IdentifierSource, LocalAsrVerifier, MAX_WINDOWS_PER_EXTENSION, MediaToolVerification,
     MediaToolVerifier, ScreenTextReader, SpeechRecognizer,
 };
-use vsift_domain::{OperationId, SessionId};
+use vsift_domain::{
+    CapacityOrigin, OperationId, RecognitionShare, RecognizerAllotment, SessionId,
+    recognizer_allotment,
+};
 use vsift_infrastructure::{
     DEFAULT_ADMISSION_CAPACITY, FilesystemSessionStore, PROVISIONING_WAIT, RandomIdentifierSource,
     SessionRootProvisioning, SystemClock, UserDependencyConfigStore, open_session_root_within,
@@ -359,15 +362,43 @@ impl Engine {
     /// operation that needs the root still reports its failures in their
     /// documented order.
     pub(crate) fn admission_capacity_hint(&self) -> NonZeroU16 {
+        self.admission_root_hint().0
+    }
+
+    /// The admission capacity of the session root as it stands, as
+    /// [`Self::admission_capacity_hint`], and who set it: a worker workspace's
+    /// operator, or the fixed default of a desktop root (also for a root not
+    /// yet created).
+    fn admission_root_hint(&self) -> (NonZeroU16, CapacityOrigin) {
         let opened = self.session_root_path().ok().and_then(|root| {
             self.open_session_store(&root, SessionRootProvisioning::ExistingOnly)
                 .ok()
                 .flatten()
         });
-        opened
+        let origin = match opened
+            .as_ref()
+            .map(FilesystemSessionStore::workspace_policy)
+        {
+            Some(Some(_)) => CapacityOrigin::OperatorSlots,
+            Some(None) | None => CapacityOrigin::DesktopDefault,
+        };
+        let capacity = opened
             .and_then(|store| NonZeroU16::new(store.admission_capacity()))
             .or_else(|| NonZeroU16::new(DEFAULT_ADMISSION_CAPACITY))
-            .unwrap_or(NonZeroU16::MIN)
+            .unwrap_or(NonZeroU16::MIN);
+        (capacity, origin)
+    }
+
+    /// The threads and admission weight of a whisper.cpp recognition taking
+    /// `share` of the session root as it stands ([`recognizer_allotment`]).
+    pub(crate) fn recognizer_allotment(&self, share: RecognitionShare) -> RecognizerAllotment {
+        let (capacity, origin) = self.admission_root_hint();
+        recognizer_allotment(
+            std::thread::available_parallelism().ok(),
+            capacity,
+            share,
+            origin,
+        )
     }
 
     pub(crate) fn user_configuration(&self) -> Result<UserDependencyConfigStore, EngineError> {
