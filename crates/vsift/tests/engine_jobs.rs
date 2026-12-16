@@ -503,6 +503,7 @@ async fn committed_watched<T: RetryTimer>(
             observed: head.generation,
             now,
             admission: vsift_domain::AdmissionWait::Immediate,
+            weight: identity.threads,
         },
         RetranscriptionPorts {
             store,
@@ -809,6 +810,7 @@ async fn a_frame_during_a_transcription_of_its_session_is_busy_and_names_the_job
             observed: head.generation,
             now,
             admission: vsift_domain::AdmissionWait::Immediate,
+            weight: identity.threads,
         },
         RetranscriptionPorts {
             store: &store,
@@ -835,9 +837,8 @@ async fn a_frame_during_a_transcription_of_its_session_is_busy_and_names_the_job
     let (committed, (frame, candidates, elsewhere)) = tokio::join!(transcription, during);
     committed?;
 
-    for refused in [frame.err(), candidates.err()] {
-        names_the_job(refused, &session, &spec.job_id)?;
-    }
+    names_the_job(frame.err(), &session, &spec.job_id)?;
+    names_the_job(candidates.err(), &session, &spec.job_id)?;
     let elsewhere = elsewhere
         .err()
         .ok_or("another session's frame was admitted during the transcription")?;

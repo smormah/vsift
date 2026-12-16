@@ -866,3 +866,15 @@ rejected ([ADR 0017](0017-local-asr-through-whisper-cpp.md), the 2026-12-15 note
 change, and only a run's last chunk can hold such a segment, so the digest test's sweep gives the same digest.
 A transcription published in part under version 2 (`0.3.0` to `0.4.1`) and resumed by this release is
 sealed as stopped at what it had published, by the rule above. Run the range again to finish it.
+
+## Note, 2026-12-16: D4 leaves one core free as well as one unit (Q21)
+
+D4 stands: a background recognition takes the root's capacity less one unit, so `frame get`, crops and
+audio clips are admitted while it runs. What changes, since the release after `0.4.1`, is how many
+threads it runs. They were its share of the units, three on a desktop root on any machine. They are
+now the machine's threads less one (ADR 0021, note of 2026-12-16): five on six cores, seven on a
+machine of eight or more. The free core is what keeps an evidence call prompt beside it: on LOKI a
+frame extraction took 0.21 to 0.27 s beside five recognizer threads, against 0.16 s idle and up to
+1.2 s beside six, and the sixth thread would have given the recognition 4%. On a machine of two
+threads a background recognition now runs one thread, where it ran two. A background revision is
+still not the same revision as a foreground one (L-154). The text above is kept as written.

@@ -414,6 +414,7 @@ fn run_publishing(
             observed: resolved.observed,
             now: now()?,
             admission: vsift::AdmissionWait::Immediate,
+            weight: identity.threads,
         },
         RetranscriptionPorts {
             store,

@@ -1578,9 +1578,10 @@ answers `done` with the same job; a failed or cancelled one starts again (`resta
 does one left `cancelling` by a runner that died before it finished cancelling; an
 interrupted one is taken up again (`waiting`). The transcript runs as a whole-source
 retranscription job of its own, so its checkpoints, resume and commit are those of
-"P10 recoverable jobs". A watched recognition runs with fewer threads (the root's
-capacity less one), which its provenance records, so its revision is not the same
-revision as a foreground run's (L-154). The transcript's job records that share, so
+"P10 recoverable jobs". A watched recognition takes the root's capacity less one and
+runs one thread fewer than a foreground run (since the release after `0.4.1`; before,
+its threads were the root's capacity less one), which its provenance records, so its
+revision is not the same revision as a foreground run's (L-154). The transcript's job records that share, so
 `job resume` of it, from `job status` streams or `session status`, recognises with the
 same share and continues the same job.
 
@@ -2041,9 +2042,12 @@ that does not fit the session root's filesystem" under `ingest`).
 **Weighted admission (X-07, ADR 0021 section 5a).** Every root (4 units for a desktop
 root) limits the work it runs at once by weight: a visual-candidate window's `FFmpeg`
 pass takes 2 units, a source copy, probe or evidence extraction 1, and a local
-speech-recognition attempt its recognizer threads, which are the machine's
-parallelism capped at 8 and at the root's capacity (the count is in the revision's
-provenance, so a smaller root gives a different revision id, L-023). Work that needs
+speech-recognition attempt its recognizer threads, capped at its share of the root.
+Since the release after `0.4.1` the threads follow the machine: its logical processors,
+at most 8, one fewer for a watched (background) run; only a workspace's
+`--admission-slots` also caps them. Before, they were capped at the root's capacity, so a desktop root of 4 units ran at
+most 4 threads on any machine. The count is in the revision's provenance, so another
+count gives a different revision id with the same words (L-023). Work that needs
 more than the root's whole capacity fails with `RESOURCE_LIMIT` (exit 5) and fixed
 remediation before any tool runs (for example `candidates` on a one-unit workspace).
 Contention is `BUSY` (exit 4) with `retry_after_ms`; interactive commands keep their
@@ -3052,9 +3056,9 @@ hint is a first retry, not a prediction of how long other work runs, which the e
 does not know.
 
 **`BUSY` while a transcription of the same session runs (since `0.2.2`, #370).** A
-recognition reserves its recognizer threads of the root's capacity for its whole run
-(`min(machine threads, 8, capacity)`, "Weighted admission"), which on a desktop root of
-four units and a machine with four threads or more is all of it, so no frame, crop, clip
+recognition reserves its recognizer threads of the root's capacity for its whole run,
+capped at its share ("Weighted admission"), which on a desktop root of four units and a
+machine with four threads or more is all of it for a foreground run, so no frame, crop, clip
 or window of `candidates` analysis of that root is admitted until it ends. Reading a frame
 then would be safe for the data (both hold the session shared, and an evidence commit
 merges onto whatever generation the transcription writes); it is refused because the
