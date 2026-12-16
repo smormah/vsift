@@ -1448,6 +1448,7 @@ fn the_local_asr_record_seed_is_the_encoded_f01_revision() -> TestResult {
             language,
             segments: merged.segments,
             unplaced: merged.unplaced,
+            wordless: merged.wordless,
             warnings,
         },
         splice: None,

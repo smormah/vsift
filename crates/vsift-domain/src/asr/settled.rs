@@ -124,7 +124,20 @@ use super::{
 /// `the_merge_rules_version_names_what_the_merge_makes` holds a digest of the
 /// merge of a fixed sweep of runs and fails when the rules change without it.
 /// Version 2 (#539): a segment that loops on its own words claims no time.
-pub const MERGE_RULES_VERSION: u32 = 2;
+/// Version 3 (story Q19): a chunk's validation keeps a segment that starts
+/// inside the source and ends past its end, cut at the source's end, where it
+/// rejected it. Only a run's final chunk can hold one, so a resume across the
+/// change rarely meets it, but the rule is that any change to what the same
+/// chunks make bumps the version, and a stopped seal is the safe answer.
+/// Version 4 (story Q19, E2a): a segment whose end runs on up to two seconds
+/// past audio that fills the window is kept, cut at the audio's end, where one
+/// second was the allowance.
+/// Version 5 (story Q19, the coverage rule): the merge reports each chunk's
+/// wordless tail ([`crate::audible_tail`]) less what kept segments and unplaced
+/// stretches cover, and a revision never counts it as transcribed. An open
+/// revision published under version 4 counted it as transcribed, so a resume
+/// seals it as stopped rather than extend it under a different coverage.
+pub const MERGE_RULES_VERSION: u32 = 5;
 
 /// The most that a chunk's decoded audio, and so any segment of it, may begin
 /// before the window the chunk planned: five seconds.
@@ -154,6 +167,11 @@ pub struct SettledTranscript {
     /// will report them, unless that merge has to join stretches to stay within
     /// [`crate::MAX_UNPLACED_STRETCHES`].
     pub unplaced: Vec<TimeRange>,
+    /// The wordless stretches ([`crate::MergedTranscript::wordless`]) that end
+    /// before [`Self::settled_until`], as the merge of the whole run will
+    /// report them, unless that merge has to join stretches to stay within
+    /// [`crate::MAX_UNPLACED_STRETCHES`].
+    pub wordless: Vec<TimeRange>,
     /// The seam duplicates the merge of the finished chunks removed: what the
     /// run's warning counts are so far, not a settled figure (the last finished
     /// chunk's seam with the next is not judged yet).
@@ -233,6 +251,7 @@ pub(super) fn settled_merge_within(
             settled_until,
             segments: merged_run.segments,
             unplaced: merged_run.unplaced,
+            wordless: merged_run.wordless,
             warnings: merged_run.warnings,
         };
     };
@@ -280,10 +299,18 @@ pub(super) fn settled_merge_within(
         .into_iter()
         .filter(|stretch| stretch.end() < settled_until)
         .collect();
+    // The same holds for a wordless stretch: a later chunk's segment, which
+    // may start at the reach, can take part of one that ends at the cut.
+    let wordless = merged_run
+        .wordless
+        .into_iter()
+        .filter(|stretch| stretch.end() < settled_until)
+        .collect();
     SettledTranscript {
         settled_until,
         segments,
         unplaced,
+        wordless,
         warnings: merged_run.warnings,
     }
 }

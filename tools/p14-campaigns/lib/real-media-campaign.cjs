@@ -345,6 +345,7 @@ function summariseRevision(answer) {
   if (!revision) return null;
   const asr = revision.local_asr || {};
   const unplaced = asr.unplaced_ranges || [];
+  const wordless = asr.wordless_ranges || [];
   return {
     revision_id: revision.revision_id,
     segment_count: revision.segment_count,
@@ -358,9 +359,18 @@ function summariseRevision(answer) {
     unplaced_us: checks.mergeRanges(unplaced).reduce((total, range) => total + range.to_us - range.from_us, 0),
     // Each range as VSift reports it (times only), so a later review can place every one.
     unplaced: unplaced.map((range) => ({ from_us: range.from_us, to_us: range.to_us })),
+    // Story Q19: where a chunk stopped writing over sound (it may be a pause), times only, so the
+    // wordless-tail threshold can be read against the listened seams.
+    wordless: wordless.map((range) => ({ from_us: range.from_us, to_us: range.to_us })),
     // The recogniser threads VSift gave whisper.cpp for this run (#486).
     threads: Number.isInteger(asr.threads) ? asr.threads : null,
-    warnings: (revision.warnings || []).map((warning) => ({ code: warning.code, count: warning.count === undefined ? null : warning.count })),
+    // first_cue is a local-ASR warning's first chunk (1-based), so a reading can tell which chunk met it.
+    warnings: (revision.warnings || []).map((warning) => ({ code: warning.code, count: warning.count === undefined ? null : warning.count,
+      first_cue: Number.isInteger(warning.first_cue) ? warning.first_cue : null })),
+    // Why each rejected recogniser segment was rejected, and in which chunk (story Q19, #359): as VSift reports it,
+    // under the key `rejection` (a private report keeps it only when it is one of VSift's four kinds). Empty from a
+    // release before the breakdown, which reports the warning's count alone.
+    rejected_segments: (asr.rejected_segments || []).map((entry) => ({ chunk_ordinal: entry.chunk_ordinal, rejection: entry.kind, count: entry.count })),
     status: answer.json.status,
   };
 }
@@ -840,8 +850,12 @@ Native crops of frames of ${item.id}, unscaled, for a person to judge whether sm
 /** The string members a private report may keep: VSift's own codes and enumerations, never content. */
 const PRIVATE_STRING_KEYS = new Set(['id', 'status', 'code', 'basis', 'language', 'step']);
 const PRIVATE_STRING = /^[A-Za-z0-9_ ().:-]{1,80}$/;
-/** String members kept only when they are one of a closed set: a missing run's kind (lostKind in real-media-checks.cjs). */
-const PRIVATE_ENUMS = new Map([['kind', new Set(['loss', 'repetition', 'script'])]]);
+/** String members kept only when they are one of a closed set: a missing run's kind (lostKind in real-media-checks.cjs), and a rejected segment's kind. */
+const PRIVATE_ENUMS = new Map([
+  ['kind', new Set(['loss', 'repetition', 'script'])],
+  // A rejected segment's kind (local_asr.rejected_segments, story Q19).
+  ['rejection', new Set(['empty_range', 'starts_after_audio', 'end_past_bound', 'outside_source'])],
+]);
 
 function measurementsOnly(value, key) {
   if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
@@ -929,6 +943,11 @@ function markdown(run) {
     .filter((item) => item.measurements && item.measurements.transcription && Array.isArray(item.measurements.transcription.unplaced) && item.measurements.transcription.unplaced.length > 0)
     .map((item) => `- ${item.id}: speech not placed in ${item.measurements.transcription.unplaced.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ')}`);
   if (unplacedLines.length > 0) lines.push('', ...unplacedLines);
+  // Story Q19: one short line per item with wordless stretches (no words over sound; may be a pause).
+  const wordlessLines = run.items
+    .filter((item) => item.measurements && item.measurements.transcription && Array.isArray(item.measurements.transcription.wordless) && item.measurements.transcription.wordless.length > 0)
+    .map((item) => `- ${item.id}: no words over sound in ${item.measurements.transcription.wordless.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ')}`);
+  if (wordlessLines.length > 0) lines.push('', ...wordlessLines);
   // #678: one short line per item whose transcript flags suspected repetition, as clock times.
   const repetitionLines = run.items
     .filter((item) => item.measurements && item.measurements.repetition_suspected && item.measurements.repetition_suspected.ranges.length > 0)

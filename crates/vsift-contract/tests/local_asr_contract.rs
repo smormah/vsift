@@ -44,12 +44,12 @@ use vsift_contract::{
 use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
     AsrProviderBuild, AsrRun, AsrRunParts, AttemptFailure, ChunkPlan, ChunkTime, CueText,
-    FailureCode, JobId, JobKind, JobState, LanguageTag, MediaTime, OperationId, PageLimit,
-    PlannedChunk, ProgressStage, ProgressUpdate, ProviderChunkOutput, ProviderOutputError,
-    ProviderSegment, ProviderToken, ProviderTokenKind, PublicationGuarantee, SessionId, Sha256Hex,
-    SourceId, SourceSegment, StorageGeneration, TimeRange, TranscriptRevision,
-    TranscriptRevisionError, TranscriptRevisionId, TranscriptWarningKind, TranscriptWarnings,
-    merge_chunks, plan_chunks, validate_chunk_output,
+    FailureCode, JobId, JobKind, JobState, LanguageTag, MAX_PLANNED_CHUNKS, MediaTime, OperationId,
+    PageLimit, PlannedChunk, ProgressStage, ProgressUpdate, ProviderChunkOutput,
+    ProviderOutputError, ProviderSegment, ProviderToken, ProviderTokenKind, PublicationGuarantee,
+    SegmentRejectionKind, SessionId, Sha256Hex, SourceId, SourceSegment, StorageGeneration,
+    TimeRange, TranscriptRevision, TranscriptRevisionError, TranscriptRevisionId,
+    TranscriptWarningKind, TranscriptWarnings, merge_chunks, plan_chunks, validate_chunk_output,
 };
 
 mod common;
@@ -189,6 +189,7 @@ fn f01_revisions() -> Built<(TranscriptRevision, TranscriptRevision)> {
             language,
             segments: merged.segments,
             unplaced: merged.unplaced,
+            wordless: merged.wordless,
             warnings,
         },
         splice: None,
@@ -215,6 +216,7 @@ fn f01_revisions() -> Built<(TranscriptRevision, TranscriptRevision)> {
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings,
         },
         splice: Some(RevisionSplice {
@@ -1272,6 +1274,7 @@ fn words_that_no_segment_holds() -> Built<ProviderChunkOutput> {
 /// in the one place the count could not, and every schema accepts it. A
 /// rejection that leaves no such stretch is presented as it always was.
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // One run, checked in the revision, the warning, the breakdown and each schema.
 async fn words_that_no_segment_holds_are_listed_and_the_run_stays_complete() -> TestResult {
     let recogniser = StandInRecogniser {
         first: Some(words_that_no_segment_holds()?),
@@ -1293,6 +1296,12 @@ async fn words_that_no_segment_holds_are_listed_and_the_run_stays_complete() -> 
     assert_eq!(
         value["data"]["revision"]["local_asr"]["unplaced_ranges"],
         serde_json::json!([{"from_us": 1_000_000, "to_us": 3_000_000}])
+    );
+    // Story Q19: the rejection is broken down by chunk and kind (a reversed
+    // range is `empty_range`), and the breakdown adds up to the count.
+    assert_eq!(
+        value["data"]["revision"]["local_asr"]["rejected_segments"],
+        serde_json::json!([{"chunk_ordinal": 1, "kind": "empty_range", "count": 1}])
     );
     // The count is as it was, and the warning says what the count cannot.
     assert_eq!(
@@ -1376,11 +1385,219 @@ async fn words_that_no_segment_holds_are_listed_and_the_run_stays_complete() -> 
             .get("unplaced_ranges")
             .is_none()
     );
+    // It is still a rejected segment, so its kind and chunk are recorded.
+    assert_eq!(
+        value["data"]["revision"]["local_asr"]["rejected_segments"],
+        serde_json::json!([{"chunk_ordinal": 1, "kind": "empty_range", "count": 1}])
+    );
     assert_eq!(
         value["warnings"],
         serde_json::json!([
             "Some recognised segments had times outside their audio and were not used."
         ])
+    );
+    Ok(())
+}
+
+// ------------------------------------------------ Story Q19: the recording's end
+
+/// A recording of speech whose last chunk decodes one sample (62.5 µs) past
+/// the recording's end, as a real decode can (sample rounding, an off-grid
+/// timescale, or overlapping audio timestamps, L-141).
+struct OverrunningRecording;
+
+impl SpeechAudioSource for OverrunningRecording {
+    fn speech_pcm(
+        &self,
+        chunk: &PlannedChunk,
+    ) -> impl Future<Output = Result<SpeechPcm, SpeechAudioError>> + Send {
+        let extra = usize::from(chunk.index() == 1);
+        std::future::ready(
+            usize::try_from(chunk.window().duration_micros() / 1_000 * 16)
+                .map_err(|_| SpeechAudioError::ResourceLimit)
+                .map(|count| SpeechPcm {
+                    actual_start: chunk.window().start(),
+                    samples: vec![3_000; count + extra],
+                }),
+        )
+    }
+}
+
+/// A recogniser that answers the first chunk with one segment six seconds in,
+/// and the last with speech up to the recording's end, its last segment
+/// running on a second past the audio, as whisper.cpp's last segment of audio
+/// cut mid-speech does (#274).
+struct EndOfRecordingRecogniser;
+
+impl SpeechRecognizer for EndOfRecordingRecogniser {
+    fn identity(
+        &self,
+    ) -> impl Future<Output = Result<RecognizerIdentity, SpeechRecognitionError>> + Send {
+        std::future::ready(recognizer_identity().map_err(|_| SpeechRecognitionError::Io))
+    }
+
+    fn recognize(
+        &self,
+        chunk: &PlannedChunk,
+        _pcm: &SpeechPcm,
+    ) -> impl Future<Output = Result<ProviderChunkOutput, SpeechRecognitionError>> + Send {
+        let answer = if chunk.index() == 0 {
+            answer_six_seconds_in(chunk)
+        } else {
+            [
+                (0, 5_000, "so that was the plan"),
+                (5_000, 10_000, "and we kept to it"),
+                (10_000, 15_000, "through the whole of the year"),
+                (15_000, 20_000, "until the very end"),
+                (20_000, 31_000, "and these are the last words"),
+            ]
+            .into_iter()
+            .map(|(start, end, words)| answered(start, end, words))
+            .collect::<Built<Vec<ProviderSegment>>>()
+            .map(|segments| ProviderChunkOutput {
+                language: LanguageTag::parse("en").ok(),
+                segments,
+            })
+            .map_err(|_| SpeechRecognitionError::Io)
+        };
+        std::future::ready(answer)
+    }
+}
+
+/// Story Q19 (E1): the last words of a 55 s recording whose last chunk decoded
+/// past the recording's end. Until Q19 the last segment was rejected, because
+/// its end, cut at the audio's end, lay 62.5 µs past the recording, and 45 to
+/// 55 s was listed as words nobody placed. It is now kept, cut at the
+/// recording's end, and presented with `end_us` the recording's end,
+/// `end_trimmed` true and the raw `provider_end_us`; nothing is rejected, so
+/// the revision has neither `unplaced_ranges` nor `rejected_segments`, and a
+/// read of the end is complete.
+#[tokio::test]
+async fn the_last_words_of_a_recording_are_kept_cut_at_its_end() -> TestResult {
+    let source_id = SourceId::from_sha256(&"0123456789abcdef".repeat(4))?;
+    let source = whole_file_source_segment(&source_id, MediaTime::from_micros(55 * SECOND))?;
+    let transcription = transcribe_range(
+        TranscribeRangeRequest {
+            source_segment: &source,
+            range: source.range(),
+            plan: ChunkPlan::R0,
+            audio_stream: 1,
+            expected: &recognizer_identity()?,
+        },
+        &OverrunningRecording,
+        &EndOfRecordingRecogniser,
+        &NotCancelled,
+    )
+    .await
+    .map_err(|failure| format!("the run failed: {failure:?}"))?;
+    let revision = stand_in_revision(&source, 1, transcription, None)?;
+    assert_eq!(revision.unplaced(), []);
+    let last = revision.segments().last().ok_or("no segment")?;
+    assert_eq!(last.range(), range(45 * SECOND, 55 * SECOND)?);
+
+    let summary = serde_json::to_value(TranscriptRevisionData::new(&revision))?;
+    validate("transcript-revision.schema.json", &summary)?;
+    assert!(summary["local_asr"].get("unplaced_ranges").is_none());
+    assert!(summary["local_asr"].get("rejected_segments").is_none());
+    assert_eq!(
+        summary["warnings"],
+        serde_json::json!([{
+            "code": "provider_end_trimmed",
+            "count": 1,
+            "first_cue": 2,
+            "excluded_cues": false,
+        }])
+    );
+
+    let window = range(40 * SECOND, 55 * SECOND)?;
+    let page = page_transcript(
+        &SessionId::parse(SESSION)?,
+        &revision,
+        &TranscriptPageRequest {
+            range: window,
+            limit: PageLimit::DEFAULT,
+            cursor: None,
+        },
+        CURSOR_EXPIRES_US,
+        NOW_US,
+    )?;
+    assert_eq!(page.coverage.untranscribed(), []);
+    let segments: Vec<vsift_domain::TranscriptSegment> =
+        page.segments.into_iter().cloned().collect();
+    let response = serde_json::to_value(OperationResponse::complete(
+        "transcript.get",
+        &TranscriptPageData::new(&TranscriptPresentation {
+            session_id: &SessionId::parse(SESSION)?,
+            revision: &revision,
+            range: window,
+            segments: &segments,
+            next_cursor: None,
+            coverage: &page.coverage,
+            growth: vsift_contract::ReadGrowth::default(),
+            time_anchors: &vsift_domain::TimeAnchors::none(),
+        }),
+    )?)?;
+    assert_eq!(response["status"], "complete");
+    let items = response["data"]["items"].as_array().ok_or("no items")?;
+    let item = items.last().ok_or("no item")?;
+    validate("transcript-segment.schema.json", item)?;
+    assert_eq!(item["end_us"], 55_000_000);
+    assert_eq!(item["alignment"]["end_trimmed"], true);
+    assert_eq!(item["alignment"]["provider_end_us"], 31_000_000);
+    assert_eq!(item["alignment"]["chunk_audio_end_us"], 55_000_062);
+    Ok(())
+}
+
+/// Story Q19 (S6): every rejection kind has exactly one published value in
+/// each schema that lists them, in the domain's order, and the lists are
+/// bounded by the most chunks a run plans times the kinds.
+#[test]
+fn every_rejection_kind_is_published_in_each_schema_that_lists_them() -> TestResult {
+    let identifiers: Vec<&str> = SegmentRejectionKind::ALL
+        .into_iter()
+        .map(SegmentRejectionKind::identifier)
+        .collect();
+    let bound = u64::try_from(MAX_PLANNED_CHUNKS * SegmentRejectionKind::ALL.len())?;
+    let chunks = u64::try_from(MAX_PLANNED_CHUNKS)?;
+    let revision = load("transcript-revision.schema.json")?;
+    let record = load("bundle-transcript-record.schema.json")?;
+    for (schema, list) in [
+        (
+            "transcript-revision",
+            &revision["properties"]["local_asr"]["properties"]["rejected_segments"],
+        ),
+        (
+            "bundle-transcript-record",
+            &record["$defs"]["v2"]["properties"]["rejected_segments"],
+        ),
+    ] {
+        let listed: Vec<&str> = list["items"]["properties"]["kind"]["enum"]
+            .as_array()
+            .ok_or("no kind enum")?
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert_eq!(listed, identifiers, "{schema}");
+        assert_eq!(list["maxItems"], bound, "{schema}");
+        assert_eq!(
+            list["items"]["properties"]["chunk_ordinal"]["maximum"], chunks,
+            "{schema}"
+        );
+    }
+    // A summary with an unpublished kind is refused.
+    let mut value = load("examples/transcript-retranscribe.unplaced.json")?;
+    validate(
+        "transcript-revision.schema.json",
+        &value["data"]["revision"],
+    )?;
+    value["data"]["revision"]["local_asr"]["rejected_segments"][0]["kind"] =
+        Value::from("too_quiet");
+    assert!(
+        validate(
+            "transcript-revision.schema.json",
+            &value["data"]["revision"]
+        )
+        .is_err()
     );
     Ok(())
 }
@@ -2078,9 +2295,19 @@ async fn a_read_over_a_gap_is_partial_and_names_the_gap() -> TestResult {
             coverage["untranscribed_ranges"],
             serde_json::json!([{"from_us": 30_000_000, "to_us": 55_000_000}])
         );
+        // The first chunk wrote nothing after 5.26 s over its audible stand-in
+        // audio, up to where the second window starts: its wordless tail (story
+        // Q19). The overlap after it is the second chunk's to hear.
         assert_eq!(
             coverage["transcribed_ranges"],
-            serde_json::json!([{"from_us": 0, "to_us": 30_000_000}])
+            serde_json::json!([
+                {"from_us": 0, "to_us": 5_260_000},
+                {"from_us": 25_000_000, "to_us": 30_000_000},
+            ])
+        );
+        assert_eq!(
+            coverage["wordless_ranges"],
+            serde_json::json!([{"from_us": 5_260_000, "to_us": 25_000_000}])
         );
     }
     validate("transcript-get-data.schema.json", &full["data"])?;
@@ -2215,12 +2442,18 @@ async fn a_read_over_words_that_no_segment_holds_is_partial_and_names_the_stretc
             coverage["untranscribed_ranges"],
             serde_json::json!([{"from_us": 1_000_000, "to_us": 3_000_000}])
         );
+        // After its last words, at 3.5 s, the chunk wrote nothing over its
+        // audible stand-in audio: its wordless tail (story Q19).
         assert_eq!(
             coverage["transcribed_ranges"],
             serde_json::json!([
                 {"from_us": 0, "to_us": 1_000_000},
-                {"from_us": 3_000_000, "to_us": 10_000_000},
+                {"from_us": 3_000_000, "to_us": 3_500_000},
             ])
+        );
+        assert_eq!(
+            coverage["wordless_ranges"],
+            serde_json::json!([{"from_us": 3_500_000, "to_us": 10_000_000}])
         );
         // What was kept is read, on both sides of the stretch; the revision
         // block, which both views keep, lists where the rejected words may lie.
@@ -2439,6 +2672,7 @@ fn a_stretch_an_earlier_run_could_not_read_stays_a_gap_through_a_later_run() -> 
                 language: None,
                 segments: Vec::new(),
                 unplaced: Vec::new(),
+                wordless: Vec::new(),
                 warnings: TranscriptWarnings::default(),
             },
             splice: Some(RevisionSplice {
@@ -2561,6 +2795,7 @@ fn revision_by_chunk_outcome_and_unplaced(
             language: None,
             segments: Vec::new(),
             unplaced,
+            wordless: Vec::new(),
             warnings: TranscriptWarnings::default(),
         },
         splice: None,
@@ -2818,6 +3053,7 @@ fn transcription_over(
         language,
         segments: merge_chunks(&[segments]).segments,
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         warnings,
     })
 }

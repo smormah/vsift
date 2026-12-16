@@ -133,6 +133,7 @@ fn recognised() -> Built<ChunkCheckpoint> {
                 }],
             },
             dropped_loop: Vec::new(),
+            audible_tail: Vec::new(),
         },
     ))
 }

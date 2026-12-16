@@ -29,16 +29,18 @@ use std::{
 
 use crate::{
     Confidence, ConfidenceOrigin, CueText, LanguageTag, MAX_UNPLACED_STRETCHES, MediaTime,
-    ProviderEndTrim, SourceSegment, SourceSegmentId, TimeRange, TranscriptRevisionError,
-    TranscriptWarningKind, TranscriptWarnings,
+    ProviderEndTrim, SegmentRejectionKind, SourceSegment, SourceSegmentId, TimeRange,
+    TranscriptRevisionError, TranscriptWarningKind, TranscriptWarnings,
     spans::{Span, SpanSet, join_nearest, merged, overlaps_any, span, subtract, to_ranges},
 };
 
 mod loop_retry;
 mod settled;
+mod wordless_tail;
 
 pub use loop_retry::{ChunkLoops, LoopRetryVerdict};
 pub use settled::{MAX_EARLY_AUDIO_MICROS, MERGE_RULES_VERSION, SettledTranscript, settled_merge};
+pub use wordless_tail::{WORDLESS_TAIL_MIN_MICROS, audible_tail};
 
 /// Sample rate of the speech PCM contract: mono signed 16-bit at 16 kHz.
 pub const SPEECH_SAMPLE_RATE: u32 = 16_000;
@@ -50,14 +52,43 @@ pub const MAX_PLANNED_CHUNKS: usize = 1_024;
 /// verification (`setup check`), which compares a fixture's segment with the
 /// recorded speech span.
 ///
-/// For a chunk's provider end it is only part of the bound that
-/// [`validate_chunk_output`] applies: the padded window of
-/// [`MAX_CHUNK_WINDOW_MICROS`], or this much past audio that fills it, whichever
-/// is later. Until P14 PR 7 (#274) a second past the decoded audio was the whole
-/// bound, and a range cut mid-speech failed because whisper.cpp's segment ends
-/// are predicted timestamp tokens, quantised coarsely on a small model, and are
-/// not limited by the audio's length. A 5 s cut ended its last segment at 7 s.
+/// It was once the bound on a chunk's provider end too. Until P14 PR 7 (#274) a
+/// second past the decoded audio was the whole bound, and a range cut
+/// mid-speech failed because whisper.cpp's segment ends are predicted
+/// timestamp tokens, quantised coarsely on a small model, and are not limited
+/// by the audio's length (a 5 s cut ended its last segment at 7 s); from then
+/// until story Q19 it was the allowance past audio that fills the window. Since
+/// story Q19 that allowance is [`PROVIDER_RUN_ON_ALLOWANCE_MICROS`], and this
+/// value bounds only the verification.
 pub const PROVIDER_END_TOLERANCE_MICROS: u64 = 1_000_000;
+/// How far past a chunk's decoded audio a segment's end may run and still be
+/// cut at the audio's end when that audio (nearly) fills the recogniser's
+/// window: two seconds (story Q19, E2a). The bound that
+/// [`validate_chunk_output`] applies is the padded window of
+/// [`MAX_CHUNK_WINDOW_MICROS`] from the chunk's start, or this much past the
+/// audio, whichever is later.
+///
+/// When a chunk's audio is cut while speech goes on (at a seam, or at the end
+/// of a recording), whisper.cpp closes the last words with an end timestamp
+/// that runs on past the audio. The synthetic tail probe (P1, `P07 local ASR`
+/// run 49646066922) measured such run-ons of 1.26 to 1.36 s past a 29.6 s final
+/// chunk under `base` and `small`, which the earlier allowance of one second
+/// rejected, and L-130 records run-ons of 1 to 2 s on `base_q5_1`. A pass that
+/// writes no timestamp at all ends 30 s after its own start, far beyond this,
+/// and stays rejected: keeping it could turn a listed gap into unlisted text.
+/// A kept segment is still cut at the audio's end, so the allowance never
+/// claims time past the audio.
+///
+/// **Why it differs from [`PROVIDER_END_TOLERANCE_MICROS`] (one second).** The
+/// two bound different errors. That one is the `setup check` verification's
+/// slack between a fixture's known speech and the segment that should hold it:
+/// wider slack would let a recogniser that misplaces text pass the check. This
+/// one is how far a predicted end may run past audio cut mid-speech before the
+/// segment, and the real words in it, are thrown away: too little loses them,
+/// and the cut at the audio's end keeps a longer allowance from claiming time.
+/// The two were one value until story Q19, when the measured run-on outgrew the
+/// verification's slack.
+pub const PROVIDER_RUN_ON_ALLOWANCE_MICROS: u64 = 2_000_000;
 /// Most provider segments accepted for one chunk.
 pub const MAX_PROVIDER_SEGMENTS: usize = 256;
 /// Most provider tokens accepted for one segment.
@@ -1342,6 +1373,7 @@ pub struct ValidatedChunk {
     language: Option<LanguageTag>,
     segments: Vec<AsrSegmentDraft>,
     unplaced: Vec<TimeRange>,
+    wordless: Option<TimeRange>,
     warnings: TranscriptWarnings,
 }
 
@@ -1416,6 +1448,45 @@ impl ValidatedChunk {
         &self.warnings
     }
 
+    /// The chunk's wordless tail (story Q19), once recorded by
+    /// [`Self::with_wordless_tail`]; `None` until then and for a chunk whose
+    /// words run to the end of the part only it hears, or whose audio there is
+    /// silent.
+    #[must_use]
+    pub const fn wordless(&self) -> Option<TimeRange> {
+        self.wordless
+    }
+
+    /// This answer with its wordless tail recorded: of `audible`, the
+    /// audible parts after its last words ([`audible_tail`], judged from the
+    /// chunk's audio when it was recognised, or read from its stored
+    /// checkpoint, because a resumed run does not decode the audio again), the
+    /// part that only this chunk hears in this run, where `next` is the run's
+    /// next planned chunk (`None` for its last), when it is longer than
+    /// [`WORDLESS_TAIL_MIN_MICROS`].
+    ///
+    /// The tail is cut to the chunk's window and `source`, by the limits a
+    /// stored revision accepts (`unplaced_limits`, the definition the record
+    /// check uses), because it may come from a stored checkpoint; one with
+    /// nothing left is dropped.
+    #[must_use]
+    pub fn with_wordless_tail(
+        mut self,
+        audible: &[TimeRange],
+        next: Option<&PlannedChunk>,
+        source: TimeRange,
+    ) -> Self {
+        self.wordless = wordless_tail::heard_alone(audible, next).and_then(|tail| {
+            let limits = unplaced_limits(self.chunk.window(), source)?;
+            TimeRange::new(
+                tail.start().max(limits.start()),
+                tail.end().min(limits.end()),
+            )
+            .ok()
+        });
+        self
+    }
+
     /// Splits the chunk into its merge input and its warnings.
     #[must_use]
     pub fn into_parts(self) -> (ChunkSegments, Option<LanguageTag>, TranscriptWarnings) {
@@ -1424,6 +1495,7 @@ impl ValidatedChunk {
                 chunk: self.chunk,
                 segments: self.segments,
                 unplaced: self.unplaced,
+                wordless: self.wordless,
             },
             self.language,
             self.warnings,
@@ -1438,12 +1510,12 @@ impl ValidatedChunk {
 /// audio (#274), but they stay inside the padded window it works in, so the
 /// bound is the window ([`MAX_CHUNK_WINDOW_MICROS`], 30 s): an end beyond it is
 /// not a timestamp of this audio at all and the segment is rejected. The bound
-/// is never below [`PROVIDER_END_TOLERANCE_MICROS`] past the audio, which is
-/// what 0.1.0 applied to every chunk, so a stored revision that 0.1.0 accepted
-/// (a full window with an end a few hundred milliseconds past it) is still
-/// valid here.
+/// is never below [`PROVIDER_RUN_ON_ALLOWANCE_MICROS`] past the audio (two
+/// seconds since story Q19; one second, the figure 0.1.0 applied to every
+/// chunk, before it). The bound only widens, so every revision an earlier
+/// release stored is still valid here.
 const fn provider_end_limit(decoded: u64) -> u64 {
-    let tolerated = decoded.saturating_add(PROVIDER_END_TOLERANCE_MICROS);
+    let tolerated = decoded.saturating_add(PROVIDER_RUN_ON_ALLOWANCE_MICROS);
     if tolerated > MAX_CHUNK_WINDOW_MICROS {
         tolerated
     } else {
@@ -1451,42 +1523,89 @@ const fn provider_end_limit(decoded: u64) -> u64 {
     }
 }
 
-/// Places one provider segment's chunk-relative times on the source timeline.
+/// Places one provider segment's chunk-relative times on the source timeline,
+/// for the stored-revision check ([`crate::transcript`]): the range that
+/// [`place_asr_segment`] gives, or `None` when it rejects the segment or when
+/// the stored trim flag `trimmed` is not the one it derives.
 ///
-/// This is the single conversion for local ASR, used both when output is
-/// validated and when a stored revision is rebuilt. It returns `None` for any
-/// range the trim policy does not allow.
+/// This and [`validate_chunk_output`] share one rule, so a segment a run kept
+/// is a segment its stored revision accepts, and the stored check needs the
+/// same `source` the run had: since story Q19 a segment that runs past the
+/// source's end is kept, cut there.
 pub(crate) fn asr_source_range(
     audio: TimeRange,
+    source: TimeRange,
     provider_start: ChunkTime,
     provider_end: ChunkTime,
     trimmed: ProviderEndTrim,
 ) -> Option<TimeRange> {
+    place_asr_segment(audio, source, provider_start, provider_end)
+        .ok()
+        .filter(|(_, derived)| *derived == trimmed)
+        .map(|(range, _)| range)
+}
+
+/// The single placement of a local-ASR segment on the source timeline: its
+/// range and whether its end was cut at the audio's end, or why it cannot be
+/// placed.
+///
+/// - A range that is empty or reversed, or that starts at or after the end of
+///   the decoded `audio`, is rejected. Those are faults of the recogniser's
+///   answer whatever the source is.
+/// - An end past the audio is cut at the audio's end, up to the bound of
+///   [`provider_end_limit`] (the recogniser's end timestamps are predicted and
+///   run on past audio cut mid-speech, #274); an end beyond it rejects the
+///   segment.
+/// - A segment that starts before the source's start, or at or after its end,
+///   is rejected: no part of it is a time of the video.
+/// - **A segment that starts inside the source and ends past the source's end
+///   is kept, its end cut at the source's end (story Q19, E1).** The decoded
+///   audio of a chunk can run past the source's end: its sample count is
+///   rounded to whole 62.5 µs samples, a container's timescale can lie off
+///   that grid, and audio whose timestamps overlap decoded 32 ms more than
+///   its window (L-141). Until Q19 such a segment, typically the recording's
+///   last words, was rejected over a few microseconds and its stretch listed
+///   as words nobody placed. The cut end is the source's end, not evidence of
+///   where speech stopped, as the audio-end cut is not (L-130). The trim flag
+///   still says only whether the end was cut at the audio's end; a segment cut
+///   at the source's end is recognisable by its end, which is the source's.
+pub(crate) fn place_asr_segment(
+    audio: TimeRange,
+    source: TimeRange,
+    provider_start: ChunkTime,
+    provider_end: ChunkTime,
+) -> Result<(TimeRange, ProviderEndTrim), SegmentRejectionKind> {
     let decoded = audio.duration_micros();
     let (start, end) = (provider_start.as_micros(), provider_end.as_micros());
-    if end <= start || start >= decoded {
-        return None;
+    if end <= start {
+        return Err(SegmentRejectionKind::EmptyRange);
     }
-    let source_start = audio.start().as_micros().checked_add(start)?;
-    let source_end = match trimmed {
-        ProviderEndTrim::Unchanged if end <= decoded => {
-            audio.start().as_micros().checked_add(end)?
-        }
+    if start >= decoded {
+        return Err(SegmentRejectionKind::StartsAfterAudio);
+    }
+    let (audio_end, trim) = if end <= decoded {
+        (end, ProviderEndTrim::Unchanged)
+    } else if end <= provider_end_limit(decoded) {
         // The segment starts inside the audio (checked above), so its end is
         // cut at the audio end however far past it the provider put it, up to
         // the bound of `provider_end_limit`.
-        ProviderEndTrim::TrimmedToAudioEnd
-            if end > decoded && end <= provider_end_limit(decoded) =>
-        {
-            audio.end().as_micros()
-        }
-        ProviderEndTrim::Unchanged | ProviderEndTrim::TrimmedToAudioEnd => return None,
+        (decoded, ProviderEndTrim::TrimmedToAudioEnd)
+    } else {
+        return Err(SegmentRejectionKind::EndPastBound);
     };
+    let outside = SegmentRejectionKind::OutsideSource;
+    let first = audio.start().as_micros();
+    let source_start = first.checked_add(start).ok_or(outside)?;
+    let source_end = first.checked_add(audio_end).ok_or(outside)?;
+    if source_start < source.start().as_micros() || source_start >= source.end().as_micros() {
+        return Err(outside);
+    }
     TimeRange::new(
         MediaTime::from_micros(source_start),
-        MediaTime::from_micros(source_end),
+        MediaTime::from_micros(source_end.min(source.end().as_micros())),
     )
-    .ok()
+    .map(|range| (range, trim))
+    .map_err(|_| outside)
 }
 
 /// Validates one chunk's provider output against its decoded audio (T-05/T-06).
@@ -1494,7 +1613,11 @@ pub(crate) fn asr_source_range(
 /// Structural faults fail the whole chunk: out-of-order segments, a token
 /// probability that is not a finite number in `[0, 1]`, or oversized output.
 /// A segment whose range is empty or reversed, starts at or after the decoded
-/// audio end, or would leave `source`, is rejected and counted. The chunk
+/// audio end, or starts outside `source`, is rejected and counted, with its
+/// kind and its chunk ([`SegmentRejectionKind`],
+/// [`TranscriptWarnings::rejected_segments`], story Q19); one that starts
+/// inside `source` and ends past its end is kept, cut at the source's end
+/// (`place_asr_segment` says why). The chunk
 /// fails when **every** text segment is rejected, or, with at least
 /// [`MIN_SEGMENTS_FOR_REJECTION_RATIO`] text segments, when more than a quarter
 /// are, because the provider evidently did not describe this audio. With fewer
@@ -1509,8 +1632,9 @@ pub(crate) fn asr_source_range(
 /// (whisper.cpp ended a 5 s cut's last segment at 7 s, #274), so an end past
 /// the audio says nothing about the audio's content, and the cut end is the
 /// audio's end, not evidence that speech continued there. An end beyond that
-/// window (or, for audio that fills it, more than a second past the audio, the
-/// bound 0.1.0 applied) is not a time of this audio and rejects the segment.
+/// window (or, for audio that fills it, more than two seconds past the audio,
+/// [`PROVIDER_RUN_ON_ALLOWANCE_MICROS`]; one second until story Q19) is not a
+/// time of this audio and rejects the segment.
 /// Whole-segment non-speech markers and empty segments are removed and
 /// counted; an empty *text* is a marker, not a rejection, and never counts
 /// towards the share. Confidence is the mean probability of text tokens,
@@ -1544,8 +1668,12 @@ pub fn validate_chunk_output(
             return Err(ProviderOutputError::InvalidTokenProbability);
         }
     }
-    let decoded = audio.duration_micros();
     let (mut considered, mut rejected, mut trimmed, mut markers) = (0_u32, 0_u32, 0_u32, 0_u32);
+    // Rejections are recorded one by one, with their kind (story Q19), so the
+    // warnings are begun before the loop; the rejection count is the first
+    // warning, as it always was.
+    let mut warnings = TranscriptWarnings::default();
+    let ordinal = chunk.ordinal();
     let mut segments = Vec::with_capacity(output.segments.len());
     let mut unplaced = Vec::new();
     // The start of each segment in provider order, markers and rejected ones
@@ -1566,20 +1694,18 @@ pub fn validate_chunk_output(
             continue;
         };
         considered = considered.saturating_add(1);
-        let trim = if segment.end.as_micros() > decoded {
-            ProviderEndTrim::TrimmedToAudioEnd
-        } else {
-            ProviderEndTrim::Unchanged
-        };
-        let Some(range) = asr_source_range(audio, segment.start, segment.end, trim)
-            .filter(|range| range.start() >= source.start() && range.end() <= source.end())
-        else {
-            rejected = rejected.saturating_add(1);
-            unplaced.extend(
-                limits.and_then(|limits| unplaced_stretch(audio, limits, &text, &starts, position)),
-            );
-            continue;
-        };
+        let (range, trim) =
+            match place_asr_segment(audio, source, segment.start, segment.end) {
+                Ok(placed) => placed,
+                Err(kind) => {
+                    rejected = rejected.saturating_add(1);
+                    warnings.record_rejection(kind, ordinal);
+                    unplaced.extend(limits.and_then(|limits| {
+                        unplaced_stretch(audio, limits, &text, &starts, position)
+                    }));
+                    continue;
+                }
+            };
         if trim == ProviderEndTrim::TrimmedToAudioEnd {
             trimmed = trimmed.saturating_add(1);
         }
@@ -1595,13 +1721,6 @@ pub fn validate_chunk_output(
     if rejections_make_chunk_unusable(considered, rejected) {
         return Err(ProviderOutputError::TooManyRejectedSegments);
     }
-    let mut warnings = TranscriptWarnings::default();
-    let ordinal = chunk.ordinal();
-    warnings.add(
-        TranscriptWarningKind::ProviderSegmentsRejected,
-        rejected,
-        ordinal,
-    );
     warnings.add(TranscriptWarningKind::ProviderEndTrimmed, trimmed, ordinal);
     warnings.add(
         TranscriptWarningKind::NonSpeechMarkersRemoved,
@@ -1614,6 +1733,7 @@ pub fn validate_chunk_output(
         language: output.language,
         segments,
         unplaced,
+        wordless: None,
         warnings,
     })
 }
@@ -1898,6 +2018,13 @@ pub struct ChunkSegments {
     /// reports what is left, if it is longer than the tolerance
     /// ([`SEAM_COVERAGE_TOLERANCE_MICROS`]), as [`MergedTranscript::unplaced`].
     pub unplaced: Vec<TimeRange>,
+    /// The chunk's wordless tail (story Q19, [`audible_tail`]): the stretch
+    /// after its last written words, in the part only it hears, where its
+    /// audio is not silent and it wrote nothing. [`merge_chunks`] takes out
+    /// what kept segments and unplaced stretches cover and reports what is
+    /// left, if it is longer than [`SEAM_COVERAGE_TOLERANCE_MICROS`], as
+    /// [`MergedTranscript::wordless`].
+    pub wordless: Option<TimeRange>,
 }
 
 /// One segment kept by [`merge_chunks`], with the chunk that produced it.
@@ -1925,6 +2052,14 @@ pub struct MergedTranscript {
     /// beyond that). Empty for a run whose rejected segments and dropped loops
     /// (if any) left nothing the kept segments do not cover.
     pub unplaced: Vec<TimeRange>,
+    /// The parts of the run where a chunk wrote no words over audio that is
+    /// not silent, in start order and merged (story Q19): the chunks'
+    /// wordless tails ([`ChunkSegments::wordless`]) less what kept segments
+    /// and [`Self::unplaced`] cover, where longer than
+    /// [`SEAM_COVERAGE_TOLERANCE_MICROS`]; at most
+    /// [`crate::MAX_UNPLACED_STRETCHES`] (the nearest are joined beyond that).
+    /// It may be a pause; it is never counted as transcribed.
+    pub wordless: Vec<TimeRange>,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -2070,6 +2205,7 @@ fn assemble(chunks: &[ChunkSegments], kept: BTreeSet<(usize, usize)>) -> MergedT
     );
     let warnings = remove_seam_duplicates(&mut ordered, chunks, &union);
     let unplaced = uncovered_unplaced_stretches(chunks, &ordered);
+    let wordless = uncovered_wordless_stretches(chunks, &ordered, &unplaced);
     MergedTranscript {
         segments: ordered
             .into_iter()
@@ -2080,6 +2216,7 @@ fn assemble(chunks: &[ChunkSegments], kept: BTreeSet<(usize, usize)>) -> MergedT
             .collect(),
         warnings,
         unplaced,
+        wordless,
     }
 }
 
@@ -2209,6 +2346,36 @@ fn uncovered_unplaced_stretches(
         chunks
             .iter()
             .flat_map(|chunk| chunk.unplaced.iter().copied().map(span))
+            .collect(),
+    );
+    let stretches: Vec<Span> = candidates
+        .into_iter()
+        .flat_map(|candidate| covered.gaps_within(candidate))
+        .filter(|&(start, end)| end - start > SEAM_COVERAGE_TOLERANCE_MICROS)
+        .collect();
+    to_ranges(&join_nearest(stretches, MAX_UNPLACED_STRETCHES, None))
+}
+
+/// [`MergedTranscript::wordless`]: the chunks' wordless tails less what the
+/// kept segments and the reported unplaced stretches cover, where longer than
+/// [`SEAM_COVERAGE_TOLERANCE_MICROS`]. Unplaced words are known lost and are
+/// reported as such, so a wordless stretch never repeats them.
+fn uncovered_wordless_stretches(
+    chunks: &[ChunkSegments],
+    kept: &[(usize, AsrSegmentDraft)],
+    unplaced: &[TimeRange],
+) -> Vec<TimeRange> {
+    let mut covered = SpanSet::default();
+    for (_, segment) in kept {
+        covered.insert(span(segment.range));
+    }
+    for stretch in unplaced {
+        covered.insert(span(*stretch));
+    }
+    let candidates = merged(
+        chunks
+            .iter()
+            .filter_map(|chunk| chunk.wordless.map(span))
             .collect(),
     );
     let stretches: Vec<Span> = candidates

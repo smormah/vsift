@@ -180,6 +180,7 @@ fn heard(source: &SourceSegment, covered: TimeRange, words: &str) -> Built<AsrTr
         segments: merged.segments,
         warnings,
         unplaced: merged.unplaced,
+        wordless: merged.wordless,
     })
 }
 

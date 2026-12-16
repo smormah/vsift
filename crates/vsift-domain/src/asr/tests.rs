@@ -34,6 +34,8 @@ use crate::{
 mod bounded_cut;
 mod loop_retry;
 mod settled;
+mod source_end;
+mod wordless_tail;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Built<T> = Result<T, Box<dyn std::error::Error>>;
@@ -116,6 +118,7 @@ fn empty(chunk_index: u32, window: (u64, u64)) -> Built<ChunkSegments> {
         chunk: chunk(chunk_index, window.0, window.1)?,
         segments: Vec::new(),
         unplaced: Vec::new(),
+        wordless: None,
     })
 }
 
@@ -435,15 +438,15 @@ fn an_end_beyond_the_padded_window_rejects_the_segment() -> TestResult {
     Ok(())
 }
 
-/// The bound never falls below the second past the audio that 0.1.0 applied to
-/// every chunk, so a chunk that fills the window keeps a segment ending up to a
-/// second past it, and a revision stored by 0.1.0 still rebuilds.
+/// A chunk that fills the window keeps a segment ending up to two seconds past
+/// it (story Q19, E2a; one second, the figure 0.1.0 applied to every chunk,
+/// before it), so a revision stored by 0.1.0 or since still rebuilds.
 #[test]
-fn a_chunk_filling_the_window_keeps_the_second_of_slack_it_always_had() -> TestResult {
+fn a_chunk_filling_the_window_keeps_two_seconds_of_run_on() -> TestResult {
     let planned = chunk(0, 0, 30 * SECOND)?;
     let audio = range(0, 30 * SECOND)?;
     let source = range(0, 60 * SECOND)?;
-    for end_ms in [30_100, 30_900, 31_000] {
+    for end_ms in [30_100, 31_000, 31_001, 31_360, 32_000] {
         let segments = vec![provider_segment(29_000, end_ms, "runs a little on")?];
         let validated = validate_chunk_output(&planned, audio, source, output(segments))?;
         let [only] = validated.segments() else {
@@ -452,7 +455,7 @@ fn a_chunk_filling_the_window_keeps_the_second_of_slack_it_always_had() -> TestR
         assert_eq!(only.range().end().as_micros(), 30 * SECOND, "{end_ms}");
         assert_eq!(only.trimmed(), ProviderEndTrim::TrimmedToAudioEnd);
     }
-    let beyond = vec![provider_segment(29_000, 31_001, "a millisecond too far")?];
+    let beyond = vec![provider_segment(29_000, 32_001, "a millisecond too far")?];
     assert_eq!(
         validate_chunk_output(&planned, audio, source, output(beyond)),
         Err(ProviderOutputError::TooManyRejectedSegments)
@@ -874,7 +877,9 @@ fn chunks_with_too_many_rejected_segments_fail() -> TestResult {
         validate_chunk_output(&planned, audio, source, output(all_wrong)),
         Err(ProviderOutputError::TooManyRejectedSegments)
     );
-    // A segment beyond the source is rejected even inside the decoded audio.
+    // A segment that starts beyond the source is rejected even inside the
+    // decoded audio; one that starts inside it and crosses its end is kept,
+    // cut at the source's end (story Q19, E1; until then it was rejected too).
     let short_source = range(0, 5 * SECOND)?;
     let beyond = vec![
         provider_segment(0, 1_000, "one")?,
@@ -882,9 +887,22 @@ fn chunks_with_too_many_rejected_segments_fail() -> TestResult {
         provider_segment(2_000, 3_000, "three")?,
         provider_segment(3_000, 4_000, "four")?,
         provider_segment(4_500, 5_500, "crosses the source end")?,
+        provider_segment(5_000, 5_500, "starts at the source end")?,
     ];
     let validated = validate_chunk_output(&planned, audio, short_source, output(beyond))?;
-    assert_eq!(validated.segments().len(), 4);
+    assert_eq!(validated.segments().len(), 5);
+    assert_eq!(
+        validated.segments()[4].range(),
+        range(4_500_000, 5 * SECOND)?
+    );
+    assert_eq!(
+        validated.segments()[4].trimmed(),
+        ProviderEndTrim::Unchanged
+    );
+    assert_eq!(
+        validated.segments()[4].provider_end().as_micros(),
+        5_500_000
+    );
     Ok(())
 }
 
@@ -2155,6 +2173,7 @@ fn parts_listing(
         inherited: Vec::new(),
         carried_untranscribed: Vec::new(),
         unplaced: unplaced.to_vec(),
+        wordless: Vec::new(),
         language: None,
         segments: Vec::new(),
         warnings: TranscriptWarnings::default(),
@@ -3171,6 +3190,7 @@ fn previous_merge_as_transcript(chunks: &[ChunkSegments]) -> super::MergedTransc
         segments: before.segments,
         warnings: before.warnings,
         unplaced: Vec::new(),
+        wordless: Vec::new(),
     }
 }
 
@@ -3519,18 +3539,22 @@ fn a_stretch_never_leaves_the_source() -> TestResult {
         unplaced_in(window, 30_000, (5 * SECOND, 600 * SECOND), &starts_late)?,
         [(5_000, 8_000)]
     );
-    // And a range that ends past the source, though it starts inside it, is
-    // rejected and keeps its stretch.
+    // A range that ends past the source and starts inside it is kept since
+    // story Q19 (E1), cut at the source's end, so it leaves no stretch (until
+    // then it was rejected and left 2 to 6 s); one that starts at the source's
+    // end is still rejected, and its stretch would lie wholly outside the source,
+    // so there is none.
     let ends_past = [
         (0, 500, "kept one"),
         (600, 1_100, "kept two"),
         (1_200, 1_700, "kept three"),
         (2_000, 12_000, "runs past the source"),
         (6_000, 7_000, "kept four"),
+        (10_000, 11_000, "starts at the source end"),
     ];
     assert_eq!(
         unplaced_in(window, 30_000, (0, 10 * SECOND), &ends_past)?,
-        [(2_000, 6_000)]
+        []
     );
     Ok(())
 }
@@ -3795,6 +3819,7 @@ fn asr_revision_over(
         inherited: Vec::new(),
         carried_untranscribed: Vec::new(),
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         language: None,
         segments,
         warnings: TranscriptWarnings::default(),
@@ -3988,15 +4013,16 @@ fn spliced_revisions_check_carried_segments_against_their_origin() -> TestResult
 
 /// #274: a stored segment is checked with the same rule that made it. An end
 /// past the audio is valid when it is marked as cut at the audio's end and lies
-/// inside the sanity bound (the padded 30 s window, or a second past the audio
-/// where that is later: every end 0.1.0 accepted is still valid); an end beyond
+/// inside the sanity bound (the padded 30 s window, or two seconds past the
+/// audio where that is later, since story Q19: every end 0.1.0 or a later
+/// release accepted is still valid); an end beyond
 /// the bound, an unmarked overrun, a cut mark on an end inside the audio and a
 /// start at or after the audio's end stay refused.
 #[test]
 fn a_stored_segment_ending_past_its_audio_is_valid_only_when_marked_cut() -> TestResult {
     // Chunk 1 decoded from 25.75 s to 55 s (29.25 s of audio): the bound is
-    // 30.25 s, a second past the audio, because the window is shorter.
-    for end in [29_300_000, 30 * SECOND, 30_250_000] {
+    // 31.25 s, two seconds past the audio, because the window is shorter.
+    for end in [29_300_000, 30 * SECOND, 30_250_000, 30_250_001, 31_250_000] {
         let ran_on = asr_segment(
             1,
             range(54 * SECOND, 55 * SECOND)?,
@@ -4007,7 +4033,7 @@ fn a_stored_segment_ending_past_its_audio_is_valid_only_when_marked_cut() -> Tes
         )?;
         TranscriptRevision::new(asr_revision(vec![ran_on])?)?;
     }
-    for end in [30_250_001, 33 * SECOND, 59 * SECOND] {
+    for end in [31_250_001, 33 * SECOND, 59 * SECOND] {
         let beyond = asr_segment(
             1,
             range(54 * SECOND, 55 * SECOND)?,

@@ -25,7 +25,7 @@ use vsift_domain::{
     ProviderChunkOutput, ProviderOutputError, RecognitionKey, SegmentOrigin, SessionId, SourceId,
     SourceSegment, TimeRange, TranscriptProvenance, TranscriptRevision, TranscriptRevisionError,
     TranscriptRevisionId, TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentParts,
-    TranscriptWarningKind, TranscriptWarnings, ValidatedChunk, decoded_audio_range,
+    TranscriptWarningKind, TranscriptWarnings, ValidatedChunk, audible_tail, decoded_audio_range,
     is_below_recognition_floor, is_silent_pcm, merge_chunks, plan_chunks, settled_merge,
     unusable_chunks_end_the_run, validate_chunk_output,
 };
@@ -446,6 +446,11 @@ pub struct AsrTranscription {
     /// recorded on the revision, so that a search does not count the audio there
     /// as transcribed.
     pub unplaced: Vec<TimeRange>,
+    /// The stretches where a chunk wrote no words over audio that is not
+    /// silent (story Q19), as [`vsift_domain::MergedTranscript::wordless`]
+    /// found them; recorded on the revision, so that a search does not count
+    /// them as transcribed.
+    pub wordless: Vec<TimeRange>,
     /// Rejections, trims, removed markers, silent chunks, unusable chunks and
     /// seam duplicates.
     pub warnings: TranscriptWarnings,
@@ -740,6 +745,7 @@ impl RunSoFar<'_> {
                 language: agreed_language(self.gathered.languages.clone()),
                 segments: settled.segments,
                 unplaced: settled.unplaced,
+                wordless: settled.wordless,
                 warnings,
             },
             settled.settled_until,
@@ -884,6 +890,10 @@ enum ChunkResult {
     },
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Each chunk's order (reuse, recognise, identity check, checkpoint, publish, verdict) is the run's contract; keep it in one place"
+)]
 async fn run_chunks<A, R, C, K>(
     request: TranscribeRangeRequest<'_>,
     scope: Option<CheckpointScope<'_, K>>,
@@ -899,6 +909,7 @@ where
     K: ChunkCheckpoints,
 {
     let bounds = request.source_segment.range();
+    let overlap = request.plan.overlap_us();
     let chunks = plan_run(&request)?;
     ensure_identity(recognizer, request.expected).await?;
     let total = u64::try_from(chunks.len()).ok();
@@ -923,22 +934,33 @@ where
     // Only a run whose every finished chunk is kept in a checkpoint may
     // publish (ADR 0033): see [`RunSoFar::all_checkpointed`].
     let mut all_checkpointed = scope.is_some();
-    for chunk in chunks.iter().cloned() {
+    for (position, chunk) in chunks.iter().cloned().enumerate() {
         let at_chunk = failure_at(chunk.index());
         ready_for_chunk(scope.as_ref(), cancellation, completed)
             .await
             .map_err(at_chunk)?;
+        // It ends the part only this chunk hears: its wordless tail's (Q19).
+        let next = chunks.get(position.saturating_add(1));
         let reused = scope
             .as_ref()
-            .and_then(|scope| reuse_checkpoint(scope, &chunk, bounds, &mut usage));
+            .and_then(|scope| reuse_checkpoint(scope, &chunk, next, bounds, &mut usage));
         let fresh = reused.is_none();
         let result = if let Some((result, outcome)) = reused {
             keep_answer(scope.as_ref(), &chunk, &outcome);
             result
         } else {
-            let (result, checkpoint) = fresh_chunk(&chunk, bounds, audio, recognizer, cancellation)
-                .await
-                .map_err(at_chunk)?;
+            // Boxed so the run's own future, held by every caller, stays small.
+            let (result, checkpoint) = Box::pin(fresh_chunk(
+                &chunk,
+                next,
+                overlap,
+                bounds,
+                audio,
+                recognizer,
+                cancellation,
+            ))
+            .await
+            .map_err(at_chunk)?;
             // The recognizer's identity is read again after every chunk it
             // answered and before that answer is kept (#361): a checkpoint is
             // stored under the recognition key only when the model and the
@@ -1008,6 +1030,7 @@ where
             language: agreed_language(gathered.languages),
             segments: merged.segments,
             unplaced: merged.unplaced,
+            wordless: merged.wordless,
             warnings,
         },
         usage,
@@ -1094,11 +1117,12 @@ fn micros(duration: Duration) -> u64 {
 fn reuse_checkpoint<K: ChunkCheckpoints>(
     scope: &CheckpointScope<'_, K>,
     chunk: &PlannedChunk,
+    next: Option<&PlannedChunk>,
     bounds: TimeRange,
     usage: &mut CheckpointUse,
 ) -> Option<(ChunkResult, CheckpointOutcome)> {
     let checkpoint = match scope.checkpoints.load(chunk.index()) {
-        CheckpointRead::Absent => return seeded_answer(scope, chunk, bounds, usage),
+        CheckpointRead::Absent => return seeded_answer(scope, chunk, next, bounds, usage),
         CheckpointRead::Unusable => {
             usage.discarded = usage.discarded.saturating_add(1);
             return None;
@@ -1107,7 +1131,7 @@ fn reuse_checkpoint<K: ChunkCheckpoints>(
     };
     let result = if checkpoint.belongs_to(scope.key, chunk) {
         let outcome = checkpoint.into_outcome();
-        stored_result(chunk, bounds, outcome.clone()).map(|result| (result, outcome))
+        stored_result(chunk, next, bounds, outcome.clone()).map(|result| (result, outcome))
     } else {
         None
     };
@@ -1160,12 +1184,13 @@ fn keep_answer<K>(
 fn seeded_answer<K: ChunkCheckpoints>(
     scope: &CheckpointScope<'_, K>,
     chunk: &PlannedChunk,
+    next: Option<&PlannedChunk>,
     bounds: TimeRange,
     usage: &mut CheckpointUse,
 ) -> Option<(ChunkResult, CheckpointOutcome)> {
     let port = scope.seed?;
     let outcome = port.seed.find(port.key, chunk.window())?;
-    let result = stored_result(chunk, bounds, outcome.clone())?;
+    let result = stored_result(chunk, next, bounds, outcome.clone())?;
     // Best effort, as every checkpoint: a resume recognises it again if not.
     let _ = scope.checkpoints.store(&ChunkCheckpoint::new(
         scope.key.clone(),
@@ -1180,6 +1205,7 @@ fn seeded_answer<K: ChunkCheckpoints>(
 /// not use (see [`reuse_checkpoint`]).
 fn stored_result(
     chunk: &PlannedChunk,
+    next: Option<&PlannedChunk>,
     bounds: TimeRange,
     outcome: CheckpointOutcome,
 ) -> Option<ChunkResult> {
@@ -1200,16 +1226,21 @@ fn stored_result(
         // again, never taken for the chunk's verdict. The verdict of an
         // answer that was refused has a kind of its own, below (#353).
         // A dropped loop's gap is recorded again, so a resumed run keeps the
-        // gap the first run recorded (#678).
+        // gap the first run recorded (#678), and so is the wordless tail
+        // judged from the audio, which a resumed run does not decode again
+        // (story Q19).
         CheckpointOutcome::Recognised {
             audio,
             output,
             dropped_loop,
+            audible_tail,
         } => validate_chunk_output(chunk, audio, bounds, output)
             .ok()
             .map(|validated| ChunkResult::Transcribed {
                 audio,
-                validated: validated.with_dropped_loop(&dropped_loop, bounds),
+                validated: validated
+                    .with_dropped_loop(&dropped_loop, bounds)
+                    .with_wordless_tail(&audible_tail, next, bounds),
             }),
         CheckpointOutcome::Unusable { audio, error } => {
             Some(ChunkResult::Unusable { audio, error })
@@ -1226,6 +1257,8 @@ fn stored_result(
 /// (#332; [`vsift_domain::MIN_RECOGNITION_MICROS`] says why).
 async fn fresh_chunk<A, R, C>(
     chunk: &PlannedChunk,
+    next: Option<&PlannedChunk>,
+    overlap_us: u64,
     bounds: TimeRange,
     audio: &A,
     recognizer: &R,
@@ -1306,15 +1339,19 @@ where
         raw,
     ))
     .await?;
+    // Judged on the answer the chunk keeps, from the audio it was given; kept
+    // with the checkpoint, since a resumed run does not decode it again.
+    let audible = audible_tail(&kept.validated, overlap_us, pcm.actual_start, &pcm.samples);
     Ok((
         ChunkResult::Transcribed {
             audio: decoded,
-            validated: kept.validated,
+            validated: kept.validated.with_wordless_tail(&audible, next, bounds),
         },
         CheckpointOutcome::Recognised {
             audio: decoded,
             output: kept.raw,
             dropped_loop: kept.dropped_loop,
+            audible_tail: audible,
         },
     ))
 }
@@ -1594,6 +1631,7 @@ const fn empty_chunk(chunk: PlannedChunk) -> vsift_domain::ChunkSegments {
         chunk,
         segments: Vec::new(),
         unplaced: Vec::new(),
+        wordless: None,
     }
 }
 
@@ -1788,6 +1826,9 @@ pub fn build_open_asr_revision(
     parts
         .unplaced
         .retain(|stretch| stretch.end() <= published_until);
+    parts
+        .wordless
+        .retain(|stretch| stretch.end() <= published_until);
     TranscriptRevision::new_open(parts, published_until).map_err(TranscriptBuildError::Invalid)
 }
 
@@ -1882,6 +1923,7 @@ pub fn build_stopped_asr_revision(
             inherited,
             carried_untranscribed,
             unplaced: open.unplaced().to_vec(),
+            wordless: open.wordless().to_vec(),
             language: open.language().cloned(),
             segments,
             warnings: open.warnings().clone(),
@@ -1989,6 +2031,7 @@ fn assemble_asr_revision(
         inherited,
         carried_untranscribed,
         unplaced: transcription.unplaced,
+        wordless: transcription.wordless,
         language: transcription.language,
         segments,
         warnings,

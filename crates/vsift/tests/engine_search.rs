@@ -301,6 +301,7 @@ fn revision_with_a_gap(session_id: &SessionId, source_id: &SourceId) -> Built<Tr
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings: TranscriptWarnings::default(),
         },
         splice: None,

@@ -284,11 +284,11 @@ pub use vsift_domain::{
 pub use vsift_domain::{
     AlignmentOrigin, CarriedFrom, Confidence, ConfidenceOrigin, CueMarkup, CueSource, CueText,
     CueTiming, CursorError, InheritedRevision, LanguageTag, MediaTime, ProviderEndTrim,
-    SegmentOrigin, SidecarIdentity, SourceSegment, SourceSegmentId, SourceSegmentState,
-    SpeakerLabel, TimeRange, TranscriptFormat, TranscriptImportError, TranscriptOffset,
-    TranscriptProvenance, TranscriptRejection, TranscriptRevision, TranscriptRevisionId,
-    TranscriptSegment, TranscriptSegmentId, TranscriptWarning, TranscriptWarningKind,
-    TranscriptWarnings,
+    SegmentOrigin, SegmentRejectionCount, SegmentRejectionKind, SidecarIdentity, SourceSegment,
+    SourceSegmentId, SourceSegmentState, SpeakerLabel, TimeRange, TranscriptFormat,
+    TranscriptImportError, TranscriptOffset, TranscriptProvenance, TranscriptRejection,
+    TranscriptRevision, TranscriptRevisionId, TranscriptSegment, TranscriptSegmentId,
+    TranscriptWarning, TranscriptWarningKind, TranscriptWarnings,
 };
 /// Time-anchoring values that appear in this API (ADR 0029).
 pub use vsift_domain::{

@@ -136,20 +136,28 @@ fn heard(
     covered: TimeRange,
     output: ProviderChunkOutput,
 ) -> Built<AsrTranscription> {
-    let run = run(
-        source,
-        covered,
-        AsrChunkOutcome::Transcribed { audio: covered },
-    )?;
+    heard_over(source, covered, covered, output)
+}
+
+/// [`heard`] with the chunk's audio decoded over `audio`, which may run a
+/// little past `covered` as a real decode can (L-141).
+fn heard_over(
+    source: &SourceSegment,
+    covered: TimeRange,
+    audio: TimeRange,
+    output: ProviderChunkOutput,
+) -> Built<AsrTranscription> {
+    let run = run(source, covered, AsrChunkOutcome::Transcribed { audio })?;
     let chunk = run.chunks().first().ok_or("no chunk")?.chunk().clone();
     let (segments, language, warnings) =
-        validate_chunk_output(&chunk, covered, source.range(), output)?.into_parts();
+        validate_chunk_output(&chunk, audio, source.range(), output)?.into_parts();
     let merged = merge_chunks(&[segments]);
     Ok(AsrTranscription {
         run,
         language,
         segments: merged.segments,
         unplaced: merged.unplaced,
+        wordless: merged.wordless,
         warnings,
     })
 }
@@ -198,6 +206,7 @@ fn f01_revisions() -> Built<(TranscriptRevision, TranscriptRevision)> {
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings,
         },
         splice: Some(RevisionSplice {
@@ -281,6 +290,7 @@ fn a_profile_run_round_trips(
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings: TranscriptWarnings::default(),
         },
         splice: None,
@@ -339,6 +349,7 @@ fn each_decoding_profile_round_trips_and_an_unknown_one_is_damage() -> TestResul
                 language: None,
                 segments: Vec::new(),
                 unplaced: Vec::new(),
+                wordless: Vec::new(),
                 warnings,
             },
             splice: None,
@@ -413,6 +424,7 @@ fn an_unusable_chunk_round_trips_and_conforms_to_the_record_schema() -> TestResu
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings,
         },
         splice: None,
@@ -479,6 +491,7 @@ fn text_kept_in_an_unreadable_part_round_trips_and_is_checked_on_reading() -> Te
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings,
         },
         splice: Some(RevisionSplice {
@@ -543,6 +556,7 @@ fn what_an_earlier_revision_left_untranscribed_is_recorded_and_checked_on_readin
                 language: None,
                 segments: Vec::new(),
                 unplaced: Vec::new(),
+                wordless: Vec::new(),
                 warnings: TranscriptWarnings::default(),
             },
             splice: Some(RevisionSplice {
@@ -674,14 +688,20 @@ fn words_that_no_segment_holds_are_recorded() -> TestResult {
         value["unplaced_ranges"],
         serde_json::json!([{"start_us": 1_000_000, "end_us": 3_000_000}])
     );
+    // Story Q19: the rejection is recorded with its kind and chunk.
+    assert_eq!(
+        value["rejected_segments"],
+        serde_json::json!([{"chunk_ordinal": 1, "kind": "empty_range", "count": 1}])
+    );
     assert!(conforms_to_record_schema(&value)?);
     assert_eq!(decode_transcript_record(&encoded)?, revision);
     // A revision whose run left nothing of the kind is written without the
-    // member, byte for byte as before.
+    // members, byte for byte as before.
     let (first, second) = f01_revisions()?;
     for plain in [&first, &second] {
         let before: serde_json::Value = serde_json::from_slice(&encode_transcript_record(plain)?)?;
         assert!(before.get("unplaced_ranges").is_none());
+        assert!(before.get("rejected_segments").is_none());
     }
     // The record is committed as a fuzz seed.
     let committed = repository(
@@ -774,6 +794,137 @@ fn what_a_record_lists_as_unplaced_is_checked_on_reading() -> TestResult {
         decode_transcript_record(&serde_json::to_vec(&import)?),
         Err(SessionStorageError::IntegrityFailure)
     );
+    Ok(())
+}
+
+/// Story Q19 (S6): a record's breakdown of rejected segments is checked on
+/// reading. Its counts add up to the `provider_segments_rejected` warning's,
+/// it is in chunk and kind order, it names a chunk of the record's own run that
+/// was transcribed, and its kinds are the published ones. A record written
+/// before the member existed, with the count alone, still reads.
+#[test]
+fn a_records_breakdown_of_rejections_is_checked_on_reading() -> TestResult {
+    let revision = revision_with_words_that_no_segment_holds()?;
+    let value: serde_json::Value = serde_json::from_slice(&encode_transcript_record(&revision)?)?;
+    let entry = |chunk: u64, kind: &str, count: u64| serde_json::json!({"chunk_ordinal": chunk, "kind": kind, "count": count});
+    for (label, listed) in [
+        (
+            "more than the count",
+            serde_json::json!([entry(1, "empty_range", 2)]),
+        ),
+        (
+            "two entries for one count",
+            serde_json::json!([entry(1, "empty_range", 1), entry(1, "end_past_bound", 1)]),
+        ),
+        (
+            "a chunk the run has not",
+            serde_json::json!([entry(2, "empty_range", 1)]),
+        ),
+        ("no chunk", serde_json::json!([entry(0, "empty_range", 1)])),
+        (
+            "no segment",
+            serde_json::json!([entry(1, "empty_range", 0)]),
+        ),
+        (
+            "an unknown kind",
+            serde_json::json!([entry(1, "too_quiet", 1)]),
+        ),
+    ] {
+        let mut changed = value.clone();
+        changed["rejected_segments"] = listed;
+        assert_eq!(
+            decode_transcript_record(&serde_json::to_vec(&changed)?),
+            Err(SessionStorageError::IntegrityFailure),
+            "{label}"
+        );
+    }
+    // Out of order, with a count to match.
+    let mut reordered = value.clone();
+    reordered["warnings"][0]["count"] = serde_json::json!(2);
+    reordered["rejected_segments"] =
+        serde_json::json!([entry(1, "end_past_bound", 1), entry(1, "empty_range", 1)]);
+    assert_eq!(
+        decode_transcript_record(&serde_json::to_vec(&reordered)?),
+        Err(SessionStorageError::IntegrityFailure)
+    );
+    // Written before the breakdown existed: the count alone reads.
+    let mut older = value.clone();
+    older
+        .as_object_mut()
+        .ok_or("not an object")?
+        .remove("rejected_segments");
+    let read = decode_transcript_record(&serde_json::to_vec(&older)?)?;
+    assert_eq!(read.warnings().rejected_segments(), []);
+    assert_eq!(read.unplaced(), revision.unplaced());
+    // An empty list says nothing: the schema refuses it, the decoder reads it
+    // as no breakdown, as for `unplaced_ranges`.
+    let mut empty = value.clone();
+    empty["rejected_segments"] = serde_json::json!([]);
+    assert!(!conforms_to_record_schema(&empty)?);
+    assert_eq!(
+        decode_transcript_record(&serde_json::to_vec(&empty)?)?
+            .warnings()
+            .rejected_segments(),
+        []
+    );
+    Ok(())
+}
+
+/// Story Q19 (E1): the F01 clip of 6 s whose chunk decoded 9 µs more than the
+/// clip, and whose last segment ran on past the audio. The segment is kept, cut
+/// at the clip's end, not rejected; its record round trips, conforms to the
+/// schema, and a record that moves its end anywhere else is refused.
+#[test]
+fn a_segment_cut_at_the_source_end_round_trips_and_nothing_else_does() -> TestResult {
+    let session = SessionId::parse(EXAMPLE_SESSION)?;
+    let source_id = SourceId::parse(F01_SPEECH_SOURCE)?;
+    let source = whole_file_source_segment(&source_id, MediaTime::from_micros(6 * SECOND))?;
+    let word = |from_ms: u64, to_ms: u64, words: &str| -> Built<ProviderSegment> {
+        Ok(ProviderSegment {
+            start: ChunkTime::from_millis(from_ms).ok_or("time")?,
+            end: ChunkTime::from_millis(to_ms).ok_or("time")?,
+            text: Some(CueText::new(words.to_owned(), words.to_owned())?),
+            tokens: Vec::new(),
+        })
+    };
+    let output = ProviderChunkOutput {
+        language: LanguageTag::parse("en").ok(),
+        segments: vec![
+            word(600, 900, "the build is healthy")?,
+            word(3_000, 6_500, "and these are the last words")?,
+        ],
+    };
+    let revision = build_asr_revision(AsrRevisionRequest {
+        session_id: &session,
+        source_id: &source_id,
+        source_segment: &source,
+        number: NonZeroU32::MIN,
+        transcription: heard_over(&source, source.range(), range(0, 6 * SECOND + 9)?, output)?,
+        splice: None,
+    })?;
+    assert_eq!(revision.segments().len(), 2);
+    assert_eq!(revision.unplaced(), []);
+    let encoded = encode_transcript_record(&revision)?;
+    let value: serde_json::Value = serde_json::from_slice(&encoded)?;
+    assert!(conforms_to_record_schema(&value)?);
+    assert_eq!(value["segments"][1]["start_us"], 3_000_000);
+    assert_eq!(value["segments"][1]["end_us"], 6_000_000);
+    assert_eq!(value["segments"][1]["provider_end_us"], 6_500_000);
+    assert_eq!(value["segments"][1]["end_trim"], "trimmed_to_audio_end");
+    assert!(value.get("rejected_segments").is_none());
+    assert_eq!(decode_transcript_record(&encoded)?, revision);
+    for (label, end) in [
+        ("the audio's end", 6_000_009_u64),
+        ("short of the clip's end", 5_999_999),
+    ] {
+        let mut moved = value.clone();
+        moved["segments"][1]["end_us"] = serde_json::json!(end);
+        assert_eq!(
+            decode_transcript_record(&serde_json::to_vec(&moved)?),
+            Err(SessionStorageError::IntegrityFailure),
+            "{label}"
+        );
+    }
     Ok(())
 }
 

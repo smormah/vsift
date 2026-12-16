@@ -296,6 +296,7 @@ fn heard(source: &SourceSegment, covered: TimeRange, words: &str) -> Built<AsrTr
         language,
         segments: merged.segments,
         unplaced: merged.unplaced,
+        wordless: merged.wordless,
         warnings,
     })
 }
@@ -835,6 +836,7 @@ fn unusable_second_chunk(
             language,
             segments: merge_chunks(&[segments]).segments,
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings,
         },
         splice: None,

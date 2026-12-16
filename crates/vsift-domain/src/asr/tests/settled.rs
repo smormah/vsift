@@ -446,7 +446,7 @@ fn merge_rules_digest() -> Built<u64> {
             feed(segment.segment.text().text().as_bytes());
             feed(&[0]);
         }
-        for stretch in &merged.unplaced {
+        for stretch in merged.unplaced.iter().chain(&merged.wordless) {
             feed(&stretch.start().as_micros().to_le_bytes());
             feed(&stretch.end().as_micros().to_le_bytes());
         }
@@ -463,11 +463,20 @@ fn merge_rules_digest() -> Built<u64> {
 /// would not have settled.
 #[test]
 fn the_merge_rules_version_names_what_the_merge_makes() -> TestResult {
-    const VERSION_2_DIGEST: u64 = 9_263_716_986_213_698_812;
-    assert_eq!(crate::asr::MERGE_RULES_VERSION, 2);
+    // Version 3 (story Q19) changed the validation of a chunk's output, not
+    // the merge: a segment cut at the source's end is kept. No layout of the
+    // sweep runs past its source, so the digest is version 2's. Version 4
+    // (story Q19, E2a) let a closed tail run on two seconds past the audio
+    // instead of one, again in the validation, not the merge: the sweep's
+    // merge comes out the same, so the digest stays. Version 5 (story Q19,
+    // the coverage rule) reports chunks' wordless tails, which the digest now
+    // takes in; the sweep's chunks carry none (a tail is judged from audio,
+    // which the sweep has not), so the digest stays again.
+    const VERSION_5_DIGEST: u64 = 9_263_716_986_213_698_812;
+    assert_eq!(crate::asr::MERGE_RULES_VERSION, 5);
     assert_eq!(
         merge_rules_digest()?,
-        VERSION_2_DIGEST,
+        VERSION_5_DIGEST,
         "the merge rules changed: bump MERGE_RULES_VERSION and record the new digest"
     );
     Ok(())

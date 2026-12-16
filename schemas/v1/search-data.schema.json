@@ -110,7 +110,7 @@
       ]
     },
     "transcript_coverage": {
-      "description": "What a transcript covers of the range a command was asked about: the searched range of a search, or, since 0.2.1, the requested range of a transcript get, by one rule. A word said in an untranscribed range cannot be found by a search and is not shown by a read: an empty page there is a gap, never evidence of silence.",
+      "description": "What a transcript covers of the range a command was asked about: the searched range of a search, or, since 0.2.1, the requested range of a transcript get, by one rule. A word said in an untranscribed range cannot be found by a search and is not shown by a read: an empty page there is a gap, never evidence of silence. Since the release after 0.4.1 (story Q19), transcribed_ranges, untranscribed_ranges and wordless_ranges split searched_range exactly, never overlapping (no_speech_ranges lies inside transcribed_ranges). A client that judges what was not transcribed from untranscribed_ranges alone also needs wordless_ranges: before that release those stretches were listed as transcribed.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -147,6 +147,11 @@
         "ranges_truncated": {
           "description": "True when a range list held more than 100 ranges and only its first 100, in start order, are listed.",
           "type": "boolean"
+        },
+        "wordless_ranges": {
+          "description": "Since the release after 0.4.1 (story Q19, the coverage rule): parts of the range where locally recognised audio is not silent and no words were written over it: a chunk of the run stopped writing words before the end of the part of the recording that only it heard, by more than one second. It may be a pause, so this is not a gap and the answer stays complete when it is the only kind present; words known to be lost are in untranscribed_ranges. A word said here cannot be found by a search. Merged, clipped to the range and cut at 100 like the other lists; never overlapping transcribed_ranges or untranscribed_ranges. Absent when there is no such part, and never present for a supplied transcript.",
+          "allOf": [{ "$ref": "#/$defs/ranges" }],
+          "minItems": 1
         },
         "pending_ranges": {
           "description": "Since 0.3.0 (ADR 0033): the part of untranscribed_ranges that an open revision will still publish; absent when nothing is pending. A word said there cannot be found yet; that does not mean none was said.",

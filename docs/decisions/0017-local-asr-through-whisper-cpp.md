@@ -1227,3 +1227,166 @@ The order of 2026-12-03 stands: a model registered with `setup configure-model` 
 - **One rule, in the application crate** (`SpeechModelInUse::resolve`): the tier the model comes from (`registered`, `managed_small`, `managed_base`), and whether a registration hides the installed larger model. A registration of the `small` profile itself is the larger model in use; any other registration, `small_q5_1` included, hides it. The engine feeds the rule from the same lookups a transcription uses (`ManagedLookup::model_tier`, or beside a registration only whether the larger model verifies; the registration as `read_model` gives it), so what `setup` says cannot drift from what runs.
 - **`setup check`** names the model in use on a `Speech model:` line and in `local_asr.model.source`; **`setup install`** and the setup door's unattended result say so when the larger model they installed or found current is hidden. Both name the registered file by its name only, never its folder, rendered by the contract as untrusted text (control characters as U+FFFD, hidden characters as `<U+XXXX>`, then at most 255 characters, so JSON and text show the same value), and give one step that an existing command supports: register a small model file in its place with `setup configure-model --file`. No command removes a registration (L-263); adding one is a decision for the maintainer, not taken here.
 - **Not changed:** the order of the tiers, an existing registration (never removed or replaced without being asked), and the `Setup complete` verdict, which is about whether speech recognition works, not which model it uses.
+
+## 2026-12-15 note: a segment cut at the video's end is kept, and every rejection records why (story Q19, E1 and S6)
+
+Amends the rule that rejects a segment "outside the source" (section 3, and the note of 2026-10-04's list of
+rejections) for a segment that starts inside the video; the bound of the 2026-10-04 note, the merge, the chunk plan and
+the decoding profile do not change. It is the first change of story Q19; a longer allowance for a closed tail (E2a), the
+coverage rule for a wordless tail and any re-hearing are later changes, each with its own note; until then a tail
+rejected by the bound or for an empty range is lost, and listed ([L-300](../planning/known-limits.md#l-300)).
+
+**What was seen.** On the maintainer's re-run of `0.4.0` with `small` (15 Dec), the last 2.4 s of a recording's speech
+were missing; VSift listed the stretch in `unplaced_ranges`, so the recogniser wrote words there and VSift rejected the
+segment that held them. The step-1 diagnosis (planner's handoff, 15 Dec) found from the code that three checks can
+reject such a tail and that VSift could not tell which: the count `provider_segments_rejected` carried no kind. One of
+the three is a fault of VSift, not of the recogniser's answer: **a segment whose end, cut at the audio's end, lay past
+the video's end by even a microsecond was rejected.** The decoded audio of a recording's last chunk can run past the
+video: the sample count is rounded to whole 62.5 µs samples, a container's timescale (600 or 90,000 per second) lies off
+that grid, and audio whose timestamps overlap decoded 32 ms more than its window (L-141). Which of the three caused the
+maintainer's loss is not known; the probe below and the record S6 adds will say.
+
+**The decisions** (the planner's rulings of 2026-12-15, Q19 items 3 and 8):
+
+1. **E1, option (a): the source goes to the one placement rule.** `place_asr_segment` (`crates/vsift-domain/src/asr.rs`)
+   places a segment from its audio, **the source segment's range** and its provider times. A segment that starts inside
+   the video and whose end (as reported, or cut at the audio's end) lies past the video's end is kept with its end at the
+   video's end. A segment that starts before the video's start or at or after its end is rejected, as before. The stored
+   revision's check (`validate_segment_origin`, `crates/vsift-domain/src/transcript.rs`) calls the same rule with the
+   revision's source segment, so a segment a run kept is one its stored revision accepts, and a stored end anywhere else
+   is `AlignmentMismatch`. The trim flag is not widened: `ProviderEndTrim` (and `end_trimmed`) still says only whether
+   the end was cut at the audio's end, and the cut at the video's end is recognisable by its end. Option (b), a third
+   trim value, would change the stored and the public value lists for something the end already says; option (c),
+   clamping a chunk's decoded audio to the video, would redefine `audio` from what was decoded. The cut end is the
+   video's end, not evidence of where speech stopped, as for the audio's end (L-130).
+2. **S6: every rejected segment is recorded with its kind and its chunk.** `TranscriptWarnings` keeps, beside the
+   count, a breakdown by chunk ordinal and `SegmentRejectionKind` (`empty_range`, `starts_after_audio`, `end_past_bound`,
+   `outside_source`, the first that applies in that order), as counts per chunk and kind: bounded by the run's chunks and
+   the four kinds whatever a recogniser answers, and still saying the kind and chunk of every rejection.
+   `record_rejection` adds to both, so they agree by construction; a stored breakdown must be in order, add up to the
+   count, and name only transcribed chunks of the revision's own run. It is presented as `local_asr.rejected_segments` and
+   stored as the record member `rejected_segments`, each written only when there is any. An unusable chunk is not broken
+   down: its rejections are not counted as segments either (`provider_chunks_rejected` counts the chunk).
+3. **`MERGE_RULES_VERSION` goes to 3.** Its rule is that any change to what the merge or a chunk's validation makes of
+   the same chunks bumps it. Only a run's last chunk can hold a segment cut at the video's end, so the merge digest of
+   the test sweep does not move; an open revision written under version 2 and resumed under 3 is sealed as stopped, the
+   safe answer.
+
+**What does not change.** The audio-end cut and its bound, every other rejection, the unplaced stretch of a rejected
+segment, the merge rules, the decoding profile (`r0-v2`), the warning codes and their counts, and every revision that
+holds neither a cut at the video's end nor a breakdown, which is stored and presented byte for byte as before. A
+checkpoint holds the recogniser's raw answer, so a job resumed by this version places its segments by this rule.
+
+**Rolling back.** A release before this one recomputes a segment cut at the video's end as ending at the audio's end
+and reads its revision as damaged (`INTEGRITY_FAILURE`), and it reads the record member `rejected_segments` as damage;
+such a release reads newest first, so a session whose newest revision holds either cannot be read there
+([L-044](../planning/known-limits.md#l-044)). Since every rejected segment is now recorded, most real runs write the
+member. Start a new session in the older release.
+
+**Evidence, and what is not proven.**
+- Domain tests (`asr::tests::source_end`) reproduce each path with synthetic segment times: E-c at 9 µs and 32 ms over
+  the video's end (kept, cut at its end, accepted by the stored check, and nothing else accepted); E-d(i) a closed tail
+  2.2 s past a full chunk and a 29.6 s final chunk, E-d(ii) a pass with no timestamp, E-e an empty range and E-f a start
+  in the padding (each still rejected, recorded with its kind and chunk, and its stretch listed); a start before the
+  video; the order of the kinds; the breakdown's totals and order; and the revision check of the breakdown.
+- The contract test `the_last_words_of_a_recording_are_kept_cut_at_its_end` runs the application over a 55 s stand-in
+  whose last chunk decodes one sample past the end: the last segment is kept, presented with `end_us` the video's end,
+  and the read of the end is complete. `every_rejection_kind_is_published_in_each_schema_that_lists_them` and the store
+  tests `a_records_breakdown_of_rejections_is_checked_on_reading` and
+  `a_segment_cut_at_the_source_end_round_trips_and_nothing_else_does` hold the record.
+- **Measured by the synthetic tail probe** (P1, the `P07 local ASR` input `tail_probe`, run 49646066922 on 15 Dec, times
+  only): 72 cases, under `base` and `small`, over two containers (MP4/AAC at 16 kHz on a millisecond timescale, and at
+  44.1 kHz on a 90,000 timescale), final chunks of 6, 12, 20, 27.5, 29.6 and 30 s, and speech cut off, speech controls and
+  silent-tail controls. **The decoded audio never ran past the video's end**, so E1's case did not occur there: E1 rests on
+  the domain and contract tests above and on L-141's 32 ms over-run, and how often real containers over-run is not
+  measured. Cut-off speech was kept in every cut case. The only rejections were four closed tails (E-d(i),
+  `end_past_bound`) under both models, which ended 1.26 to 1.36 s past a 29.6 s final chunk; no pass without a timestamp,
+  empty range or start in the padding occurred, and no segment started over a silent tail. Every other whisper.cpp
+  behaviour in the diagnosis is read from the v1.9.5 source, not observed.
+
+## 2026-12-15 note: a closed tail may run on two seconds past the audio (story Q19, E2a)
+
+Amends the bound of the 2026-10-04 note: for audio that fills the window, the allowance past the audio is **two
+seconds**, not one. The bound is now the padded window (30 s from the chunk's start) or two seconds past the decoded
+audio, whichever is later; the constant is `PROVIDER_RUN_ON_ALLOWANCE_MICROS` (`crates/vsift-domain/src/asr.rs`), and
+`PROVIDER_END_TOLERANCE_MICROS` keeps its one second for the `setup check` verification alone. It is the second change of
+story Q19, after E1 and S6 above; the coverage rule for a wordless tail is a later change.
+
+**What was seen.** The synthetic tail probe (P1, `P07 local ASR` run 49646066922, times only) found one rejection path on
+whisper.cpp v1.9.5: where speech stopped just before a 29.6 s final chunk's end, `base` and `small`, over both containers,
+closed the last words in a segment that started 0.14 to 0.30 s before the speech stopped and ended 1.26 to 1.36 s past
+the audio. One second rejected it (`end_past_bound`) and listed 0.64 to 0.80 s at the end as words nobody placed. L-130
+records run-ons of 1 to 2 s on `base_q5_1`, and story Q21 may bring a quantised `small`.
+
+**The decision** (the planner's ruling of 2026-12-15): two seconds. It keeps every closed tail P1 and L-130 saw, with room
+over the 1.36 s measured; 1.5 s would sit too close to it. A kept segment is still cut at the audio's end, so the longer
+allowance never claims time past the audio, and the cut end is the audio's end, not evidence of where speech stopped
+(L-130). **A pass with no timestamp stays rejected:** whisper.cpp ends it 30 s after its own start (`seek` + 30 s), far
+beyond two seconds past the audio unless the pass starts within a chunk's first two seconds, where it covers nearly the
+whole chunk like any first pass. Keeping such a pass at a tail could turn a listed gap into unlisted invented text (E2b,
+not taken). `MERGE_RULES_VERSION` goes from 3 to 4, since the same chunks can now make a different transcript.
+
+**What does not change.** The 30 s window bound for shorter audio, every other rejection, the unplaced stretch of a
+rejected segment, the merge rules, the decoding profile, the contract's shapes and value lists. Every revision an
+earlier release stored still reads: the bound only widens.
+
+**Rolling back.** A release before this one reads a revision with a cut end more than one and at most two seconds past
+audio that fills the window as damaged (`AlignmentMismatch`, reported as `INTEGRITY_FAILURE`), as L-130 records for the
+2026-10-04 note. Start a new session in the older release.
+
+**Evidence.** The domain test `a_closed_tail_that_runs_on_up_to_two_seconds_is_kept`: at a seam (a full 30 s chunk) and at
+the end (a 29.6 s final chunk), run-ons of 1.36 s and exactly 2 s are kept with nothing rejected or listed, and 2 s plus
+1 µs, and a pass with no timestamp, are rejected (`end_past_bound`) and listed. `a_chunk_filling_the_window_keeps_two_seconds_of_run_on`
+and `a_stored_segment_ending_past_its_audio_is_valid_only_when_marked_cut` hold the bound for a run and a stored revision.
+
+## 2026-12-16 note: a chunk's wordless tail is never counted as transcribed (story Q19, the coverage rule)
+
+Amends what a transcribed chunk covers. It is the third change of story Q19, after E1, S6 and E2a above.
+
+**What was seen.** whisper.cpp can stop writing words partway through a chunk and not say so: a pass with a single
+timestamp ending, its no-speech gate on a later pass, or a tail pass that opens a segment and never closes it. Nothing is
+rejected then, so nothing is unplaced, and the chunk's window counted the rest as transcribed: a word said there could not
+be found, and a search over it was `complete`. In the M1 runs (`P14 real media`, 49654261259 and 49654340293, `small`) the
+seams-shifted RM11 run's last chunk wrote nothing over its final 8 s of speech, 1108.14 to 1116.13 s.
+
+**The decision** (the planner's rulings of 2026-12-15, option A):
+
+- A chunk's **wordless tail** runs from its last written words (its last kept segment, or its last unplaced stretch,
+  whichever ends later; its audio's start when it wrote neither) to the end of the part of the recording only it hears: the
+  next planned chunk's window start, or the end of its audio for the run's last chunk. It is reported when longer than
+  `WORDLESS_TAIL_MIN_MICROS` (one second, `crates/vsift-domain/src/asr/wordless_tail.rs`) and its audio there is above
+  the -50 dBFS silence floor (`is_silent_pcm`).
+- The merge reports each tail less what kept segments and unplaced stretches cover. A revision records them as
+  `local_asr.wordless_ranges` (the stored record's optional `wordless_ranges`), and a search or read lists them as
+  `transcript_coverage.wordless_ranges`: never transcribed, and not a gap. `transcribed_ranges`, `untranscribed_ranges` and
+  `wordless_ranges` split the searched range exactly; `no_speech_ranges` lies inside `transcribed_ranges`.
+- It may be a pause (the silence test passes room noise and breathing, so in practice the length is the trigger), so a
+  wordless stretch alone does not make an answer `partial`, and the envelope `coverage` of a complete result stays `null`.
+  Unplaced words still make it `partial`.
+- **The judgement is made in two steps,** because one stored chunk answer serves several runs (ADR 0033, D5) and the same
+  window can be one run's middle chunk and another's last. When a chunk is recognised, its audio after its last words is
+  judged once, split where a next window would start (`audible_tail`), and stored with its checkpoint (`audible_tail` in
+  the payload, under its digest; a checkpoint without it was written before the rule and is recognised again). Each run then
+  takes the part only that chunk hears in it (`ValidatedChunk::with_wordless_tail`).
+- A splice counts a superseded revision's wordless stretches outside its replaced range as untranscribed: over-reported,
+  never a false transcript.
+- `MERGE_RULES_VERSION` is 5: an open revision published under version 4 counted those stretches as transcribed, so a
+  resume seals it as stopped rather than extend it under a different coverage.
+
+**The threshold is one second** (the planner's ruling of 2026-12-16), from the four campaign reports (`P14 real media`
+runs 47543800868, 47588576906, 47601389454 and 47610791238; 9.4 run-hours, `base` and `small`; a tail is counted a loss
+where the run with seams moved has words over at least half of it). No threshold separates loss from pause: the pause time
+listed is about 94 s an hour from half a second to six, because long pauses (8 to 23 s) dominate it. One second catches 45
+losses and misses 8 (0.4 s an hour); two seconds catches 37 and misses 16 (1.3 s an hour). It lists 12.5 ranges an hour,
+against 11.0 at two seconds. Below it, the merge's half-second tolerance takes over. [L-301](../planning/known-limits.md#l-301)
+records what it over-reports and still misses.
+
+**Rollback.** A release before this one reads a revision with `wordless_ranges`, and a checkpoint with `audible_tail`, as
+damaged. Transcribe again in the older release, or keep this one.
+
+**Evidence.** The domain tests in `crates/vsift-domain/src/asr/tests/wordless_tail.rs` (an audible tail is found, a silent
+one is not, the threshold edge, the last chunk's tail to its audio's end, a tail after unplaced words, the merge's
+subtraction, a stored tail cut to the chunk, and one judged answer giving each run its own tail); the application tests
+`a_range_run_keeps_the_earlier_text_of_a_chunk_it_could_not_read` and
+`a_chain_without_an_unread_part_records_nothing_and_covers_the_source`; and the contract tests
+`the_coverage_lists_split_the_searched_range_exactly` and `a_search_whose_only_uncovered_part_is_wordless_is_complete`.

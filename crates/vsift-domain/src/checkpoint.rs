@@ -79,6 +79,15 @@ pub enum CheckpointOutcome {
         /// every other answer. It is stored and not judged again because the
         /// first answer, from which it was judged, is not stored.
         dropped_loop: Vec<TimeRange>,
+        /// The audible parts of the stretch after the chunk's last words
+        /// ([`crate::audible_tail`], story Q19), judged from its audio when it
+        /// was recognised: each run that reuses the checkpoint picks its
+        /// wordless tail from them
+        /// ([`crate::ValidatedChunk::with_wordless_tail`]), because a resumed
+        /// run does not decode the audio again, and the part only the chunk
+        /// hears depends on the run. At most two; empty when the chunk's words
+        /// run to the end of its audio, or the rest is silent.
+        audible_tail: Vec<TimeRange>,
     },
     /// Audio was decoded and recognised, and the domain's output rules refused
     /// the answer as a whole

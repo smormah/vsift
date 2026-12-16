@@ -50,7 +50,9 @@ function standIn() {
     else if (first === 'transcript' && second === 'retranscribe') {
       const shifted = args.includes('--from');
       answer = ok({ revision: { revision_id: shifted ? 'trv_b' : 'trv_a', segment_count: 24, carried_segment_count: shifted ? 3 : 0, language: 'en',
-        local_asr: { chunk_count: 5, transcribed_chunks: 5, silent_chunks: 0, no_audio_chunks: 0, threads: 4, unplaced_ranges: [] }, warnings: [{ code: 'seam_duplicates_removed', count: 1 }] } });
+        local_asr: { chunk_count: 5, transcribed_chunks: 5, silent_chunks: 0, no_audio_chunks: 0, threads: 4, unplaced_ranges: [],
+          rejected_segments: [{ chunk_ordinal: 2, kind: 'end_past_bound', count: 1 }, { chunk_ordinal: 5, kind: 'empty_range', count: 2 }] },
+        warnings: [{ code: 'seam_duplicates_removed', count: 1, first_cue: 2 }, { code: 'provider_segments_rejected', count: 3, first_cue: 2 }] } });
     } else if (first === 'transcript' && second === 'get') {
       answer = ok({ items: byRevision[args[args.indexOf('--revision') + 1]], next_cursor: null, transcript_coverage: coverage });
     } else if (first === 'search') {
@@ -150,6 +152,21 @@ test("a public item's revisions are kept as times and text digests with their th
   assert.equal(kept.measurements.transcription.threads, 4, 'the thread count is a measurement and is kept');
 });
 
+test('a report keeps each warning\'s first chunk and why each rejected segment was rejected, also for a private item (story Q19)', (t) => {
+  const { run } = standIn();
+  const report = campaign.investigate(PRIVATE_ITEM, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true, writeFile: () => {} });
+  const rejected = [{ chunk_ordinal: 2, rejection: 'end_past_bound', count: 1 }, { chunk_ordinal: 5, rejection: 'empty_range', count: 2 }];
+  const warnings = [{ code: 'seam_duplicates_removed', count: 1, first_cue: 2 }, { code: 'provider_segments_rejected', count: 3, first_cue: 2 }];
+  assert.deepEqual(report.measurements.transcription.rejected_segments, rejected);
+  assert.deepEqual(report.measurements.transcription.warnings, warnings);
+  const kept = campaign.privateReport(report);
+  assert.deepEqual(kept.measurements.transcription.rejected_segments, rejected);
+  assert.deepEqual(kept.measurements.transcription.warnings, warnings);
+  // A kind that is not one of VSift's four is a string a private report drops.
+  const odd = campaign.privateReport({ id: 'P03', checks: {}, measurements: { transcription: { rejected_segments: [{ chunk_ordinal: 1, rejection: 'Alice Hartwell', count: 1 }] } } });
+  assert.deepEqual(odd.measurements.transcription.rejected_segments, [{ chunk_ordinal: 1, count: 1 }]);
+});
+
 test('a private report keeps only codes and enumerations among its strings, whatever a check writes', () => {
   const kept = campaign.privateReport({
     id: 'P02',
@@ -210,7 +227,10 @@ test('the local speech measurement lists each unplaced range\'s start and end, b
   const unplaced = [{ from_us: 10 * SECOND, to_us: 14 * SECOND }, { from_us: 12 * SECOND, to_us: 16 * SECOND }, { from_us: 90 * SECOND, to_us: 95.5 * SECOND, reason: 'ignored' }];
   const withGaps = (step, args, extra) => {
     const answer = run(step, args, extra);
-    if (args[0] === 'transcript' && args[1] === 'retranscribe') answer.json.data.revision.local_asr.unplaced_ranges = unplaced;
+    if (args[0] === 'transcript' && args[1] === 'retranscribe') {
+      answer.json.data.revision.local_asr.unplaced_ranges = unplaced;
+      answer.json.data.revision.local_asr.wordless_ranges = [{ from_us: 20 * SECOND, to_us: 25 * SECOND }];
+    }
     return answer;
   };
   const publicItem = { ...PRIVATE_ITEM, id: 'RM01', private: undefined, title: 'T', attribution: 'A', tests: ['#363'] };
@@ -222,8 +242,11 @@ test('the local speech measurement lists each unplaced range\'s start and end, b
   const summary = campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
     setup: { passed: true, findings: [] }, items: [{ id: 'RM01', measurements: { transcription: measured }, verdict: { passed: true, findings: [] } }] });
   assert.match(summary, /^- RM01: speech not placed in 00:00:10\.0-00:00:14\.0, 00:00:12\.0-00:00:16\.0, 00:01:30\.0-00:01:35\.5$/m);
+  assert.deepEqual(measured.wordless, [{ from_us: 20 * SECOND, to_us: 25 * SECOND }], 'story Q19: times only, as reported');
+  assert.match(summary, /^- RM01: no words over sound in 00:00:20\.0-00:00:25\.0$/m);
   const none = campaign.investigate(publicItem, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true });
   assert.deepEqual(none.measurements.transcription.unplaced, []);
+  assert.deepEqual(none.measurements.transcription.wordless, []);
   assert.doesNotMatch(campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
     setup: { passed: true, findings: [] }, items: [{ id: 'RM01', measurements: { transcription: none.measurements.transcription }, verdict: { passed: true, findings: [] } }] }), /speech not placed/);
 });

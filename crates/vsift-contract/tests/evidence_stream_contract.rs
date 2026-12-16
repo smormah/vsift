@@ -390,6 +390,7 @@ fn revision_with_a_gap() -> Result<TranscriptRevision, Box<dyn std::error::Error
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings: TranscriptWarnings::default(),
         },
         splice: None,

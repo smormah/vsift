@@ -121,6 +121,17 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   Since `0.2.3` that includes a segment with an empty range, one placed after its audio ends and the last of a chunk,
   which earlier releases only counted, so a loss there was not listed; a pause where the recogniser wrote words can now be
   listed too. Only a rejected segment with no letter or digit is just counted.
+  After `0.4.1`, each dropped piece's reason and chunk are in `local_asr.rejected_segments`. The last words of a recording
+  or of a chunk are still lost, and listed, when the recogniser ran on past the audio further than VSift accepts (more than
+  two seconds past a full chunk, one second until story Q19's second change) or wrote an empty range ([L-300](../planning/known-limits.md#l-300)).
+- **Where the recogniser stops writing over sound, VSift says so, but it may be a pause (after `0.4.1`, [L-301](../planning/known-limits.md#l-301)).**
+  The recogniser can stop writing words partway through a 30-second chunk without saying so. Since story Q19 a stretch of
+  more than one second after a chunk's last words, in the part of the recording only that chunk hears, over audio that is
+  not silent, is listed as `wordless_ranges`: no words were written over audio that isn't silent; it may be a pause. A
+  search does not count it as transcribed, but it does not make the answer `partial`, and the readable output names it on a
+  line that begins `No words over sound that may be speech`. Listen to it if it matters. The silence test passes room
+  noise and music, so pauses are listed too; and words skipped in the middle of a chunk, or for one second or less, are
+  still missed and counted as transcribed.
   The run stays `complete` (it read everything), and `search` lists the stretch as not transcribed: a word said there cannot
   be found. A `transcript get` over the stretch answers `partial` and lists it too: it shows no words there, which is not a silence. Each stretch is an upper bound: the words took only part of it, so `search` can call more time untranscribed than
   was lost. Retranscribing just the stretch may give the same stretch; a transcript file you supply (`ingest --transcript`)
