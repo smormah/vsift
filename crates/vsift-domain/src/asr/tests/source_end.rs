@@ -722,3 +722,101 @@ proptest! {
         }
     }
 }
+
+/// Story Q19, E2a at a seam: a closed tail kept through the run-on allowance,
+/// cut at its chunk's audio end, lies in the overlap with the next chunk. The
+/// merge must not lose a word the next chunk heard there unless the kept tail
+/// holds the same speech: with the same words, with a garbled tail, and with
+/// a tail one word different, every word of the next chunk's copy is in the
+/// merged transcript, in order, or the tail holds it in its place.
+#[test]
+fn a_kept_tail_at_a_seam_loses_none_of_the_next_chunks_words() -> TestResult {
+    let source = range(0, 600 * SECOND)?;
+    let first = chunk(3, 75 * SECOND, 105 * SECOND)?;
+    let second = chunk(4, 100 * SECOND, 130 * SECOND)?;
+    let copy = "we now turn to the next question please";
+    let after = "and the answer is short";
+    let next = validate_chunk_output(
+        &second,
+        second.window(),
+        source,
+        output(vec![
+            provider_segment(0, 1_400, "more words here")?,
+            provider_segment(1_400, 6_000, copy)?,
+            provider_segment(6_000, 12_000, after)?,
+        ]),
+    )?;
+    // A short tail (26.4 s on) lies in the next chunk's core, so rules 1 and 2
+    // give the overlap to the next chunk; a long one (22 s on, holding the
+    // words before the copy too) is its own chunk's, so rule 3 meets the copy.
+    for (tail_start, tail_words) in [
+        (26_400, "we now turn to the next question"),
+        (26_400, "wee now burn two the neck quest"),
+        (26_400, "we now turn to a next question"),
+        (22_000, "more words here we now turn to the next question"),
+        (22_000, "more words hear wee now burn two the neck quest"),
+        (22_000, "more words here we now turn to a next question"),
+    ] {
+        let mut segments = vec![provider_segment(
+            0,
+            tail_start.min(23_000),
+            "opening words of the chunk",
+        )?];
+        if tail_start > 23_000 {
+            segments.push(provider_segment(23_000, tail_start, "more words here")?);
+        }
+        segments.push(provider_segment(tail_start, 31_300, tail_words)?);
+        let tail = validate_chunk_output(&first, first.window(), source, output(segments))?;
+        let [.., kept] = tail.segments() else {
+            return Err("the tail chunk wrote nothing".into());
+        };
+        assert_eq!(
+            kept.trimmed(),
+            ProviderEndTrim::TrimmedToAudioEnd,
+            "{tail_words}"
+        );
+        let merged = crate::asr::merge_chunks(&[tail.into_parts().0, next.clone().into_parts().0]);
+        let words: Vec<String> = merged
+            .segments
+            .iter()
+            .flat_map(|segment| crate::asr::normalized_words(segment.segment.text().text()))
+            .collect();
+        let heard: Vec<String> = ["more words here", copy, after]
+            .iter()
+            .flat_map(|text| crate::asr::normalized_words(text))
+            .collect();
+        let held: Vec<String> = crate::asr::normalized_words(tail_words);
+        // The words the next chunk heard that are not in the merged transcript,
+        // in order (the longest common subsequence decides which). A garbled
+        // tail that owns the overlap's time keeps its own words there in place
+        // of the next chunk's (rule 1), and rule 3 keeps the tail's version of
+        // one inner word: at most one lost word per word of the tail the next
+        // chunk did not hear, and never a word lost with nothing in its place.
+        let lost = heard.len() - common_subsequence(&heard, &words);
+        let garbled = held.iter().filter(|word| !heard.contains(word)).count();
+        assert!(
+            lost <= garbled,
+            "{tail_words}: {lost} words lost: {words:?}"
+        );
+        assert_eq!(merged.unplaced, [], "{tail_words}");
+    }
+    Ok(())
+}
+
+/// The length of the longest common subsequence of two word lists.
+fn common_subsequence(one: &[String], other: &[String]) -> usize {
+    let mut row = vec![0_usize; other.len() + 1];
+    for word in one {
+        let mut diagonal = 0;
+        for (position, candidate) in other.iter().enumerate() {
+            let above = row[position + 1];
+            row[position + 1] = if word == candidate {
+                diagonal + 1
+            } else {
+                above.max(row[position])
+            };
+            diagonal = above;
+        }
+    }
+    row[other.len()]
+}
