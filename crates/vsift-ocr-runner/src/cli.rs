@@ -5,11 +5,16 @@
 //! - `describe`: one `describe` record naming the runner's version, the ONNX
 //!   Runtime version it loaded and that library's SHA-256, its profile and its
 //!   two models' SHA-256, so `VSift` can tell one engine build from another;
-//! - `read --threads <1..8> --max-lines <1..256> <png>...` (one to eight images):
-//!   the `runner` record, which names the build again from the files this run
-//!   hashed before it loaded them ([`BuildDigests`]), then for each image its
-//!   lines and its `image` record, or its `error` record, in the order given
-//!   ([`crate::output`]).
+//! - `read --threads <1..8> --max-lines <1..256> [--reuse identical]
+//!   [--carry <file>] <png>...` (one to eight images): the `runner` record,
+//!   which names the build again from the files this run hashed before it
+//!   loaded them ([`BuildDigests`]), then for each image its lines and its
+//!   `image` record, or its `error` record, in the order given
+//!   ([`crate::output`]). A line image of the same size and bytes as one read
+//!   earlier in the run, or as a line of the `--carry` file (the readings
+//!   `VSift` carries over from its previous run, [`read_carry`]), takes that
+//!   reading; an image of the same pixels as the image before it takes that
+//!   image's reading without detecting again ([`LineReuse`]).
 //!
 //! The runtime library and the models sit beside the executable
 //! ([`Layout`]), so the runner reads no environment and no configuration. A
@@ -25,15 +30,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{
     RunnerFailure,
     detection::{DetectionError, DetectionSettings},
+    image::RgbImage,
     onnx::MAX_RUNTIME_LIBRARY_BYTES,
-    output::{ErrorRecord, Hello, PROTOCOL, reading_records, to_line},
-    pipeline::{Inference, ReadError, read_frame},
+    output::{ErrorRecord, Hello, PROTOCOL, hex, reading_records, to_line},
+    pipeline::{
+        Carried, FrameReading, Inference, LineCache, MAX_LINE_CHARACTERS, MIN_CONFIDENCE, Origin,
+        ReadError, read_frame_reusing,
+    },
     png::{MAX_FILE_BYTES, decode_rgb8},
     recognition::Dictionary,
 };
@@ -48,6 +57,10 @@ pub const MAX_IMAGES: usize = 8;
 pub const MAX_THREADS: u16 = 8;
 /// Most lines one image may report.
 pub const MAX_LINES: usize = 256;
+/// Most lines one `--carry` file may hold: one image's lines.
+pub const MAX_CARRIED_LINES: usize = MAX_LINES;
+/// Largest `--carry` file: its lines at their longest text, with room for the JSON.
+pub const MAX_CARRY_BYTES: u64 = 1024 * 1024;
 /// Largest model file the runner hashes or loads.
 pub const MAX_MODEL_BYTES: u64 = 64 * 1024 * 1024;
 /// The folder beside the executable that holds the two models.
@@ -68,8 +81,6 @@ pub const RUNTIME_LIBRARY: &str = "libonnxruntime.1.31.0.dylib";
 /// See the Windows definition.
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub const RUNTIME_LIBRARY: &str = "libonnxruntime.so.1.31.0";
-
-const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
 /// Where the runner's files are: everything beside its own executable.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -138,17 +149,41 @@ pub trait Backend {
     ) -> Result<(Self::Session, Dictionary), RunnerFailure>;
 }
 
+/// Which earlier readings a line image may take instead of being recognised.
+///
+/// A closed set: a further value (a reading of a similar line image, which
+/// would say what it skipped) is a new protocol value, never a flag.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LineReuse {
+    /// Only a line image of the same size and bytes, so the reading is the one
+    /// a fresh recognition would give.
+    Identical,
+}
+
+impl LineReuse {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "identical" => Some(Self::Identical),
+            _ => None,
+        }
+    }
+}
+
 /// A parsed command line.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Command {
     /// `describe`.
     Describe,
-    /// `read --threads <n> --max-lines <n> <png>...`.
+    /// `read --threads <n> --max-lines <n> [--reuse <mode>] [--carry <file>] <png>...`.
     Read {
         /// Inference threads.
         threads: NonZeroU16,
         /// Most lines an image reports.
         max_lines: usize,
+        /// Which earlier readings a line may take.
+        reuse: LineReuse,
+        /// `VSift`'s file of readings carried over from its previous run.
+        carry: Option<PathBuf>,
         /// The images, in order.
         images: Vec<PathBuf>,
     },
@@ -177,13 +212,30 @@ impl Command {
                     .and_then(|value| value.parse::<usize>().ok())
                     .filter(|lines| (1..=MAX_LINES).contains(lines))
                     .ok_or(RunnerFailure::Usage)?;
-                let images: Vec<PathBuf> = arguments.iter().skip(5).map(PathBuf::from).collect();
+                let mut next = 5;
+                let mut reuse = LineReuse::Identical;
+                if text(next) == Some("--reuse") {
+                    reuse = text(next + 1)
+                        .and_then(LineReuse::parse)
+                        .ok_or(RunnerFailure::Usage)?;
+                    next += 2;
+                }
+                let mut carry = None;
+                if text(next) == Some("--carry") {
+                    carry = Some(PathBuf::from(
+                        arguments.get(next + 1).ok_or(RunnerFailure::Usage)?,
+                    ));
+                    next += 2;
+                }
+                let images: Vec<PathBuf> = arguments.iter().skip(next).map(PathBuf::from).collect();
                 if images.is_empty() || images.len() > MAX_IMAGES {
                     return Err(RunnerFailure::Usage);
                 }
                 Ok(Self::Read {
                     threads,
                     max_lines,
+                    reuse,
+                    carry,
                     images,
                 })
             }
@@ -257,8 +309,21 @@ pub fn run(
         Ok(Command::Read {
             threads,
             max_lines,
+            reuse,
+            carry,
             images,
-        }) => read(layout, backend, stdout, threads, max_lines, &images),
+        }) => read(
+            layout,
+            backend,
+            stdout,
+            &ReadOptions {
+                threads,
+                max_lines,
+                reuse,
+                carry,
+            },
+            &images,
+        ),
         Err(failure) => Err(failure),
     };
     match outcome {
@@ -311,14 +376,133 @@ fn describe(
     stdout.flush().map_err(|_| RunnerFailure::OutputFailed)
 }
 
+struct ReadOptions {
+    threads: NonZeroU16,
+    max_lines: usize,
+    reuse: LineReuse,
+    carry: Option<PathBuf>,
+}
+
+/// One line of a `--carry` file, as `VSift` writes it from a `line` record.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CarryLine {
+    crop_sha256: String,
+    text: String,
+    text_cut: bool,
+    confidence: f64,
+}
+
+/// Reads a `--carry` file: one JSON object a line, at most
+/// [`MAX_CARRIED_LINES`] and [`MAX_CARRY_BYTES`], each a line this runner's
+/// protocol could have written (a digest of 64 lowercase hexadecimal
+/// characters, text that is not blank and not longer than
+/// [`MAX_LINE_CHARACTERS`], a confidence the runner keeps).
+///
+/// # Errors
+///
+/// [`RunnerFailure::Usage`] for anything else: the file is `VSift`'s, so a bad
+/// one is a caller's mistake, never a reason to read less carefully.
+pub fn read_carry(path: &Path) -> Result<Vec<Carried>, RunnerFailure> {
+    let bytes = read_bounded(path, MAX_CARRY_BYTES).map_err(|_| RunnerFailure::Usage)?;
+    parse_carry(&bytes)
+}
+
+/// Parses the bytes of a `--carry` file; see [`read_carry`].
+///
+/// # Errors
+///
+/// [`RunnerFailure::Usage`] for anything but such lines.
+pub fn parse_carry(bytes: &[u8]) -> Result<Vec<Carried>, RunnerFailure> {
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_CARRY_BYTES {
+        return Err(RunnerFailure::Usage);
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| RunnerFailure::Usage)?;
+    let mut carried = Vec::new();
+    for line in text.split('\n').filter(|line| !line.is_empty()) {
+        if carried.len() == MAX_CARRIED_LINES {
+            return Err(RunnerFailure::Usage);
+        }
+        let line: CarryLine = serde_json::from_str(line).map_err(|_| RunnerFailure::Usage)?;
+        let digest = digest_from_hex(&line.crop_sha256).ok_or(RunnerFailure::Usage)?;
+        if line.text.trim().is_empty()
+            || line.text.chars().count() > MAX_LINE_CHARACTERS
+            || !(f64::from(MIN_CONFIDENCE)..=1.0).contains(&line.confidence)
+        {
+            return Err(RunnerFailure::Usage);
+        }
+        carried.push(Carried {
+            digest,
+            text: line.text,
+            cut: line.text_cut,
+            confidence: narrowed(line.confidence),
+        });
+    }
+    Ok(carried)
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the confidence is checked to lie in 0.5..=1 and is written to four places, which f32 holds"
+)]
+const fn narrowed(confidence: f64) -> f32 {
+    confidence as f32
+}
+
+fn digest_from_hex(text: &str) -> Option<[u8; 32]> {
+    let digit = |byte: u8| match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        _ => None,
+    };
+    let bytes = text.as_bytes();
+    if bytes.len() != 64 {
+        return None;
+    }
+    let mut digest = [0_u8; 32];
+    let (pairs, _) = bytes.as_chunks::<2>();
+    for (slot, [high, low]) in digest.iter_mut().zip(pairs) {
+        *slot = (digit(*high)? << 4) | digit(*low)?;
+    }
+    Some(digest)
+}
+
+/// The image read just before, kept to see whether the next one is the same.
+struct Previous {
+    index: usize,
+    frame: RgbImage,
+    reading: FrameReading,
+}
+
+impl Previous {
+    fn same_pixels(&self, frame: &RgbImage) -> bool {
+        self.frame.width() == frame.width()
+            && self.frame.height() == frame.height()
+            && self.frame.pixels() == frame.pixels()
+    }
+
+    /// Its reading for an image of the same pixels: each line taken from where
+    /// this image took it, or from this image.
+    fn reused(&self) -> FrameReading {
+        let mut reading = self.reading.clone();
+        for line in &mut reading.lines {
+            line.reused_from = line.reused_from.or(Some(Origin::Image(self.index)));
+        }
+        reading
+    }
+}
+
 fn read(
     layout: &Layout,
     backend: &impl Backend,
     stdout: &mut impl Write,
-    threads: NonZeroU16,
-    max_lines: usize,
+    options: &ReadOptions,
     images: &[PathBuf],
 ) -> Result<(), RunnerFailure> {
+    let carried = match &options.carry {
+        Some(path) => read_carry(path)?,
+        None => Vec::new(),
+    };
     // The build is proven before the greeting: the files are hashed, the
     // runtime is loaded and named, and only then does the greeting say which
     // build reads. VSift refuses a run whose greeting is not the build
@@ -337,27 +521,51 @@ fn read(
             recognizer_sha256: &digests.recognizer,
         }),
     )?;
-    let (mut session, dictionary) = backend.open(layout, threads)?;
+    let (mut session, dictionary) = backend.open(layout, options.threads)?;
+    // Identical is today's only mode; a further one is matched here.
+    let LineReuse::Identical = options.reuse;
+    let mut cache = LineCache::with_carried(&carried);
+    let mut previous: Option<Previous> = None;
     for (index, path) in images.iter().enumerate() {
         let frame = read_bounded(path, MAX_FILE_BYTES)
             .ok()
             .and_then(|bytes| decode_rgb8(&bytes).ok());
         let records = match frame {
             None => vec![image_error(index, RunnerFailure::ImageInvalid)],
-            Some(frame) => match read_frame(
-                &mut session,
-                &frame,
-                &dictionary,
-                &DetectionSettings::PP_OCR_V5,
-                max_lines,
-            ) {
-                Ok(reading) => reading_records(index, frame.width(), frame.height(), &reading),
-                // A frame whose detection map would break its bound is the
-                // image's fault, not the models'.
-                Err(ReadError::Detection(DetectionError::InvalidSize)) => {
-                    vec![image_error(index, RunnerFailure::ImageInvalid)]
-                }
-                Err(_) => vec![image_error(index, RunnerFailure::InferenceFailed)],
+            Some(frame) => match &previous {
+                Some(before) if before.same_pixels(&frame) => reading_records(
+                    index,
+                    frame.width(),
+                    frame.height(),
+                    &before.reused(),
+                    Some(before.index),
+                ),
+                _ => match read_frame_reusing(
+                    &mut session,
+                    &frame,
+                    &dictionary,
+                    &DetectionSettings::PP_OCR_V5,
+                    options.max_lines,
+                    &mut cache,
+                    index,
+                ) {
+                    Ok(reading) => {
+                        let records =
+                            reading_records(index, frame.width(), frame.height(), &reading, None);
+                        previous = Some(Previous {
+                            index,
+                            frame,
+                            reading,
+                        });
+                        records
+                    }
+                    // A frame whose detection map would break its bound is the
+                    // image's fault, not the models'.
+                    Err(ReadError::Detection(DetectionError::InvalidSize)) => {
+                        vec![image_error(index, RunnerFailure::ImageInvalid)]
+                    }
+                    Err(_) => vec![image_error(index, RunnerFailure::InferenceFailed)],
+                },
             },
         };
         for record in records {
@@ -404,12 +612,7 @@ pub(crate) fn file_sha256(path: &Path, limit: u64) -> io::Result<String> {
         }
         hasher.update(block.get(..read).unwrap_or_default());
     }
-    let mut text = String::with_capacity(64);
-    for byte in hasher.finalize() {
-        text.push(char::from(HEX_DIGITS[usize::from(byte >> 4)]));
-        text.push(char::from(HEX_DIGITS[usize::from(byte & 0x0f)]));
-    }
-    Ok(text)
+    Ok(hex(&hasher.finalize()))
 }
 
 #[cfg(test)]

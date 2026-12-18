@@ -64,7 +64,7 @@ cargo build --release --locked -p vsift-ocr-runner
   it depends on no VSift crate and no VSift crate depends on it.
 - `cargo test --locked -p vsift-ocr-runner` runs its pipeline tests without the runtime.
 - The release job then assembles the folder of section 1, smokes it (`describe` must answer
-  protocol 1 with the two model digests of section 4 and runtime version `1.31.0`; `read` on a
+  its protocol (2 from runner `0.2.0`) with the two model digests of section 4 and runtime version `1.31.0`; `read` on a
   rendered frame must give the line the frame shows), archives it as `.tar.xz` (Linux, macOS) or
   `.tar.gz` (the catalogue's formats; no zip), and attests it as `release.yml` does. The release
   is never marked latest.

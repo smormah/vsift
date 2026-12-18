@@ -113,8 +113,9 @@ stopped fails and commits nothing.
 The runner is run with a closed argument list, an empty environment, its own folder as its
 directory (the frames are handed over by absolute path in the session's private work folder), the
 threads it was given (taken from the session root's admission capacity) and the supervisor's
-deadline and kill. Its output is at most 4 MiB, checked strictly: protocol 1, one `image` record
-per image given, lines inside their image. Anything else is the runner's failure, never data.
+deadline and kill. Its output is at most 4 MiB, checked strictly: protocol 1 or 2 (see the note of
+2026-12-18), one `image` record per image given, lines inside their image. Anything else is the
+runner's failure, never data.
 
 ### 9. The `ocr` result (maintainer, as proposed)
 
@@ -402,6 +403,48 @@ building it, story Q8 counted how often that happens on real recordings. `P16 OC
 - Reusing a whole frame's reading when the frame is byte-identical to one already read needs no release, but decoded
   video almost never repeats a frame byte for byte, so that falls away too.
 - A later design starts from [L-271](../planning/known-limits.md#l-271)'s note.
+
+## Note of 2026-12-18: runner protocol 2 reads each line image once (story Q22 PR 1a; L-271)
+
+Why: a reading's time is still the cost a user notices first ([L-271](../planning/known-limits.md#l-271)). Story Q22
+measured on hosted runners (`P16 OCR runner` runs 50198201994 and 50206239746, frames rebuilt as a default `vsift ocr`
+plans them) that reusing the reading of a line image byte-identical to one already read takes 92.7% of the reading
+time over RM01, RM04, RM10 and RM03 (69.6 to 97.7% a recording), and loses no word. Q8's count above looked only within
+a batch of eight; carrying lines from one batch to the next is what finds the repeats. Options that skip frames or
+reuse a line that merely looks unchanged were faster but lost words, so they are not part of this note.
+
+**What runner 0.2.0 does.** One recognition takes one line (`BATCH_SIZE` is 1, checked when compiled), so a line's
+reading depends only on the line image's size and pixels. The runner keys each line image by SHA-256 over its width
+and height (as 64-bit little-endian) and its pixels; no weaker hash is used. A line image already read in the same run,
+or handed over from the run before, takes that reading instead of being recognised again. The reading is the one a
+fresh recognition gives, by construction and by a property test (`a_reused_reading_equals_a_fresh_one`). An image whose
+pixels equal the image before it in the same run takes that image's whole reading, detection included.
+
+**Protocol 2.**
+
+- `read --threads <n> --max-lines <n> [--reuse identical] [--carry <file>] <png>...`, still at most eight images a
+  run. `--reuse` takes a closed set of modes; `identical`, the default, is the only one, and the set is ready for one
+  more.
+- Each `line` record adds `crop_sha256`, the line image's key, and `reused_from`: `null`, `{"image": <i>}` for an
+  earlier image of the run, or `{"carry": <k>}` for the k-th line of the carry file.
+- Each `image` record adds `reused_from`: `null` or the earlier image whose whole reading it took.
+- The carry file is JSON lines of `crop_sha256`, `text`, `text_cut` and `confidence`, exactly as a run wrote them; at
+  most 256 lines and 1 MiB. Any departure (an unknown field, a digest that is not 64 lowercase hex digits, a blank or
+  over-long text, a confidence outside 0.5 to 1) is a usage error and the run reads nothing.
+
+**What VSift does with it.** The adapter reads protocol 1 or 2. A protocol 2 run's last read image's lines are kept by
+the call's reader and handed to the next batch's run in `ocr-carry.jsonl` in the session's private work folder, written
+and removed with the frames; a reuse that names no earlier image or carried line, or protocol 2's fields under
+protocol 1, is the runner's failure. Carrying never changes what is read, so which lines are carried is free. Memory
+crosses runs only through those lines: runs stay at eight images, because admission is taken a batch at a time (L-278).
+
+**The index is unchanged.** Nothing new is stored: `reused_from` and `crop_sha256` stay inside the adapter in this
+release. An index read by runner 0.1.0 reads as before; a runner of 0.2.0 is a new engine build, so under
+one-build-per-index (decision 7) its readings go to a new index and the frames are read again, never mixed.
+
+**Release.** The runner is released as `0.2.0` (recipe `0.2.0-r1`, tag `ocr-runner-v0.2.0-r1`, ADR 0032), and VSift
+pins it on every system in a later change (Q22 PR 1b). That change also reports reuse in the `ocr` result and records
+the timing. Until then the managed runner is `0.1.0` and nothing a user runs changes.
 
 ## Consequences
 

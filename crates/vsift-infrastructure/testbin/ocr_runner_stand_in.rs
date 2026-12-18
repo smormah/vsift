@@ -17,7 +17,11 @@
 //! - `liar`: answers for one image fewer than it was given;
 //! - `drift`: describes itself as `good` does, but its `read` greeting names
 //!   another detection model, as a runner whose model changed between the two
-//!   runs would.
+//!   runs would;
+//! - `carry`: speaks protocol 2 as runner 0.2.0 does: `read` takes an optional
+//!   `--carry <file>` before the images, and an image whose text equals a
+//!   carried line's text takes that line's reading (`reused_from` names it),
+//!   so the tests see what `VSift` handed over.
 
 use std::{
     env, fs,
@@ -31,6 +35,8 @@ use std::{
 const HELLO: &str = r#"{"record":"runner","protocol":1,"runner_version":"0.1.0","runtime_version":"1.31.0","runtime_sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","detector_sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","recognizer_sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}"#;
 /// The greeting of a run whose detection model changed after `describe`.
 const DRIFTED: &str = r#"{"record":"runner","protocol":1,"runner_version":"0.1.0","runtime_version":"1.31.0","runtime_sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","detector_sha256":"0000000000000000000000000000000000000000000000000000000000000000","recognizer_sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}"#;
+/// The greeting of the protocol 2 build.
+const HELLO_TWO: &str = r#"{"record":"runner","protocol":2,"runner_version":"0.2.0","runtime_version":"1.31.0","runtime_sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","detector_sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","recognizer_sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}"#;
 /// Bytes of a PNG signature and its `IHDR` chunk up to the end of the height.
 const HEADER: usize = 24;
 
@@ -66,15 +72,21 @@ fn run() -> io::Result<ExitCode> {
     }
     match arguments.first().map(String::as_str) {
         Some("describe") => {
+            let (protocol, version) = if behaviour == "carry" {
+                (2, "0.2.0")
+            } else {
+                (1, "0.1.0")
+            };
             writeln!(
                 stdout,
-                r#"{{"record":"describe","protocol":1,"runner_version":"0.1.0","runtime_version":"1.31.0","runtime_sha256":"{}","profile":"ppocrv5-latin-v1","detector_sha256":"{}","recognizer_sha256":"{}"}}"#,
+                r#"{{"record":"describe","protocol":{protocol},"runner_version":"{version}","runtime_version":"1.31.0","runtime_sha256":"{}","profile":"ppocrv5-latin-v1","detector_sha256":"{}","recognizer_sha256":"{}"}}"#,
                 "f".repeat(64),
                 "d".repeat(64),
                 "e".repeat(64)
             )?;
             Ok(ExitCode::SUCCESS)
         }
+        Some("read") if behaviour == "carry" => read_carrying(&arguments, &mut stdout),
         Some("read") => {
             let images: Vec<&String> = arguments.iter().skip(5).collect();
             let answered = if behaviour == "liar" {
@@ -102,6 +114,59 @@ fn run() -> io::Result<ExitCode> {
         }
         _ => Ok(ExitCode::from(2)),
     }
+}
+
+/// `read` as protocol 2 with a carry file: each image's one line is its text,
+/// taken from the carried line of the same text when there is one.
+fn read_carrying(arguments: &[String], stdout: &mut impl Write) -> io::Result<ExitCode> {
+    let (carried, images) = match arguments.get(5).map(String::as_str) {
+        Some("--carry") => {
+            let file = arguments.get(6).map(fs::read_to_string).transpose()?;
+            (
+                carried_lines(&file.unwrap_or_default()),
+                arguments.iter().skip(7),
+            )
+        }
+        _ => (Vec::new(), arguments.iter().skip(5)),
+    };
+    writeln!(stdout, "{HELLO_TWO}")?;
+    for (index, path) in images.enumerate() {
+        let bytes = fs::read(path)?;
+        let (width, height) = size(&bytes);
+        let text = String::from_utf8_lossy(bytes.get(HEADER..).unwrap_or_default())
+            .replace(['"', '\\'], "");
+        let (digest, reused_from) = carried
+            .iter()
+            .position(|(_, carried)| *carried == text)
+            .and_then(|line| {
+                carried
+                    .get(line)
+                    .map(|(digest, _)| (digest.clone(), format!(r#"{{"carry":{line}}}"#)))
+            })
+            .unwrap_or_else(|| ("c".repeat(64), String::from("null")));
+        writeln!(
+            stdout,
+            r#"{{"record":"line","image":{index},"x":1,"y":1,"width":10,"height":5,"text":"{text}","text_cut":false,"confidence":0.9,"crop_sha256":"{digest}","reused_from":{reused_from}}}"#
+        )?;
+        writeln!(
+            stdout,
+            r#"{{"record":"image","image":{index},"width":{width},"height":{height},"lines":1,"truncated":false,"reused_from":null}}"#
+        )?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The digest and text of each line of a carry file, read the plain way the
+/// tests write it (no escapes in the text).
+fn carried_lines(file: &str) -> Vec<(String, String)> {
+    let field = |line: &str, name: &str| {
+        let start = line.find(&format!(r#""{name}":""#))? + name.len() + 4;
+        let rest = line.get(start..)?;
+        Some(rest.get(..rest.find('"')?)?.to_owned())
+    };
+    file.lines()
+        .filter_map(|line| Some((field(line, "crop_sha256")?, field(line, "text")?)))
+        .collect()
 }
 
 fn size(bytes: &[u8]) -> (u32, u32) {

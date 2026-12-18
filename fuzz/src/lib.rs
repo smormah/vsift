@@ -59,8 +59,8 @@ use vsift_infrastructure::{
     inspect_zip_selected_files, is_safe_format_id, parse_ashowinfo_start, parse_cgroup_limit,
     parse_cpu_max, parse_ffprobe_metadata, parse_frame_listing, parse_frame_showinfo,
     parse_net_dev, parse_png_sequence, parse_proc_cgroup, parse_runner_description,
-    parse_runner_output, parse_supplied_transcript, parse_visual_samples, parse_whisper_full_json,
-    parse_ytdlp_info,
+    parse_runner_output_carried, parse_supplied_transcript, parse_visual_samples,
+    parse_whisper_full_json, parse_ytdlp_info,
 };
 #[cfg(unix)]
 use vsift_infrastructure::{BundleSourcePolicy, FilesystemSessionStore};
@@ -88,6 +88,8 @@ pub const SCREEN_TEXT_FUZZ_SESSION: &str = "ses_0123456789abcdef";
 /// 1280x720 frames, as the recorded run under
 /// `crates/vsift-infrastructure/tests/data/ocr_runner/` read them.
 pub const OCR_FUZZ_IMAGES: [(u32, u32); 4] = [(1_280, 720); 4];
+/// The carried lines a fuzzed runner run was handed (protocol 2's `--carry`).
+pub const OCR_FUZZ_CARRIED: usize = 3;
 /// The displayed frame every [`Target::CropRect`] outer rectangle is parsed
 /// against: the 1440x900 frame of the domain's own crop tests.
 pub const CROP_FRAME_WIDTH: u32 = 1_440;
@@ -242,8 +244,9 @@ pub enum Target {
     /// input is the compressed file.
     Bzip2TarInventory,
     /// The OCR runner's standard output (0.3.0, ADR 0030) through
-    /// `parse_runner_output` for [`OCR_FUZZ_IMAGES`], and the same bytes
-    /// through `parse_runner_description`. The input is the output.
+    /// `parse_runner_output_carried` for [`OCR_FUZZ_IMAGES`] and
+    /// [`OCR_FUZZ_CARRIED`] carried lines, and the same bytes through
+    /// `parse_runner_description`. The input is the output.
     OcrRunnerOutput,
     /// The stored screen-text index record (0.3.0, ADR 0030) through
     /// `decode_screen_text_index_record`, as a session read and `bundle
@@ -930,9 +933,15 @@ fn check_visual_samples(data: &[u8]) -> Result<(), Violation> {
 fn check_ocr_runner_output(data: &[u8]) -> Result<(), Violation> {
     // The description parser must only accept or refuse, never panic.
     let _ = parse_runner_description(data);
-    let Ok(run) = parse_runner_output(data, &OCR_FUZZ_IMAGES) else {
+    let Ok(run) = parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, OCR_FUZZ_CARRIED) else {
         return Ok(());
     };
+    // Lines to carry are those of one image, and only protocol 2 names them.
+    if run.carry.len() > MAX_SCREEN_TEXT_LINES_PER_FRAME
+        || (run.protocol < 2 && !run.carry.is_empty())
+    {
+        return Err(Violation::OcrRunnerOutputInconsistent);
+    }
     let readings = run.readings;
     if readings.len() != OCR_FUZZ_IMAGES.len() {
         return Err(Violation::OcrRunnerOutputInconsistent);

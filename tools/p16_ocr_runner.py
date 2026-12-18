@@ -343,6 +343,12 @@ def run_runner(executable: Path, arguments: list[str], timeout: int = RUN_TIMEOU
     return completed.returncode, completed.stdout, time.monotonic() - started
 
 
+# The protocol the runner built from this checkout speaks: 2 from runner 0.2.0
+# (ADR 0030, note of 2026-12-18), which adds each line image's digest and where
+# a reused reading came from.
+PROTOCOL = 2
+
+
 def check_description(status: int, stdout: str) -> dict:
     """`describe`'s one record, held to the pinned runtime and models."""
     if status != 0:
@@ -351,7 +357,7 @@ def check_description(status: int, stdout: str) -> dict:
     if len(records) != 1:
         raise RunnerCheckError(f"describe wrote {len(records)} records")
     record = records[0]
-    expected = {"record": "describe", "protocol": 1, "runtime_version": RUNTIME_VERSION,
+    expected = {"record": "describe", "protocol": PROTOCOL, "runtime_version": RUNTIME_VERSION,
                 "profile": "ppocrv5-latin-v1", "detector_sha256": MODELS[DETECTOR][2],
                 "recognizer_sha256": MODELS[RECOGNIZER][2]}
     wrong = sorted(key for key, value in expected.items() if record.get(key) != value)
@@ -368,7 +374,7 @@ def is_sha256(value: object) -> bool:
 
 def check_greeting(record: dict) -> None:
     """`read`'s first record names the build it hashed before loading (RV-2 finding 3): the pins."""
-    expected = {"record": "runner", "protocol": 1, "runtime_version": RUNTIME_VERSION,
+    expected = {"record": "runner", "protocol": PROTOCOL, "runtime_version": RUNTIME_VERSION,
                 "detector_sha256": MODELS[DETECTOR][2], "recognizer_sha256": MODELS[RECOGNIZER][2]}
     wrong = sorted(key for key, value in expected.items() if record.get(key) != value)
     if not is_sha256(record.get("runtime_sha256")):
@@ -380,8 +386,8 @@ def check_greeting(record: dict) -> None:
 def parse_read(stdout: str, count: int) -> list[list[Line] | None]:
     """Per image of a `read`, its lines, or `None` for an `error` record; the protocol is checked."""
     records = [json.loads(line) for line in stdout.splitlines() if line.strip()]
-    if not records or records[0].get("record") != "runner" or records[0].get("protocol") != 1:
-        raise RunnerCheckError("read did not start with protocol 1's runner record")
+    if not records or records[0].get("record") != "runner" or records[0].get("protocol") != PROTOCOL:
+        raise RunnerCheckError(f"read did not start with protocol {PROTOCOL}'s runner record")
     check_greeting(records[0])
     readings: list[list[Line] | None] = []
     current: list[Line] = []
