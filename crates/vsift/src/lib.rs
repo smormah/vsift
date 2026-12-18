@@ -143,7 +143,8 @@ pub use engine::{
 };
 pub use error::{
     EngineError, ExecutableRejection, MANAGED_INSTALL_RETRY_AFTER_MS, PendingTranscription,
-    SessionRootError, TranscriptSourceError, UserConfigurationError, WorkerFailure,
+    SessionRootError, TRANSCRIPT_PENDING_RETRY_AFTER_MS, TranscriptSourceError,
+    UserConfigurationError, WorkerFailure,
 };
 pub use evidence::{
     AudioClipRequest, CropEvidenceRequest, CropRectangle, DEFAULT_BURST_FRAMES,

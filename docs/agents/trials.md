@@ -1202,6 +1202,18 @@ succeeded. Only the `skill` component moved, `c17255f1...` to `8cea996e...`, and
 bytes, and `CUT_FREEZE_SHA256` in `committed_freeze` changed with them. Q16's freeze, below, replaced it.
 Batches 2 and 3 of `0.4.0`, which run at the release tag, stay under Q2's freeze, which that tag holds.
 
+### Story Q24's skill change and freeze (`0.4.1`, 2026-12-18)
+
+**Story Q24 changes the skill's `references/commands.md` by one carve-out, and so the freeze, before the `0.4.1` counted
+trials.** A read before a transcription's first part now answers `BUSY` (exit 4, `retry_after_ms` 5000) instead of
+`INVALID_ARGUMENT`, so the `BUSY` row of the table says that this answer is waiting, not a failure: follow `job status`
+and read again once `published_until_us` shows, with no "retry once, then report". The MCP tool descriptions say the
+same (`schemas/mcp-v1/tools.json`; that catalogue is not part of the P14 freeze, and the MCP trial's own freeze is
+written for the candidate). Only the `skill` component moves: `8cea996e...` to `cb5a43c8...`, and the whole-freeze digest
+Q16's `207fd212...` to `58209aa5...` (`freeze write --commit a5af550e`; both batch files the same bytes,
+`CUT_FREEZE_SHA256` in `committed_freeze` with them). **The `0.4.1` candidate's batches run against this freeze.** Whichever
+of this pull request and Q18's #729 merges second rebases on the first and writes the freeze again.
+
 ### Story Q16's grader changes and freeze (`0.4.1`, 2026-12-15)
 
 **Story Q16 changes the grader on purpose, before the `0.4.1-rc.1` cut, after what the `0.4.0-rc.2` trials found**

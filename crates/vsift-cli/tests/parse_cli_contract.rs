@@ -55,7 +55,7 @@ fn parse_result(output: &Output) -> Result<Value, Box<dyn Error>> {
     assert_eq!(value["error"]["code"], "INVALID_ARGUMENT");
     assert_eq!(
         value["error"]["message"],
-        "The command line arguments are invalid."
+        "The arguments of this request are invalid."
     );
     Ok(value)
 }
@@ -379,7 +379,7 @@ fn human_mode_shows_the_parser_detail_in_terminal_safe_form() -> TestResult {
         let lines: Vec<&str> = stderr.lines().collect();
         assert_eq!(
             lines.first().copied(),
-            Some("Error: The command line arguments are invalid. (INVALID_ARGUMENT)"),
+            Some("Error: The arguments of this request are invalid. (INVALID_ARGUMENT)"),
             "{context}: {stderr}"
         );
         let fixes: Vec<&&str> = lines

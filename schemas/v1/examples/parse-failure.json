@@ -7,7 +7,7 @@
   "warnings": [],
   "error": {
     "code": "INVALID_ARGUMENT",
-    "message": "The command line arguments are invalid.",
+    "message": "The arguments of this request are invalid.",
     "retryable": false,
     "retry_after_ms": null,
     "affected_ids": [],

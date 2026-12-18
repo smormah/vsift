@@ -164,9 +164,13 @@ gives progress and the estimate. There are no MCP progress notifications (L-267)
 starts the transcript stream at once (after the first window, when one was asked for), and indexes the
 video after it (ADR 0033, D6 amended 2026-12-14); until `0.4.0` it started after the video's visual index,
 which could take minutes. Until it publishes its first part, `transcript_get` and `search` answer the
-CLI's refusal: `INVALID_ARGUMENT`, `retryable` false (the code's), the job in `affected_ids`, and a
-remediation that says the read was early, not wrong, and to follow the job with the `job_status` tool and
-read again once its transcript stream shows `published_until_us` (L-285). `job_status`'s `data.streams`
+CLI's answer. Until `0.4.0` that was `INVALID_ARGUMENT` with `retryable` false; **since `0.4.1` (story Q24, #724)** a job
+that is running or waiting its turn answers `BUSY`, "The transcript is not available yet.", `retryable` true and
+`retry_after_ms` 5000, the one deliberate change of a published v1 code (L-127), with the job in `affected_ids`
+and a remediation that says the read was early, not wrong, and to follow the job with the `job_status` tool and
+read again, no sooner than `retry_after_ms`, once its transcript stream shows `published_until_us` (L-285). An
+interrupted job still answers `INVALID_ARGUMENT` ("The transcript is not available: its transcription was
+interrupted."), because only `job resume` helps it. `job_status`'s `data.streams`
 lists every stream the job runs from the start, in the order they run (`first`, `transcript`, `visual`);
 one not begun yet is `not_started`. The `start_transcription`, `job_status`, `transcript_get` and
 `search` descriptions and the instructions say the same.
