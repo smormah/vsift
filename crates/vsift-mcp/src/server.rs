@@ -26,9 +26,9 @@ open_recording with the absolute path the person gave; start_transcription, whic
 while it runs, search and transcript_get read what is already transcribed (a partial answer lists \
 what is pending, which is not silence; since reads on from an earlier answer), and job_status says \
 how far it is; frame_get shows the frames you will cite. In a watched run the transcript runs \
-first and is published in parts as it goes: until its first part is published a read is refused \
-naming the job, which is not your mistake: call job_status and read again once its transcript \
-stream shows published_until_us. The video's visual index is built after the transcript. Cite every claim by segment ids and times, \
+first and is published in parts as it goes: until its first part is published a read answers BUSY, \
+\"The transcript is not available yet.\", naming the job, which is not your mistake: call job_status \
+and read again, no sooner than retry_after_ms, once its transcript stream shows published_until_us. The video's visual index is built after the transcript. Cite every claim by segment ids and times, \
 or by evidence ids, never without them. Set a visual citation's pixels_inspected to true only for a \
 frame whose image you looked at; handoff_check rests on that declaration. Start the report with \
 handoff_skeleton, whose answer shows a check image: if you can see it, state image_access verified \

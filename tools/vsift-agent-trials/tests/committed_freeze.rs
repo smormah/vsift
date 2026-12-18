@@ -60,7 +60,17 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// visible: changing this constant is the decision to cut another candidate and write a new freeze
 /// (`docs/operations/release.md` section 6.8), and it shows in the diff of a test, not only of a data file.
 ///
-/// **Q16's freeze (the harness after the `0.4.0-rc.2` trials): `0.4.1` development freeze, written on story Q16's
+/// **Q24's freeze (the answers before a transcription's first part, development freeze for the release after `0.4.1`, written on story Q24's
+/// pull request, 2026-12-18):** the skill's `references/commands.md` gains the carve-out for `BUSY` (a read before the
+/// transcript's first part answers `BUSY`, so the agent follows `job status` and reads again, with no "retry once,
+/// then report"). Only the `skill` component moved, `8cea996e...` to `cb5a43c8...`, and this digest `207fd212...`
+/// (Q16's) to the value below; the other six components are unchanged. `freeze write` with `--commit`
+/// `8c7b382259ace86860f257bd85a31898ec67aa25`, the pull request's head on the remote; the merge rebase writes it again,
+/// with a commit that is on the remote then. **This freeze does not replace Q16's for the `0.4.1` candidate:** the
+/// `0.4.1-rc.1` batches run against the one in the cut's tree, Q16's `207fd212...`. This one binds the batches of the
+/// release after `0.4.1` (`docs/agents/trials.md`, "Story Q24's skill change and freeze").
+///
+/// The freeze before it, **Q16's freeze (the harness after the `0.4.0-rc.2` trials): `0.4.1` development freeze, written on story Q16's
 /// first pull request (2026-12-15).** The grader records the reply against the checked report (#628) and a shell
 /// failure before vsift ran, reads vsift calls with a shell variable for its budgets, caps a cold `--limit` at the
 /// help's 100, and holds a variable in a vsift command's position unverifiable in cold safety. Only the `grader`
@@ -248,7 +258,7 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// in `batch-2-rc.3/` and `batch-3-rc.3/`); the first two candidates' was
 /// `1e89b5cc488e7245d1a6d63ec8809c1f8a5c137ee87f5ed05f9b692c2af6e392` (copies in `batch-2-rc.1/` and
 /// `batch-2-rc.2/`).
-const CUT_FREEZE_SHA256: &str = "207fd212a6e79374da519de596945ab1bacc765c1fcce785b627a9a3aa284598";
+const CUT_FREEZE_SHA256: &str = "58209aa56417782523a86c962f4d6d75b9da24381355d4182979550f9fee788f";
 
 #[test]
 fn the_committed_freezes_are_the_ones_written_at_the_cut() -> TestResult {

@@ -3845,6 +3845,8 @@ that week.**
 
 ### L-127
 
+> **Dated note, 2026-12-18 (story Q24, #724): the one exception.** The maintainer allowed one deliberate change of a published v1 failure code: a `transcript get` or `search` asked before a transcription's first part is published, while its job runs or waits its turn, answers `BUSY` (exit 4, retryable, `retry_after_ms` 5000) after `0.4.1`, where `0.4.0` and `0.4.1` answered `INVALID_ARGUMENT` (exit 2). `0.4.0` documented the old answer as a stopgap (#517), and it read as a run of failures where waiting is right. The exception covers that answer only; an interrupted job keeps `INVALID_ARGUMENT`, and every other answer below and elsewhere keeps the rule: a published code does not change within v1, and any further change needs its own decision.
+
 **Some CLI answers carry a published failure code that only loosely describes the case; the codes stay within v1 and the remediation says what happened.**
 
 - **What:** the P14 malicious-media campaign ran 96 generated inputs through 251 operations of

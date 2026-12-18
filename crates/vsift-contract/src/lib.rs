@@ -132,6 +132,7 @@ mod delivered_path;
 mod envelope;
 mod events;
 mod evidence;
+mod failure_case;
 mod growth;
 mod handoff;
 mod input;
@@ -224,6 +225,9 @@ pub use envelope::{
     OperationResponse, TerminalEventResponse, utc_seconds_rfc3339,
 };
 pub use evidence::{ConfidenceResponse, FrameTimingResponse};
+pub use failure_case::{
+    FailureCase, SESSION_CLEAN_EXPIRED_REMEDIATION, SOURCE_NOT_A_VIDEO_REMEDIATION,
+};
 pub use handoff::{
     COMPACT_BUDGET, HANDOFF_DRAFT_NOT_UTF8_REMEDIATION, HANDOFF_DRAFT_TOO_LARGE_REMEDIATION,
     HANDOFF_FILE_REMEDIATION, HANDOFF_SCHEMA_JSON, HANDOFF_SKELETON_FILL,

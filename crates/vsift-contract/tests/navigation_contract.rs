@@ -42,7 +42,7 @@ use vsift_application::{
 };
 use vsift_contract::{
     AudioEvidenceStream, CommandName, DeliveredEvidenceFile, EvidencePresentation,
-    EvidencePresentationError, EvidenceStream, FrameEvidenceStream, LifecycleResponse,
+    EvidencePresentationError, EvidenceStream, FailureCase, FrameEvidenceStream, LifecycleResponse,
     MEDIA_BUSY_REMEDIATION, OperationResponse, TRANSCRIPT_INTERRUPTED_REMEDIATION,
     TRANSCRIPT_QUEUED_REMEDIATION, TRANSCRIPT_RUNNING_REMEDIATION,
     TRANSCRIPTION_RUNNING_REMEDIATION, TerminalEventResponse, audio_response, frame_response,
@@ -1103,35 +1103,57 @@ fn a_media_command_during_a_transcription_names_the_job() -> TestResult {
     Ok(())
 }
 
-/// #517: a read of a session with no transcript yet, while a transcription of
-/// it runs, is the plain `INVALID_ARGUMENT` of a session with none (the code,
-/// `retryable` and message do not change), naming the session and the job in
-/// `affected_ids` with the job's `job status` (`job resume` when it was
-/// interrupted) as the command, and a remediation that never points at a new
-/// transcription. The running answer is the published example.
+/// #517, Q24 (after 0.4.1, #724): a read of a session with no transcript yet, while
+/// a transcription of it runs or waits, answers `BUSY` (retryable, with a
+/// five second `retry_after_ms`) and its own sentence, "The transcript is not
+/// available yet.", naming the session and the job in `affected_ids` with the
+/// job's `job status` as the command, and a remediation that never points at
+/// a new transcription. This is the one published v1 code that changed on
+/// purpose (known limit L-127). The running answer is the published example.
+/// An interrupted job keeps `INVALID_ARGUMENT`, its own sentence and `job
+/// resume`, and is the second published example.
 #[test]
 fn a_read_with_no_transcript_while_one_runs_names_the_job() -> TestResult {
     let session = "ses_0123456789abcdef0123456789abcdef";
     let job = "job_0123456789abcdef0123456789abcdef";
     let response = OperationResponse::<Value>::failure_with_suggested_command(
         CommandName::TranscriptGet.identifier(),
-        FailureCode::InvalidArgument,
+        FailureCode::Busy,
         TRANSCRIPT_RUNNING_REMEDIATION.to_owned(),
         &["job", "status", job],
     )
-    .with_affected_ids(&[session, job]);
+    .with_affected_ids(&[session, job])
+    .with_retry_after(5_000)
+    .with_failure_case(FailureCase::TranscriptNotYetAvailable);
     let value = serde_json::to_value(&response)?;
     validate("operation-response.schema.json", &value)?;
     assert_eq!(
         value,
         load("examples/transcript-get.pending-transcription.json")?
     );
-    assert_eq!(value["error"]["code"], "INVALID_ARGUMENT");
-    assert_eq!(value["error"]["retryable"], false);
+    assert_eq!(value["error"]["code"], "BUSY");
+    assert_eq!(value["error"]["retryable"], true);
+    assert_eq!(value["error"]["retry_after_ms"], 5_000);
     assert_eq!(
         value["error"]["message"],
-        load("examples/parse-failure.json")?["error"]["message"]
+        "The transcript is not available yet."
     );
+    let interrupted = OperationResponse::<Value>::failure_with_suggested_command(
+        CommandName::TranscriptGet.identifier(),
+        FailureCode::InvalidArgument,
+        TRANSCRIPT_INTERRUPTED_REMEDIATION.to_owned(),
+        &["job", "resume", job],
+    )
+    .with_affected_ids(&[session, job])
+    .with_failure_case(FailureCase::TranscriptInterrupted);
+    let interrupted_value = serde_json::to_value(&interrupted)?;
+    validate("operation-response.schema.json", &interrupted_value)?;
+    assert_eq!(
+        interrupted_value,
+        load("examples/transcript-get.pending-transcription-interrupted.json")?
+    );
+    assert_eq!(interrupted_value["error"]["retryable"], false);
+    assert!(interrupted_value["error"]["retry_after_ms"].is_null());
     let event = serde_json::to_value(TerminalEventResponse::new(response))?;
     validate("terminal-event.schema.json", &event)?;
     for remediation in [

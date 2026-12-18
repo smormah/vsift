@@ -775,8 +775,8 @@ fn a_live_job_is_busy_and_cancel_only_asks_its_owner() -> TestResult {
 }
 
 /// #517: a read of a session with no transcript yet, while a transcription of
-/// it is running, waiting or interrupted, keeps the published failure code but
-/// names the job: the job in `affected_ids`, the matching suggested command,
+/// it is running, waiting or interrupted, names the job (`BUSY` while it runs or
+/// waits, after 0.4.1; `INVALID_ARGUMENT` when it was interrupted): the job in `affected_ids`, the matching suggested command,
 /// and a remediation that never suggests starting another transcription. With
 /// no such job the answer is the plain one, which still does.
 #[test]
@@ -843,15 +843,24 @@ fn a_read_with_no_transcript_names_the_job_that_will_publish_one() -> TestResult
             }
             _ => {}
         }
+        // Q24 (#724): a job that is queued or running answers `BUSY` (exit 4,
+        // retryable, five seconds); an interrupted one keeps `INVALID_ARGUMENT`
+        // (exit 2), because only `job resume` helps it.
+        let (code, exit, waits) = if state == "interrupted" {
+            ("INVALID_ARGUMENT", 2, false)
+        } else {
+            ("BUSY", 4, true)
+        };
         for arguments in reads {
-            let named = assert_failure(
-                &vsift(&root, arguments)?,
-                command_of(arguments),
-                "INVALID_ARGUMENT",
-                2,
-            )?;
+            let named =
+                assert_failure(&vsift(&root, arguments)?, command_of(arguments), code, exit)?;
             let error = &named["error"];
-            assert_eq!(error["retryable"], false, "{state}: {named}");
+            assert_eq!(error["retryable"], waits, "{state}: {named}");
+            assert_eq!(
+                error["retry_after_ms"],
+                if waits { json!(5_000) } else { Value::Null },
+                "{state}: {named}"
+            );
             assert_eq!(
                 error["affected_ids"],
                 json!([SESSION, job.as_str()]),
