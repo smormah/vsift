@@ -961,7 +961,7 @@ async fn reads_with_a_job_at(at: JobAtRead) -> Built<(EngineError, EngineError, 
 
 /// #517, Q24 (#724): with a transcription running, the read of a session with
 /// no transcript yet names the job and answers `BUSY` with the retry hint
-/// (the one deliberate change of a published v1 code, L-127); before `0.4.1`
+/// (the one deliberate change of a published v1 code, L-127); through `0.4.1`
 /// it kept the code of the plain answer, `INVALID_ARGUMENT`.
 #[tokio::test]
 async fn a_read_with_no_transcript_names_the_running_job() -> TestResult {

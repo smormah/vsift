@@ -1,5 +1,5 @@
 //! Every error a person can reach has a remediation, or a written reason why
-//! not (Q24, `0.4.1`; gap 14 and A1's finding 4 of run 3).
+//! not (Q24, after `0.4.1`; gap 14 and A1's finding 4 of run 3).
 //!
 //! `CommandFailure::from(EngineError)` is where a typed engine error gets its
 //! fixed-prose remediation. An error with none answers with its code and a

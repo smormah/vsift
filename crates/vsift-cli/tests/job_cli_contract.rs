@@ -776,7 +776,7 @@ fn a_live_job_is_busy_and_cancel_only_asks_its_owner() -> TestResult {
 
 /// #517: a read of a session with no transcript yet, while a transcription of
 /// it is running, waiting or interrupted, names the job (`BUSY` while it runs or
-/// waits, since 0.4.1; `INVALID_ARGUMENT` when it was interrupted): the job in `affected_ids`, the matching suggested command,
+/// waits, after 0.4.1; `INVALID_ARGUMENT` when it was interrupted): the job in `affected_ids`, the matching suggested command,
 /// and a remediation that never suggests starting another transcription. With
 /// no such job the answer is the plain one, which still does.
 #[test]

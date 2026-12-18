@@ -469,7 +469,7 @@ door's third extra, added the way W5b added the second (all additive):
 
 ## Note of 2026-12-18: what the refusal says (story Q24, #724)
 
-The refusal of `vsift setup --json` and `--events` keeps its code, `INVALID_ARGUMENT`, and its exit status, 2. Its
+From the release after `0.4.1`, the refusal of `vsift setup --json` and `--events` keeps its code, `INVALID_ARGUMENT`, and its exit status, 2. Its
 message is now "This command needs a person at a terminal." (a fixed sentence from the closed list in
 `vsift-contract`'s `FailureCase`), where the code's own sentence said the arguments were invalid. Its remediation says
 that setup asks a person questions, that nothing was changed, and what to run without one: `setup check --json`, which
