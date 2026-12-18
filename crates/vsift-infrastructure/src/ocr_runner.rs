@@ -28,6 +28,7 @@ use std::{
     fmt, io,
     io::Write,
     num::{NonZeroU16, NonZeroUsize},
+    sync::Mutex,
     time::{Duration, Instant},
 };
 
@@ -49,8 +50,15 @@ use crate::{
     whisper_build::{hash_file_bounded, hex},
 };
 
-/// The runner protocol this adapter reads.
-pub const RUNNER_PROTOCOL: u32 = 1;
+/// The newest runner protocol this adapter reads. Protocol 2 (runner 0.2.0)
+/// adds each line image's SHA-256 and where a reused reading came from, and
+/// takes the previous run's last lines with `--carry` (ADR 0030, note of
+/// 2026-12-18); protocol 1 (runner 0.1.0) is still read, and reuses nothing.
+pub const RUNNER_PROTOCOL: u32 = 2;
+/// The oldest runner protocol this adapter reads.
+pub const OLDEST_RUNNER_PROTOCOL: u32 = 1;
+/// The carry file's name in the hand-over folder.
+const CARRY_FILE: &str = "ocr-carry.jsonl";
 /// Most images handed to one runner run.
 pub const MAX_RUNNER_IMAGES: usize = 8;
 /// Largest runner output read from one run: 256 lines of 8 images with long text.
@@ -115,6 +123,12 @@ enum Record {
         text: String,
         text_cut: bool,
         confidence: f64,
+        /// Protocol 2 only.
+        #[serde(default)]
+        crop_sha256: Option<String>,
+        /// Protocol 2 only.
+        #[serde(default)]
+        reused_from: Option<ReusedFrom>,
     },
     Image {
         image: usize,
@@ -122,11 +136,52 @@ enum Record {
         height: u32,
         lines: usize,
         truncated: bool,
+        /// Protocol 2 only.
+        #[serde(default)]
+        reused_from: Option<usize>,
     },
     Error {
         image: Option<usize>,
         code: String,
     },
+}
+
+/// Where a protocol 2 line's reading came from when the runner did not recognise it again.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum ReusedFrom {
+    /// An earlier image of the same run.
+    Image(usize),
+    /// A line of the carry file.
+    Carry(usize),
+}
+
+/// A line one run read, handed to the next run so that a line image of the same
+/// size and bytes takes its reading (runner protocol 2). It is the runner's own
+/// output, given back as it was written, so the reading is the one the runner
+/// would give again.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CarriedLine {
+    /// SHA-256 of the line image, as the runner wrote it.
+    pub crop_sha256: Sha256Hex,
+    /// The text, as written.
+    pub text: String,
+    /// Whether the runner cut the text.
+    pub text_cut: bool,
+    /// The confidence in basis points, as the runner wrote it to four places.
+    pub confidence_basis_points: u16,
+}
+
+impl CarriedLine {
+    fn record(&self) -> String {
+        serde_json::json!({
+            "crop_sha256": self.crop_sha256.as_str(),
+            "text": self.text,
+            "text_cut": self.text_cut,
+            "confidence": f64::from(self.confidence_basis_points) / 10_000.0,
+        })
+        .to_string()
+    }
 }
 
 /// The build a `read` run says it is: the runner's version, and the runtime and
@@ -163,8 +218,13 @@ impl RunnerGreeting {
 pub struct RunnerRun {
     /// The greeting.
     pub greeting: RunnerGreeting,
+    /// The protocol the runner spoke.
+    pub protocol: u32,
     /// The readings, in the order the images were given.
     pub readings: Vec<EngineReading>,
+    /// The lines of the run's last image that was read, to carry to the next
+    /// run; none under protocol 1.
+    pub carry: Vec<CarriedLine>,
 }
 
 /// Parses one run's output for images of `dimensions` (width, height), in order:
@@ -182,44 +242,72 @@ pub fn parse_runner_output(
     stdout: &[u8],
     dimensions: &[(u32, u32)],
 ) -> Result<RunnerRun, RunnerOutputError> {
+    parse_runner_output_carried(stdout, dimensions, 0)
+}
+
+/// [`parse_runner_output`] for a run handed `carried` carried lines: a protocol 2
+/// line may name one of them, by its place, as where its reading came from, and
+/// an earlier image of the run; an `image` record may name an earlier image of
+/// the same size whose reading it took.
+///
+/// # Errors
+///
+/// As [`parse_runner_output`], and [`RunnerOutputError::Inconsistent`] for a
+/// reuse that names no earlier image or carried line, or protocol 2's fields in
+/// a protocol 1 run, or their absence in a protocol 2 one.
+pub fn parse_runner_output_carried(
+    stdout: &[u8],
+    dimensions: &[(u32, u32)],
+    carried: usize,
+) -> Result<RunnerRun, RunnerOutputError> {
     if stdout.len() > MAX_RUNNER_OUTPUT_BYTES {
         return Err(RunnerOutputError::TooLarge);
     }
     let text = std::str::from_utf8(stdout).map_err(|_| RunnerOutputError::Malformed)?;
     let mut records = text.split('\n').filter(|line| !line.is_empty());
-    let greeting = match records.next().map(serde_json::from_str::<Record>) {
+    let (protocol, greeting) = match records.next().map(serde_json::from_str::<Record>) {
         Some(Ok(Record::Runner {
-            protocol: RUNNER_PROTOCOL,
+            protocol,
             runner_version,
             runtime_version,
             runtime_sha256,
             detector_sha256,
             recognizer_sha256,
-        })) => greeting(
-            runner_version,
-            runtime_version,
-            runtime_sha256,
-            detector_sha256,
-            recognizer_sha256,
-        )
-        .ok_or(RunnerOutputError::Malformed)?,
+        })) if (OLDEST_RUNNER_PROTOCOL..=RUNNER_PROTOCOL).contains(&protocol) => (
+            protocol,
+            greeting(
+                runner_version,
+                runtime_version,
+                runtime_sha256,
+                detector_sha256,
+                recognizer_sha256,
+            )
+            .ok_or(RunnerOutputError::Malformed)?,
+        ),
         Some(Ok(_)) | None => return Err(RunnerOutputError::Protocol),
         Some(Err(_)) => return Err(RunnerOutputError::Malformed),
     };
     let mut readings = Readings {
         dimensions,
+        protocol,
+        carried,
         done: Vec::with_capacity(dimensions.len()),
         lines: Vec::new(),
         cut: false,
+        carry: Vec::new(),
+        last_carry: Vec::new(),
     };
     for record in records {
         let record: Record =
             serde_json::from_str(record).map_err(|_| RunnerOutputError::Malformed)?;
         readings.accept(record)?;
     }
+    let carry = std::mem::take(&mut readings.last_carry);
     Ok(RunnerRun {
         greeting,
+        protocol,
         readings: readings.finish()?,
+        carry,
     })
 }
 
@@ -242,9 +330,15 @@ fn greeting(
 /// The readings of one run as its records arrive, image by image.
 struct Readings<'a> {
     dimensions: &'a [(u32, u32)],
+    protocol: u32,
+    carried: usize,
     done: Vec<EngineReading>,
     lines: Vec<EngineLine>,
     cut: bool,
+    /// The current image's lines as they would be carried.
+    carry: Vec<CarriedLine>,
+    /// The lines of the last image whose `image` record arrived.
+    last_carry: Vec<CarriedLine>,
 }
 
 impl Readings<'_> {
@@ -260,10 +354,13 @@ impl Readings<'_> {
                 text,
                 text_cut,
                 confidence,
+                crop_sha256,
+                reused_from,
             } => {
                 if image != current {
                     return Err(RunnerOutputError::Inconsistent);
                 }
+                let crop_sha256 = self.reuse_fields(current, crop_sha256, reused_from)?;
                 let outside = [x, y, width, height]
                     .iter()
                     .any(|value| *value > MAX_REGION_SIDE);
@@ -275,6 +372,14 @@ impl Readings<'_> {
                     return Err(RunnerOutputError::OverBound);
                 }
                 self.cut |= text_cut;
+                if let Some(crop_sha256) = crop_sha256 {
+                    self.carry.push(CarriedLine {
+                        crop_sha256,
+                        text: text.clone(),
+                        text_cut,
+                        confidence_basis_points: basis_points(confidence),
+                    });
+                }
                 self.lines.push(EngineLine {
                     x,
                     y,
@@ -290,6 +395,7 @@ impl Readings<'_> {
                 height,
                 lines: count,
                 truncated,
+                reused_from,
             } => {
                 if image != current
                     || count != self.lines.len()
@@ -297,10 +403,20 @@ impl Readings<'_> {
                 {
                     return Err(RunnerOutputError::Inconsistent);
                 }
+                if let Some(earlier) = reused_from {
+                    // Only an earlier image of the same size can have had the same pixels.
+                    if self.protocol < 2
+                        || earlier >= current
+                        || self.dimensions.get(earlier) != Some(&(width, height))
+                    {
+                        return Err(RunnerOutputError::Inconsistent);
+                    }
+                }
                 self.done.push(EngineReading::Lines {
                     lines: std::mem::take(&mut self.lines),
                     truncated: truncated || self.cut,
                 });
+                self.last_carry = std::mem::take(&mut self.carry);
                 self.cut = false;
             }
             Record::Error {
@@ -324,6 +440,34 @@ impl Readings<'_> {
             return Err(RunnerOutputError::Inconsistent);
         }
         Ok(())
+    }
+
+    /// Checks protocol 2's fields of a line of image `current`: present, a
+    /// digest, and a reuse that names an earlier image or a carried line; absent
+    /// under protocol 1.
+    fn reuse_fields(
+        &self,
+        current: usize,
+        crop_sha256: Option<String>,
+        reused_from: Option<ReusedFrom>,
+    ) -> Result<Option<Sha256Hex>, RunnerOutputError> {
+        if self.protocol < 2 {
+            return if crop_sha256.is_none() && reused_from.is_none() {
+                Ok(None)
+            } else {
+                Err(RunnerOutputError::Inconsistent)
+            };
+        }
+        let digest = crop_sha256
+            .and_then(|digest| Sha256Hex::parse(digest).ok())
+            .ok_or(RunnerOutputError::Malformed)?;
+        match reused_from {
+            None => {}
+            Some(ReusedFrom::Image(earlier)) if earlier < current => {}
+            Some(ReusedFrom::Carry(line)) if line < self.carried => {}
+            Some(_) => return Err(RunnerOutputError::Inconsistent),
+        }
+        Ok(Some(digest))
     }
 
     fn finish(self) -> Result<Vec<EngineReading>, RunnerOutputError> {
@@ -385,7 +529,9 @@ pub fn parse_runner_description(stdout: &[u8]) -> Result<RunnerDescription, Runn
     let text = std::str::from_utf8(stdout).map_err(|_| RunnerOutputError::Malformed)?;
     let description: Description =
         serde_json::from_str(text.trim_end()).map_err(|_| RunnerOutputError::Malformed)?;
-    if description.record != "describe" || description.protocol != RUNNER_PROTOCOL {
+    if description.record != "describe"
+        || !(OLDEST_RUNNER_PROTOCOL..=RUNNER_PROTOCOL).contains(&description.protocol)
+    {
         return Err(RunnerOutputError::Protocol);
     }
     Ok(RunnerDescription {
@@ -499,6 +645,26 @@ impl OcrRunner {
         images: &[ScreenTextImage<'_>],
         cancellation: ProcessCancellation,
     ) -> Result<Vec<EngineReading>, ScreenTextReadError> {
+        self.read_carrying(workspace, build, images, &[], cancellation)
+            .await
+            .map(|run| run.readings)
+    }
+
+    /// [`Self::read`], handing the runner `carried`, the last lines of a
+    /// previous run (only a protocol 2 runner gives them: none is written for
+    /// an empty list), and returning this run's lines to carry to the next.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::read`].
+    pub async fn read_carrying(
+        &self,
+        workspace: &ProcessWorkingDirectory,
+        build: &ScreenTextProvider,
+        images: &[ScreenTextImage<'_>],
+        carried: &[CarriedLine],
+        cancellation: ProcessCancellation,
+    ) -> Result<RunnerRun, ScreenTextReadError> {
         if images.is_empty() || images.len() > MAX_RUNNER_IMAGES {
             return Err(ScreenTextReadError::ProviderFailed);
         }
@@ -513,16 +679,40 @@ impl OcrRunner {
         let names: Vec<String> = (0..images.len())
             .map(|index| format!("ocr-frame-{index}.png"))
             .collect();
-        let mut written = Vec::with_capacity(names.len());
+        let mut written = Vec::with_capacity(names.len() + 1);
         for (name, image) in names.iter().zip(images) {
             if write_new_file(&directory, name, image.png).is_err() {
                 break;
             }
-            written.push(name);
+            written.push(name.clone());
         }
-        let result = if written.len() == names.len() {
-            self.read_written(workspace, build, &names, images, cancellation)
-                .await
+        let mut complete = written.len() == names.len();
+        let carry_file = if carried.is_empty() || !complete {
+            None
+        } else {
+            let mut bytes = Vec::new();
+            for line in carried {
+                bytes.extend_from_slice(line.record().as_bytes());
+                bytes.push(b'\n');
+            }
+            if write_new_file(&directory, CARRY_FILE, &bytes).is_ok() {
+                written.push(String::from(CARRY_FILE));
+                Some(CARRY_FILE)
+            } else {
+                complete = false;
+                None
+            }
+        };
+        let result = if complete {
+            self.read_written(
+                workspace,
+                build,
+                &names,
+                images,
+                carry_file.map(|name| (name, carried.len())),
+                cancellation,
+            )
+            .await
         } else {
             Err(ScreenTextReadError::Workspace)
         };
@@ -540,8 +730,9 @@ impl OcrRunner {
         build: &ScreenTextProvider,
         names: &[String],
         images: &[ScreenTextImage<'_>],
+        carry: Option<(&str, usize)>,
         cancellation: ProcessCancellation,
-    ) -> Result<Vec<EngineReading>, ScreenTextReadError> {
+    ) -> Result<RunnerRun, ScreenTextReadError> {
         let mut arguments: Vec<OsString> = vec![
             OsString::from("read"),
             OsString::from("--threads"),
@@ -549,6 +740,10 @@ impl OcrRunner {
             OsString::from("--max-lines"),
             OsString::from(MAX_SCREEN_TEXT_LINES_PER_FRAME.to_string()),
         ];
+        if let Some((name, _)) = carry {
+            arguments.push(OsString::from("--carry"));
+            arguments.push(workspace.path().join(name).into_os_string());
+        }
         arguments.extend(
             names
                 .iter()
@@ -561,18 +756,20 @@ impl OcrRunner {
             .iter()
             .map(|image| (image.dimensions.width(), image.dimensions.height()))
             .collect();
-        let run = parse_runner_output(&stdout, &sizes).map_err(|error| match error {
-            RunnerOutputError::TooLarge | RunnerOutputError::OverBound => {
-                ScreenTextReadError::ResourceLimit
-            }
-            RunnerOutputError::Malformed
-            | RunnerOutputError::Protocol
-            | RunnerOutputError::Inconsistent => ScreenTextReadError::UnparseableOutput,
-        })?;
+        let carried = carry.map_or(0, |(_, lines)| lines);
+        let run =
+            parse_runner_output_carried(&stdout, &sizes, carried).map_err(|error| match error {
+                RunnerOutputError::TooLarge | RunnerOutputError::OverBound => {
+                    ScreenTextReadError::ResourceLimit
+                }
+                RunnerOutputError::Malformed
+                | RunnerOutputError::Protocol
+                | RunnerOutputError::Inconsistent => ScreenTextReadError::UnparseableOutput,
+            })?;
         if !run.greeting.is_build(build) {
             return Err(ScreenTextReadError::BuildChanged);
         }
-        Ok(run.readings)
+        Ok(run)
     }
 
     async fn run(
@@ -640,11 +837,17 @@ fn write_new_file(directory: &Dir, name: &str, bytes: &[u8]) -> io::Result<()> {
 
 /// The runner as the application's [`ScreenTextReader`] port: each run admitted
 /// for the runner's threads, its images handed over in a session's private folder.
+///
+/// It keeps the last lines of its latest run and hands them to the next run
+/// (runner protocol 2), so a line image that stays the same across two runs
+/// is recognised once. Which lines are carried never changes what is read: a
+/// carried reading is taken only by a line image of the same size and bytes.
 pub struct OcrScreenTextReader<'a> {
     runner: OcrRunner,
     workspace: ProcessWorkingDirectory,
     store: &'a FilesystemSessionStore,
     cancellation: ProcessCancellation,
+    carry: Mutex<Vec<CarriedLine>>,
 }
 
 impl<'a> OcrScreenTextReader<'a> {
@@ -661,6 +864,26 @@ impl<'a> OcrScreenTextReader<'a> {
             workspace,
             store,
             cancellation,
+            carry: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The lines the next run is handed. A poisoned lock carries nothing,
+    /// which only costs a recognition.
+    fn carried(&self) -> Vec<CarriedLine> {
+        self.carry
+            .lock()
+            .map(|carried| carried.clone())
+            .unwrap_or_default()
+    }
+
+    /// Keeps `lines` for the next run when the run read any image.
+    fn keep(&self, lines: Vec<CarriedLine>, read_any: bool) {
+        if !read_any {
+            return;
+        }
+        if let Ok(mut carried) = self.carry.lock() {
+            *carried = lines;
         }
     }
 }
@@ -688,9 +911,23 @@ impl ScreenTextReader for OcrScreenTextReader<'_> {
                     }
                     _ => ScreenTextReadError::Busy,
                 })?;
-        self.runner
-            .read(&self.workspace, build, images, self.cancellation.clone())
-            .await
+        let carried = self.carried();
+        let run = self
+            .runner
+            .read_carrying(
+                &self.workspace,
+                build,
+                images,
+                &carried,
+                self.cancellation.clone(),
+            )
+            .await?;
+        let read_any = run
+            .readings
+            .iter()
+            .any(|reading| matches!(reading, EngineReading::Lines { .. }));
+        self.keep(run.carry, read_any);
+        Ok(run.readings)
     }
 }
 
