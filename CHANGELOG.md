@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.1-rc.1] - 2026-12-18
+
+**This is a release candidate, under qualification.** It is the first candidate for `0.4.1`, the patch release after `0.4.0`, cut from `main` at `20c585e9` once every story planned for it was merged and the Nightly on that commit passed. It is cut in this change and is **not tagged or published here**: when the maintainer publishes it, it goes to npm under the tag `next` and never under `latest` (`latest` stays `0.4.0` on all four packages, so `npm install vsift-cli` with no tag still installs `0.4.0`), the release branch `release/0.4.x` is made again at this cut's merge commit (the tags `v0.4.0-rc.1`, `v0.4.0-rc.2` and `v0.4.0` keep their commits), and nothing is announced. The plan is [`docs/planning/release-0.4.1.md`](docs/planning/release-0.4.1.md) and the runbook [`docs/operations/release.md`](docs/operations/release.md) 6.32.
+
+### What changes for you since 0.4.0, in plain English
+
+**The transcript comes first.** A transcription job now transcribes before it indexes the video, so the first part of a long recording's transcript is readable within about half a minute, where it used to take nearly two minutes on a 25-minute recording.
+
+**A sentence the recogniser repeated is decoded once more.** On a noisy recording the speech recogniser can write the same sentence over and over. Such a stretch is now decoded a second time with stricter settings: if the second answer is clean, the repeats become a stated gap you can listen to; otherwise they stay, flagged as in `0.4.0`. Nothing becomes silent, and nothing becomes unflagged text.
+
+**`job resume` says when the recogniser changed.** A job interrupted before an upgrade (every job interrupted before `0.4.1`, because the decoding settings are new) is refused with what to do, instead of starting a new job beside it or answering `BUSY` when nothing was running.
+
+**Over `vsift mcp`:** the assistant's reply is the report `handoff_check` passed, unchanged; `handoff_skeleton` shows the image whose code `handoff_check` asks for, so an assistant that can see it can say so truthfully; and `session_close` is described truly (it never deleted the session's files).
+
+**The help asks first.** The nine commands that need the person's say-so (`setup configure`, `setup configure-model`, `session renew`, `session retain`, `session clean`, `job cancel`, `ocr`, `clocks` and `transcript name-speaker`) say in `--help` to run them only when the person asked.
+
+**Setup says which speech model is in use.** When the larger model is installed but a model you registered earlier is used instead, `setup install` and `setup check` say so and give the step.
+
+**For a program that uses VSift as a library:** a media call that waits for queued work no longer holds up the async runtime's worker.
+
+**What is not in this candidate.** Labelling speakers inside the transcription job ([#676](https://github.com/smormah/vsift/issues/676) stays open), speaker names suggested from on-screen text ([#677](https://github.com/smormah/vsift/issues/677) stays open), the cap on the text detector's input for wide frames ([#667](https://github.com/smormah/vsift/issues/667) stays open), searching inside a word, keeping speech at the end of a recording and at chunk seams ([#359](https://github.com/smormah/vsift/issues/359) stays open), the person's own terms for recognition, testing as a standard Windows user ([#680](https://github.com/smormah/vsift/issues/680) stays open), and the strict worker's adversarial evidence ([#188](https://github.com/smormah/vsift/issues/188) stays open, required for `1.0.0`). The changes that come after this cut on `main` go to the release after `0.4.1`.
+
+### What has not been shown
+
+- **Nothing has been run against this candidate's bytes** when this was written: the quick checks of the published bytes, the real-media round, the long runs and the agent trials are all still to run ([`release-0.4.1.md`](docs/planning/release-0.4.1.md)). Seventeen of the twenty evidence items are open for it: sixteen whose `0.4.0` or `0.4.0-rc.2` record is out of date, and RQ-16, waived for `0.4.0` only and `planned` again; RQ-14 and RQ-17 are standing waivers for the maintainer to carry or not.
+- **The MCP agent trial has not run on a `0.4.1` candidate.** On `0.4.0-rc.2` it did not pass; the changes above are aimed at what it found ([L-290](docs/planning/known-limits.md#l-290); #711 stays open). Whether an assistant with only `vsift mcp` configured now passes is for the trial on the published candidate.
+- **The cold-agent trial has not run on the new help** (#713 stays open until it does), and **the skill changed** (`references/resume.md`, the transcript first) with no counted batch on it.
+- **The second decode is shown by tests and by the recordings that found the loops,** not yet on this candidate: the real-media round on the published candidate reports the flagged stretches and the gaps per item.
+- Every accuracy figure is still from a synthetic corpus and a few real recordings; no platform is "supported" and the claims rung is still `candidate`.
+
+### What this cut itself does
+
+- **The version** is `0.4.1-rc.1` in the five files that hold it (`Cargo.toml`, `Cargo.lock`, `fuzz/Cargo.toml`, `fuzz/Cargo.lock`, `npm/vsift-cli/package.json`), and only there; each is `main`'s file with the workspace's version text `0.4.0` replaced (`Cargo.lock`: the ten lines of the workspace crates; `fuzz/Cargo.lock`: five). No dependency version moved.
+- **The guide names the release `0.4.1`:** its marker, its two generated reference pages (checked against the binary of this tree) and its first page, which says that `0.4.0`, still what `npm install vsift-cli` installs, lacks the changes listed here; the limits page and the development guide follow. **The README is unchanged.**
+- **`SECURITY.md`** keeps `0.4.x` as the supported line and says that `0.4.1` is cut and not yet published. The installation guide and the launcher's README say that the candidate is cut and that a plain install still gets `0.4.0`.
+- **The agent-trial freeze is kept:** the last development freeze, story Q16's (whole-freeze digest `207fd212...`), is the cut's; both `freeze check` runs say nothing frozen has changed, and `batch-2/` and `batch-3/` hold only the freeze, so no trial records are moved.
+- **The evidence ledger:** RQ-16 is `planned` again for this candidate, with its waiver for `0.4.0` kept in `prior` ([L-179](docs/planning/known-limits.md#l-179)). RQ-14 and RQ-17 stay `waived` and are listed for the maintainer's decision. `release-evidence --complete-for 0.4.1-rc.1` names 17 of the 20 items.
+- **The runbook** is [`release.md`](docs/operations/release.md) 6.32 (the cut, the numbers and every command line; `release/0.4.x` is deleted and made again at the cut, as for `0.2.3-rc.1`); the plan is [`release-0.4.1.md`](docs/planning/release-0.4.1.md); the register's date line and the positions of L-108, L-133 and L-179.
+- **Three entries below were added by the cut,** because their pull requests had none: the MCP trial's harness (#687), its gates (#702) and the Linux test stand-ins (#709). The other entries are moved from `[Unreleased]` unchanged.
+
 ### Changed
 
 - **`0.4.1`: the help of every command that needs the person's say-so now says to run it only when they asked ([#713](https://github.com/smormah/vsift/issues/713) stays open until batch 3 runs on the `0.4.1` candidate, story Q15).** `setup configure`, `setup configure-model`, `session renew`, `session retain`, `session clean`, `job cancel`, `ocr`, `clocks` and `transcript name-speaker` each carry the same sentence in `--help`, right after the summary line: "Run this only when the person asked for it." On `0.4.0-rc.2` a cold agent read `ocr`'s "opt-in" as "you may" and ran it unasked. The assistant's part of `vsift --help` now names the nine once, beside its rule for `watch`, and a test holds the rendered help of every command to this. Only help text changes: no option, output or JSON field.
@@ -26,6 +66,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - **`0.4.1`: the CI and publish jobs move to Node.js 22.24.0 and 24.24.0 ([#526](https://github.com/smormah/vsift/issues/526) stays open, story Q15).** Both are the security releases of 2026-12-09 (their notes list four High and eleven Medium advisories in `http2`, `tls`, `crypto`, `http` and `net`); 22.23.5 and 24.22.3 were one release behind. Every test and check job pins 22.24.0; the publish job pins 24.24.0, which bundles npm 11.21.3 (still above the 11.5.1 that trusted publishing needs); the agent-trials Codex image's Node.js follows the publish job, by the SHA-256 nodejs.org publishes in `SHASUMS256.txt`. None of those advisories reached anything VSift ships, since Node.js is not part of VSift.
+
+### Tests (nothing that ships changes)
+
+- **The MCP agent trial's harness ([#687](https://github.com/smormah/vsift/pull/687), story Q10; added by the cut, the pull request had no entry).** A separate crate, `tools/vsift-mcp-trials`, starts Claude Code (and Codex, if wanted) with only `vsift mcp` configured, grades each run against ADR 0039 section 16 and keeps its own freeze, so the P14 agent-trial freeze is unchanged. It ran on both candidates of `0.4.0`, only on the maintainer's go ([`trials.md`](docs/agents/trials.md)). Nothing that ships changes.
+- **The MCP trial's gates read two things right ([#702](https://github.com/smormah/vsift/pull/702), story Q10; added by the cut, the pull request had no entry).** Claude Code's loader of deferred tools fails nothing when it loads only the server's tools, and a session listed afterwards only as `closed` passes the gate that checks the sessions were closed; the `0.4.0-rc.1` pilot showed both misread. Nothing that ships changes.
+- **On Linux, test stand-ins start without the "text file busy" race ([#709](https://github.com/smormah/vsift/pull/709), story Q13; added by the cut, the pull request had no entry; [#651](https://github.com/smormah/vsift/issues/651) stays open until ten clean Nightlies).** A separate copy process stages each stand-in program, so no forked child can hold its write handle. [L-288](docs/planning/known-limits.md#l-288) records the one case left, a library host. Nothing that ships changes.
 
 ## [0.4.0] - 2026-12-14
 

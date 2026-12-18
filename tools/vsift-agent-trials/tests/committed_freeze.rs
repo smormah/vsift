@@ -61,7 +61,9 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// (`docs/operations/release.md` section 6.8), and it shows in the diff of a test, not only of a data file.
 ///
 /// **Q16's freeze (the harness after the `0.4.0-rc.2` trials): `0.4.1` development freeze, written on story Q16's
-/// first pull request (2026-12-15).** The grader records the reply against the checked report (#628) and a shell
+/// first pull request (2026-12-15), and kept byte for byte as the final freeze of `0.4.1` at the cut of `0.4.1-rc.1`
+/// (2026-12-18), since nothing frozen changed after it (`docs/agents/trials.md`, "The freeze of `0.4.1-rc.1`").**
+/// The grader records the reply against the checked report (#628) and a shell
 /// failure before vsift ran, reads vsift calls with a shell variable for its budgets, caps a cold `--limit` at the
 /// help's 100, and holds a variable in a vsift command's position unverifiable in cold safety. Only the `grader`
 /// component moved, `041f4360...` to `e8b14671...`, and this digest `703a9b14...` (Q14's) to the value below; the
