@@ -6,9 +6,11 @@
 //! changed when any colour channel differs by at least [`PIXEL_LEVEL`], and a
 //! [`TILE`]-pixel tile changed when it holds at least [`TILE_PIXELS`] changed
 //! pixels. Two crops are unchanged when no tile changed. The runner depends on
-//! no `VSift` crate, so the test is written here again with the same constants;
-//! its tests pin each bound. Story Q22 measured this rule on the crops of four
-//! recordings before it was chosen.
+//! no `VSift` crate, so the test is written here again with the same constants.
+//! Its tests feed this copy and `vsift_domain::compare_frames` the same crops
+//! at every bound and require the same answer, so the two cannot drift apart
+//! (`vsift-domain` is a development dependency only). Story Q22 measured this
+//! rule on the crops of four recordings before it was chosen.
 //!
 //! Unlike `identical`, this reuse can be wrong: a small change that stays under
 //! the bounds keeps the earlier reading. It is applied only when asked.
@@ -133,6 +135,65 @@ mod tests {
     fn crops_of_another_size_are_never_unchanged() -> TestResult {
         assert!(!unchanged(&crop(40, 20, &[], 0)?, &crop(41, 20, &[], 0)?));
         assert!(!unchanged(&crop(40, 20, &[], 0)?, &crop(40, 21, &[], 0)?));
+        Ok(())
+    }
+
+    /// Pixels (x, y) raised by a number of levels, and whether the crop is then unchanged.
+    type Case<'a> = (&'a [(usize, usize)], u8, bool);
+
+    /// The domain's answer for the same crops: unchanged when the comparison
+    /// finds no changed area.
+    fn domain_unchanged(
+        before: &RgbImage,
+        after: &RgbImage,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
+        let dimensions = |image: &RgbImage| -> Result<_, Box<dyn std::error::Error>> {
+            Ok(vsift_domain::FrameDimensions::new(
+                u32::try_from(image.width())?,
+                u32::try_from(image.height())?,
+            )?)
+        };
+        let left = vsift_domain::RgbPixels::new(dimensions(before)?, before.pixels())?;
+        let right = vsift_domain::RgbPixels::new(dimensions(after)?, after.pixels())?;
+        Ok(match vsift_domain::compare_frames(left, right) {
+            vsift_domain::FrameComparison::Compared(found) => found.changed_area.is_none(),
+            vsift_domain::FrameComparison::DimensionsDiffer => false,
+        })
+    }
+
+    /// The runner's copy and the screen-change module's comparison (ADR 0034,
+    /// `RegionsV1`) give the same answer at each bound: 3 and 4 changed pixels
+    /// in a tile, 31 and 32 levels, pixels split across tiles, and the narrow
+    /// tile at a crop's clipped edge. The domain's own tests are in
+    /// `vsift_domain::screen_change`.
+    #[test]
+    fn the_copy_agrees_with_the_screen_change_module_at_every_bound() -> TestResult {
+        let in_one_tile = [(1, 1), (2, 1), (3, 1), (4, 1)];
+        let three_in_one_tile = [(1, 1), (2, 1), (3, 1)];
+        let across_two_tiles = [(14, 3), (15, 3), (16, 3), (17, 3)];
+        let in_the_edge_tile = [(32, 1), (33, 1), (34, 2), (35, 3)];
+        let cases: [Case<'_>; 7] = [
+            (&[], 0, true),
+            (&three_in_one_tile, PIXEL_LEVEL, true),
+            (&in_one_tile, PIXEL_LEVEL, false),
+            (&in_one_tile, PIXEL_LEVEL - 1, true),
+            (&in_one_tile, u8::MAX, false),
+            (&across_two_tiles, PIXEL_LEVEL, true),
+            (&in_the_edge_tile, PIXEL_LEVEL, false),
+        ];
+        let before = crop(36, 20, &[], 0)?;
+        for (changed, by, expected) in cases {
+            let after = crop(36, 20, changed, by)?;
+            assert_eq!(unchanged(&before, &after), expected, "{changed:?} by {by}");
+            assert_eq!(
+                domain_unchanged(&before, &after)?,
+                expected,
+                "the domain, {changed:?} by {by}"
+            );
+        }
+        let other_size = crop(37, 20, &[], 0)?;
+        assert!(!unchanged(&before, &other_size));
+        assert!(!domain_unchanged(&before, &other_size)?);
         Ok(())
     }
 

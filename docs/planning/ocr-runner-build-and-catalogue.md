@@ -61,7 +61,8 @@ cargo build --release --locked -p vsift-ocr-runner
 ```
 
 - The runner is a workspace member and uses the workspace's toolchain, lints and `Cargo.lock`;
-  it depends on no VSift crate and no VSift crate depends on it.
+  it depends on no VSift crate and no VSift crate depends on it. Its tests alone use `vsift-domain`, to hold its
+  copy of the screen-change no-change test to the domain's (ADR 0030, note of 2026-12-18).
 - `cargo test --locked -p vsift-ocr-runner` runs its pipeline tests without the runtime.
 - The release job then assembles the folder of section 1, smokes it (`describe` must answer
   its protocol (2 from runner `0.2.0`) with the two model digests of section 4 and runtime version `1.31.0`; `read` on a

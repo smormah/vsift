@@ -459,7 +459,10 @@ read may take the reading of a line of the image read last in the same run. That
 at most 4 pixels away along either axis, the nearest such line, and the crop its reading was recognised on must look
 unchanged from the new crop: no 16-pixel tile with 4 or more pixels whose colour channels differ by 32 levels or more.
 That is the no-change test of ADR 0034's comparison (`RegionsV1`), applied to the two crops. The runner depends on no
-VSift crate, so it holds its own copy of the test with the same bounds, each pinned by a test.
+VSift crate, so it holds its own copy of the test with the same bounds. A test feeds the copy and
+`vsift_domain::compare_frames` the same crops at every bound (3 and 4 pixels a tile, 31 and 32 levels, a split across
+tiles, a clipped edge tile) and requires the same answer, so the two cannot drift; `vsift-domain` is the runner's
+development dependency only, and the built runner still links no VSift crate.
 
 - **It can be wrong, so it is kept apart from identical reuse.** A similar reading is never stored under the new line
   image's key, so `identical` stays exact whether or not `similar` was asked for. A held line keeps the crop its reading

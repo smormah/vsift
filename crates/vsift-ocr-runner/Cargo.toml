@@ -14,6 +14,8 @@ publish = false
 # (`ocr-runner-v<version>` tags, ADR 0030). No VSift crate depends on it and it
 # depends on no VSift crate: VSift runs it as an external tool under its process
 # supervisor and reads its bounded JSON lines, as it reads whisper.cpp's output.
+# Its tests alone use vsift-domain, to hold the runner's copy of the screen-change
+# no-change test to the domain's (src/similarity.rs); the built runner never links it.
 [dependencies]
 flate2.workspace = true
 ort.workspace = true
@@ -23,6 +25,7 @@ sha2.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+vsift-domain.workspace = true
 
 [lints]
 workspace = true
