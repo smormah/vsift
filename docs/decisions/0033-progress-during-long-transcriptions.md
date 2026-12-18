@@ -886,7 +886,7 @@ still not the same revision as a foreground one (L-154). The text above is kept 
 
 ## Note of 2026-12-18: the early read answers `BUSY` (story Q24, #724)
 
-A read before the transcript's first part is published (#517) is no longer `INVALID_ARGUMENT`. While the job runs or
+From the release after `0.4.1`, a read before the transcript's first part is published (#517) is no longer `INVALID_ARGUMENT`. While the job runs or
 waits its turn, `transcript get` and `search` answer `BUSY` (exit 4, retryable) with `retry_after_ms` 5000 and the
 message "The transcript is not available yet."; the session and the job stay in `affected_ids`, and `job status`
 stays the suggested command. An interrupted job keeps `INVALID_ARGUMENT`, with its own message and `job resume`,

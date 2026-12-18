@@ -87,7 +87,7 @@ pub enum EngineError {
     /// that the remediation follows the job and does not point at a new
     /// transcription, which would be refused as `BUSY` while this one runs.
     ///
-    /// Since `0.4.1` (Q24, #724) a job that is running or waiting its turn
+    /// After `0.4.1` (Q24, #724) a job that is running or waiting its turn
     /// answers `BUSY` with [`TRANSCRIPT_PENDING_RETRY_AFTER_MS`], the one
     /// deliberate change of a published v1 code (known limit L-127): waiting
     /// helps. An interrupted job keeps `INVALID_ARGUMENT`, the code of

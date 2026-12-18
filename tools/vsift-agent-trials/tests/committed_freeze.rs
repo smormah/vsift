@@ -60,13 +60,16 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// visible: changing this constant is the decision to cut another candidate and write a new freeze
 /// (`docs/operations/release.md` section 6.8), and it shows in the diff of a test, not only of a data file.
 ///
-/// **Q24's freeze (the answers before a transcription's first part, `0.4.1` development freeze, written on story Q24's
+/// **Q24's freeze (the answers before a transcription's first part, development freeze for the release after `0.4.1`, written on story Q24's
 /// pull request, 2026-12-18):** the skill's `references/commands.md` gains the carve-out for `BUSY` (a read before the
 /// transcript's first part answers `BUSY`, so the agent follows `job status` and reads again, with no "retry once,
 /// then report"). Only the `skill` component moved, `8cea996e...` to `cb5a43c8...`, and this digest `207fd212...`
-/// (Q16's) to the value below; the other six components are unchanged. `freeze write` with `--commit`
-/// `a5af550ebf325c2e7c88b65074251c1062005975`; a further rebase writes it again. Q16's freeze is replaced, and the
-/// `0.4.1` candidate's batches run against this one (`docs/agents/trials.md`, "Story Q24's skill change and freeze").
+/// (Q16's) to the value below; the other six components are unchanged. Written again at the rebase onto `main`
+/// (`26877440`) for the merge, 2026-12-22, with `freeze write --commit`
+/// `26cba3a1354b5f40948aa81ff169e3948eef63bd`, the pull request's rebased commit; no component and no digest moved.
+/// **This freeze does not replace Q16's for the `0.4.1` candidate:** the `0.4.1-rc.1` batches run against the one in
+/// the cut's tree, Q16's `207fd212...`. This one binds the batches of the release after `0.4.1`
+/// (`docs/agents/trials.md`, "Story Q24's skill change and freeze").
 ///
 /// The freeze before it, **Q16's freeze (the harness after the `0.4.0-rc.2` trials): `0.4.1` development freeze, written on story Q16's
 /// first pull request (2026-12-15), and kept byte for byte as the final freeze of `0.4.1` at the cut of `0.4.1-rc.1`

@@ -1103,7 +1103,7 @@ fn a_media_command_during_a_transcription_names_the_job() -> TestResult {
     Ok(())
 }
 
-/// #517, Q24 (0.4.1, #724): a read of a session with no transcript yet, while
+/// #517, Q24 (after 0.4.1, #724): a read of a session with no transcript yet, while
 /// a transcription of it runs or waits, answers `BUSY` (retryable, with a
 /// five second `retry_after_ms`) and its own sentence, "The transcript is not
 /// available yet.", naming the session and the job in `affected_ids` with the

@@ -1,5 +1,5 @@
 //! The fixed sentences that name the case of a failure, and the remediations
-//! of the answers that had none (Q24, `0.4.1`; #724).
+//! of the answers that had none (Q24, after `0.4.1`; #724).
 //!
 //! The message of an error is fixed prose chosen by its failure code, so that
 //! it can never carry an argument, a path or provider output. A few answers
