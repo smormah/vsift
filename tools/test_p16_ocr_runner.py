@@ -216,21 +216,21 @@ class SourceTests(unittest.TestCase):
 
 class ProtocolTests(unittest.TestCase):
     def describe(self, **changes: object) -> str:
-        record = {"record": "describe", "protocol": 1, "runner_version": "0.1.0", "runtime_version": "1.31.0",
+        record = {"record": "describe", "protocol": 2, "runner_version": "0.2.0", "runtime_version": "1.31.0",
                   "runtime_sha256": "a" * 64, "profile": "ppocrv5-latin-v1",
                   "detector_sha256": runner.MODELS[runner.DETECTOR][2],
                   "recognizer_sha256": runner.MODELS[runner.RECOGNIZER][2], **changes}
         return json.dumps(record) + "\n"
 
     def greeting(self, **changes: object) -> str:
-        record = {"record": "runner", "protocol": 1, "runner_version": "0.1.0", "runtime_version": "1.31.0",
+        record = {"record": "runner", "protocol": 2, "runner_version": "0.2.0", "runtime_version": "1.31.0",
                   "runtime_sha256": "a" * 64, "detector_sha256": runner.MODELS[runner.DETECTOR][2],
                   "recognizer_sha256": runner.MODELS[runner.RECOGNIZER][2], **changes}
         return json.dumps(record, separators=(",", ":"))
 
     def test_describe_is_held_to_the_pins(self) -> None:
         self.assertEqual(runner.check_description(0, self.describe())["runtime_version"], "1.31.0")
-        for changes in ({"runtime_version": "1.30.0"}, {"detector_sha256": "0" * 64}, {"protocol": 2},
+        for changes in ({"runtime_version": "1.30.0"}, {"detector_sha256": "0" * 64}, {"protocol": 1},
                         {"runtime_sha256": "A"}):
             with self.assertRaises(RunnerCheckError):
                 runner.check_description(0, self.describe(**changes))
@@ -240,8 +240,9 @@ class ProtocolTests(unittest.TestCase):
     def test_a_read_gives_each_image_its_lines_or_none(self) -> None:
         stdout = "\n".join([
             self.greeting(),
-            '{"record":"line","image":0,"x":1,"y":2,"width":30,"height":10,"text":"Total","text_cut":false,"confidence":0.98}',
-            '{"record":"image","image":0,"width":64,"height":32,"lines":1,"truncated":false}',
+            '{"record":"line","image":0,"x":1,"y":2,"width":30,"height":10,"text":"Total","text_cut":false,'
+            '"confidence":0.98,"crop_sha256":"' + "a" * 64 + '","reused_from":null}',
+            '{"record":"image","image":0,"width":64,"height":32,"lines":1,"truncated":false,"reused_from":null}',
             '{"record":"error","image":1,"code":"image_invalid"}',
         ]) + "\n"
         readings = runner.parse_read(stdout, 2)

@@ -9,8 +9,8 @@ use std::{
 };
 
 use super::{
-    Backend, Command, DETECTOR_FILE, Layout, MAX_IMAGES, MODELS_FOLDER, RECOGNIZER_FILE,
-    RUNTIME_FOLDER, RUNTIME_LIBRARY, run,
+    Backend, Command, DETECTOR_FILE, Layout, LineReuse, MAX_CARRIED_LINES, MAX_IMAGES,
+    MODELS_FOLDER, RECOGNIZER_FILE, RUNTIME_FOLDER, RUNTIME_LIBRARY, parse_carry, run,
 };
 use crate::{
     RunnerFailure,
@@ -208,7 +208,7 @@ fn describe_names_the_build_by_its_versions_and_model_digests() -> TestResult {
     assert_eq!(records.len(), 1);
     let record = records.first().ok_or("no record")?;
     assert_eq!(record["record"], "describe");
-    assert_eq!(record["protocol"], 1);
+    assert_eq!(record["protocol"], 2);
     assert_eq!(record["runtime_version"], "1.31.0");
     assert_eq!(record["profile"], "ppocrv5-latin-v1");
     assert_eq!(record["runtime_sha256"], RUNTIME_SHA256);
@@ -290,7 +290,7 @@ fn reads_greeting_names_the_build_it_hashed_before_loading() -> TestResult {
         greeting,
         &serde_json::json!({
             "record": "runner",
-            "protocol": 1,
+            "protocol": 2,
             "runner_version": super::RUNNER_VERSION,
             "runtime_version": "1.31.0",
             "runtime_sha256": RUNTIME_SHA256,
@@ -521,6 +521,184 @@ fn describe_works_from_the_managed_stores_flat_folder() -> TestResult {
     assert_eq!(
         records.first().map(|record| &record["detector_sha256"]),
         Some(&"1157d519da9b32785f9089e5f3246268f92403102d5fa18f33c3fd640889e62d".into())
+    );
+    Ok(())
+}
+
+#[test]
+fn read_takes_a_reuse_mode_and_a_carry_file_in_that_order() {
+    let carried = Command::parse(&arguments(&[
+        "read",
+        "--threads",
+        "2",
+        "--max-lines",
+        "8",
+        "--reuse",
+        "identical",
+        "--carry",
+        "carry.jsonl",
+        "a.png",
+    ]));
+    assert_eq!(
+        carried,
+        Ok(Command::Read {
+            threads: NonZeroU16::MIN.saturating_add(1),
+            max_lines: 8,
+            reuse: LineReuse::Identical,
+            carry: Some(PathBuf::from("carry.jsonl")),
+            images: vec![PathBuf::from("a.png")],
+        })
+    );
+    let plain = Command::parse(&arguments(&[
+        "read",
+        "--threads",
+        "2",
+        "--max-lines",
+        "8",
+        "a.png",
+    ]));
+    assert!(matches!(
+        plain,
+        Ok(Command::Read {
+            reuse: LineReuse::Identical,
+            carry: None,
+            ..
+        })
+    ));
+    for refused in [
+        vec![
+            "read",
+            "--threads",
+            "2",
+            "--max-lines",
+            "8",
+            "--reuse",
+            "similar",
+            "a.png",
+        ],
+        vec!["read", "--threads", "2", "--max-lines", "8", "--reuse"],
+        vec![
+            "read",
+            "--threads",
+            "2",
+            "--max-lines",
+            "8",
+            "--carry",
+            "c.jsonl",
+        ],
+        vec!["read", "--threads", "2", "--max-lines", "8", "--carry"],
+    ] {
+        assert_eq!(
+            Command::parse(&arguments(&refused)),
+            Err(RunnerFailure::Usage),
+            "{refused:?}"
+        );
+    }
+}
+
+fn carry_line(digest: &str, text: &str, confidence: f64) -> String {
+    serde_json::json!({
+        "crop_sha256": digest,
+        "text": text,
+        "text_cut": false,
+        "confidence": confidence,
+    })
+    .to_string()
+}
+
+#[test]
+fn a_carry_file_holds_only_lines_the_protocol_could_have_written() -> TestResult {
+    let digest = "0123456789abcdef".repeat(4);
+    let good = format!(
+        "{}\n{}\n",
+        carry_line(&digest, "Total", 0.9877),
+        carry_line(&digest, "x", 0.5)
+    );
+    let carried = parse_carry(good.as_bytes()).map_err(RunnerFailure::code)?;
+    assert_eq!(carried.len(), 2);
+    assert_eq!(carried.first().map(|line| line.digest[0]), Some(0x01));
+    assert_eq!(
+        carried.first().map(|line| line.text.as_str()),
+        Some("Total")
+    );
+    let long = "a".repeat(513);
+    let upper = digest.to_uppercase();
+    let short = "ab".repeat(31);
+    for refused in [
+        carry_line(&upper, "Total", 0.9),
+        carry_line(&short, "Total", 0.9),
+        carry_line(&digest, "   ", 0.9),
+        carry_line(&digest, &long, 0.9),
+        carry_line(&digest, "Total", 0.49),
+        carry_line(&digest, "Total", 1.01),
+        format!(
+            r#"{{"crop_sha256":"{digest}","text":"a","text_cut":false,"confidence":0.9,"extra":1}}"#
+        ),
+        String::from("not json"),
+    ] {
+        assert_eq!(
+            parse_carry(refused.as_bytes()),
+            Err(RunnerFailure::Usage),
+            "{refused}"
+        );
+    }
+    let mut many = String::new();
+    for _ in 0..=MAX_CARRIED_LINES {
+        many.push_str(&carry_line(&digest, "a", 0.9));
+        many.push('\n');
+    }
+    assert_eq!(parse_carry(many.as_bytes()), Err(RunnerFailure::Usage));
+    Ok(())
+}
+
+#[test]
+fn an_image_of_the_same_pixels_as_the_one_before_takes_its_reading() -> TestResult {
+    let folder = Folder::new()?;
+    let layout = installed(&folder)?;
+    let white = folder.0.join("white.png");
+    fs::write(
+        &white,
+        encode(64, 32, &vec![255; 64 * 32 * 3], 0, [8, 2, 0, 0, 0]),
+    )?;
+    let grey = folder.0.join("grey.png");
+    fs::write(
+        &grey,
+        encode(64, 32, &vec![128; 64 * 32 * 3], 0, [8, 2, 0, 0, 0]),
+    )?;
+    let carry = folder.0.join("carry.jsonl");
+    fs::write(&carry, carry_line(&"ab".repeat(32), "Total", 0.9))?;
+    let mut values = arguments(&["read", "--threads", "2", "--max-lines", "8", "--carry"]);
+    values.push(carry.as_os_str().to_owned());
+    values.extend(
+        [&white, &white, &grey, &white]
+            .iter()
+            .map(|path| path.as_os_str().to_owned()),
+    );
+    let backend = Scripted::new(true, false);
+    let mut stdout = Vec::new();
+    assert_eq!(run(&values, &layout, &backend, &mut stdout), 0);
+    let records = lines(&stdout)?;
+    let reused: Vec<serde_json::Value> = records
+        .iter()
+        .skip(1)
+        .map(|record| record["reused_from"].clone())
+        .collect();
+    // The second image is the first's pixels; the fourth follows another image.
+    assert_eq!(
+        reused,
+        vec![
+            serde_json::Value::Null,
+            serde_json::Value::from(0),
+            serde_json::Value::Null,
+            serde_json::Value::Null,
+        ]
+    );
+
+    fs::write(&carry, b"not json")?;
+    let mut stdout = Vec::new();
+    assert_eq!(
+        run(&values, &layout, &backend, &mut stdout),
+        RunnerFailure::Usage.exit_status()
     );
     Ok(())
 }

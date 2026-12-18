@@ -20,8 +20,9 @@ use vsift_domain::{
     DurabilityRequirement, FrameDimensions, OperationId, ScreenTextProvider, SessionId, Sha256Hex,
 };
 use vsift_infrastructure::{
-    FfmpegMedia, FilesystemSessionStore, HostIsolation, MediaError, MediaProviderConformance,
-    OcrRunner, ProcessCancellation, ProcessWorkingDirectory, SourceSnapshot, TrustedExecutable,
+    CarriedLine, FfmpegMedia, FilesystemSessionStore, HostIsolation, MediaError,
+    MediaProviderConformance, OcrRunner, ProcessCancellation, ProcessWorkingDirectory,
+    SourceSnapshot, TrustedExecutable,
 };
 
 use support::PrivateStaging;
@@ -287,5 +288,81 @@ async fn media_runs_end_with_their_call() -> TestResult {
         "nothing was started"
     );
     drop(snapshot);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_protocol_two_runner_is_handed_the_last_lines_of_the_run_before() -> TestResult {
+    let tools = PrivateStaging::new("vsift-ocr-tools")?;
+    let hand_over = PrivateStaging::new("vsift-ocr-hand-over")?;
+    let runner = runner(&tools, "carry")?;
+    let identity = runner.identity(ProcessCancellation::new()).await?;
+    assert_eq!(identity.runner_version.as_str(), "0.2.0");
+    let dimensions = FrameDimensions::new(1280, 720)?;
+    let first = image(1280, 720, "Total");
+    let second = image(1280, 720, "Watchlist");
+    let workspace = ProcessWorkingDirectory::new(hand_over.path())?;
+    let run = runner
+        .read_carrying(
+            &workspace,
+            &identity,
+            &[
+                ScreenTextImage {
+                    png: &second,
+                    dimensions,
+                },
+                ScreenTextImage {
+                    png: &first,
+                    dimensions,
+                },
+            ],
+            &[],
+            ProcessCancellation::new(),
+        )
+        .await?;
+    let carried: Vec<&str> = run.carry.iter().map(|line| line.text.as_str()).collect();
+    assert_eq!(carried, vec!["Total"], "the last image's lines are carried");
+    // A carried line the stand-in could not have made up: its digest comes back
+    // only if the carry file reached the runner.
+    let handed = [CarriedLine {
+        crop_sha256: Sha256Hex::parse("b".repeat(64))?,
+        text: String::from("Total"),
+        text_cut: false,
+        confidence_basis_points: 9_000,
+    }];
+
+    let next = runner
+        .read_carrying(
+            &workspace,
+            &identity,
+            &[ScreenTextImage {
+                png: &first,
+                dimensions,
+            }],
+            &handed,
+            ProcessCancellation::new(),
+        )
+        .await?;
+    let texts: Vec<String> = next
+        .readings
+        .iter()
+        .filter_map(|reading| match reading {
+            EngineReading::Lines { lines, .. } => lines.first().map(|line| line.text.clone()),
+            EngineReading::Rejected | EngineReading::Failed => None,
+        })
+        .collect();
+    assert_eq!(texts, vec![String::from("Total")]);
+    assert_eq!(
+        next.carry
+            .first()
+            .map(|line| line.crop_sha256.as_str().to_owned()),
+        Some("b".repeat(64)),
+        "the stand-in took the carried reading, so the carry file reached it"
+    );
+    assert_eq!(
+        fs::read_dir(hand_over.path())?.count(),
+        0,
+        "the carry file is removed with the frames"
+    );
     Ok(())
 }

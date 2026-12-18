@@ -3,7 +3,8 @@ use vsift_application::EngineReading;
 use vsift_domain::{ProviderLabel, ScreenTextProvider, Sha256Hex};
 
 use super::{
-    MAX_RUNNER_OUTPUT_BYTES, RunnerOutputError, parse_runner_description, parse_runner_output,
+    CarriedLine, MAX_RUNNER_OUTPUT_BYTES, RunnerOutputError, parse_runner_description,
+    parse_runner_output, parse_runner_output_carried,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -63,7 +64,7 @@ fn a_run_gives_each_image_its_lines_or_its_refusal() -> TestResult {
 #[test]
 fn every_departure_from_the_protocol_is_refused() {
     let wrong_protocol = HELLO
-        .replace("\"protocol\":1", "\"protocol\":2")
+        .replace("\"protocol\":1", "\"protocol\":3")
         .into_bytes();
     let older_greeting =
         String::from(r#"{"record":"runner","protocol":1,"runner_version":"0.1.0"}"#).into_bytes();
@@ -181,6 +182,26 @@ fn the_description_names_the_runtime_profile_and_models() -> TestResult {
     Ok(())
 }
 
+/// The recorded protocol 2 run (also a fuzz seed of `ocr_runner_output`),
+/// handed one carried line: reused lines and a reused image parse, and the
+/// last image read is the one whose lines are carried on.
+#[test]
+fn the_recorded_protocol_two_run_parses() -> TestResult {
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/ocr_runner");
+    let bytes = std::fs::read(data.join("four-images-protocol-2.jsonl"))?;
+    let run = parse_runner_output_carried(&bytes, &[SIZE; 4], 1)?;
+    assert_eq!(run.protocol, 2);
+    assert_eq!(run.readings.get(2), Some(&EngineReading::Rejected));
+    let carried: Vec<&str> = run.carry.iter().map(|line| line.text.as_str()).collect();
+    assert_eq!(carried, vec!["Página principal", "Total"]);
+    assert_eq!(
+        parse_runner_output(&bytes, &[SIZE; 4]).map(|run| run.readings),
+        Err(RunnerOutputError::Inconsistent),
+        "a carried line is named, so a run handed none refuses it"
+    );
+    Ok(())
+}
+
 /// The recorded runs under `tests/data/ocr_runner/` (also the fuzz seeds of
 /// `ocr_runner_output`) parse: four images, the third's line cut by the runner.
 #[test]
@@ -243,5 +264,176 @@ fn a_greeting_names_one_build_exactly() -> TestResult {
     for other in &others {
         assert!(!greeting.is_build(other), "{other:?}");
     }
+    Ok(())
+}
+
+/// Protocol 2's greeting, from runner 0.2.0.
+fn stream_two(records: &[&str]) -> Vec<u8> {
+    let mut text = HELLO.replace("\"protocol\":1", "\"protocol\":2").replace(
+        "\"runner_version\":\"0.1.0\"",
+        "\"runner_version\":\"0.2.0\"",
+    );
+    for record in records {
+        text.push('\n');
+        text.push_str(record);
+    }
+    text.push('\n');
+    text.into_bytes()
+}
+
+fn line_two(image: usize, text: &str, digest: char, reused_from: &str) -> String {
+    format!(
+        r#"{{"record":"line","image":{image},"x":4,"y":5,"width":60,"height":12,"text":"{text}","text_cut":false,"confidence":0.9877,"crop_sha256":"{}","reused_from":{reused_from}}}"#,
+        digest.to_string().repeat(64)
+    )
+}
+
+fn image_two(image: usize, lines: usize, reused_from: &str) -> String {
+    format!(
+        r#"{{"record":"image","image":{image},"width":1280,"height":720,"lines":{lines},"truncated":false,"reused_from":{reused_from}}}"#
+    )
+}
+
+#[test]
+fn a_protocol_two_run_reads_as_protocol_one_and_names_the_lines_to_carry() -> TestResult {
+    let records = [
+        line_two(0, "Total", 'a', "null"),
+        image_two(0, 1, "null"),
+        line_two(1, "Total", 'a', r#"{"image":0}"#),
+        line_two(1, "Sum", 'b', r#"{"carry":1}"#),
+        image_two(1, 2, "null"),
+        line_two(2, "Total", 'a', r#"{"image":0}"#),
+        line_two(2, "Sum", 'b', r#"{"carry":1}"#),
+        image_two(2, 2, "1"),
+        String::from(r#"{"record":"error","image":3,"code":"image_invalid"}"#),
+    ];
+    let borrowed: Vec<&str> = records.iter().map(String::as_str).collect();
+    let run = parse_runner_output_carried(&stream_two(&borrowed), &[SIZE; 4], 2)?;
+    assert_eq!(run.protocol, 2);
+    assert_eq!(run.readings.len(), 4);
+    let texts: Vec<&str> = match run.readings.get(2) {
+        Some(EngineReading::Lines { lines, .. }) => {
+            lines.iter().map(|line| line.text.as_str()).collect()
+        }
+        _ => Vec::new(),
+    };
+    assert_eq!(texts, vec!["Total", "Sum"]);
+    // The last image read is the third: the fourth was refused.
+    assert_eq!(
+        run.carry,
+        vec![
+            CarriedLine {
+                crop_sha256: Sha256Hex::parse("a".repeat(64))?,
+                text: String::from("Total"),
+                text_cut: false,
+                confidence_basis_points: 9_877,
+            },
+            CarriedLine {
+                crop_sha256: Sha256Hex::parse("b".repeat(64))?,
+                text: String::from("Sum"),
+                text_cut: false,
+                confidence_basis_points: 9_877,
+            },
+        ]
+    );
+    let old = parse_runner_output(&stream(&[LINE, IMAGE_ONE]), &[SIZE])?;
+    assert_eq!((old.protocol, old.carry.len()), (1, 0));
+    Ok(())
+}
+
+#[test]
+fn a_reuse_must_name_an_earlier_image_or_a_carried_line() {
+    let line_without_digest = r#"{"record":"line","image":0,"x":4,"y":5,"width":60,"height":12,"text":"x","text_cut":false,"confidence":0.9,"reused_from":null}"#;
+    let line_one_with_digest = format!(
+        r#"{{"record":"line","image":0,"x":4,"y":5,"width":60,"height":12,"text":"x","text_cut":false,"confidence":0.9,"crop_sha256":"{}"}}"#,
+        "a".repeat(64)
+    );
+    let cases: Vec<(Vec<u8>, usize, RunnerOutputError)> = vec![
+        (
+            stream_two(&[line_without_digest, &image_two(0, 1, "null")]),
+            1,
+            RunnerOutputError::Malformed,
+        ),
+        (
+            stream_two(&[&line_two(0, "x", 'A', "null"), &image_two(0, 1, "null")]),
+            1,
+            RunnerOutputError::Malformed,
+        ),
+        (
+            stream(&[&line_one_with_digest, IMAGE_ONE]),
+            1,
+            RunnerOutputError::Inconsistent,
+        ),
+        (
+            stream(&[
+                r#"{"record":"image","image":0,"width":1280,"height":720,"lines":0,"truncated":false,"reused_from":0}"#,
+            ]),
+            1,
+            RunnerOutputError::Inconsistent,
+        ),
+        (
+            stream_two(&[
+                &line_two(0, "x", 'a', r#"{"image":0}"#),
+                &image_two(0, 1, "null"),
+            ]),
+            1,
+            RunnerOutputError::Inconsistent,
+        ),
+        (
+            stream_two(&[
+                &line_two(0, "x", 'a', r#"{"carry":2}"#),
+                &image_two(0, 1, "null"),
+            ]),
+            1,
+            RunnerOutputError::Inconsistent,
+        ),
+        (
+            stream_two(&[&image_two(0, 0, "null"), &image_two(1, 0, "1")]),
+            2,
+            RunnerOutputError::Inconsistent,
+        ),
+        (
+            stream_two(&[
+                &line_two(0, "x", 'a', r#"{"elsewhere":0}"#),
+                &image_two(0, 1, "null"),
+            ]),
+            1,
+            RunnerOutputError::Malformed,
+        ),
+    ];
+    for (bytes, images, expected) in cases {
+        assert_eq!(
+            parse_runner_output_carried(&bytes, &vec![SIZE; images], 2).map(|run| run.readings),
+            Err(expected)
+        );
+    }
+    let other_size = stream_two(&[
+        &image_two(0, 0, "null"),
+        r#"{"record":"image","image":1,"width":640,"height":360,"lines":0,"truncated":false,"reused_from":0}"#,
+    ]);
+    assert_eq!(
+        parse_runner_output_carried(&other_size, &[SIZE, (640, 360)], 0).map(|run| run.readings),
+        Err(RunnerOutputError::Inconsistent)
+    );
+}
+
+#[test]
+fn a_carried_line_is_written_back_as_the_runner_wrote_it() -> TestResult {
+    let line = CarriedLine {
+        crop_sha256: Sha256Hex::parse("a".repeat(64))?,
+        text: String::from("Total \"4,731\""),
+        text_cut: true,
+        confidence_basis_points: 9_877,
+    };
+    let written: serde_json::Value = serde_json::from_str(&line.record())?;
+    assert_eq!(
+        written,
+        serde_json::json!({
+            "crop_sha256": "a".repeat(64),
+            "text": "Total \"4,731\"",
+            "text_cut": true,
+            "confidence": 0.9877,
+        })
+    );
     Ok(())
 }

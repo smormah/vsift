@@ -2,18 +2,36 @@
 //!
 //! Inference itself is behind [`Inference`], so that everything around the
 //! models is tested without them, and so that the runtime is replaceable.
+//!
+//! A line image is recognised at most once a run ([`LineCache`]): the
+//! recogniser reads one line an inference call ([`BATCH_SIZE`] is 1), so its
+//! answer depends only on that line image's size and pixels, and a line image
+//! of the same size and bytes as one already recognised, or as one `VSift`
+//! carried over from its previous run, takes that reading instead of running
+//! the recogniser again. The key is the SHA-256 of the size and the bytes,
+//! never a weaker hash, so the reading is the one a fresh recognition would
+//! give (ADR 0030, note of 2026-12-18).
 
-use std::fmt;
+use std::{collections::HashMap, fmt};
+
+use sha2::{Digest, Sha256};
 
 use crate::{
     detection::{DetectionError, DetectionSettings, detected_boxes, detection_input},
     image::RgbImage,
     recognition::{
-        Dictionary, ReadLine, RecognitionError, batches, decode_batch, line_image,
+        BATCH_SIZE, Dictionary, ReadLine, RecognitionError, decode_batch, line_image,
         recognition_input,
     },
     tensor::Tensor,
 };
+
+// Reuse is lossless only while each line is recognised on its own: a batch pads
+// its lines to the widest, so a line's reading would depend on its neighbours.
+const _: () = assert!(
+    BATCH_SIZE == 1,
+    "line reuse needs one line an inference call"
+);
 
 /// Lines below this confidence are dropped, as in the measured pipeline.
 pub const MIN_CONFIDENCE: f32 = 0.5;
@@ -80,6 +98,81 @@ impl fmt::Display for ReadError {
 
 impl std::error::Error for ReadError {}
 
+/// Which reading a line took when its line image was not recognised again.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Origin {
+    /// The reading of a line image recognised on this run's image of that index.
+    Image(usize),
+    /// The reading of the carried line of that index ([`Carried`]).
+    Carry(usize),
+}
+
+/// A reading `VSift` carries over from its previous run: the SHA-256 of the line
+/// image it was recognised on, and its text and confidence as that run wrote them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Carried {
+    /// [`line_digest`] of the line image.
+    pub digest: [u8; 32],
+    /// The text, as written (cut at [`MAX_LINE_CHARACTERS`] when `cut`).
+    pub text: String,
+    /// True when the text was cut.
+    pub cut: bool,
+    /// The confidence, as written.
+    pub confidence: f32,
+}
+
+/// The SHA-256 of a line image's width and height (each as eight little-endian
+/// bytes) and its pixels: the key a reading is reused by.
+#[must_use]
+pub fn line_digest(image: &RgbImage) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(
+        u64::try_from(image.width())
+            .unwrap_or(u64::MAX)
+            .to_le_bytes(),
+    );
+    hasher.update(
+        u64::try_from(image.height())
+            .unwrap_or(u64::MAX)
+            .to_le_bytes(),
+    );
+    hasher.update(image.pixels());
+    hasher.finalize().into()
+}
+
+#[derive(Clone, Debug)]
+struct Cached {
+    text: String,
+    cut: bool,
+    confidence: f32,
+    origin: Origin,
+}
+
+/// The readings of one run, by line image: every line recognised so far, and
+/// the lines `VSift` carried over. Never shared between runs.
+#[derive(Debug, Default)]
+pub struct LineCache {
+    readings: HashMap<[u8; 32], Cached>,
+}
+
+impl LineCache {
+    /// A cache holding `carried`, each under its digest; a later duplicate
+    /// digest keeps the first.
+    #[must_use]
+    pub fn with_carried(carried: &[Carried]) -> Self {
+        let mut readings = HashMap::with_capacity(carried.len());
+        for (index, line) in carried.iter().enumerate() {
+            readings.entry(line.digest).or_insert_with(|| Cached {
+                text: line.text.clone(),
+                cut: line.cut,
+                confidence: line.confidence,
+                origin: Origin::Carry(index),
+            });
+        }
+        Self { readings }
+    }
+}
+
 /// A line read off a frame, with whether its text was cut at [`MAX_LINE_CHARACTERS`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameLine {
@@ -87,6 +180,10 @@ pub struct FrameLine {
     pub line: ReadLine,
     /// True when the text was longer than [`MAX_LINE_CHARACTERS`] and was cut.
     pub cut: bool,
+    /// [`line_digest`] of its line image.
+    pub digest: [u8; 32],
+    /// Where its reading came from when the recogniser did not run on it.
+    pub reused_from: Option<Origin>,
 }
 
 /// What one frame gave: its lines in reading order, and whether more were found than kept.
@@ -98,7 +195,8 @@ pub struct FrameReading {
     pub truncated: bool,
 }
 
-/// Reads `frame`: its text lines in reading order, at most `max_lines`.
+/// Reads `frame`: its text lines in reading order, at most `max_lines`, with
+/// nothing reused.
 ///
 /// # Errors
 ///
@@ -110,61 +208,92 @@ pub fn read_frame(
     settings: &DetectionSettings,
     max_lines: usize,
 ) -> Result<FrameReading, ReadError> {
+    read_frame_reusing(
+        inference,
+        frame,
+        dictionary,
+        settings,
+        max_lines,
+        &mut LineCache::default(),
+        0,
+    )
+}
+
+/// Reads `frame`, image `image` of its run, as [`read_frame`] does, except that
+/// a line image already in `cache` takes that reading; each line the recogniser
+/// reads is added to `cache` under this image.
+///
+/// # Errors
+///
+/// [`ReadError`] when a step fails; nothing partial is returned for the frame.
+/// The lines recognised before the failure stay in `cache`: each is a whole
+/// recognition of its own line image.
+pub fn read_frame_reusing(
+    inference: &mut impl Inference,
+    frame: &RgbImage,
+    dictionary: &Dictionary,
+    settings: &DetectionSettings,
+    max_lines: usize,
+    cache: &mut LineCache,
+    image: usize,
+) -> Result<FrameReading, ReadError> {
     let (input, scale) = detection_input(frame, settings).map_err(ReadError::Detection)?;
     let map = inference
         .run(Model::Detector, &input)
         .map_err(ReadError::Inference)?;
     let boxes = detected_boxes(&map, &scale, settings).map_err(ReadError::Detection)?;
-    let images = boxes
-        .iter()
-        .map(|detected| line_image(frame, detected))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(ReadError::Recognition)?;
-    let mut decoded: Vec<Option<(String, f32)>> = vec![None; images.len()];
-    for batch in batches(&images) {
-        let members: Vec<&RgbImage> = batch
-            .iter()
-            .filter_map(|index| images.get(*index))
-            .collect();
-        let tensor = recognition_input(&members).map_err(ReadError::Recognition)?;
-        let output = inference
-            .run(Model::Recognizer, &tensor)
-            .map_err(ReadError::Inference)?;
-        for (index, read) in batch
-            .iter()
-            .zip(decode_batch(&output, members.len(), dictionary).map_err(ReadError::Recognition)?)
-        {
-            if let Some(slot) = decoded.get_mut(*index) {
-                *slot = Some(read);
-            }
-        }
-    }
     let mut lines = Vec::new();
     let mut found = 0_usize;
-    for (detected, read) in boxes.iter().zip(decoded) {
-        let Some((text, confidence)) = read else {
-            continue;
+    for detected in &boxes {
+        let line = line_image(frame, detected).map_err(ReadError::Recognition)?;
+        let digest = line_digest(&line);
+        let reading = if let Some(cached) = cache.readings.get(&digest) {
+            cached.clone()
+        } else {
+            let tensor = recognition_input(&[&line]).map_err(ReadError::Recognition)?;
+            let output = inference
+                .run(Model::Recognizer, &tensor)
+                .map_err(ReadError::Inference)?;
+            let (text, confidence) = decode_batch(&output, 1, dictionary)
+                .map_err(ReadError::Recognition)?
+                .into_iter()
+                .next()
+                .ok_or(ReadError::Recognition(RecognitionError::InvalidOutput))?;
+            let fresh = Cached {
+                text,
+                cut: false,
+                confidence,
+                origin: Origin::Image(image),
+            };
+            cache.readings.insert(digest, fresh.clone());
+            fresh
         };
-        if confidence < MIN_CONFIDENCE || text.trim().is_empty() {
+        let reused_from = match reading.origin {
+            Origin::Image(origin) if origin == image => None,
+            origin => Some(origin),
+        };
+        if reading.confidence < MIN_CONFIDENCE || reading.text.trim().is_empty() {
             continue;
         }
         found += 1;
         if lines.len() == max_lines {
             continue;
         }
-        let cut = text.chars().count() > MAX_LINE_CHARACTERS;
-        let text = if cut {
-            text.chars().take(MAX_LINE_CHARACTERS).collect()
+        let cut = reading.cut || reading.text.chars().count() > MAX_LINE_CHARACTERS;
+        let text = if reading.text.chars().count() > MAX_LINE_CHARACTERS {
+            reading.text.chars().take(MAX_LINE_CHARACTERS).collect()
         } else {
-            text
+            reading.text
         };
         lines.push(FrameLine {
             line: ReadLine {
                 rect: detected.rect,
                 text,
-                confidence,
+                confidence: reading.confidence,
             },
             cut,
+            digest,
+            reused_from,
         });
     }
     Ok(FrameReading {
@@ -175,7 +304,12 @@ pub fn read_frame(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::{FrameReading, Inference, InferenceError, Model, read_frame};
+    use proptest::prelude::{ProptestConfig, prop_assert, prop_assert_eq, proptest};
+
+    use super::{
+        Carried, FrameReading, Inference, InferenceError, LineCache, Model, Origin, read_frame,
+        read_frame_reusing,
+    };
     use crate::{
         detection::DetectionSettings, image::RgbImage, recognition::Dictionary, tensor::Tensor,
     };
@@ -197,23 +331,7 @@ pub(crate) mod tests {
                 return Err(InferenceError { model });
             }
             match model {
-                Model::Detector => {
-                    let [_, _, height, width] = input.shape() else {
-                        return Err(InferenceError { model });
-                    };
-                    let mut data = vec![0.0_f32; height * width];
-                    for &(left, top, right, bottom) in &self.blocks {
-                        for y in top..=bottom.min(height - 1) {
-                            for x in left..=right.min(width - 1) {
-                                if let Some(slot) = data.get_mut(y * width + x) {
-                                    *slot = 0.95;
-                                }
-                            }
-                        }
-                    }
-                    Tensor::new(vec![1, 1, *height, *width], data)
-                        .map_err(|_| InferenceError { model })
-                }
+                Model::Detector => text_map(&self.blocks, input),
                 Model::Recognizer => {
                     let batch = input.shape().first().copied().unwrap_or(0);
                     let classes = 5;
@@ -240,6 +358,195 @@ pub(crate) mod tests {
                 }
             }
         }
+    }
+
+    /// A detection map that marks `blocks` (left, top, right, bottom) as text.
+    fn text_map(
+        blocks: &[(usize, usize, usize, usize)],
+        input: &Tensor,
+    ) -> Result<Tensor, InferenceError> {
+        let model = Model::Detector;
+        let [_, _, height, width] = input.shape() else {
+            return Err(InferenceError { model });
+        };
+        let mut data = vec![0.0_f32; height * width];
+        for &(left, top, right, bottom) in blocks {
+            for y in top..=bottom.min(height - 1) {
+                for x in left..=right.min(width - 1) {
+                    if let Some(slot) = data.get_mut(y * width + x) {
+                        *slot = 0.95;
+                    }
+                }
+            }
+        }
+        Tensor::new(vec![1, 1, *height, *width], data).map_err(|_| InferenceError { model })
+    }
+
+    /// A runtime whose recogniser answers from its input alone, as the real one
+    /// does: each step's class is taken from a fold of the input's bits, so equal
+    /// line images read the same and others most likely do not. It counts the
+    /// recogniser's runs.
+    struct Deterministic {
+        blocks: Vec<(usize, usize, usize, usize)>,
+        recognised: usize,
+    }
+
+    impl Inference for Deterministic {
+        fn run(&mut self, model: Model, input: &Tensor) -> Result<Tensor, InferenceError> {
+            match model {
+                Model::Detector => text_map(&self.blocks, input),
+                Model::Recognizer => {
+                    self.recognised += 1;
+                    let seed = input.data().iter().fold(0_u32, |folded, value| {
+                        folded.wrapping_mul(31).wrapping_add(value.to_bits())
+                    });
+                    let (steps, classes) = (4, 5);
+                    let mut data = Vec::with_capacity(steps * classes);
+                    for step in 0..steps {
+                        let class = 1 + usize::try_from((seed >> (step * 3)) % 3).unwrap_or(0);
+                        let mut row = vec![0.0; classes];
+                        if let Some(slot) = row.get_mut(class) {
+                            *slot = 0.9;
+                        }
+                        data.extend(row);
+                    }
+                    Tensor::new(vec![1, steps, classes], data).map_err(|_| InferenceError { model })
+                }
+            }
+        }
+    }
+
+    /// Three line blocks, the first two of the same size.
+    const BLOCKS: [(usize, usize, usize, usize); 3] = [
+        (100, 100, 300, 120),
+        (100, 200, 300, 220),
+        (100, 300, 500, 330),
+    ];
+
+    /// A frame of grey 200 whose blocks are filled with `fills`.
+    fn painted(fills: [u8; 3]) -> Result<RgbImage, Box<dyn std::error::Error>> {
+        let side = 736;
+        let mut pixels = vec![200_u8; side * side * 3];
+        for (&(left, top, right, bottom), fill) in BLOCKS.iter().zip(fills) {
+            for y in top..=bottom {
+                for x in left..=right {
+                    for channel in 0..3 {
+                        if let Some(slot) = pixels.get_mut((y * side + x) * 3 + channel) {
+                            *slot = fill;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(RgbImage::new(side, side, pixels)?)
+    }
+
+    fn reading_with(
+        runtime: &mut Deterministic,
+        frame: &RgbImage,
+        cache: &mut LineCache,
+        image: usize,
+    ) -> Result<FrameReading, Box<dyn std::error::Error>> {
+        let dictionary = Dictionary::from_lines("a\nb\nc\n")?;
+        Ok(read_frame_reusing(
+            runtime,
+            frame,
+            &dictionary,
+            &DetectionSettings::PP_OCR_V5,
+            256,
+            cache,
+            image,
+        )?)
+    }
+
+    fn texts(reading: &FrameReading) -> Vec<(String, u32, bool)> {
+        reading
+            .lines
+            .iter()
+            .map(|line| {
+                (
+                    line.line.text.clone(),
+                    line.line.confidence.to_bits(),
+                    line.cut,
+                )
+            })
+            .collect()
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(24))]
+
+        /// The reuse rule: a line image already read takes a reading equal to
+        /// the one a fresh recognition gives, whether it was read earlier in the
+        /// run or carried over from the run before, and the recogniser does not
+        /// run on it again.
+        #[test]
+        fn a_reused_reading_equals_a_fresh_one(fills in proptest::array::uniform3(0_u8..=255)) {
+            let frame = painted(fills).map_err(|error| proptest::test_runner::TestCaseError::fail(error.to_string()))?;
+            let fail = |error: Box<dyn std::error::Error>| proptest::test_runner::TestCaseError::fail(error.to_string());
+            let mut fresh_runtime = Deterministic { blocks: BLOCKS.to_vec(), recognised: 0 };
+            let fresh = reading_with(&mut fresh_runtime, &frame, &mut LineCache::default(), 0).map_err(fail)?;
+
+            let mut runtime = Deterministic { blocks: BLOCKS.to_vec(), recognised: 0 };
+            let mut cache = LineCache::default();
+            let first = reading_with(&mut runtime, &frame, &mut cache, 0).map_err(fail)?;
+            let recognised = runtime.recognised;
+            let again = reading_with(&mut runtime, &frame, &mut cache, 1).map_err(fail)?;
+            prop_assert_eq!(texts(&first), texts(&fresh));
+            prop_assert_eq!(texts(&again), texts(&fresh));
+            prop_assert_eq!(runtime.recognised, recognised);
+            prop_assert!(again.lines.iter().all(|line| line.reused_from == Some(Origin::Image(0))));
+
+            let carried: Vec<Carried> = first.lines.iter().map(|line| Carried {
+                digest: line.digest,
+                text: line.line.text.clone(),
+                cut: line.cut,
+                confidence: line.line.confidence,
+            }).collect();
+            let mut next_run = Deterministic { blocks: BLOCKS.to_vec(), recognised: 0 };
+            let carried_reading = reading_with(&mut next_run, &frame, &mut LineCache::with_carried(&carried), 0).map_err(fail)?;
+            prop_assert_eq!(texts(&carried_reading), texts(&fresh));
+            prop_assert_eq!(next_run.recognised, 0);
+            prop_assert!(carried_reading.lines.iter().all(|line| matches!(line.reused_from, Some(Origin::Carry(_)))));
+        }
+    }
+
+    #[test]
+    fn equal_line_images_in_one_frame_are_recognised_once() -> TestResult {
+        let frame = painted([40, 40, 90])?;
+        let mut runtime = Deterministic {
+            blocks: BLOCKS.to_vec(),
+            recognised: 0,
+        };
+        let reading = reading_with(&mut runtime, &frame, &mut LineCache::default(), 0)?;
+        assert_eq!(reading.lines.len(), 3);
+        assert_eq!(runtime.recognised, 2);
+        assert!(reading.lines.iter().all(|line| line.reused_from.is_none()));
+        assert_eq!(
+            reading.lines.first().map(|line| line.digest),
+            reading.lines.get(1).map(|line| line.digest)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_different_line_image_is_recognised_again() -> TestResult {
+        let mut runtime = Deterministic {
+            blocks: BLOCKS.to_vec(),
+            recognised: 0,
+        };
+        let mut cache = LineCache::default();
+        reading_with(&mut runtime, &painted([40, 41, 90])?, &mut cache, 0)?;
+        let before = runtime.recognised;
+        let reading = reading_with(&mut runtime, &painted([40, 42, 90])?, &mut cache, 1)?;
+        assert_eq!(runtime.recognised, before + 1);
+        let origins: Vec<Option<Origin>> =
+            reading.lines.iter().map(|line| line.reused_from).collect();
+        assert_eq!(
+            origins,
+            vec![Some(Origin::Image(0)), None, Some(Origin::Image(0))]
+        );
+        Ok(())
     }
 
     fn frame() -> Result<RgbImage, Box<dyn std::error::Error>> {
