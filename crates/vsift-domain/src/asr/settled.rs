@@ -124,7 +124,12 @@ use super::{
 /// `the_merge_rules_version_names_what_the_merge_makes` holds a digest of the
 /// merge of a fixed sweep of runs and fails when the rules change without it.
 /// Version 2 (#539): a segment that loops on its own words claims no time.
-pub const MERGE_RULES_VERSION: u32 = 2;
+/// Version 3 (story Q19): a chunk's validation keeps a segment that starts
+/// inside the source and ends past its end, cut at the source's end, where it
+/// rejected it. Only a run's final chunk can hold one, so a resume across the
+/// change rarely meets it, but the rule is that any change to what the same
+/// chunks make bumps the version, and a stopped seal is the safe answer.
+pub const MERGE_RULES_VERSION: u32 = 3;
 
 /// The most that a chunk's decoded audio, and so any segment of it, may begin
 /// before the window the chunk planned: five seconds.

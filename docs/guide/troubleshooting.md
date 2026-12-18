@@ -328,6 +328,10 @@ again and again) that a second decoding of its 30 s chunk dropped without puttin
 not kept, and the audio under it, often crowd noise, may hold real speech, such as a chant. Listen to it if it matters.
 Transcribing just that stretch again cuts the audio at other points and may cover
 it, but may give the same stretch; a transcript file you supply is the sure remedy (`vsift ingest <video> --transcript <file>`).
+After `0.4.1`, `--json` also says why each dropped piece was dropped and in which 30 s chunk
+(`local_asr.rejected_segments`): `end_past_bound` at the end of a chunk or a recording means the recogniser ran on past
+the audio further than VSift accepts, which is a known loss ([L-300](../planning/known-limits.md#l-300)); a recording's
+last words are no longer dropped merely because its audio decoded a little past the end of the video.
 
 **`search` or `transcript get` is `partial` with nothing missing, and segments say `Repetition suspected` (0.4.0 and
 later).** Nothing is missing: the recogniser wrote the same words again and again there (three or more pieces in a row, or

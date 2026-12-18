@@ -36,9 +36,10 @@ use vsift::{
     LocalAsrVerification, LocalAsrVerificationFailure, LocalAsrVerifier, ManagedRootLocation,
     MediaToolVerification, MediaToolVerifier, PlannedChunk, ProgressObserver, ProviderChunkOutput,
     ProviderSegment, ProviderToken, ProviderTokenKind, RecognizerIdentity, RetranscribeRange,
-    RetranscribeRequest, RuntimeDependency, SessionId, SessionRootLocation, Sha256Hex, SpeechPcm,
-    SpeechRecognitionError, SpeechRecognizer, TranscriptProvenance, TranscriptQuery,
-    TranscriptWarningKind, UserConfigurationLocation,
+    RetranscribeRequest, RuntimeDependency, SegmentRejectionCount, SegmentRejectionKind, SessionId,
+    SessionRootLocation, Sha256Hex, SpeechPcm, SpeechRecognitionError, SpeechRecognizer,
+    TranscriptProvenance, TranscriptQuery, TranscriptWarningKind, TranscriptWarnings,
+    UserConfigurationLocation,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -90,6 +91,10 @@ enum Speech {
     Words,
     /// Nothing at all.
     Nothing,
+    /// The words of [`Speech::Words`], and a second segment from 10 s to
+    /// 10.5 s: past the end of a short clip's decoded audio, in the padding of
+    /// the recogniser's window, so it is rejected as starting after the audio.
+    WordsAndPadding,
 }
 
 /// A recognizer double that counts every call.
@@ -149,29 +154,40 @@ impl CountingRecognizer {
 
     fn answer(&self, chunk: &PlannedChunk) -> Result<ProviderChunkOutput, SpeechRecognitionError> {
         self.recognitions.fetch_add(1, Ordering::SeqCst);
+        let words = format!("words heard in chunk {}", chunk.index());
         let segments = match self.speech {
             Speech::Nothing => Vec::new(),
-            Speech::Words => {
-                let words = format!("words heard in chunk {}", chunk.index());
-                vec![ProviderSegment {
-                    start: ChunkTime::from_millis(500).ok_or(SpeechRecognitionError::Io)?,
-                    end: ChunkTime::from_millis(3_000).ok_or(SpeechRecognitionError::Io)?,
-                    text: Some(
-                        CueText::new(words.clone(), words)
-                            .map_err(|_| SpeechRecognitionError::Io)?,
-                    ),
-                    tokens: vec![ProviderToken {
-                        kind: ProviderTokenKind::Text,
-                        probability: 0.9,
-                    }],
-                }]
-            }
+            Speech::Words => vec![provider_segment(500, 3_000, &words)?],
+            Speech::WordsAndPadding => vec![
+                provider_segment(500, 3_000, &words)?,
+                provider_segment(10_000, 10_500, "words in the padding")?,
+            ],
         };
         Ok(ProviderChunkOutput {
             language: LanguageTag::parse("en").ok(),
             segments,
         })
     }
+}
+
+/// One recogniser segment of `words` from `start_ms` to `end_ms` of its chunk.
+fn provider_segment(
+    start_ms: u64,
+    end_ms: u64,
+    words: &str,
+) -> Result<ProviderSegment, SpeechRecognitionError> {
+    Ok(ProviderSegment {
+        start: ChunkTime::from_millis(start_ms).ok_or(SpeechRecognitionError::Io)?,
+        end: ChunkTime::from_millis(end_ms).ok_or(SpeechRecognitionError::Io)?,
+        text: Some(
+            CueText::new(words.to_owned(), words.to_owned())
+                .map_err(|_| SpeechRecognitionError::Io)?,
+        ),
+        tokens: vec![ProviderToken {
+            kind: ProviderTokenKind::Text,
+            probability: 0.9,
+        }],
+    })
 }
 
 #[derive(Clone)]
@@ -538,6 +554,92 @@ async fn a_run_that_hears_no_speech_is_recorded() -> TestResult {
     );
     let read_back = engine.transcript(read(&session, None))?;
     assert_eq!(read_back.segments(), []);
+    Ok(())
+}
+
+/// Story Q19, S6: a host names the breakdown of rejected segments through the
+/// engine crate alone. Both values are re-exported by `vsift`, so a host that
+/// depends only on `vsift` and `vsift-contract` can write them in a signature
+/// and match every kind.
+#[test]
+fn the_breakdown_of_rejected_segments_is_named_through_the_engine() -> TestResult {
+    let first = std::num::NonZeroU32::MIN;
+    let second = first.checked_add(1).ok_or("chunk ordinal overflow")?;
+    let mut warnings = TranscriptWarnings::default();
+    warnings.record_rejection(SegmentRejectionKind::OutsideSource, second);
+    warnings.record_rejection(SegmentRejectionKind::EmptyRange, first);
+    warnings.record_rejection(SegmentRejectionKind::OutsideSource, second);
+    let breakdown: &[SegmentRejectionCount] = warnings.rejected_segments();
+    let read: Vec<_> = breakdown
+        .iter()
+        .map(|entry| {
+            (
+                entry.chunk_ordinal().get(),
+                entry.kind(),
+                entry.count().get(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            (1, SegmentRejectionKind::EmptyRange, 1),
+            (2, SegmentRejectionKind::OutsideSource, 2),
+        ]
+    );
+    let identifiers: Vec<&str> = SegmentRejectionKind::ALL
+        .iter()
+        .map(|kind| match kind {
+            SegmentRejectionKind::EmptyRange => "empty_range",
+            SegmentRejectionKind::StartsAfterAudio => "starts_after_audio",
+            SegmentRejectionKind::EndPastBound => "end_past_bound",
+            SegmentRejectionKind::OutsideSource => "outside_source",
+        })
+        .collect();
+    let published: Vec<&str> = SegmentRejectionKind::ALL
+        .iter()
+        .map(|kind| kind.identifier())
+        .collect();
+    assert_eq!(identifiers, published);
+    Ok(())
+}
+
+/// Story Q19, S6, through the engine and a real decode: a segment the
+/// recogniser places in the padding past a 6 s clip's audio is rejected, and
+/// the committed revision, and the same revision read back, record it under
+/// its kind and its chunk while the other segment is kept.
+#[tokio::test]
+#[ignore = "requires FFmpeg and FFprobe on PATH"]
+async fn a_rejected_segment_is_read_back_with_its_kind_and_chunk() -> TestResult {
+    let harness = Harness::passing(AsrModelProfile::Base, Speech::WordsAndPadding)?;
+    let engine = harness.engine();
+    let session = harness
+        .plain_session(&engine, fixture("F01-speech.mp4"))
+        .await?;
+    let outcome = engine.retranscribe(request(&session, None)).await?;
+    let revision = outcome.revision();
+    assert_eq!(revision.segments().len(), 1);
+    let expected = [SegmentRejectionCount::new(
+        std::num::NonZeroU32::MIN,
+        SegmentRejectionKind::StartsAfterAudio,
+        std::num::NonZeroU32::MIN,
+    )];
+    assert_eq!(revision.warnings().rejected_segments(), expected);
+    assert!(
+        revision
+            .warnings()
+            .as_slice()
+            .iter()
+            .any(
+                |warning| warning.kind() == TranscriptWarningKind::ProviderSegmentsRejected
+                    && warning.count() == 1
+            )
+    );
+    let read_back = engine.transcript(read(&session, None))?;
+    assert_eq!(
+        read_back.revision().warnings().rejected_segments(),
+        expected
+    );
     Ok(())
 }
 

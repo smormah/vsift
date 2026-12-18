@@ -50,7 +50,9 @@ function standIn() {
     else if (first === 'transcript' && second === 'retranscribe') {
       const shifted = args.includes('--from');
       answer = ok({ revision: { revision_id: shifted ? 'trv_b' : 'trv_a', segment_count: 24, carried_segment_count: shifted ? 3 : 0, language: 'en',
-        local_asr: { chunk_count: 5, transcribed_chunks: 5, silent_chunks: 0, no_audio_chunks: 0, threads: 4, unplaced_ranges: [] }, warnings: [{ code: 'seam_duplicates_removed', count: 1 }] } });
+        local_asr: { chunk_count: 5, transcribed_chunks: 5, silent_chunks: 0, no_audio_chunks: 0, threads: 4, unplaced_ranges: [],
+          rejected_segments: [{ chunk_ordinal: 2, kind: 'end_past_bound', count: 1 }, { chunk_ordinal: 5, kind: 'empty_range', count: 2 }] },
+        warnings: [{ code: 'seam_duplicates_removed', count: 1, first_cue: 2 }, { code: 'provider_segments_rejected', count: 3, first_cue: 2 }] } });
     } else if (first === 'transcript' && second === 'get') {
       answer = ok({ items: byRevision[args[args.indexOf('--revision') + 1]], next_cursor: null, transcript_coverage: coverage });
     } else if (first === 'search') {
@@ -148,6 +150,21 @@ test("a public item's revisions are kept as times and text digests with their th
   const kept = campaign.privateReport(hidden);
   assert.equal(JSON.stringify(kept).includes('segment_fingerprints'), false);
   assert.equal(kept.measurements.transcription.threads, 4, 'the thread count is a measurement and is kept');
+});
+
+test('a report keeps each warning\'s first chunk and why each rejected segment was rejected, also for a private item (story Q19)', (t) => {
+  const { run } = standIn();
+  const report = campaign.investigate(PRIVATE_ITEM, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true, writeFile: () => {} });
+  const rejected = [{ chunk_ordinal: 2, rejection: 'end_past_bound', count: 1 }, { chunk_ordinal: 5, rejection: 'empty_range', count: 2 }];
+  const warnings = [{ code: 'seam_duplicates_removed', count: 1, first_cue: 2 }, { code: 'provider_segments_rejected', count: 3, first_cue: 2 }];
+  assert.deepEqual(report.measurements.transcription.rejected_segments, rejected);
+  assert.deepEqual(report.measurements.transcription.warnings, warnings);
+  const kept = campaign.privateReport(report);
+  assert.deepEqual(kept.measurements.transcription.rejected_segments, rejected);
+  assert.deepEqual(kept.measurements.transcription.warnings, warnings);
+  // A kind that is not one of VSift's four is a string a private report drops.
+  const odd = campaign.privateReport({ id: 'P03', checks: {}, measurements: { transcription: { rejected_segments: [{ chunk_ordinal: 1, rejection: 'Alice Hartwell', count: 1 }] } } });
+  assert.deepEqual(odd.measurements.transcription.rejected_segments, [{ chunk_ordinal: 1, count: 1 }]);
 });
 
 test('a private report keeps only codes and enumerations among its strings, whatever a check writes', () => {

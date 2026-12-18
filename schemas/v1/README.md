@@ -134,7 +134,9 @@ These files are the machine-readable public v1 boundary:
   and `unplaced_ranges`, present only when there is any: the stretches where the recogniser wrote
   words that no segment holds (a rejected segment's words, which the warning
   `provider_segments_rejected` counts without a time), which a search does not count as
-  transcribed (#359);
+  transcribed (#359). After 0.4.1 (story Q19) `local_asr` also has `rejected_segments`, present
+  only when the run rejected a segment: that warning's count broken down by chunk and kind
+  (`empty_range`, `starts_after_audio`, `end_past_bound`, `outside_source`);
 - `transcript-retranscribe-data.schema.json` â the `data` member of a complete
   `transcript.retranscribe` result: the new local-ASR revision, the requested range,
   how many segments the run recognised (P07 increment 3b) and `job`, the recoverable
@@ -323,9 +325,12 @@ These files are the machine-readable public v1 boundary:
   range it replaced and an inherited run or file would be counted over, which only a chain
   with an unusable chunk or a stretch of unplaced words has; and, since the second candidate
   of 0.2.1 (#359) and only when there is any, `unplaced_ranges`: the stretches of the
-  record's own run where the recogniser wrote words that no segment holds), and its text is
+  record's own run where the recogniser wrote words that no segment holds; and, after 0.4.1
+  (story Q19) and only when there is any, `rejected_segments`, the breakdown of the warning
+  `provider_segments_rejected` by chunk and kind), and its text is
   untrusted and unsanitized (P07). Releases before 0.2.1, and 0.2.1-rc.1, read a record that
-  has `unplaced_ranges` as damaged.
+  has `unplaced_ranges` as damaged, and releases before the one that adds it read a record
+  that has `rejected_segments` as damaged.
 
 The `--events jsonl` stream is a sequence of events with a contiguous `sequence`
 from 0: for `transcript.get`, one `evidence` event per segment and then one
@@ -398,6 +403,7 @@ whose first chunk's recogniser wrote words in a rejected segment (a reversed ran
 segments it kept, so the revision's `local_asr.unplaced_ranges` lists 1.0 to 3.0 s as where those words may
 lie (an upper bound) and the warning `provider_segments_rejected` has its longer fixed prose in the
 envelope; the run's status is unchanged and a `search` of the revision lists the stretch as untranscribed.
+Since story Q19 its `local_asr.rejected_segments` records the rejection as `empty_range` in chunk 1.
 It is checked by `local_asr_contract`. `session status` (whose data has no separate schema) adds, since
 P10 PR 3, `jobs` (at most 16 of `job_id`, `kind`, `state`, `live_owner`, `resumable`,
 `resumable_reason`, the members of `job-data.schema.json` with the same meaning) and

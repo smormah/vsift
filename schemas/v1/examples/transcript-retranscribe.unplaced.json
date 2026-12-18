@@ -30,6 +30,13 @@
         "no_audio_chunks": 0,
         "overlap_us": 5000000,
         "provider": "whisper_cpp",
+        "rejected_segments": [
+          {
+            "chunk_ordinal": 1,
+            "count": 1,
+            "kind": "empty_range"
+          }
+        ],
         "silent_chunks": 0,
         "threads": 4,
         "transcribed_chunks": 2,

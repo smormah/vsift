@@ -858,3 +858,11 @@ maintainer's behalf; D4 (one admission unit left free) is the maintainer's and s
   resumes without recognising anything again; and over `vsift mcp` (`mcp_transcript_first`, opt-in, run by the nightly workflow
   beside `engine_growth`), `job_status` shows the transcript published and the visual stream not begun while
   `transcript_get` and `search` answer partial.
+
+## Note, 2026-12-15: merge rules version 3 (story Q19)
+
+`MERGE_RULES_VERSION` is 3. A chunk's validation now keeps a segment cut at the video's end, which version 2
+rejected ([ADR 0017](0017-local-asr-through-whisper-cpp.md), the 2026-12-15 note). The merge itself does not
+change, and only a run's last chunk can hold such a segment, so the digest test's sweep gives the same digest.
+A transcription published in part under version 2 (`0.3.0` to `0.4.1`) and resumed by this release is
+sealed as stopped at what it had published, by the rule above. Run the range again to finish it.

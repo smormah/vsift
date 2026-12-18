@@ -12,7 +12,9 @@
 //!   confidence or speaker identity;
 //! - the rule that every segment's source time is re-derivable from its own
 //!   origin: an imported cue's timing plus the offset, or a local-ASR chunk's
-//!   decoded start plus the provider's chunk-relative times.
+//!   decoded start plus the provider's chunk-relative times (an end cut at the
+//!   audio's end, and since story Q19 at the source's end, by the one rule of
+//!   [`crate::asr`]).
 //!
 //! Byte parsing belongs to infrastructure adapters; they hand this module
 //! validated values and let it decide. The local-ASR rules for chunks,
@@ -358,8 +360,10 @@ pub enum TranscriptWarningKind {
     CuesOutsideSource,
     /// Cues cross the start or end of the source and were not imported.
     CuesCrossingSourceBoundary,
-    /// Local ASR: provider segments with an empty or reversed range, or a range
-    /// outside their chunk's decoded audio or the source, were not used.
+    /// Local ASR: provider segments with an empty or reversed range, a start
+    /// at or after their chunk's decoded audio end, an end beyond the bound, or
+    /// a start outside the source, were not used. Since story Q19 each is also
+    /// recorded by kind and chunk ([`TranscriptWarnings::rejected_segments`]).
     ProviderSegmentsRejected,
     /// Local ASR: provider segments ending past their chunk's decoded audio
     /// (as far as the recogniser's padded 30 s window: its end timestamps are
@@ -522,14 +526,203 @@ impl TranscriptWarning {
     }
 }
 
-/// Ordered, de-duplicated warnings: one entry per kind, in first-seen order.
+/// Why a local recogniser's segment could not be placed in its chunk's audio
+/// and was rejected ([`TranscriptWarningKind::ProviderSegmentsRejected`]).
+///
+/// The count alone could not tell the causes of lost words apart (#359, story
+/// Q19): a tail the recogniser ran on past the bound, an empty range, a start
+/// in the padding and a range outside the video each call for a different fix.
+/// So every rejection is recorded with its kind and its chunk
+/// ([`SegmentRejectionCount`]). The kinds are checked in declaration order, and
+/// a segment is recorded under the first that applies.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SegmentRejectionKind {
+    /// The segment's end is at or before its start: an empty or reversed range.
+    EmptyRange,
+    /// The segment starts at or after the end of its chunk's decoded audio, in
+    /// the padding of the 30 s window the recogniser works in.
+    StartsAfterAudio,
+    /// The segment starts inside the audio and ends past the sanity bound: the
+    /// padded 30 s window, or one second past audio that fills it.
+    EndPastBound,
+    /// The segment starts before the start of the video, or at or after its
+    /// end. (A segment that starts inside the video and ends past its end is
+    /// kept, cut at the video's end, since story Q19.)
+    OutsideSource,
+}
+
+impl SegmentRejectionKind {
+    /// Every kind, in declaration order: the order of the published schemas'
+    /// `kind` enumerations, which a test holds to this list.
+    pub const ALL: [Self; 4] = [
+        Self::EmptyRange,
+        Self::StartsAfterAudio,
+        Self::EndPastBound,
+        Self::OutsideSource,
+    ];
+
+    /// Stable machine-readable identifier.
+    #[must_use]
+    pub const fn identifier(self) -> &'static str {
+        match self {
+            Self::EmptyRange => "empty_range",
+            Self::StartsAfterAudio => "starts_after_audio",
+            Self::EndPastBound => "end_past_bound",
+            Self::OutsideSource => "outside_source",
+        }
+    }
+}
+
+/// How many segments of one chunk were rejected for one reason.
+///
+/// A run's rejections are kept as such counts, one per chunk and kind, rather
+/// than one entry per segment: the list is then bounded by the run's chunks and
+/// the four kinds, whatever a recogniser answers, and still says the kind and
+/// the chunk of every rejected segment.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SegmentRejectionCount {
+    chunk_ordinal: NonZeroU32,
+    kind: SegmentRejectionKind,
+    count: NonZeroU32,
+}
+
+impl SegmentRejectionCount {
+    /// One chunk's count of one kind.
+    #[must_use]
+    pub const fn new(
+        chunk_ordinal: NonZeroU32,
+        kind: SegmentRejectionKind,
+        count: NonZeroU32,
+    ) -> Self {
+        Self {
+            chunk_ordinal,
+            kind,
+            count,
+        }
+    }
+
+    /// 1-based ordinal of the chunk in its run, as a local-ASR warning's
+    /// first affected position is.
+    #[must_use]
+    pub const fn chunk_ordinal(self) -> NonZeroU32 {
+        self.chunk_ordinal
+    }
+
+    /// Why the segments were rejected.
+    #[must_use]
+    pub const fn kind(self) -> SegmentRejectionKind {
+        self.kind
+    }
+
+    /// How many segments of the chunk were rejected for this reason.
+    #[must_use]
+    pub const fn count(self) -> NonZeroU32 {
+        self.count
+    }
+
+    const fn key(self) -> (NonZeroU32, SegmentRejectionKind) {
+        (self.chunk_ordinal, self.kind)
+    }
+}
+
+/// Ordered, de-duplicated warnings: one entry per kind, in first-seen order,
+/// and, for local ASR, the kind and chunk of every rejected segment.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct TranscriptWarnings(Vec<TranscriptWarning>);
+pub struct TranscriptWarnings {
+    entries: Vec<TranscriptWarning>,
+    /// The breakdown of [`TranscriptWarningKind::ProviderSegmentsRejected`] by
+    /// chunk and kind, in chunk order and then kind order (story Q19). Empty
+    /// when nothing was rejected, and for a revision recorded before the
+    /// breakdown existed, whose count stands alone.
+    rejections: Vec<SegmentRejectionCount>,
+}
 
 impl TranscriptWarnings {
     /// Counts one occurrence of `kind` at cue `ordinal`.
     pub fn record(&mut self, kind: TranscriptWarningKind, ordinal: CueSource) {
         self.add(kind, 1, ordinal.ordinal);
+    }
+
+    /// Counts one rejected recogniser segment of the chunk at `chunk_ordinal`,
+    /// under [`TranscriptWarningKind::ProviderSegmentsRejected`] and in the
+    /// breakdown by chunk and kind, so the two always agree.
+    pub fn record_rejection(&mut self, kind: SegmentRejectionKind, chunk_ordinal: NonZeroU32) {
+        self.add(
+            TranscriptWarningKind::ProviderSegmentsRejected,
+            1,
+            chunk_ordinal,
+        );
+        self.add_rejections(SegmentRejectionCount::new(
+            chunk_ordinal,
+            kind,
+            NonZeroU32::MIN,
+        ));
+    }
+
+    /// The breakdown of the rejected recogniser segments by chunk and kind, in
+    /// chunk order and then kind order; empty when none was rejected or the
+    /// revision was recorded before the breakdown existed (story Q19).
+    #[must_use]
+    pub fn rejected_segments(&self) -> &[SegmentRejectionCount] {
+        &self.rejections
+    }
+
+    /// These stored warnings with the stored breakdown of their rejected
+    /// segments.
+    ///
+    /// The breakdown must be in strict chunk and kind order, and its counts
+    /// must add up to the count of
+    /// [`TranscriptWarningKind::ProviderSegmentsRejected`]: it explains that
+    /// count, so a record whose two disagree has been changed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TranscriptRevisionError::InvalidWarning`] when the order or
+    /// the total is wrong, or when the warnings already hold a breakdown.
+    pub fn with_rejected_segments(
+        mut self,
+        rejections: Vec<SegmentRejectionCount>,
+    ) -> Result<Self, TranscriptRevisionError> {
+        if rejections.is_empty() {
+            return Ok(self);
+        }
+        let invalid = TranscriptRevisionError::InvalidWarning;
+        if !self.rejections.is_empty()
+            || rejections
+                .windows(2)
+                .any(|pair| matches!(pair, [before, after] if before.key() >= after.key()))
+        {
+            return Err(invalid);
+        }
+        let total: u64 = rejections
+            .iter()
+            .map(|entry| u64::from(entry.count.get()))
+            .sum();
+        let counted = self
+            .entries
+            .iter()
+            .find(|warning| warning.kind == TranscriptWarningKind::ProviderSegmentsRejected)
+            .map(|warning| u64::from(warning.count));
+        if counted != Some(total) {
+            return Err(invalid);
+        }
+        self.rejections = rejections;
+        Ok(self)
+    }
+
+    /// Adds one entry to the breakdown, keeping its order.
+    fn add_rejections(&mut self, entry: SegmentRejectionCount) {
+        match self
+            .rejections
+            .binary_search_by(|existing| existing.key().cmp(&entry.key()))
+        {
+            Ok(position) => {
+                if let Some(existing) = self.rejections.get_mut(position) {
+                    existing.count = existing.count.saturating_add(entry.count.get());
+                }
+            }
+            Err(position) => self.rejections.insert(position, entry),
+        }
     }
 
     /// Counts `count` occurrences of `kind`, first seen at 1-based position
@@ -540,10 +733,10 @@ impl TranscriptWarnings {
         if count == 0 {
             return;
         }
-        if let Some(existing) = self.0.iter_mut().find(|warning| warning.kind == kind) {
+        if let Some(existing) = self.entries.iter_mut().find(|warning| warning.kind == kind) {
             existing.count = existing.count.saturating_add(count);
         } else {
-            self.0.push(TranscriptWarning {
+            self.entries.push(TranscriptWarning {
                 kind,
                 count,
                 first_cue: first.get(),
@@ -551,12 +744,16 @@ impl TranscriptWarnings {
         }
     }
 
-    /// Adds every warning of `other`, keeping this set's first-seen order.
+    /// Adds every warning of `other`, keeping this set's first-seen order, and
+    /// its breakdown of rejected segments.
     pub fn extend(&mut self, other: &Self) {
-        for warning in &other.0 {
+        for warning in &other.entries {
             if let Some(first) = NonZeroU32::new(warning.first_cue) {
                 self.add(warning.kind, warning.count, first);
             }
+        }
+        for entry in &other.rejections {
+            self.add_rejections(*entry);
         }
     }
 
@@ -578,13 +775,16 @@ impl TranscriptWarnings {
             }
             collected.push(warning);
         }
-        Ok(Self(collected))
+        Ok(Self {
+            entries: collected,
+            rejections: Vec::new(),
+        })
     }
 
     /// Warnings in first-seen order.
     #[must_use]
     pub fn as_slice(&self) -> &[TranscriptWarning] {
-        &self.0
+        &self.entries
     }
 }
 
@@ -851,9 +1051,15 @@ impl SidecarIdentity {
 }
 
 /// Whether a local-ASR segment's end was cut at its chunk's decoded audio end.
+///
+/// It says nothing about the source's end. Since story Q19 a segment whose end
+/// (as reported, or cut at the audio's end) lies past the source's end is cut
+/// there too, with either value: the audio a chunk decoded can run a little
+/// past the source. Such a segment's range ends exactly at the source's end.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProviderEndTrim {
-    /// The source range ends exactly at the provider's reported end.
+    /// The source range ends exactly at the provider's reported end, or at
+    /// the source's end when that comes first (story Q19).
     Unchanged,
     /// The provider reported an end past the decoded audio, within the padded
     /// 30 s window it works in (before P14 PR 7 only up to one second past the
@@ -1240,7 +1446,8 @@ impl TranscriptRevision {
     /// Each segment is checked against its own origin: an imported cue's range
     /// must be its written timing plus the offset of the import it came from,
     /// and a local-ASR segment's range must be its chunk's decoded start plus
-    /// the provider's times (or the audio end when trimmed). A segment carried
+    /// the provider's times (or the audio end when trimmed), ending at the
+    /// source segment's end at the latest (story Q19). A segment carried
     /// from an earlier revision is checked against that revision's inherited
     /// provenance and must lie where [`EarlierTextRule::carries`] says: outside
     /// the replaced range, or inside it where the revision's own run could not
@@ -1334,6 +1541,7 @@ impl TranscriptRevision {
         validate_inherited(&parts)?;
         validate_carried_untranscribed(&parts, bounds)?;
         validate_unplaced(&parts, bounds)?;
+        validate_rejected_segments(&parts)?;
         // What the run could not read and wrote nothing over keeps the text the
         // superseded revision had there, so a carried segment may lie in the
         // replaced range (#353).
@@ -1385,7 +1593,7 @@ impl TranscriptRevision {
                     &inherited_by_id(&parts.inherited, &carried.revision)?.provenance
                 }
             };
-            validate_segment_origin(segment, provenance)?;
+            validate_segment_origin(segment, provenance, bounds)?;
             if segment.speaker.is_some() && !provenance.alignment_origin().carries_speaker_labels()
             {
                 return Err(TranscriptRevisionError::UnsupportedSpeaker);
@@ -1822,6 +2030,34 @@ fn validate_unplaced(
     Ok(())
 }
 
+/// The breakdown of rejected segments ([`TranscriptWarnings::rejected_segments`])
+/// names only chunks of the revision's own run that the recogniser answered
+/// and whose answer was used: only such a chunk has segments that were judged
+/// one by one. An import has none. (The breakdown's order and total are the
+/// warnings' own rule, [`TranscriptWarnings::with_rejected_segments`].)
+fn validate_rejected_segments(
+    parts: &TranscriptRevisionParts,
+) -> Result<(), TranscriptRevisionError> {
+    let rejections = parts.warnings.rejected_segments();
+    if rejections.is_empty() {
+        return Ok(());
+    }
+    let invalid = TranscriptRevisionError::InvalidWarning;
+    let TranscriptProvenance::LocalAsr(run) = &parts.provenance else {
+        return Err(invalid);
+    };
+    let answered = |entry: &SegmentRejectionCount| {
+        usize::try_from(entry.chunk_ordinal().get() - 1)
+            .ok()
+            .and_then(|index| run.chunks().get(index))
+            .is_some_and(|record| matches!(record.outcome(), AsrChunkOutcome::Transcribed { .. }))
+    };
+    if !rejections.iter().all(answered) {
+        return Err(invalid);
+    }
+    Ok(())
+}
+
 /// A superseding revision names what it replaces; imports replace nothing.
 fn validate_supersession(
     parts: &TranscriptRevisionParts,
@@ -1844,9 +2080,16 @@ fn validate_supersession(
 }
 
 /// Re-derives a segment's source range from its own origin.
+///
+/// A local-ASR segment is placed by the same rule that placed it when its run
+/// validated it ([`crate::asr::asr_source_range`]), with the same source
+/// (`source`, the source segment's range): since story Q19 a segment whose end
+/// runs past the source's end is kept, cut there, and only the source says
+/// where that is.
 fn validate_segment_origin(
     segment: &TranscriptSegment,
     provenance: &TranscriptProvenance,
+    source: TimeRange,
 ) -> Result<(), TranscriptRevisionError> {
     match (segment.origin, provenance) {
         (
@@ -1881,7 +2124,7 @@ fn validate_segment_origin(
                 return Err(TranscriptRevisionError::OriginMismatch);
             };
             let expected =
-                crate::asr::asr_source_range(audio, provider_start, provider_end, trimmed)
+                crate::asr::asr_source_range(audio, source, provider_start, provider_end, trimmed)
                     .ok_or(TranscriptRevisionError::AlignmentMismatch)?;
             if expected != segment.range {
                 return Err(TranscriptRevisionError::AlignmentMismatch);
