@@ -29,6 +29,7 @@ candidates stay published; `0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2
 and the four candidates of 0.3.0, `0.3.0-rc.1` to `0.3.0-rc.4`, since 2026-12-02.
 The two candidates of 0.4.0, `0.4.0-rc.1` and `0.4.0-rc.2`, stay published too and are deprecated since 2026-12-15; you do not need either of them.
 The release candidates of later releases go to `next` when they are published and never to `latest`.
+The first candidate of the patch release 0.4.1, `0.4.1-rc.1`, was cut on 2026-12-18; until 0.4.1 itself is published, the commands above install 0.4.0.
 
 ## What changed since 0.3.0
 

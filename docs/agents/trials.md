@@ -1233,6 +1233,29 @@ freeze.** Batch 3 against batch 1's freeze needs `-AllowGraderChange`, as before
   every recorded call of batches 2 and 3 on `0.3.0-rc.3` and `0.4.0-rc.2` found 93 `vsift` commands with a
   variable, all free operations, none with a variable where the command name is.
 
+### The freeze of `0.4.1-rc.1` (the cut, 2026-12-18)
+
+**The fifteenth candidate, `0.4.1-rc.1` (cut 2026-12-18, the first candidate of `0.4.1`), keeps the last development freeze byte for byte, and
+that freeze is the final freeze of `0.4.1`.** It is story Q16's (`freeze write --commit 86c60b61`): whole-freeze digest
+`207fd212a6e79374da519de596945ab1bacc765c1fcce785b627a9a3aa284598`, `grader` `e8b14671...` (Q16's) and `skill` `8cea996e...` (Q14's; the skill
+differs from `v0.4.0` in `references/resume.md` only), with the other components `0.4.0`'s. Nothing frozen changed after Q16's (Q17's setup change,
+the RQ-04 harness, the Node.js pins and the records of `0.4.0` touch no frozen input), so both `freeze check` runs answered `nothing frozen has
+changed` for the cut (2026-12-18, at the cut's tree), `batch-2/freeze.json` and `batch-3/freeze.json` are the same bytes, and `CUT_FREEZE_SHA256` in
+`committed_freeze` is the same. **The cut moves no records:** the last counted batches, on `0.4.0-rc.2`, are already in `batch-2-0.4.0-rc.2/` and
+`batch-3-0.4.0-rc.2/`, and both `batch-2/` and `batch-3/` hold only the freeze, so the campaign script finds no state file of another version.
+
+**The MCP trial's freeze** is the one Q16's pilot on an unpublished build wrote at `842ba8a01d2f` (whole-freeze digest
+`2e7b481042999d5e8453a927b10f93576f1c59c83b6653e8f5c8cc3b92db2e20`: `grader` `e8b14671...`, `truth` `ed1e41e1...`, `mcp_harness` `0b3975ec...`,
+`mcp_scenarios` `8922cba8...`, `mcp_settings` `7be7cf81...`, `mcp_catalogue` `92e97786...`). It is not in the repository, and neither are that pilot's
+records, which are not countable. `vsift-mcp-trials freeze check` of that file at the cut's tree answered `nothing frozen has
+changed` (2026-12-18), so the tool catalogue, the harness, the scenario and the settings are the ones the pilot ran. The trial on the published
+candidate writes its own freeze into `mcp-0.4.1-rc.1/` at its first run, as each version's does.
+
+**No batch and no MCP trial has run on `0.4.1-rc.1`.** Batches 2 and 3 on the published candidate (`-Version 0.4.1-rc.1`, batch 3 with
+`-AllowGraderChange`, on the capped API keys), the MCP agent trial (one pilot and five counted Claude Code runs, in a client home not used before),
+or a waiver of RQ-15 and RQ-16 for `0.4.1` are the maintainer's decision, under a run plan the maintainer approves
+([`release-0.4.1.md`](../planning/release-0.4.1.md); [`release.md`](../operations/release.md) 6.32).
+
 ## The MCP agent trial (0.4.0, ADR 0039 section 16)
 
 ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. The trial ran on both candidates of `0.4.0` and did not pass** (on the published `0.4.0-rc.2`, Claude Code passed 0 of 5 counted runs and Codex was not measurable; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and [`mcp-0.4.0-rc.2/`](../planning/p14-agent-trials/mcp-0.4.0-rc.2/)). It runs again on a `0.4.1` candidate, only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.
