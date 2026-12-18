@@ -884,6 +884,20 @@ for a free core was measured on six cores only (the planner's ruling of 2026-12-
 runs fewer threads than before. A background revision is
 still not the same revision as a foreground one (L-154). The text above is kept as written.
 
+## Note of 2026-12-18: the early read answers `BUSY` (story Q24, #724)
+
+A read before the transcript's first part is published (#517) is no longer `INVALID_ARGUMENT`. While the job runs or
+waits its turn, `transcript get` and `search` answer `BUSY` (exit 4, retryable) with `retry_after_ms` 5000 and the
+message "The transcript is not available yet."; the session and the job stay in `affected_ids`, and `job status`
+stays the suggested command. An interrupted job keeps `INVALID_ARGUMENT`, with its own message and `job resume`,
+because waiting cannot help it. The code was chosen over a new one because `BUSY` already means "a running job holds
+this" for `frame get`, `crop` and `candidates` during a transcription, every caller already handles it, and no schema
+enum grows. The hint is five seconds because the delay to the first hit matters more than the number of reads: each
+read that finds nothing yet is correct behaviour, and a longer hint would add its length to the time to the first hit.
+It is the one named exception to the v1 rule that a published failure code does not change (known limit L-127),
+allowed by the maintainer on 2026-12-18. The skill's `BUSY` row says to follow the job and read again, with no "retry
+once, then report the gap", and the P14 agent-trial freeze is renewed.
+
 ## Note, 2026-12-22: a demand that meets the queued work's look is made again (`0.4.1`)
 
 This corrects how section 6's demand is recorded (the implementation notes of the fifth pull request). The design, the

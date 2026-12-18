@@ -589,10 +589,13 @@ request holds the session or the root's share of the machine's capacity (#342): 
 already has both). `crop`, `audio` and `candidates` answer the same way. It is checked by
 `navigation_contract` and by a unit test of the CLI, which builds it from the typed cause.
 `transcript-get.pending-transcription.json` is the `transcript get` (and `search`) failure of a session with
-no transcript to read yet while a transcription job of it is running (#517, since 0.3.0): the same code
-(`INVALID_ARGUMENT`), `retryable` and message as the plain answer, with the session and the job in
+no transcript to read yet while a transcription job of it is running (#517, since 0.3.0): the session and the job in
 `affected_ids`, a remediation that says not to start another transcription, and the job's `job status` as its
-command (`job resume` for an interrupted job, which has its own remediation text); no field is added. Since
+command. Until `0.4.0` it had the code (`INVALID_ARGUMENT`), `retryable` and message of the plain answer; since `0.4.1`
+(story Q24, #724) it is `BUSY` with `retryable` true, `retry_after_ms` 5000 and the message "The transcript is not
+available yet.", the one deliberate change of a published code (known limit L-127). `transcript-get.pending-transcription-interrupted.json`
+is the same read when the job was interrupted: `INVALID_ARGUMENT`, its own message, and `job resume` as the command;
+no field is added. Since
 `0.4.0-rc.2` (#704) the running and queued texts say the read was early, not wrong, and name the `job_status`
 tool for an assistant over MCP. It is
 checked by `navigation_contract`, by a unit test of the CLI and by `engine_jobs` and `job_cli_contract`.

@@ -27,7 +27,7 @@ once; while it runs, search and transcript_get read what is already transcribed 
 lists what is pending, which is not silence; since reads on from an earlier answer), and \
 job_status says how far it is; frame_get shows the frames you will cite. In a watched run the \
 transcript runs before the visual index and is published in parts: until the first part is out, a \
-read is refused naming the job, which is not your mistake: call job_status and read again once \
+read answers BUSY naming the job, which is not your mistake: call job_status and read again once \
 its transcript stream shows published_until_us. Cite every claim by segment ids and times, or by \
 evidence ids. Set a visual citation's pixels_inspected to true only for a frame whose image you \
 looked at; handoff_check rests on that. Start the report with handoff_skeleton, whose answer \

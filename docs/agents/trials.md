@@ -1256,6 +1256,18 @@ candidate writes its own freeze into `mcp-0.4.1-rc.1/` at its first run, as each
 ([below](#g5-changed-on-2026-12-22-after-041-rc1-failed-it)). The results and records of all of them come with the records of `0.4.1`
 ([`release-0.4.1.md`](../planning/release-0.4.1.md) is the plan).
 
+### Story Q24's skill change and freeze (after `0.4.1`, 2026-12-18)
+
+**Story Q24 changes the skill's `references/commands.md` by one carve-out, and so the freeze. It merges after the `0.4.1`
+counted trials, so it ships in the release after `0.4.1`.** A read before a transcription's first part now answers `BUSY` (exit 4, `retry_after_ms` 5000) instead of
+`INVALID_ARGUMENT`, so the `BUSY` row of the table says that this answer is waiting, not a failure: follow `job status`
+and read again once `published_until_us` shows, with no "retry once, then report". The MCP tool descriptions say the
+same (`schemas/mcp-v1/tools.json`; that catalogue is not part of the P14 freeze, and the MCP trial's own freeze is
+written for the candidate). Only the `skill` component moves: `8cea996e...` to `cb5a43c8...`, and the whole-freeze digest
+Q16's `207fd212...` to `58209aa5...` (`freeze write --commit 8c7b3822`, the pull request's head on the remote; both batch files the same bytes,
+`CUT_FREEZE_SHA256` in `committed_freeze` with them). **The `0.4.1` candidate's batches do not run against this freeze: they run against Q16's `207fd212...`, the one in the cut's tree. This freeze is for the release after `0.4.1`.** Whichever
+of this pull request and Q18's #729 merges second rebases on the first and writes the freeze again.
+
 ## The MCP agent trial (0.4.0, ADR 0039 section 16)
 
 ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. The trial ran on both candidates of `0.4.0` and did not pass** (on the published `0.4.0-rc.2`, Claude Code passed 0 of 5 counted runs and Codex was not measurable; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and [`mcp-0.4.0-rc.2/`](../planning/p14-agent-trials/mcp-0.4.0-rc.2/)). **On the published `0.4.1-rc.1` it failed on 2026-12-20 (1 of 3 counted runs) and passed on 2026-12-22 (5 of 5), under the G5 changed in between;** only Claude Code was tried. A trial runs only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.

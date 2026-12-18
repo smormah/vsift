@@ -6,10 +6,10 @@
   "data": null,
   "warnings": [],
   "error": {
-    "code": "INVALID_ARGUMENT",
-    "message": "The command line arguments are invalid.",
-    "retryable": false,
-    "retry_after_ms": null,
+    "code": "BUSY",
+    "message": "The transcript is not available yet.",
+    "retryable": true,
+    "retry_after_ms": 5000,
     "affected_ids": [
       "ses_0123456789abcdef0123456789abcdef",
       "job_0123456789abcdef0123456789abcdef"

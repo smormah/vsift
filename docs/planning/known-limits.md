@@ -3899,6 +3899,8 @@ that week.**
 
 ### L-127
 
+> **Dated note, 2026-12-18 (story Q24, #724): the one exception.** The maintainer allowed one deliberate change of a published v1 failure code: a `transcript get` or `search` asked before a transcription's first part is published, while its job runs or waits its turn, answers `BUSY` (exit 4, retryable, `retry_after_ms` 5000) from `0.4.1`, where `0.4.0` answered `INVALID_ARGUMENT` (exit 2). `0.4.0` documented the old answer as a stopgap (#517), and it read as a run of failures where waiting is right. The exception covers that answer only; an interrupted job keeps `INVALID_ARGUMENT`, and every other answer below and elsewhere keeps the rule: a published code does not change within v1, and any further change needs its own decision.
+
 **Some CLI answers carry a published failure code that only loosely describes the case; the codes stay within v1 and the remediation says what happened.**
 
 - **What:** the P14 malicious-media campaign ran 96 generated inputs through 251 operations of
@@ -5320,10 +5322,10 @@ that week.**
 - **What was wrong:** whisper.cpp names the language of each 30-second chunk by itself, and until `0.4.1` nothing compared the names. On RM09 (an English briefing in which a cosmonaut answers in Russian) one chunk plan wrote nothing for about 18 seconds of English and one 25-second Russian segment over an English question. On RM03 (a talk in Turkish-accented English, [#539](https://github.com/smormah/vsift/issues/539)) a chunk was written in Turkish. Every read called these stretches transcribed.
 - **Since story Q23** ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-22, decoding profile `r0-v3`): a run has one language, given (`--language`) or taken from most of its chunks. A chunk of ten words or more heard as another is recognised again in it when a person gave the language, or when the recogniser was unsure. Every chunk heard as another is flagged (`language_suspected`, with the language first heard in `language_heard`), recognised again or not, and the read is `partial`.
 - **What is left:** a stretch kept as first heard is still in the wrong language, flagged, when the recogniser was wrongly sure of it. English under a chunk that is really part Russian can still be missing: the chunk is flagged, but the missing words are not named. A stretch decoded again may be a translation of speech that really was in the other language; it is flagged too. A run with no majority language only flags. Beyond these: [L-311](#l-311) to [L-314](#l-314) and [L-316](#l-316). **A transcript an earlier release made (decoding profile `r0-v1` or `r0-v2`), and a supplied one, was never checked,** so no flag says nothing there; transcribe the recording again to have it checked.
-- **Evidence:** [`real-media-set.md`](real-media-set.md) sections 14.1 and 14.6; hosted run 51069287748 (in the ADR note).
+- **Evidence:** [`real-media-set.md`](real-media-set.md) sections 14.1 and 14.6; hosted run 51069287748 (in the ADR note). RM03 with VSift itself on LOKI, 2026-12-22, `85d3c313` (before) against `1a27fab7` (after): both misheard stretches are now in English and flagged, with `base` and `small`; the whole run takes about 3% longer, and the first text with `small` comes about 6 seconds later.
 - **Impact: medium by the rubric:** meetings with two languages are normal use; the loss is no longer silent where the flag speaks.
 - **Mitigation:** listen to a flagged stretch; `--language` for a recording in one language, or for a part (`--from`, `--to`) in another; a supplied transcript (`ingest --transcript`).
-- **Next step:** RM03 with VSift itself, before and after; more recordings in two languages.
+- **Next step:** the hosted real-media campaign, which has not run with this change yet; more recordings in two languages.
 - **Owner:** `1.0.0`. **Issue:** [#474](https://github.com/smormah/vsift/issues/474), [#539](https://github.com/smormah/vsift/issues/539). **Status:** open. **Review:** accepted 2026-10-19 by the maintainer (document now, design later); the design is story Q23's, ruled by the planner on 2026-12-17 to 2026-12-22.
 
 ### L-200
