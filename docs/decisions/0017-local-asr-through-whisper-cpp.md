@@ -1303,3 +1303,38 @@ member. Start a new session in the older release.
   `end_past_bound`) under both models, which ended 1.26 to 1.36 s past a 29.6 s final chunk; no pass without a timestamp,
   empty range or start in the padding occurred, and no segment started over a silent tail. Every other whisper.cpp
   behaviour in the diagnosis is read from the v1.9.5 source, not observed.
+
+## 2026-12-15 note: a closed tail may run on two seconds past the audio (story Q19, E2a)
+
+Amends the bound of the 2026-10-04 note: for audio that fills the window, the allowance past the audio is **two
+seconds**, not one. The bound is now the padded window (30 s from the chunk's start) or two seconds past the decoded
+audio, whichever is later; the constant is `PROVIDER_RUN_ON_ALLOWANCE_MICROS` (`crates/vsift-domain/src/asr.rs`), and
+`PROVIDER_END_TOLERANCE_MICROS` keeps its one second for the `setup check` verification alone. It is the second change of
+story Q19, after E1 and S6 above; the coverage rule for a wordless tail is a later change.
+
+**What was seen.** The synthetic tail probe (P1, `P07 local ASR` run 49646066922, times only) found one rejection path on
+whisper.cpp v1.9.5: where speech stopped just before a 29.6 s final chunk's end, `base` and `small`, over both containers,
+closed the last words in a segment that started 0.14 to 0.30 s before the speech stopped and ended 1.26 to 1.36 s past
+the audio. One second rejected it (`end_past_bound`) and listed 0.64 to 0.80 s at the end as words nobody placed. L-130
+records run-ons of 1 to 2 s on `base_q5_1`, and story Q21 may bring a quantised `small`.
+
+**The decision** (the planner's ruling of 2026-12-15): two seconds. It keeps every closed tail P1 and L-130 saw, with room
+over the 1.36 s measured; 1.5 s would sit too close to it. A kept segment is still cut at the audio's end, so the longer
+allowance never claims time past the audio, and the cut end is the audio's end, not evidence of where speech stopped
+(L-130). **A pass with no timestamp stays rejected:** whisper.cpp ends it 30 s after its own start (`seek` + 30 s), far
+beyond two seconds past the audio unless the pass starts within a chunk's first two seconds, where it covers nearly the
+whole chunk like any first pass. Keeping such a pass at a tail could turn a listed gap into unlisted invented text (E2b,
+not taken). `MERGE_RULES_VERSION` goes from 3 to 4, since the same chunks can now make a different transcript.
+
+**What does not change.** The 30 s window bound for shorter audio, every other rejection, the unplaced stretch of a
+rejected segment, the merge rules, the decoding profile, the contract's shapes and value lists. Every revision an
+earlier release stored still reads: the bound only widens.
+
+**Rolling back.** A release before this one reads a revision with a cut end more than one and at most two seconds past
+audio that fills the window as damaged (`AlignmentMismatch`, reported as `INTEGRITY_FAILURE`), as L-130 records for the
+2026-10-04 note. Start a new session in the older release.
+
+**Evidence.** The domain test `a_closed_tail_that_runs_on_up_to_two_seconds_is_kept`: at a seam (a full 30 s chunk) and at
+the end (a 29.6 s final chunk), run-ons of 1.36 s and exactly 2 s are kept with nothing rejected or listed, and 2 s plus
+1 µs, and a pass with no timestamp, are rejected (`end_past_bound`) and listed. `a_chunk_filling_the_window_keeps_two_seconds_of_run_on`
+and `a_stored_segment_ending_past_its_audio_is_valid_only_when_marked_cut` hold the bound for a run and a stored revision.

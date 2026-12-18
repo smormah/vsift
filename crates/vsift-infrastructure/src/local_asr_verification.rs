@@ -51,9 +51,9 @@ const SPEECH_WINDOW_TOLERANCE_MICROS: u64 = 500_000;
 /// How far past the speech window a recognised segment may end. whisper.cpp
 /// ends a segment at its next timestamp token, which trails the last word:
 /// the reviewed v1.9.2 base build ends F01's only segment at 5.26 s, 0.585 s
-/// after the speech. The provider end tolerance the domain already allows for
-/// a chunk's audio end (one second) bounds it without accepting text placed
-/// after the audio.
+/// after the speech. The domain's provider end tolerance (one second, the
+/// allowance past a chunk's audio until story Q19 widened that to two) bounds
+/// it without accepting text placed after the audio.
 const SPEECH_END_TOLERANCE_MICROS: u64 = vsift_domain::PROVIDER_END_TOLERANCE_MICROS;
 /// Normalised phrases the transcript must contain. F01's script is "The
 /// service status is healthy and the build is 2048."; these are its evidence

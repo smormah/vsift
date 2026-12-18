@@ -241,8 +241,10 @@ fn a_segment_cut_at_the_source_end_is_kept_not_rejected() -> TestResult {
 /// (E-d(i)) and a pass with no timestamp at all, which whisper.cpp ends 30 s
 /// after its start (E-d(ii)), are beyond the bound; an empty range (E-e) and a
 /// start in the padding (E-f) are faults whatever the bound. Each stays
-/// rejected and listed: a longer allowance for a closed tail (E2a) is a later
-/// change, and a pass with no timestamp stays rejected under it.
+/// rejected and listed. Story Q19's second change (E2a) allows two seconds of
+/// run-on past audio that fills the window, not 2.2, and a pass with no
+/// timestamp stays rejected under it
+/// ([`a_closed_tail_that_runs_on_up_to_two_seconds_is_kept`]).
 #[test]
 #[allow(clippy::too_many_lines)] // One table of tails, each checked at a seam and at the end.
 fn each_rejection_at_a_chunks_tail_is_recorded_with_its_kind_and_chunk() -> TestResult {
@@ -364,6 +366,80 @@ fn each_rejection_at_a_chunks_tail_is_recorded_with_its_kind_and_chunk() -> Test
 
 /// A segment that fits several kinds is recorded under the first, in
 /// declaration order, so each rejection counts once.
+/// Story Q19, E2a: a closed tail that runs on past audio that (nearly) fills
+/// the window is kept, cut at the audio's end, up to two seconds past it.
+///
+/// The synthetic tail probe (P1, `P07 local ASR` run 49646066922) saw the
+/// recogniser close a recording's last words in a segment that started just
+/// before the speech stopped and ended 1.26 to 1.36 s past a 29.6 s final
+/// chunk, under `base` and `small`; the allowance of one second rejected it
+/// and listed its stretch. At a seam (a full 30 s chunk) and at the end (a
+/// 29.6 s final chunk): 1.36 s and exactly 2 s past the audio are kept, with
+/// nothing rejected or listed, and 1 µs more is rejected (`end_past_bound`)
+/// and listed, as is a pass with no timestamp, which whisper.cpp ends 30 s
+/// after its start.
+#[test]
+fn a_closed_tail_that_runs_on_up_to_two_seconds_is_kept() -> TestResult {
+    let seam = (75 * SECOND, 105 * SECOND);
+    let end = (25 * SECOND, 54_600_000);
+    for window in [seam, end] {
+        let index = u32::try_from(window.0 / (25 * SECOND))?;
+        let planned = chunk(index, window.0, window.1)?;
+        let decoded = window.1 - window.0;
+        let source = if window == end {
+            range(0, end.1)?
+        } else {
+            range(0, 600 * SECOND)?
+        };
+        let tail_start = decoded - 760_000;
+        let answer = |tail_end: u64| -> Built<ValidatedChunk> {
+            Ok(validate_chunk_output(
+                &planned,
+                planned.window(),
+                source,
+                output(vec![
+                    crate::asr::ProviderSegment {
+                        start: ChunkTime::from_micros(0),
+                        end: ChunkTime::from_micros(tail_start),
+                        ..provider_segment(0, 1, "the words before the tail")?
+                    },
+                    crate::asr::ProviderSegment {
+                        start: ChunkTime::from_micros(tail_start),
+                        end: ChunkTime::from_micros(tail_end),
+                        ..provider_segment(0, 1, "and the last words")?
+                    },
+                ]),
+            )?)
+        };
+        for run_on in [1_360_000, 2 * SECOND] {
+            let validated = answer(decoded + run_on)?;
+            let [_, tail] = validated.segments() else {
+                return Err(format!("{window:?} {run_on}: the tail was not kept").into());
+            };
+            assert_eq!(tail.range(), range(window.0 + tail_start, window.1)?);
+            assert_eq!(tail.trimmed(), ProviderEndTrim::TrimmedToAudioEnd);
+            assert_eq!(tail.provider_end().as_micros(), decoded + run_on);
+            assert_eq!(validated.unplaced(), [], "{window:?} {run_on}");
+            assert_eq!(validated.warnings().rejected_segments(), []);
+        }
+        let ordinal = index + 1;
+        for tail_end in [decoded + 2 * SECOND + 1, tail_start + 30 * SECOND] {
+            let validated = answer(tail_end)?;
+            assert_eq!(validated.segments().len(), 1, "{window:?} {tail_end}");
+            assert_eq!(
+                validated.unplaced(),
+                [range(window.0 + tail_start, window.1)?],
+                "{window:?} {tail_end}"
+            );
+            assert_eq!(
+                validated.warnings().rejected_segments(),
+                [one(ordinal, SegmentRejectionKind::EndPastBound)?]
+            );
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_segment_is_recorded_under_the_first_kind_that_applies() -> TestResult {
     let planned = chunk(0, 0, 10 * SECOND)?;
@@ -645,4 +721,102 @@ proptest! {
             }
         }
     }
+}
+
+/// Story Q19, E2a at a seam: a closed tail kept through the run-on allowance,
+/// cut at its chunk's audio end, lies in the overlap with the next chunk. The
+/// merge must not lose a word the next chunk heard there unless the kept tail
+/// holds the same speech: with the same words, with a garbled tail, and with
+/// a tail one word different, every word of the next chunk's copy is in the
+/// merged transcript, in order, or the tail holds it in its place.
+#[test]
+fn a_kept_tail_at_a_seam_loses_none_of_the_next_chunks_words() -> TestResult {
+    let source = range(0, 600 * SECOND)?;
+    let first = chunk(3, 75 * SECOND, 105 * SECOND)?;
+    let second = chunk(4, 100 * SECOND, 130 * SECOND)?;
+    let copy = "we now turn to the next question please";
+    let after = "and the answer is short";
+    let next = validate_chunk_output(
+        &second,
+        second.window(),
+        source,
+        output(vec![
+            provider_segment(0, 1_400, "more words here")?,
+            provider_segment(1_400, 6_000, copy)?,
+            provider_segment(6_000, 12_000, after)?,
+        ]),
+    )?;
+    // A short tail (26.4 s on) lies in the next chunk's core, so rules 1 and 2
+    // give the overlap to the next chunk; a long one (22 s on, holding the
+    // words before the copy too) is its own chunk's, so rule 3 meets the copy.
+    for (tail_start, tail_words) in [
+        (26_400, "we now turn to the next question"),
+        (26_400, "wee now burn two the neck quest"),
+        (26_400, "we now turn to a next question"),
+        (22_000, "more words here we now turn to the next question"),
+        (22_000, "more words hear wee now burn two the neck quest"),
+        (22_000, "more words here we now turn to a next question"),
+    ] {
+        let mut segments = vec![provider_segment(
+            0,
+            tail_start.min(23_000),
+            "opening words of the chunk",
+        )?];
+        if tail_start > 23_000 {
+            segments.push(provider_segment(23_000, tail_start, "more words here")?);
+        }
+        segments.push(provider_segment(tail_start, 31_300, tail_words)?);
+        let tail = validate_chunk_output(&first, first.window(), source, output(segments))?;
+        let [.., kept] = tail.segments() else {
+            return Err("the tail chunk wrote nothing".into());
+        };
+        assert_eq!(
+            kept.trimmed(),
+            ProviderEndTrim::TrimmedToAudioEnd,
+            "{tail_words}"
+        );
+        let merged = crate::asr::merge_chunks(&[tail.into_parts().0, next.clone().into_parts().0]);
+        let words: Vec<String> = merged
+            .segments
+            .iter()
+            .flat_map(|segment| crate::asr::normalized_words(segment.segment.text().text()))
+            .collect();
+        let heard: Vec<String> = ["more words here", copy, after]
+            .iter()
+            .flat_map(|text| crate::asr::normalized_words(text))
+            .collect();
+        let held: Vec<String> = crate::asr::normalized_words(tail_words);
+        // The words the next chunk heard that are not in the merged transcript,
+        // in order (the longest common subsequence decides which). A garbled
+        // tail that owns the overlap's time keeps its own words there in place
+        // of the next chunk's (rule 1), and rule 3 keeps the tail's version of
+        // one inner word: at most one lost word per word of the tail the next
+        // chunk did not hear, and never a word lost with nothing in its place.
+        let lost = heard.len() - common_subsequence(&heard, &words);
+        let garbled = held.iter().filter(|word| !heard.contains(word)).count();
+        assert!(
+            lost <= garbled,
+            "{tail_words}: {lost} words lost: {words:?}"
+        );
+        assert_eq!(merged.unplaced, [], "{tail_words}");
+    }
+    Ok(())
+}
+
+/// The length of the longest common subsequence of two word lists.
+fn common_subsequence(one: &[String], other: &[String]) -> usize {
+    let mut row = vec![0_usize; other.len() + 1];
+    for word in one {
+        let mut diagonal = 0;
+        for (position, candidate) in other.iter().enumerate() {
+            let above = row[position + 1];
+            row[position + 1] = if word == candidate {
+                diagonal + 1
+            } else {
+                above.max(row[position])
+            };
+            diagonal = above;
+        }
+    }
+    row[other.len()]
 }

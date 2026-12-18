@@ -543,7 +543,8 @@ pub enum SegmentRejectionKind {
     /// the padding of the 30 s window the recogniser works in.
     StartsAfterAudio,
     /// The segment starts inside the audio and ends past the sanity bound: the
-    /// padded 30 s window, or one second past audio that fills it.
+    /// padded 30 s window, or two seconds past audio that fills it (one second
+    /// until story Q19's second change).
     EndPastBound,
     /// The segment starts before the start of the video, or at or after its
     /// end. (A segment that starts inside the video and ends past its end is
@@ -1062,8 +1063,10 @@ pub enum ProviderEndTrim {
     /// the source's end when that comes first (story Q19).
     Unchanged,
     /// The provider reported an end past the decoded audio, within the padded
-    /// 30 s window it works in (before P14 PR 7 only up to one second past the
-    /// audio, and a longer overrun rejected the segment); the source range ends
+    /// 30 s window it works in, or two seconds past audio that fills it (before
+    /// P14 PR 7 only up to one second past the audio, and a longer overrun
+    /// rejected the segment; one second past audio that fills the window until
+    /// story Q19); the source range ends
     /// at the audio end and the raw provider end is kept beside it.
     TrimmedToAudioEnd,
 }
