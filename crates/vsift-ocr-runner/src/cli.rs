@@ -5,7 +5,7 @@
 //! - `describe`: one `describe` record naming the runner's version, the ONNX
 //!   Runtime version it loaded and that library's SHA-256, its profile and its
 //!   two models' SHA-256, so `VSift` can tell one engine build from another;
-//! - `read --threads <1..8> --max-lines <1..256> [--reuse identical]
+//! - `read --threads <1..8> --max-lines <1..256> [--reuse identical|similar]
 //!   [--carry <file>] <png>...` (one to eight images): the `runner` record,
 //!   which names the build again from the files this run hashed before it
 //!   loaded them ([`BuildDigests`]), then for each image its lines and its
@@ -14,7 +14,10 @@
 //!   earlier in the run, or as a line of the `--carry` file (the readings
 //!   `VSift` carries over from its previous run, [`read_carry`]), takes that
 //!   reading; an image of the same pixels as the image before it takes that
-//!   image's reading without detecting again ([`LineReuse`]).
+//!   image's reading without detecting again ([`LineReuse`]). Only when asked
+//!   with `--reuse similar`, a line that looks unchanged from the previous
+//!   image's line at its place takes that line's reading too, which may be
+//!   wrong ([`crate::similarity`]); each `line` record names its rule.
 //!
 //! The runtime library and the models sit beside the executable
 //! ([`Layout`]), so the runner reads no environment and no configuration. A
@@ -41,7 +44,7 @@ use crate::{
     output::{ErrorRecord, Hello, PROTOCOL, hex, reading_records, to_line},
     pipeline::{
         Carried, FrameReading, Inference, LineCache, MAX_LINE_CHARACTERS, MIN_CONFIDENCE, Origin,
-        ReadError, read_frame_reusing,
+        ReadError, Reused, read_frame_reusing,
     },
     png::{MAX_FILE_BYTES, decode_rgb8},
     recognition::Dictionary,
@@ -149,25 +152,7 @@ pub trait Backend {
     ) -> Result<(Self::Session, Dictionary), RunnerFailure>;
 }
 
-/// Which earlier readings a line image may take instead of being recognised.
-///
-/// A closed set: a further value (a reading of a similar line image, which
-/// would say what it skipped) is a new protocol value, never a flag.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LineReuse {
-    /// Only a line image of the same size and bytes, so the reading is the one
-    /// a fresh recognition would give.
-    Identical,
-}
-
-impl LineReuse {
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "identical" => Some(Self::Identical),
-            _ => None,
-        }
-    }
-}
+pub use crate::pipeline::LineReuse;
 
 /// A parsed command line.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -486,7 +471,10 @@ impl Previous {
     fn reused(&self) -> FrameReading {
         let mut reading = self.reading.clone();
         for line in &mut reading.lines {
-            line.reused_from = line.reused_from.or(Some(Origin::Image(self.index)));
+            line.reused_from = line.reused_from.or(Some(Reused {
+                from: Origin::Image(self.index),
+                rule: LineReuse::Identical,
+            }));
         }
         reading
     }
@@ -522,9 +510,7 @@ fn read(
         }),
     )?;
     let (mut session, dictionary) = backend.open(layout, options.threads)?;
-    // Identical is today's only mode; a further one is matched here.
-    let LineReuse::Identical = options.reuse;
-    let mut cache = LineCache::with_carried(&carried);
+    let mut cache = LineCache::new(options.reuse, &carried);
     let mut previous: Option<Previous> = None;
     for (index, path) in images.iter().enumerate() {
         let frame = read_bounded(path, MAX_FILE_BYTES)

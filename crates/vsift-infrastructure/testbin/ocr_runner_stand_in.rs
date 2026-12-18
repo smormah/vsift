@@ -144,9 +144,14 @@ fn read_carrying(arguments: &[String], stdout: &mut impl Write) -> io::Result<Ex
                     .map(|(digest, _)| (digest.clone(), format!(r#"{{"carry":{line}}}"#)))
             })
             .unwrap_or_else(|| ("c".repeat(64), String::from("null")));
+        let reuse = if reused_from == "null" {
+            "null"
+        } else {
+            r#""identical""#
+        };
         writeln!(
             stdout,
-            r#"{{"record":"line","image":{index},"x":1,"y":1,"width":10,"height":5,"text":"{text}","text_cut":false,"confidence":0.9,"crop_sha256":"{digest}","reused_from":{reused_from}}}"#
+            r#"{{"record":"line","image":{index},"x":1,"y":1,"width":10,"height":5,"text":"{text}","text_cut":false,"confidence":0.9,"crop_sha256":"{digest}","reused_from":{reused_from},"reuse":{reuse}}}"#
         )?;
         writeln!(
             stdout,
