@@ -313,10 +313,20 @@ the noisy-speech recipe, and its own FFmpeg-backed tests still run. The two nois
 sets still run the skipped tests and still fail, so neither can be regenerated or checked
 until #727 is resolved. The condition is then removed.
 
-**Hosted runs.** P16 speakers end to end passed with these versions
-(https://github.com/smormah/vsift/actions/runs/51024544740): they install together, and
-the speaker labels follow the voices they make. Against a P16 run ten days earlier on the
-old pins, the only new packages are the five named above.
+**Hosted runs.** Both workflows that install this environment passed with the new versions.
+
+- **P07 speech fixtures, `corpus`**
+  (https://github.com/smormah/vsift/actions/runs/51028733150): **0 of the 10 utterances
+  differ from the committed set**, by SHA-256. The committed set was made on an AMD EPYC
+  9V45 and this run was on an AMD EPYC 9V74. The second generation in the same run was
+  byte-identical to the first, utterances and speech variants. The comparison with the
+  committed set covers the utterances, not the encoded variants.
+- **P16 speakers end to end** (https://github.com/smormah/vsift/actions/runs/51024544740):
+  the environment installs there too, and its voices serve that test. The five
+  conversations it made all have other digests than those of a run ten days earlier on the
+  old pins (https://github.com/smormah/vsift/actions/runs/48994476184). The cause is
+  unknown: neither log names the CPU, and a few unpinned packages had moved as well.
+  Against that earlier run, the only new packages are the five named above.
 
 ## 2026-09-24 note: F09 speaking rate
 
