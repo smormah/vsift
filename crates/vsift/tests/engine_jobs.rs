@@ -552,6 +552,24 @@ impl vsift_application::ProgressSink for QueuedWaitSeen {
     }
 }
 
+/// A transcription of `session` on its own task and store, reporting to `seen`
+/// and waiting for real.
+fn transcribing(
+    harness: &Harness,
+    session: &SessionId,
+    seen: &Arc<QueuedWaitSeen>,
+) -> Built<tokio::task::JoinHandle<Result<(JobId, TranscriptRevision), String>>> {
+    let store = harness.store()?;
+    let session = session.clone();
+    let seen = Arc::clone(seen);
+    Ok(tokio::spawn(async move {
+        let operation = OperationId::parse(OPERATION).map_err(|error| error.to_string())?;
+        committed_watched(&store, &session, None, &operation, seen.as_ref(), &Sleeping)
+            .await
+            .map_err(|error| error.to_string())
+    }))
+}
+
 /// ADR 0033 section 6, on the real store: a transcription that finds the
 /// root's capacity held by queued work says at once that it waits for it,
 /// demands it (so the queued work gives it back at its next chunk boundary),
@@ -569,22 +587,7 @@ async fn a_transcription_says_it_waits_for_queued_work_then_commits() -> TestRes
     let queued = store.try_admit_queued(vsift_infrastructure::DEFAULT_ADMISSION_CAPACITY)?;
 
     let seen = Arc::new(QueuedWaitSeen::default());
-    let watcher = Arc::clone(&seen);
-    let run_store = harness.store()?;
-    let run_session = session.clone();
-    let run = tokio::spawn(async move {
-        let operation = OperationId::parse(OPERATION).map_err(|error| error.to_string())?;
-        committed_watched(
-            &run_store,
-            &run_session,
-            None,
-            &operation,
-            watcher.as_ref(),
-            &Sleeping,
-        )
-        .await
-        .map_err(|error| error.to_string())
-    });
+    let run = transcribing(&harness, &session, &seen)?;
     tokio::time::timeout(Duration::from_secs(10), seen.0.notified())
         .await
         .map_err(|_| "the run never said it waits for queued work")?;
@@ -592,6 +595,65 @@ async fn a_transcription_says_it_waits_for_queued_work_then_commits() -> TestRes
         store.capacity_demanded(),
         "the run does not demand capacity"
     );
+    assert!(!run.is_finished(), "admitted while queued work held it");
+    drop(queued);
+    let (_job, revision) = tokio::time::timeout(Duration::from_secs(30), run).await???;
+    assert_eq!(revision.number(), 1);
+    assert_eq!(seen.1.load(Ordering::SeqCst), 1);
+    assert!(!store.capacity_demanded());
+    Ok(())
+}
+
+/// ADR 0033 section 6, the note of 2026-12-22, on the real store: queued work
+/// looks for waiting callers by taking the demand lock exclusively for an
+/// instant. A transcription that asks for the capacity at that instant still
+/// waits for the queued work, says so, records its demand at a later poll and
+/// commits. The test holds the look from before the run starts, so the two meet
+/// every time. Before the correction the run took the unrecorded demand for
+/// "no queued work holds the capacity" and was refused as busy at once.
+#[tokio::test]
+async fn a_transcription_that_meets_the_queued_works_look_still_waits() -> TestResult {
+    let harness = Harness::new(Recognizer::default())?;
+    let engine = harness.engine();
+    harness.stand_in_tools(&engine)?;
+    let source = harness.root.path("placeholder.mp4");
+    fs::write(&source, PLACEHOLDER_SOURCE)?;
+    let session = harness.session(&engine, source).await?;
+    let store = harness.store()?;
+    let queued = store.try_admit_queued(vsift_infrastructure::DEFAULT_ADMISSION_CAPACITY)?;
+    let queued_works_look = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(
+            harness
+                .root
+                .path("sessions")
+                .join("coordination")
+                .join("admission-demand.lock"),
+        )?;
+    queued_works_look.try_lock()?;
+
+    let seen = Arc::new(QueuedWaitSeen::default());
+    let mut run = transcribing(&harness, &session, &seen)?;
+    tokio::select! {
+        () = seen.0.notified() => {}
+        ended = &mut run => {
+            return Err(format!("the run ended instead of waiting: {:?}", ended?.err()).into());
+        }
+        () = tokio::time::sleep(Duration::from_secs(10)) => {
+            return Err("the run never said it waits for queued work".into());
+        }
+    }
+    queued_works_look.unlock()?;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !store.capacity_demanded() {
+        if Instant::now() > deadline {
+            return Err("the run never demanded the capacity".into());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert!(!run.is_finished(), "admitted while queued work held it");
     drop(queued);
     let (_job, revision) = tokio::time::timeout(Duration::from_secs(30), run).await???;
