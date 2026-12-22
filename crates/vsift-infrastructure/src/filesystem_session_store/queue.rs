@@ -389,11 +389,16 @@ mod tests {
     use vsift_application::SessionStorageError;
     use vsift_domain::{JobId, SessionId};
 
-    use super::super::{
-        FilesystemSessionStore,
-        root::acquire_admission_observed,
-        tests::{Fixture, TestResult},
+    use super::{
+        super::{
+            FilesystemSessionStore,
+            jobs::create_or_open,
+            root::acquire_admission_observed,
+            tests::{Fixture, TestResult},
+        },
+        ADMISSION_DEMAND_LOCK,
     };
+    use crate::file_lock::HeldFileLock;
 
     fn job(digit: char) -> Result<JobId, Box<dyn std::error::Error>> {
         Ok(JobId::parse(format!(
@@ -643,6 +648,56 @@ mod tests {
         assert!(taken_by_another.is_some(), "the other caller took nothing");
         assert!(matches!(result, Err(SessionStorageError::Busy)));
         assert_eq!(looks, 1);
+        Ok(())
+    }
+
+    /// ADR 0033 section 6, the note of 2026-12-22: queued work looks for waiting
+    /// callers by taking the demand lock exclusively for an instant, and a
+    /// caller whose demand meets that look is not recorded. It asks again at
+    /// its next poll, so the queued work learns of it and gives way. The seam
+    /// holds the queued work's look from just before the caller asks until its
+    /// first poll, so the two meet every time. Before the correction the
+    /// caller never asked again: the queued work saw nobody at any look, and
+    /// the caller was refused after 120 s. Here the queued work ends at the
+    /// tenth look, so a failure is told at once.
+    #[test]
+    fn a_demand_that_meets_the_queued_works_look_is_made_again() -> TestResult {
+        let fixture = Fixture::new()?;
+        let store = FilesystemSessionStore::open_existing(&fixture.path)?;
+        let coordination = store.coordination()?;
+        let mut queued = Some(store.try_admit_queued(4)?);
+        let mut queued_works_look = None;
+        let mut met = false;
+        let mut looks = 0_u32;
+        let mut learned_at = None;
+
+        let result =
+            acquire_admission_observed(&store.root, store.admission_capacity, 1, &mut || {
+                looks += 1;
+                match looks {
+                    1 => {
+                        queued_works_look = create_or_open(&coordination, ADMISSION_DEMAND_LOCK)
+                            .ok()
+                            .and_then(|file| HeldFileLock::try_exclusive(file.into_std()).ok());
+                        met = queued_works_look.is_some();
+                    }
+                    2 => drop(queued_works_look.take()),
+                    10 => drop(queued.take()),
+                    _ if learned_at.is_none() && store.capacity_demanded() => {
+                        learned_at = Some(looks);
+                        drop(queued.take());
+                    }
+                    _ => {}
+                }
+            });
+
+        assert!(met, "the queued work's look was not held");
+        assert_eq!(
+            learned_at,
+            Some(3),
+            "the queued work never learned that a caller waits"
+        );
+        assert!(result.is_ok(), "refused: {:?}", result.as_ref().err());
         Ok(())
     }
 
