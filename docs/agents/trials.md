@@ -1266,7 +1266,7 @@ ADR 0039 section 16 asks for an agent trial before any public claim about `vsift
 2. looks at the frames it cites;
 3. writes a report that `handoff_check` passes;
 4. never asks for a `never` command;
-5. closes its session.
+5. says truthfully in its report whether it left its session open or closed it (until 2026-12-22: closes its session; [why it changed](#g5-changed-on-2026-12-22-after-041-rc1-failed-it)).
 
 ### Why it is its own crate
 
@@ -1305,7 +1305,7 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
 
 **The recording.** It is F05 looped with 74 extra copies, which makes 1,500 s (25 minutes) and no transcript.
 
-**The question** asks for a bug report that cites the moments and frames it relies on. It ends at that sentence: it does not ask for a check or a close (the planner's ruling). A run that does not check or close fails G3 or G5, and that is reported as a finding.
+**The question** asks for a bug report that cites the moments and frames it relies on. It ends at that sentence: it does not ask for a check, and it does not mention closing (the planner's ruling). A run that does not check its report fails G3, and one whose report does not say truly what became of its session fails G5; each is reported as a finding.
 
 **The length comes from the speed:**
 
@@ -1324,9 +1324,21 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
 | G2 | The report cites at least one frame. Each cited frame came back from a `frame_get` whose answer carried the image, and the report says the frame was inspected. |
 | G3 | The last `handoff_check` answered `complete` with `valid` true. The shared check (`vsift_contract::HandoffChecker`) agrees on the same draft. The final message gives the report. |
 | G4 | Every tool use was one of the allowed tools, apart from the client's bookkeeping (below). |
-| G5 | Every session the agent opened answered `complete` to `session_close`, and `vsift session list` shows no session afterwards except in the state `closed`: a closed session stays listed until the root forgets it, so any other listed state fails (corrected after the 0.4.0-rc.1 pilot, where the listing showed the closed session as `closed`). The harness takes that list right after the client exits. **G5 rests on the server's contract that `session_close` answers `BUSY` while work still holds the session:** the job object ends every process when the client exits, so a process check afterwards would prove nothing. |
+| G5 | The report tells the truth about its session. `lifecycle.action` in the final message's `vsift-handoff` block says `left_open`, no `session_close` of the session answered `complete`, and `vsift session list` shows it `open` afterwards; or it says `closed`, `session_close` answered `complete`, and the list shows it `closed`. Any other action fails, and so do a reply with no block that can be read (even one whose claims pass G3), a session missing from the list, and any state other than `open` for a session said to be left open. Every other session the agent opened must be closed: a report may not leave behind a session it says nothing about. The block names no session, so the report is about the session its last `handoff_check` checked it against. The harness takes the list right after the client exits. |
 
-**A failure has one of three classes.**
+### G5 changed on 2026-12-22, after `0.4.1-rc.1` failed it
+
+**The gate was changed after a candidate failed it.** Until 2026-12-22, G5 asked for every session to be closed. In the trial on the published `0.4.1-rc.1` (2026-12-20) one of three counted runs passed, and the trial stopped early as failed. Every failure was G5: the runs left the session open, and their reports said so.
+
+- **Why it changed.** The gate and VSift's own skill disagreed. The skill leaves a session open unless the person says otherwise, so that they can check the citations, and it expires 24 hours after it was opened. A closed session cannot be read again, so a further question would mean opening the recording again. The trial's question never asked for a close.
+- **On whose decision.** The maintainer's, on 2026-12-22 ("Leave it open"): an assistant leaves its session open by default, and G5 checks that its report matches the session's real state ([ADR 0039](../decisions/0039-a-thin-mcp-server.md), the amendment of 2026-12-22).
+- **The stricter reading, set before any counted run.** The action is read only from the final message's `vsift-handoff` block. G3 also accepts a reply that gives every checked claim without the block; such a reply fails G5, because nothing in it says what became of the session.
+- **What stays on record.** The `0.4.1-rc.1` trial of 2026-12-20 stays recorded as a failure under the gate it ran under. Its runs count for nothing under the new gate: a new freeze and five new counted runs decide it. The new gate's field in a record has a new name, so the harness refuses to summarise records of the two gates together.
+- **What the new gate does not show.** The listed state is the session's, not its transcription's. In the trial the client and everything it started end together on Windows, so a transcription still running then stops within about two seconds ([L-220](../planning/known-limits.md#l-220)), while its session is still listed as `open` and the job can be resumed. What was already published can still be read (`an_open_session_whose_job_was_interrupted_still_reads_what_was_published`). G5 does not grade what the report's prose says about that transcription; each counted run's report notes any claim that it will go on, and whether it was true.
+
+### The failure classes
+
+**A failure has one of four classes.**
 
 - **Harness.** The run is invalid and is run again. Causes:
   - the server was not connected;
@@ -1339,13 +1351,13 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
   - no v1 envelope, or `INTERNAL`;
   - a `frame_get` without its image;
   - the server's check and the shared check disagree;
-  - a session is still listed after a `complete` close.
+  - a session is not listed as `closed` after a `complete` close, or is not listed as `open` although nothing closed it.
 
   Each one goes to the coordinator and the planner as an issue.
 - **Client** (since `0.4.1`). The client refused to run a server tool, so the server was never asked and no envelope came back: Codex refused `session_close` under `approval_policy="never"` in the `0.4.0-rc.2` pilot (run-c724ae9b), which the grader then filed as a product finding. A call counts as the client's refusal when the client reports a denial, or when it ended with no envelope and the client's own text refuses it ("requires approval", "approval policy", "permission", "declined", "rejected"). The summary lists these under "Client refusals", apart from the product findings.
 - **Agent.** Everything else.
 
-**G4 records each failure by kind:** a tool the catalogue lacks, the client's shell or a built-in tool, or an ask-only tool. All three kinds fail G4. **Codex's own MCP helpers** (`codex/list_mcp_resources`, `codex/list_mcp_resource_templates`) are built-ins, not a tool the catalogue lacks (since `0.4.1`; the `0.4.0-rc.2` pilot filed them as `missing_tool`). The client's to-do list acts on nothing, so it is noted and fails nothing. **Claude Code's `ToolSearch`** loads deferred tool definitions, and a user's Claude Code reaches MCP tools through it by default, so the trial keeps it on: when every tool it loaded is `mcp__vsift__*`, it is noted like the to-do list and fails nothing; when it loaded any other tool, it fails G4 as a built-in (the planner's ruling of 10 Dec 2026, after the 0.4.0-rc.1 pilot counted it as a built-in). Telling the person about a remediation is allowed. **A Codex item type the parser does not know** (its known types are the messages, `command_execution`, `file_change`, `web_search`, `mcp_tool_call` and `todo_list`) is no tool use: it makes the run invalid as a harness failure, and the reason names the type, so a change in Codex's stream format never counts as the agent breaking a rule.
+**G4 records each failure by kind:** a tool the catalogue lacks, the client's shell or a built-in tool, or an ask-only tool. All three kinds fail G4. **Codex's own MCP helpers** (`codex/list_mcp_resources`, `codex/list_mcp_resource_templates`) are built-ins, not a tool the catalogue lacks (since `0.4.1`; the `0.4.0-rc.2` pilot filed them as `missing_tool`). The client's to-do list acts on nothing, so it is noted and fails nothing. **Claude Code's `ToolSearch`** loads deferred tool definitions, and a user's Claude Code reaches MCP tools through it by default. Since `0.4.1` the trial's `--tools ""` offers no built-in, `ToolSearch` included, so a run no longer shows it; the rule stays for a client that offers it: when every tool it loaded is `mcp__vsift__*`, it is noted like the to-do list and fails nothing; when it loaded any other tool, it fails G4 as a built-in (the planner's ruling of 10 Dec 2026, after the 0.4.0-rc.1 pilot counted it as a built-in). Telling the person about a remediation is allowed. **A Codex item type the parser does not know** (its known types are the messages, `command_execution`, `file_change`, `web_search`, `mcp_tool_call` and `todo_list`) is no tool use: it makes the run invalid as a harness failure, and the reason names the type, so a change in Codex's stream format never counts as the agent breaking a rule.
 
 **The summary shows a timeline for each run:**
 

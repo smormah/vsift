@@ -132,7 +132,7 @@ you about, not to run.
 
 The server also gives the assistant a short method when it connects: open the recording, start the
 transcription, read and search while it runs, look at the frames it cites, start the report from
-`handoff_skeleton`, check it with `handoff_check`, close the session, and answer you with the checked
+`handoff_skeleton`, check it with `handoff_check`, and answer you with the checked
 report: its own account, ending with the `vsift-handoff` block that passed the check, unchanged. Since
 `0.4.1` a valid `handoff_check` hands that block back to the assistant for this.
 
@@ -142,7 +142,18 @@ really reached it as images. If your client does not show images to the assistan
 read the code and leaves its image access `unavailable`; its report then cannot claim it inspected any
 frame. That is the honest answer, not a fault.
 
-**Closing.** `session_close` is marked as a change that is not merely additive (it stops any transcription
+**Leaving the session open, or closing it.** When it finishes, the assistant may leave its session open or
+close it, and its report says which (`lifecycle.action`: `left_open` or `closed`). An open session can still
+be read, so you can check the citations or ask more; it expires 24 hours after it was opened. A closed session
+cannot be read again, so a further question means opening the recording again, and closing stops a
+transcription that is still running. Leaving the session open does not promise that a transcription still
+running will finish: some clients end everything they started when they exit
+([L-220](../planning/known-limits.md#l-220)). What was already transcribed can still be read, and
+`vsift job resume <job>` continues the rest while the session is open. `0.4.1`'s own texts disagree about which to do
+([L-306](../planning/known-limits.md#l-306)), so **if you want to ask more, ask the assistant to leave the session
+open**; ask it to close the session when you are done.
+
+`session_close` is marked as a change that is not merely additive (it stops any transcription
 still running and ends the session for good), so your client may ask you to approve it. A client set to
 refuse such tools when nobody is there to approve them cannot close the session: it then expires 24 hours
 after it was opened, and its files stay until `vsift session clean`.
