@@ -74,14 +74,16 @@ provenance, because that is good practice.
 | `num2words` | 0.5.14 | LGPL | Number expansion | No |
 | `spacy` / `en_core_web_sm` | 3.8.7 / 3.8.0 | MIT / MIT | English tokenization | No |
 | `torch` (CPU wheel) | 2.14.0+cpu | BSD-3-Clause | Tensor runtime | No |
-| `transformers` / `huggingface-hub` / `tokenizers` | 5.17.0 / 1.33.0 / 0.23.2 | Apache-2.0 | Model classes / hub client / tokenizer | No |
+| `transformers` / `huggingface-hub` / `tokenizers` | 5.25.0 / 2.4.0 / 0.23.3 (the committed clips: 5.17.0 / 1.33.0 / 0.23.2) | Apache-2.0 | Model classes / hub client / tokenizer | No |
+| `kernels`, `tomlkit`, `httpx2`, `httpcore2`, `truststore` (transitive since 2026-12-22) | resolved by pip, not pinned | Apache-2.0; MIT; BSD-3-Clause; BSD-3-Clause; MIT | Required by `transformers` 5.25.0 (`kernels`, which needs `tomlkit`) and `huggingface-hub` 2.x (its HTTP client) | No |
 | `numpy` | 2.2.6 | BSD-3-Clause | Arrays | No |
 | FFmpeg (BtbN `n9.0.1-11-ge47273f4d9` LGPL build, as reviewed for P06) | archive SHA-256 pinned in `tools/p06_ubuntu_candidate_smoke.py` | LGPL-2.1-or-later | Mux and AAC/PCM encode | No |
 | Generated utterances and speech variants | recorded in `speech-provenance.json` | MIT OR Apache-2.0 | Test fixtures | In the repository |
 
 The full set of resolved distributions, including transitive dependencies, is
 recorded in `speech-provenance.json` (`synthesis.resolved_distributions`). Each entry
-comes from `pip install --report` and carries its download URL and SHA-256.
+comes from `pip install --report` and carries its download URL and SHA-256. That file
+describes the committed clips, so it keeps the versions that made them.
 
 ### Sources (read 2026-09-24)
 
@@ -99,8 +101,12 @@ comes from `pip install --report` and carries its download URL and SHA-256.
 - `num2words`: <https://pypi.org/project/num2words/0.5.14/>
 - spaCy and `en_core_web_sm`: <https://pypi.org/project/spacy/3.8.7/>,
   <https://github.com/explosion/spacy-models/releases/tag/en_core_web_sm-3.8.0>
-- `transformers`: <https://pypi.org/project/transformers/5.17.0/>; `huggingface-hub`:
-  <https://pypi.org/project/huggingface-hub/1.33.0/>; `numpy`: <https://pypi.org/project/numpy/2.2.6/>
+- `transformers`: <https://pypi.org/project/transformers/5.25.0/>; `huggingface-hub`:
+  <https://pypi.org/project/huggingface-hub/2.4.0/>; `tokenizers`:
+  <https://pypi.org/project/tokenizers/0.23.3/> (all three read 2026-12-22); `numpy`: <https://pypi.org/project/numpy/2.2.6/>
+- New transitive packages (licences read 2026-12-22): <https://pypi.org/project/kernels/>,
+  <https://pypi.org/project/tomlkit/>, <https://pypi.org/project/httpx2/>,
+  <https://pypi.org/project/httpcore2/>, <https://pypi.org/project/truststore/>
 - Apache License 2.0: <https://www.apache.org/licenses/LICENSE-2.0>
 
 ## Recipe
@@ -221,7 +227,9 @@ of the noise.
    environment (PyTorch from the CPU index), then synthesizes, assembles and verifies.
    It uploads two artifacts: `p07-speech-fixtures` and `p07-speech-environment` (pip
    reports, `pip freeze`, fetch record). As a last step it regenerates and requires
-   identical bytes.
+   identical bytes. The log also compares each new utterance's SHA-256, the CPU and the
+   resolved distributions with the committed record (`compare`); a difference is
+   reported, not a failure.
 2. Use the artifact only if the whole job is green, including the repeatability step.
 3. Copy the contents of `p07-speech-fixtures` into `fixtures/corpus/generated/`:
    `speech/*.wav`, `*-speech.mp4`, `F09-speech.mkv`, `speech-provenance.json` and
@@ -265,6 +273,35 @@ compatibility with 5.x, and with `torch` 2.14.0 (moved from 2.7.1 for the same r
 memory-corruption and resource-release advisories fixed by 2.13.0), is proven only by the first
 workflow run, which must pass the
 repeatability step before any clip is committed.
+
+## 2026-12-22 note: transformers 5.25.0
+
+GitHub raised GHSA-p9cj-vqc4-6qf6 (high) against `transformers` below 5.25.0:
+`transformers serve` can be made to load any model. Nothing here is exposed to it. The
+package is only in the generation environment, on a disposable runner with read-only
+access; no step runs `transformers serve`, the model files are pinned, and synthesis runs
+offline. The generator moves to the fixed version anyway:
+
+- **`transformers` 5.17.0 to 5.25.0**, the first fixed version.
+- **`huggingface-hub` 1.33.0 to 2.4.0**, the oldest version that `transformers` 5.25.0
+  accepts.
+- **`tokenizers` 0.23.2 to 0.23.3.** 0.23.2 requires `huggingface-hub` below 2.0, so it
+  cannot be installed with the two above; 0.23.3 allows 2.x and is in the range that
+  `transformers` accepts.
+
+`transformers` now requires `kernels` (Apache-2.0), which requires `tomlkit` (MIT).
+`huggingface-hub` 2.x replaces `httpx` with `httpx2` and `httpcore2` (both BSD-3-Clause),
+which require `truststore` (MIT). All are permissive, test tooling only, and never
+distributed by VSift.
+
+**The committed clips and their provenance do not change.** They record the versions that
+made them.
+
+**Why the pins could drift apart, and what stops it.** The versions are written in the
+requirements file and in `PINNED_DISTRIBUTIONS`, and the test that compares them ran only
+in the manual workflow, so a pull request that changed one of them was green. The
+workflow now also runs both recipe test files, without the model, on every pull request
+that changes the recipe, its pins or the corpus.
 
 ## 2026-09-24 note: F09 speaking rate
 

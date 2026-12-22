@@ -1,6 +1,22 @@
 name: P07 speech fixtures
 
+# A pull request that changes the recipe, its pins or its frozen inputs runs the
+# model-free recipe tests only; generation itself stays on a manual dispatch.
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/p07-speech-fixtures.yml
+      - fixtures/corpus/**
+      - tools/fetch_p07_noisy_utterances.py
+      - tools/generate_p07_noisy_speech.py
+      - tools/generate_p07_speech.py
+      - tools/p07-speech-requirements.txt
+      - tools/test_p07_noisy_speech.py
+      - tools/test_p07_speech.py
+      - tools/verify_p07_noisy_speech.py
+      - tools/verify_p07_speech.py
   workflow_dispatch:
     inputs:
       fixture_set:
@@ -20,7 +36,29 @@ permissions:
   contents: read
 
 jobs:
+  recipe-tests:
+    name: Speech recipe tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out corpus truth and fixture tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Test the recipe and verifier without the model
+        run: |
+          python -m unittest discover -s tools -p test_p07_speech.py -v
+          python -m unittest discover -s tools -p test_p07_noisy_speech.py -v
+
   generate:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -98,6 +136,12 @@ jobs:
           --output-dir "$RUNNER_TEMP/p07-speech"
           --pip-report "$RUNNER_TEMP/p07-environment/pip-report-torch.json"
           --pip-report "$RUNNER_TEMP/p07-environment/pip-report-requirements.json"
+
+      # Read from the log, so nobody has to download the artifact to know whether a
+      # version bump changes the voices. It reports; it does not fail on a difference.
+      - name: Compare the utterances and the environment with the committed record
+        if: inputs.fixture_set == 'corpus'
+        run: python tools/generate_p07_speech.py compare --output-dir "$RUNNER_TEMP/p07-speech"
 
       - name: Assemble the speech variants without PyTorch
         if: inputs.fixture_set == 'corpus'
