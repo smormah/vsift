@@ -168,6 +168,10 @@ Search stays literal and deterministic, with no scoring. The order is:
 So every phrase hit comes before any all-terms hit, and hits of one recording stay together inside each
 tier. Matching and on-screen grouping are the domain's existing rules, unchanged.
 
+*Note, 2026-12-15 (ADR 0018's note of that date):* the tier order is now `phrase`, `all_terms`, `part`,
+`word_start`, `inside_word`, `inside_number`, still before bundle and time, so every whole-word hit of
+every bundle comes before any part-word hit; the result adds `total_hits_by_match` beside `total_hits`.
+
 Among the bundles opened, the same bundle found twice, the same `manifest_sha256`, is searched once and
 counted in `duplicates`. Two different bundles of one session or one source are both searched: they can
 hold different revisions. Each hit says which it came from.

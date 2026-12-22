@@ -178,8 +178,10 @@ tsg_067b85ad…  00:00:00.775000 --> 00:00:02.850000  match: phrase
 Lifecycle: ephemeral, expires 2026-10-05T17:59:29Z
 ```
 
-Search finds the exact words you type, nothing cleverer: `1017` finds `1017`, and a word the speaker
-did not say finds nothing. `match: phrase` means the words were found together, in order.
+Search finds the words you type, literally: `1017` finds `1017`, and a word the speaker did not say
+finds nothing. `match: phrase` means the words were found together, in order. Exact hits come first;
+after them come words your query only begins or lies inside (`match: word_start`, `inside_word` or
+`inside_number`), which are not the word you typed.
 
 ## 6. Find the moments the screen changed
 

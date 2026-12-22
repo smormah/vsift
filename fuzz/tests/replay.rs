@@ -617,6 +617,28 @@ const SEEDS: &[Seed] = &[
             text_in: "fixtures/corpus/transcripts/F10.srt",
         },
     ),
+    // ADR 0018's note of 2026-12-15: the start of a word is found in the fourth
+    // tier, part of a number in the sixth.
+    seed(
+        Target::SearchQuery,
+        "f10-word-start-displ.txt",
+        Origin::SearchPair {
+            query: "displ",
+            query_in: "crates/vsift-contract/tests/search_contract.rs",
+            text: "Dialog R-17 is displayed now.",
+            text_in: "fixtures/corpus/transcripts/F10.srt",
+        },
+    ),
+    seed(
+        Target::SearchQuery,
+        "f01-inside-number-048.txt",
+        Origin::SearchPair {
+            query: "048",
+            query_in: "crates/vsift-domain/src/search/tests/part_word.rs",
+            text: "The service status is healthy and the build is 2048.",
+            text_in: "crates/vsift-infrastructure/tests/fixtures/whisper-1.9.2/F01.base.json",
+        },
+    ),
     seed(
         Target::SearchQuery,
         "f01-build-2048.txt",
@@ -990,6 +1012,8 @@ fn well_formed_seeds_are_accepted() -> TestResult {
         (Target::SearchQuery, "f10-r-17.txt"),
         (Target::SearchQuery, "f10-dialog-r-17.txt"),
         (Target::SearchQuery, "f10-part-17.txt"),
+        (Target::SearchQuery, "f10-word-start-displ.txt"),
+        (Target::SearchQuery, "f01-inside-number-048.txt"),
         (Target::SearchQuery, "f01-build-2048.txt"),
         (Target::FrameShowinfo, "F01-frame-1025000.txt"),
         (Target::FrameShowinfo, "F01-audio-only-wav-0-1000000.txt"),

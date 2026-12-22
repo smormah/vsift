@@ -34,13 +34,14 @@ use vsift_domain::{
     JobId, LanguageTag, ListingTail, MAX_CUE_TEXT_BYTES, MAX_LISTED_FRAMES, MAX_MANAGED_KEY_BYTES,
     MAX_RECORD_ITEMS, MAX_RECORD_SELECTIONS, MAX_SCREEN_TEXT_CHARS, MAX_SCREEN_TEXT_FRAMES,
     MAX_SCREEN_TEXT_LINES, MAX_SCREEN_TEXT_LINES_PER_FRAME, MAX_SEARCH_QUERY_BYTES,
-    MAX_SEARCH_TERMS, MAX_TRANSCRIPT_CUES, MAX_WINDOW_CANDIDATES, ManagedVersionKey,
-    MediaStreamKind, MediaTime, OperationId, OperationKey, PlannedChunk, SearchMatch, SearchQuery,
-    SessionId, Sha256Hex, SourceId, SourceSegmentId, SpeakerLabel, TimeRange, TranscriptFormat,
-    TranscriptRevisionId, TranscriptSegmentId, VISUAL_FRAME_BYTES, VisualCandidate,
-    VisualCandidateId, VisualChangePolicy, VisualHash, VisualIndexId, VisualIndexWindow,
-    VisualSample, VisualWindow, VisualWindowOutcome, analyse_window, is_canonical_managed_key,
-    normalise_search_parts, normalise_search_text, validate_chunk_output,
+    MAX_SEARCH_TERMS, MAX_TRANSCRIPT_CUES, MAX_WINDOW_CANDIDATES, MIN_PART_WORD_CHARS,
+    ManagedVersionKey, MediaStreamKind, MediaTime, OperationId, OperationKey, PlannedChunk,
+    SearchMatch, SearchQuery, SessionId, Sha256Hex, SourceId, SourceSegmentId, SpeakerLabel,
+    TimeRange, TranscriptFormat, TranscriptRevisionId, TranscriptSegmentId, VISUAL_FRAME_BYTES,
+    VisualCandidate, VisualCandidateId, VisualChangePolicy, VisualHash, VisualIndexId,
+    VisualIndexWindow, VisualSample, VisualWindow, VisualWindowOutcome, analyse_window,
+    is_canonical_managed_key, normalise_search_parts, normalise_search_text,
+    normalise_search_written, normalise_search_written_parts, validate_chunk_output,
 };
 use vsift_infrastructure::{
     ArchiveEntry, ArchiveEntryKind, ArchiveInventoryBounds, BatchFileError, BatchLine as FileLine,
@@ -1098,7 +1099,8 @@ fn check_search_query(data: &[u8]) -> Result<(), Violation> {
         return Err(Violation::SearchWordsOutOfBounds);
     }
     // The third tier reads every hyphen-joined word as its parts (ADR 0018's
-    // note of 2026-12-03); a part is one of them, never a prefix or substring.
+    // note of 2026-12-03); a part is one of them, never a prefix or substring:
+    // those are the part-word tiers after it (the note of 2026-12-15).
     let parts = normalise_search_parts(text);
     let phrase = terms.concat();
     let in_parts = (0..parts.len()).any(|start| {
@@ -1111,19 +1113,101 @@ fn check_search_query(data: &[u8]) -> Result<(), Violation> {
     let every_part = terms
         .iter()
         .all(|term| words.contains(term) || parts.contains(term));
-    let consistent = match query.classify(text) {
+    let found = query.classify(text);
+    let consistent = match found {
         // A phrase is a run of consecutive words, so it lies within them joined.
         Some(SearchMatch::Phrase) => words.concat().contains(&phrase),
         Some(SearchMatch::AllTerms) => terms.iter().all(|term| words.contains(term)),
         Some(SearchMatch::Part) => in_parts || every_part,
-        // Every query word being a text word or part is at least a part match.
-        None => !every_part && !in_parts,
+        // Every query word being a text word or part is at least a part
+        // match; below that, the part-word tiers are what the written words
+        // say (ADR 0018's note of 2026-12-15).
+        Some(SearchMatch::WordStart | SearchMatch::InsideWord | SearchMatch::InsideNumber)
+        | None => {
+            !every_part && !in_parts && found == expected_part_word(&query, text, &words, &parts)
+        }
     };
     if consistent {
         Ok(())
     } else {
         Err(Violation::SearchMatchInconsistent)
     }
+}
+
+/// An independent statement of the part-word tiers (ADR 0018's note of
+/// 2026-12-15): every position of every written word is tried, a hyphen part
+/// begins where the written parts say, and the query word found worst sets the
+/// tier. The matcher instead searches the whole written text once per query
+/// word and stops at the first word start.
+fn expected_part_word(
+    query: &SearchQuery,
+    text: &str,
+    words: &[String],
+    parts: &[String],
+) -> Option<SearchMatch> {
+    let mut pieces = normalise_search_written_parts(text).into_iter();
+    let located: Vec<(String, BTreeSet<usize>)> = normalise_search_written(text)
+        .into_iter()
+        .map(|word| {
+            let mut starts = BTreeSet::new();
+            let mut at = 0;
+            while at < word.len() {
+                let Some(piece) = pieces.next() else {
+                    break;
+                };
+                starts.insert(at);
+                at = at.saturating_add(piece.len());
+            }
+            (word, starts)
+        })
+        .collect();
+    let mut worst = SearchMatch::WordStart;
+    for (term, written) in query.terms().iter().zip(query.written_terms()) {
+        let found = if words.contains(term) || parts.contains(term) {
+            SearchMatch::WordStart
+        } else if written.chars().count() < MIN_PART_WORD_CHARS {
+            return None;
+        } else {
+            located
+                .iter()
+                .filter_map(|(word, starts)| best_occurrence(word, starts, written))
+                .min()?
+        };
+        worst = worst.max(found);
+    }
+    Some(worst)
+}
+
+/// The best tier of `wanted` at any position of the written word `word`, whose
+/// hyphen parts begin at `starts`.
+fn best_occurrence(word: &str, starts: &BTreeSet<usize>, wanted: &str) -> Option<SearchMatch> {
+    let bytes = word.as_bytes();
+    let in_run = |at: usize| {
+        bytes
+            .get(at)
+            .is_some_and(|byte| byte.is_ascii_digit() || *byte == b'.')
+    };
+    let cuts = |at: usize| {
+        at.checked_sub(1)
+            .is_some_and(|before| in_run(before) && in_run(at) && !starts.contains(&at))
+    };
+    word.char_indices()
+        .map(|(start, _)| start)
+        .filter(|&start| {
+            word.get(start..)
+                .is_some_and(|rest| rest.starts_with(wanted))
+        })
+        .map(|start| {
+            let end = start.saturating_add(wanted.len());
+            if cuts(start) || cuts(end) {
+                SearchMatch::InsideNumber
+            } else if starts.contains(&start) {
+                SearchMatch::WordStart
+            } else {
+                SearchMatch::InsideWord
+            }
+        })
+        .min()
 }
 
 /// `data` followed by an indented copy of each of its lines, the way `FFmpeg`
