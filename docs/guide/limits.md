@@ -113,6 +113,13 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   misses loops of other shapes: a sentence repeated with another piece between the copies, copies that differ in more than
   one word, or a sentence written just twice. A real chant is flagged too. Bundle search, `handoff` citations and job
   results do not carry the flag; the `.srt` of `vsift <video>` does not mark it (its `.txt` does).
+- **After `0.4.1`, repeats over noise are dropped more often, but invented words can still appear ([L-305](../planning/known-limits.md#l-305)).**
+  When the new try above does not clear the repeats, the piece is decoded a third time, and the recogniser is told to write
+  nothing where it is very unsure (decoding profile `r0-v3`). If it writes nothing where the repeats were, they are dropped
+  and listed as not transcribed, and the piece's other words stay. Three things remain. Invented words that do not
+  repeat are kept, so check a lone word or an odd phrase over noise before you quote it. Repeats that the third try hears too
+  stay, flagged. And a dropped stretch may have had real speech under it. When the new try loses words beside the repeats,
+  their stretch is now listed as not transcribed too; `0.4.1` counted it as transcribed.
 - **Words the recogniser wrote that VSift could not place are listed, not found (0.2.1 and later, [L-158](../planning/known-limits.md#l-158) and [L-159](../planning/known-limits.md#l-159)).** When
   the recogniser writes words whose times do not fit its audio (an empty or backwards range, or one that runs past the
   chunk), VSift drops them and counts them (`provider_segments_rejected`). If such a segment has a word in it, the revision

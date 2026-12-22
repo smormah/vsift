@@ -674,13 +674,14 @@ fn set_decoding_profiles(value: &mut Value, profile: &str) -> usize {
     }
 }
 
-/// `0.4.1` (#678, Q7): every place a decoding profile is published accepts
-/// `r0-v1`, which revisions recorded by earlier releases keep, and `r0-v2`,
-/// which every new run records; anything else is still refused. The members
+/// `0.4.1` (#678, Q7) and the release after it (Q25): every place a decoding
+/// profile is published accepts `r0-v1` and `r0-v2`, which revisions recorded
+/// by earlier releases keep, and `r0-v3`, which every new run records;
+/// anything else is still refused. The members
 /// are a run's revision and segments (`alignment`), the inherited provenance
 /// of a carried segment's run, and the stored record.
 #[test]
-fn both_decoding_profiles_are_published_and_no_other() -> TestResult {
+fn every_decoding_profile_is_published_and_no_other() -> TestResult {
     let retranscribed = load("examples/transcript-retranscribe.json")?;
     let page = load("examples/transcript-get.asr.json")?;
     let record = load("examples/bundle-transcript-record.asr.json")?;
@@ -703,7 +704,7 @@ fn both_decoding_profiles_are_published_and_no_other() -> TestResult {
         ("bundle-transcript-record.schema.json", record),
     ];
     for (schema, document) in documents {
-        for profile in ["r0-v1", "r0-v2"] {
+        for profile in ["r0-v1", "r0-v2", "r0-v3"] {
             let mut instance = document.clone();
             assert!(
                 set_decoding_profiles(&mut instance, profile) > 0,
@@ -712,13 +713,13 @@ fn both_decoding_profiles_are_published_and_no_other() -> TestResult {
             validate(schema, &instance)?;
         }
         let mut unknown = document.clone();
-        set_decoding_profiles(&mut unknown, "r0-v3");
+        set_decoding_profiles(&mut unknown, "r0-v4");
         assert!(
             validate(schema, &unknown).is_err(),
             "{schema} accepted an unpublished decoding profile"
         );
     }
-    // The examples a new run produces say `r0-v2`; the F01 examples of
+    // The examples a new run produces say `r0-v3`; the F01 examples of
     // `0.1.0` keep the profile that release decoded with.
     let new_run = load("examples/transcript-retranscribe.partial.json")?;
     assert_eq!(
@@ -859,7 +860,7 @@ fn answer_after_the_audio(
 }
 
 /// The stand-in recogniser of the examples a new run produces: it decodes
-/// with the profile every new run uses (`r0-v2` since `0.4.1`).
+/// with the profile every new run uses (`r0-v3` since the release after `0.4.1`).
 fn recognizer_identity() -> Built<RecognizerIdentity> {
     Ok(RecognizerIdentity {
         provider: AsrProviderBuild::new(AsrProvider::WhisperCpp, Sha256Hex::parse(WHISPER_SHA256)?),
@@ -3219,7 +3220,7 @@ fn a_first_run_with_no_segments_leaves_false_gaps_and_no_silence_after_a_range_r
 #[test]
 fn the_unplaced_segments_warning_names_both_causes() {
     assert!(PROVIDER_SEGMENTS_UNPLACED_WARNING.contains(
-        "words whose times could not be placed, or a suspected loop that a second decoding dropped"
+        "words whose times could not be placed, or words dropped with a suspected loop when the audio was decoded again"
     ));
     assert!(!PROVIDER_SEGMENTS_UNPLACED_WARNING.contains("for some of them"));
 }

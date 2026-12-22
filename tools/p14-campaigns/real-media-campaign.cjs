@@ -137,7 +137,7 @@ function runner(vsift, user, log, counter = null) {
     } catch {
       json = null;
     }
-    const tally = decodings ? `, ${decodings.second_decodings} second decoding(s) in ${decodings.recogniser_runs} recogniser run(s)` : '';
+    const tally = decodings ? `, ${decodings.second_decodings} second and ${decodings.guarded_decodings} guarded decoding(s) in ${decodings.recogniser_runs} recogniser run(s)` : '';
     log(`  ${step}: exit ${result.status} in ${seconds.toFixed(1)} s${json && json.error ? ` (${json.error.code})` : ''}${tally}`);
     return { step, exit: result.status, seconds, json, ...(decodings ? { decodings } : {}) };
   };

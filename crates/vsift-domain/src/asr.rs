@@ -550,13 +550,24 @@ pub enum AsrDecodingProfile {
     /// otherwise the first answer stands, flagged when read. A loop becomes a
     /// gap or stays flagged, never unflagged text. A chunk that is not flagged decodes
     /// exactly as under [`Self::R0V1`] (ADR 0017, 2026-12-05 note on `0.4.1`).
-    /// Since `0.4.1`.
+    /// Written by `0.4.1`.
     R0V2,
+    /// [`Self::R0V2`], plus a second opinion on a loop its second decoding
+    /// leaves standing (story Q25): the chunk is decoded a third time with the
+    /// first decoding's arguments, told to write nothing for a pass the
+    /// recogniser is very unsure of. When that answer has no words over the
+    /// loop ([`ChunkLoops::is_unheard_by`]), the loop's segments are dropped,
+    /// its stretch is a gap, and the first answer's other segments stay. A
+    /// chunk that is not flagged decodes exactly as under [`Self::R0V1`]. A
+    /// second answer that is kept also reports the words it lost beside the
+    /// loop ([`ChunkLoops::stretches_lost_to`]). ADR 0017, 2026-12-22 note;
+    /// since the release after `0.4.1`.
+    R0V3,
 }
 
 impl AsrDecodingProfile {
     /// The profile every new local recognition uses.
-    pub const CURRENT: Self = Self::R0V2;
+    pub const CURRENT: Self = Self::R0V3;
 
     /// Stable machine-readable identifier.
     #[must_use]
@@ -564,6 +575,7 @@ impl AsrDecodingProfile {
         match self {
             Self::R0V1 => "r0-v1",
             Self::R0V2 => "r0-v2",
+            Self::R0V3 => "r0-v3",
         }
     }
 }
@@ -1411,10 +1423,20 @@ impl ValidatedChunk {
         &self.unplaced
     }
 
-    /// This answer with `stretches` recorded as [`Self::unplaced`]: the time a
-    /// first decoding's suspected loop took, which this answer, a second
-    /// decoding of the same audio, left with no words (decoding profile
-    /// `r0-v2`, [`crate::LoopRetryVerdict::KeepRetryWithGap`], #678).
+    /// This answer after its chunk's loop was dropped: any segment of it that
+    /// the reading rule flags is taken out, and `stretches` are recorded as
+    /// [`Self::unplaced`]. With no stretch no loop was dropped, and the answer
+    /// is returned as it is, flagged segments included.
+    ///
+    /// Two answers come here (#678 and story Q25; [`ChunkLoops`]). A second
+    /// decoding kept in place of the first
+    /// ([`crate::LoopRetryVerdict::KeepRetryWithGap`], since `r0-v2`) has no
+    /// flagged segment, so it only gains the gap. A first answer whose loop a
+    /// guarded decoding did not hear ([`ChunkLoops::is_unheard_by`], since
+    /// `r0-v3`) loses its flagged segments here. A fresh run and one that
+    /// reads its checkpoint both call this on the same raw answer, so a
+    /// resumed run drops exactly what the first run dropped, and nothing more
+    /// has to be stored than the answer and its stretches.
     ///
     /// The loop's words were written by the recogniser and no segment holds
     /// them, which is what an unplaced stretch is; and the audio under them,
@@ -1429,6 +1451,10 @@ impl ValidatedChunk {
     /// nothing left is dropped.
     #[must_use]
     pub fn with_dropped_loop(mut self, stretches: &[TimeRange], source: TimeRange) -> Self {
+        if stretches.is_empty() {
+            return self;
+        }
+        self.segments = loop_retry::without_flagged(self.segments);
         let Some(limits) = unplaced_limits(self.chunk.window(), source) else {
             return self;
         };

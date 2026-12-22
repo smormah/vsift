@@ -71,13 +71,16 @@ pub enum CheckpointOutcome {
         audio: TimeRange,
         /// The recognizer's raw, unvalidated output.
         output: ProviderChunkOutput,
-        /// The stretches a first decoding's suspected loop took, which this
-        /// output, the chunk's second decoding, left with no words (decoding
-        /// profile `r0-v2`, #678): recorded again as unplaced when the
-        /// checkpoint is reused ([`crate::ValidatedChunk::with_dropped_loop`]),
-        /// so a resumed run keeps the gap the first run recorded. Empty for
-        /// every other answer. It is stored and not judged again because the
-        /// first answer, from which it was judged, is not stored.
+        /// The gap a dropped loop left (decoding profiles `r0-v2`, #678, and
+        /// `r0-v3`, story Q25). Not empty means the chunk's loop was dropped:
+        /// when the checkpoint is reused, any segment of `output` that the
+        /// reading rule flags is dropped again and these stretches are
+        /// recorded as unplaced ([`crate::ValidatedChunk::with_dropped_loop`]),
+        /// so a resumed run has the first run's segments and gap. `output` is
+        /// then either the second decoding, which has no flagged segment, or
+        /// the first with its loop still in it. Empty for every other answer.
+        /// It is stored and not judged again because the other decodings, from
+        /// which it was judged, are not stored.
         dropped_loop: Vec<TimeRange>,
         /// The audible parts of the stretch after the chunk's last words
         /// ([`crate::audible_tail`], story Q19), judged from its audio when it

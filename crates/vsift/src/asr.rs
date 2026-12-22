@@ -1105,6 +1105,11 @@ trait HostSpeechRecognizer: Send + Sync {
         chunk: &'a PlannedChunk,
         pcm: &'a SpeechPcm,
     ) -> SecondRecognitionFuture<'a>;
+    fn recognize_guarded_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+    ) -> SecondRecognitionFuture<'a>;
 }
 
 impl<Recognizer: SpeechRecognizer> HostSpeechRecognizer for Recognizer {
@@ -1126,6 +1131,14 @@ impl<Recognizer: SpeechRecognizer> HostSpeechRecognizer for Recognizer {
         pcm: &'a SpeechPcm,
     ) -> SecondRecognitionFuture<'a> {
         Box::pin(self.recognize_again(chunk, pcm))
+    }
+
+    fn recognize_guarded_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+    ) -> SecondRecognitionFuture<'a> {
+        Box::pin(self.recognize_guarded(chunk, pcm))
     }
 }
 
@@ -1169,6 +1182,17 @@ impl SpeechRecognizer for RunRecognizer<'_> {
             Self::Host(host) => host.recognize_again(chunk, pcm).await,
         }
     }
+
+    async fn recognize_guarded(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        match self {
+            Self::Whisper(whisper) => whisper.recognize_guarded(chunk, pcm).await,
+            Self::Host(host) => host.recognize_guarded(chunk, pcm).await,
+        }
+    }
 }
 
 impl SpeechRecognizer for HostRecognizerRef<'_> {
@@ -1190,6 +1214,14 @@ impl SpeechRecognizer for HostRecognizerRef<'_> {
         pcm: &SpeechPcm,
     ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
         self.0.recognize_again_boxed(chunk, pcm).await
+    }
+
+    async fn recognize_guarded(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        self.0.recognize_guarded_boxed(chunk, pcm).await
     }
 }
 

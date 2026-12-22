@@ -1182,6 +1182,7 @@ chunk stays as it was, flagged.
   the audio it keeps, which meets the provider-time rules of the 2026-10-08 note in new ways. It is recorded for `1.0`
   beside L-188 (L-276's dated note).
 - **A lower no-speech threshold.** It drops a whole pass, and nothing records the dropped pass as text or as a gap.
+  (Taken after `0.4.1`, once such a stretch is listed as wordless: the 2026-12-22 note.)
 - **A higher entropy threshold for every chunk.** It would change chunks that hold no loop; on a flagged chunk alone it
   is the second setting.
 - **`-mc 0`.** Measured above: no gain, and one critical term lost.
@@ -1390,3 +1391,77 @@ subtraction, a stored tail cut to the chunk, and one judged answer giving each r
 `a_range_run_keeps_the_earlier_text_of_a_chunk_it_could_not_read` and
 `a_chain_without_an_unread_part_records_nothing_and_covers_the_source`; and the contract tests
 `the_coverage_lists_split_the_searched_range_exactly` and `a_search_whose_only_uncovered_part_is_wordless_is_complete`.
+
+## 2026-12-22 note: decoding profile `r0-v3`, a second opinion on a loop, and its lost words listed (after 0.4.1, story Q25)
+
+Amends the 2026-12-05 note on `r0-v2`. Over a stretch with sound and no speech, whisper.cpp writes words nobody said, and
+VSift keeps them as transcript (L-199). Most of them are loops: over the noisy-speech set's and the term set's five
+noise-only clips (28 s each), `small` wrote 149 words, 146 of them in two loops. `r0-v2` drops a loop only when its second
+decoding is clean, and on those two clips it was not.
+
+**The decision (the planner's rulings of 2026-12-22 on story Q25).** Every chunk decodes as under `r0-v2`. When a flagged
+loop is still there after the second decoding:
+1. The chunk is decoded a third time with the first decoding's arguments plus `-nth 0 -lpt -1.0` (`NO_SPEECH_ARGUMENTS`,
+   `WhisperDecoding::Guarded`), which make whisper.cpp write nothing for a pass it is very unsure of.
+2. When that answer has no words over the flagged stretch (`ChunkLoops::is_unheard_by`; words the rules rejected there count
+   as words), the first answer's flagged segments are dropped, its other segments stay, and the stretch is listed in
+   `local_asr.unplaced_ranges`.
+3. Otherwise the first answer stands, flagged. So it does when the third decoding fails or its answer is refused. A
+   cancellation ends the run.
+
+Nothing the third decoding writes is ever kept. The rule is the same for every model.
+
+**Why two signs, and never the guard alone.** The first form of this change passed the two arguments on both decodings of
+every chunk. It is withdrawn, because it lost real speech.
+- Over whole recordings with `base` (hosted `P14 real media` run 50956577166, `r0-v2` against that form, ubuntu-24.04) the
+  words went from 2,860 to 2,804 on RM03, 1,340 to 1,190 on RM05, 3,918 to 3,788 on RM09 and 1,111 to 1,101 on RM11. On RM11,
+  the only recording with a reference, chunk 23 (575 to 605 s) went from 18 words to none; the reference has a speaker
+  there, and the transcript lost 580.00 to 581.40 s.
+- The cause (read in whisper.cpp v1.9.5's source): a pass under `-lpt` is retried only while its no-speech probability is
+  under `-nth`. `-nth 0` therefore ends that retry, and the pass is dropped instead. The average is one figure for the whole
+  pass, so a few seconds of clear speech before a break can fall under it.
+- Nothing whisper.cpp reports tells such speech from invention: in that run three words over music had a confidence of 100%, the
+  confirmed speech 97%, and `small`'s loops over noise 92%. The repetition does. Each sign alone also happens over speech (a crowd
+  does chant), so text goes only when both agree.
+
+**Why whisper.cpp's own guard does not hold (same source; its effect on the clips is inferred, not traced).** By default a pass
+writes nothing when its no-speech probability is over 0.6 **and** its average log-probability is under -1.0. The first is
+read from the first row of the logits after the prompt is decoded, but only the prompt's last row is written, so after a
+retry it is left over from an earlier step and close to zero. `-nth 0` makes the first test always hold; `-lpt -1.0` is the
+default, passed so that the value is in VSift's own argument list.
+
+**Words lost beside a loop are listed too (a fault of `r0-v2`, fixed here).** When the second answer replaced the first, only
+the loop's stretch was listed. Words the first answer had written beside the loop, which the second did not have, were gone,
+and their time counted as transcribed. The gap now holds every stretch where the first answer had unflagged words and the
+kept answer has none (`ChunkLoops::stretches_lost_to`). It is judged by time: a second answer that writes the same words with
+an earlier end lists the difference, unless it is half a second or less.
+
+**A resume.** The checkpoint holds the kept answer's raw output and the gap. A gap means that the loop was dropped, so reading the
+checkpoint back drops the flagged segments again (`ValidatedChunk::with_dropped_loop`), and no decoding is repeated.
+
+**What it leaves** ([L-305](../planning/known-limits.md#l-305)): invented words that do not repeat are kept as before, a loop that
+the third decoding also writes stays, flagged, and a dropped loop may have had speech under it, which is why it is listed as
+untranscribed. **With the language fixed (`-l en`) instead of detected, the third decoding does not help enough:** with the
+guard `base` still wrote 83 words, a flagged loop, over the term set's noise. VSift always detects the language; a change that fixes
+it has to deal with this.
+
+**Not taken here:** a corrected no-speech probability in VSift's own whisper.cpp builds. It would let every chunk have the guard and
+the retry together, and is a story of its own (Ubuntu uses upstream's build).
+
+**What the change means for earlier revisions** is what the `r0-v2` note says, one step on:
+- The profile is part of the recognition key, the seed key, the revision identity and the local-ASR verification
+  fingerprint. An `r0-v3` run never reuses an earlier profile's chunk answer, a passed setup check is run again, and
+  `job resume` refuses a job interrupted under an earlier profile.
+- Recorded revisions keep their profile, read or carried, and one revision can hold several.
+- `0.4.1` and earlier read a session holding an `r0-v3` revision as damaged (`INTEGRITY_FAILURE`; L-044).
+
+**Tests:** the domain's `asr/tests/loop_retry.rs` (`a_kept_second_answer_reports_every_stretch_only_the_first_had_words_for`,
+`a_loop_is_unheard_only_when_the_guarded_answer_has_no_words_over_it`, `dropping_a_loop_takes_its_segments_and_leaves_the_others`);
+the application's `asr/loop_retry_tests.rs` (`words_a_kept_second_answer_lost_beside_the_loop_are_a_gap_too`,
+`a_loop_the_guarded_decoding_does_not_hear_is_dropped_and_the_rest_stays`,
+`a_loop_the_guarded_decoding_hears_or_cannot_judge_stays`, `a_cancellation_during_the_guarded_decoding_ends_the_run`,
+`a_resume_drops_the_same_loop_and_keeps_the_same_gap`); `whisper_arguments_are_the_reviewed_closed_list` (the three lists);
+`each_decoding_profile_round_trips_and_an_unknown_one_is_damage` (`local_asr_store`);
+`every_decoding_profile_is_published_and_no_other` (`local_asr_contract`, `r0-v4` refused; it was
+`both_decoding_profiles_are_published_and_no_other`); and the fingerprint test of `local_asr_verification`, now with the
+three profiles.

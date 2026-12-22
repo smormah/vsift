@@ -1,5 +1,5 @@
-//! Decoding profile `r0-v2` (#678): which chunks are decoded once more, and
-//! which of the two answers a chunk keeps.
+//! Decoding profiles `r0-v2` (#678) and `r0-v3` (story Q25): which chunks are
+//! decoded again, which answer a chunk keeps, and what it reports as lost.
 
 use super::{Built, SECOND, TestResult, chunk, output, provider_segment, range};
 use crate::asr::{
@@ -212,5 +212,96 @@ fn the_gap_of_a_dropped_loop_survives_the_merge() -> TestResult {
     let merged = merge_chunks(&[segments]);
     assert_eq!(merged.unplaced, [range(10 * SECOND, 14 * SECOND)?]);
     assert_eq!(merged.segments.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_kept_second_answer_reports_every_stretch_only_the_first_had_words_for() -> TestResult {
+    let loops = ChunkLoops::of(&looped_first_answer()?);
+    // The sentence at 0 to 4 s is gone, and the one at 20 to 24 s ends early.
+    let second = answer(&[(20_000, 22_000, "and that is why")])?;
+    assert_eq!(loops.judge(&second), LoopRetryVerdict::KeepRetryWithGap);
+    assert_eq!(
+        loops.stretches_lost_to(&second),
+        vec![
+            range(0, 4 * SECOND)?,
+            range(10 * SECOND, 14 * SECOND)?,
+            range(22 * SECOND, 24 * SECOND)?,
+        ]
+    );
+    // A second answer that has words wherever the first had, and more, loses
+    // the loop's stretch only.
+    let second = answer(&[
+        (
+            0,
+            9_000,
+            "thank you all for coming out tonight it is good to be back",
+        ),
+        (20_000, 24_000, "and that is why we are here"),
+    ])?;
+    assert_eq!(
+        loops.stretches_lost_to(&second),
+        vec![range(10 * SECOND, 14 * SECOND)?]
+    );
+    // Nothing but a sound mark is not words.
+    let second = answer(&[(0, 4_000, "\u{266a}"), (20_000, 24_000, "and that is why")])?;
+    assert_eq!(
+        loops.stretches_lost_to(&second),
+        vec![range(0, 4 * SECOND)?, range(10 * SECOND, 14 * SECOND)?]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_loop_is_unheard_only_when_the_guarded_answer_has_no_words_over_it() -> TestResult {
+    let loops = ChunkLoops::of(&looped_first_answer()?);
+    assert!(loops.is_unheard_by(&answer(&[])?));
+    // Words beside the loop, and a sound mark over it, are not words over it.
+    assert!(loops.is_unheard_by(&answer(&[
+        (0, 10_000, "thank you all for coming out tonight"),
+        (10_000, 14_000, "\u{266a}"),
+        (14_000, 24_000, "and that is why we are here"),
+    ])?));
+    // One word over any part of it is.
+    assert!(!loops.is_unheard_by(&answer(&[(13_500, 15_000, "yes")])?));
+    assert!(!loops.is_unheard_by(&looped_first_answer()?));
+    // So are words the rules rejected there: a segment from 12 s that runs on
+    // ten seconds past the chunk's audio is in no segment, only unplaced.
+    let rejected = answer(&[
+        (0, 4_000, "thank you all for coming out tonight"),
+        (12_000, 40_000, "we are going to win"),
+    ])?;
+    assert_eq!(rejected.segments().len(), 1);
+    assert!(!rejected.unplaced().is_empty());
+    assert!(!loops.is_unheard_by(&rejected));
+    // An answer without a loop has nothing to drop.
+    let speech = answer(&[(0, 4_000, "thank you all for coming out tonight")])?;
+    assert!(!ChunkLoops::of(&speech).is_unheard_by(&answer(&[])?));
+    Ok(())
+}
+
+#[test]
+fn dropping_a_loop_takes_its_segments_and_leaves_the_others() -> TestResult {
+    let first = looped_first_answer()?;
+    let loops = ChunkLoops::of(&first);
+    let source = range(0, 60 * SECOND)?;
+    let dropped = first
+        .clone()
+        .with_dropped_loop(&loops.flagged_stretches(), source);
+    let texts: Vec<&str> = dropped
+        .segments()
+        .iter()
+        .map(|segment| segment.text().text())
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "thank you all for coming out tonight",
+            "and that is why we are here"
+        ]
+    );
+    assert_eq!(dropped.unplaced(), [range(10 * SECOND, 14 * SECOND)?]);
+    // No stretch means no loop was dropped: it stays, to be flagged when read.
+    assert_eq!(first.clone().with_dropped_loop(&[], source), first);
     Ok(())
 }

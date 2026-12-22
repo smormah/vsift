@@ -71,8 +71,10 @@ function runnerIdentity(source) {
  * (#678, Q7): each run whose arguments name a model (`-m`, every decoding)
  * appends one line to `logFile`, `second` when they hold `-et 2.80` (the
  * second setting of decoding profile `r0-v2`, `SECOND_DECODING_ARGUMENTS` in
- * crates/vsift-infrastructure/src/whisper_cli.rs; the first decoding of a
- * chunk never carries `-et`) and `first` otherwise; then it replaces itself
+ * crates/vsift-infrastructure/src/whisper_cli.rs), `guarded` when they hold
+ * `-nth` (the third decoding of profile `r0-v3`, `NO_SPEECH_ARGUMENTS` there)
+ * and `first` otherwise: the first decoding of a chunk never carries either;
+ * then it replaces itself
  * with the real whisper-cli (`exec`), so the recogniser runs as the same
  * process, with the same arguments, input and folder, at full speed.
  *
@@ -96,6 +98,7 @@ function decodingCounterScript(whisper, logFile) {
     'for argument in "$@"; do',
     '  if [ "$argument" = "-m" ] && [ -z "$decoding" ]; then decoding=first; fi',
     '  if [ "$previous" = "-et" ] && [ "$argument" = "2.80" ]; then decoding=second; fi',
+    '  if [ "$argument" = "-nth" ]; then decoding=guarded; fi',
     '  previous=$argument',
     'done',
     `if [ -n "$decoding" ]; then echo "$decoding" >> '${logFile}'; fi`,
@@ -105,22 +108,23 @@ function decodingCounterScript(whisper, logFile) {
 
 /**
  * How many times a counted step ran the recogniser, and how many of those
- * runs were a chunk's second decoding (#678, Q7), read from the log
+ * runs were a chunk's second decoding (#678, Q7) or its third, guarded one
+ * (story Q25), read from the log
  * `decodingCounterScript` writes. It is the tool-side evidence that an item's
  * chunks were never decoded twice: a chunk the reading rule does not flag is
- * decoded once with `r0-v1`'s arguments. Which of the two answers a second
- * decoding kept is decided inside vsift and is not visible here. A line that
- * is neither word (a run cut off while writing) is counted as unread, and an
+ * decoded once with `r0-v1`'s arguments. Which answer the chunk kept is decided
+ * inside vsift and is not visible here. A line that is none of the words (a run cut off while writing) is counted as unread, and an
  * unread count above zero makes the second-decoding count a lower bound.
  * @param {string} log
- * @returns {{ recogniser_runs: number, second_decodings: number, unread: number }}
+ * @returns {{ recogniser_runs: number, second_decodings: number, guarded_decodings: number, unread: number }}
  */
 function countDecodings(log) {
-  const counted = { recogniser_runs: 0, second_decodings: 0, unread: 0 };
+  const counted = { recogniser_runs: 0, second_decodings: 0, guarded_decodings: 0, unread: 0 };
   for (const line of log.split('\n')) {
     if (line === '') continue;
     counted.recogniser_runs += 1;
     if (line === 'second') counted.second_decodings += 1;
+    else if (line === 'guarded') counted.guarded_decodings += 1;
     else if (line !== 'first') counted.unread += 1;
   }
   return counted;
@@ -954,7 +958,7 @@ function markdown(run) {
     .map((item) => `- ${item.id}: repetition suspected in ${item.measurements.repetition_suspected.ranges.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ')} (${item.measurements.repetition_suspected.segments} segments)`);
   if (repetitionLines.length > 0) lines.push('', ...repetitionLines);
   // #678 (Q7): one line per counted item, the recogniser runs of both retranscriptions.
-  const traced = (counted) => (counted ? `${counted.second_decodings} second decoding(s) in ${counted.recogniser_runs} recogniser run(s)${counted.unread > 0 ? `, ${counted.unread} unread` : ''}` : 'not counted');
+  const traced = (counted) => (counted ? `${counted.second_decodings} second and ${counted.guarded_decodings} guarded decoding(s) in ${counted.recogniser_runs} recogniser run(s)${counted.unread > 0 ? `, ${counted.unread} unread` : ''}` : 'not counted');
   const decodingLines = run.items
     .filter((item) => item.measurements && item.measurements.transcription && item.measurements.transcription.decodings)
     .map((item) => `- ${item.id}: ${traced(item.measurements.transcription.decodings)} (whole run); ${traced(item.measurements.shifted_transcription && item.measurements.shifted_transcription.decodings)} (seams shifted)`);

@@ -29,9 +29,9 @@ use vsift_domain::{
     TimeRange, TranscriptRejection, merge_chunks, plan_chunks, validate_chunk_output,
 };
 use vsift_infrastructure::{
-    HostIsolation, SECOND_DECODING_ARGUMENTS, TrustedExecutable, WhisperCli, WhisperDecoding,
-    WhisperOutputError, WhisperOutputLimits, decode_transcript_record, encode_speech_wav,
-    encode_transcript_record, parse_whisper_full_json,
+    HostIsolation, NO_SPEECH_ARGUMENTS, SECOND_DECODING_ARGUMENTS, TrustedExecutable, WhisperCli,
+    WhisperDecoding, WhisperOutputError, WhisperOutputLimits, decode_transcript_record,
+    encode_speech_wav, encode_transcript_record, parse_whisper_full_json,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -381,8 +381,8 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
         .collect()
     };
     let argv = argv_of(WhisperDecoding::First);
-    // The first decoding is `r0-v1`'s list, unchanged (decoding profile
-    // `r0-v2`, #678): a chunk that is not flagged decodes as before.
+    // The first decoding is `r0-v1`'s list. It never has the guard's arguments:
+    // they lose real speech on a chunk that has no loop (story Q25).
     let expected = [
         "-m".to_owned(),
         canonical_model.to_string_lossy().into_owned(),
@@ -410,6 +410,15 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
         .collect::<Vec<_>>();
     assert_eq!(second, expected_second);
     assert_eq!(SECOND_DECODING_ARGUMENTS, ["-et", "2.80", "-bs", "1"]);
+    // The third, since decoding profile `r0-v3`, is the first with the guard on.
+    let guarded = argv_of(WhisperDecoding::Guarded);
+    let expected_guarded = expected
+        .iter()
+        .cloned()
+        .chain(NO_SPEECH_ARGUMENTS.map(str::to_owned))
+        .collect::<Vec<_>>();
+    assert_eq!(guarded, expected_guarded);
+    assert_eq!(NO_SPEECH_ARGUMENTS, ["-nth", "0", "-lpt", "-1.0"]);
     assert!(
         !second
             .iter()

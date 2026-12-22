@@ -203,6 +203,25 @@ pub trait SpeechRecognizer: Send + Sync {
         let _ = (chunk, pcm);
         async { Ok(None) }
     }
+
+    /// Recognizes `pcm` with the recognizer's first setting, told to write
+    /// nothing where it is very unsure: the second opinion on a loop that is
+    /// still there after [`Self::recognize_again`] (decoding profile `r0-v3`,
+    /// story Q25; [`ChunkLoops::is_unheard_by`] reads it). Nothing of this
+    /// answer is ever kept as transcript; it only decides whether the loop is.
+    ///
+    /// `Ok(None)` means the recognizer cannot give one, and the loop stays,
+    /// flagged. That is the default, as for the second setting; the
+    /// whisper.cpp adapter overrides it.
+    fn recognize_guarded(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+    ) -> impl Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>> + Send
+    {
+        let _ = (chunk, pcm);
+        async { Ok(None) }
+    }
 }
 
 /// Caller-controlled cancellation observed between stages.
@@ -1225,8 +1244,9 @@ fn stored_result(
         // now reject is damaged or forged: it is removed and recognised
         // again, never taken for the chunk's verdict. The verdict of an
         // answer that was refused has a kind of its own, below (#353).
-        // A dropped loop's gap is recorded again, so a resumed run keeps the
-        // gap the first run recorded (#678), and so is the wordless tail
+        // A dropped loop is dropped again, its gap with it, so a resumed run
+        // has the segments and the gap the first run had (#678, story Q25)
+        // without another decoding, and so is the wordless tail
         // judged from the audio, which a resumed run does not decode again
         // (story Q19).
         CheckpointOutcome::Recognised {
@@ -1323,8 +1343,8 @@ where
             ));
         }
     };
-    // Boxed: the second decoding holds the first answer, its raw output and
-    // the second answer across an await, and inline that state would make
+    // Boxed: a further decoding holds the first answer, its raw output and
+    // its own answer across an await, and inline that state would make
     // every caller's future larger than the hosts' futures may grow (Clippy's
     // `large_futures`). It runs once per flagged chunk, so one allocation
     // there costs nothing that matters.
@@ -1373,22 +1393,44 @@ impl KeptAnswer {
             dropped_loop: Vec::new(),
         }
     }
+
+    /// `answer` with its chunk's loop dropped and `gap` recorded; `raw` is the
+    /// output it was read from, as the recognizer gave it.
+    fn without_the_loop(
+        answer: ValidatedChunk,
+        raw: ProviderChunkOutput,
+        gap: Vec<TimeRange>,
+        bounds: TimeRange,
+    ) -> Self {
+        Self {
+            validated: answer.with_dropped_loop(&gap, bounds),
+            raw,
+            dropped_loop: gap,
+        }
+    }
 }
 
 /// The answer a chunk keeps when its first answer holds a suspected loop
-/// (decoding profile `r0-v2`, #678): the chunk is decoded once more with the
-/// recognizer's second setting, and [`ChunkLoops::judge`] decides which answer
-/// is kept: the second with the loop's stretch recorded as a gap when it has no
-/// flagged word and no words over that stretch; otherwise the first, flagged
-/// when it is read. A loop never becomes text a reader is not warned about. A first
-/// answer with no suspected loop is returned untouched, so such a chunk is
-/// decoded once, as before `r0-v2`.
+/// (decoding profiles `r0-v2`, #678, and `r0-v3`, story Q25). A first answer
+/// with no suspected loop is returned untouched, so such a chunk is decoded
+/// once, as before `r0-v2`. [`ChunkLoops`] holds the rules; this runs the
+/// decodings they ask for, in order:
 ///
-/// The second decoding can only improve the chunk, so its failure does not fail
-/// the run: a second answer that the rules refuse, or a recognizer error, leaves
-/// the first answer standing, flagged when it is read. A cancellation still ends
-/// the run. The kept answer's raw output and any gap are what the checkpoint
-/// stores, so a resume reuses them and never decodes the chunk a third time.
+/// 1. The recognizer's second setting. Its answer replaces the first when it
+///    has no flagged word and no words over the loop; what only the first
+///    answer had words for, the loop and beside it, becomes a gap.
+/// 2. Otherwise the loop still stands, and the first setting is asked once
+///    more with its guard on. When that answer has no words over the loop, the
+///    flagged segments go from the first answer, the rest of it stays, and the
+///    loop's stretch becomes a gap.
+/// 3. Otherwise the first answer stands, flagged when it is read. A loop never
+///    becomes text a reader is not warned about.
+///
+/// A further decoding can only improve the chunk, so its failure does not fail
+/// the run: an answer the rules refuse, or a recognizer error, counts as no
+/// answer. A cancellation still ends the run. The kept answer's raw output and
+/// any gap are what the checkpoint stores, so a resume reuses them and decodes
+/// the chunk no further.
 #[allow(
     clippy::too_many_arguments,
     reason = "the chunk's own inputs, each needed once; a struct would only rename them"
@@ -1412,31 +1454,42 @@ where
         return Ok(KeptAnswer::as_is(first, first_raw));
     }
     stop_if_cancelled(cancellation, AsrStage::Recognition)?;
-    let second = match recognizer.recognize_again(chunk, pcm).await {
-        Ok(Some(second)) => second,
-        Err(SpeechRecognitionError::Cancelled) => {
-            return Err(AsrFailure::at(
-                AsrStage::Recognition,
-                SpeechRecognitionError::Cancelled.into(),
-            ));
-        }
-        Ok(None) | Err(_) => return Ok(KeptAnswer::as_is(first, first_raw)),
-    };
-    let second_raw = second.clone();
-    let Ok(retried) = validate_chunk_output(chunk, decoded, bounds, second) else {
-        return Ok(KeptAnswer::as_is(first, first_raw));
-    };
-    Ok(match loops.judge(&retried) {
-        LoopRetryVerdict::KeepRetryWithGap => {
-            let dropped_loop = loops.flagged_stretches();
-            KeptAnswer {
-                validated: retried.with_dropped_loop(&dropped_loop, bounds),
-                raw: second_raw,
-                dropped_loop,
-            }
-        }
-        LoopRetryVerdict::KeepFirst => KeptAnswer::as_is(first, first_raw),
-    })
+    let second = usable_further_answer(recognizer.recognize_again(chunk, pcm).await)?;
+    if let Some(second_raw) = second
+        && let Ok(second) = validate_chunk_output(chunk, decoded, bounds, second_raw.clone())
+        && loops.judge(&second) == LoopRetryVerdict::KeepRetryWithGap
+    {
+        let gap = loops.stretches_lost_to(&second);
+        return Ok(KeptAnswer::without_the_loop(
+            second, second_raw, gap, bounds,
+        ));
+    }
+    stop_if_cancelled(cancellation, AsrStage::Recognition)?;
+    let guarded = usable_further_answer(recognizer.recognize_guarded(chunk, pcm).await)?;
+    if let Some(guarded) = guarded
+        && let Ok(guarded) = validate_chunk_output(chunk, decoded, bounds, guarded)
+        && loops.is_unheard_by(&guarded)
+    {
+        let gap = loops.flagged_stretches();
+        return Ok(KeptAnswer::without_the_loop(first, first_raw, gap, bounds));
+    }
+    Ok(KeptAnswer::as_is(first, first_raw))
+}
+
+/// A further decoding's answer, `None` when the recognizer has no such setting
+/// or failed (the first answer then stands), or the failure that ends the run:
+/// a cancellation, and only that.
+fn usable_further_answer(
+    answer: Result<Option<ProviderChunkOutput>, SpeechRecognitionError>,
+) -> Result<Option<ProviderChunkOutput>, AsrFailure> {
+    match answer {
+        Err(SpeechRecognitionError::Cancelled) => Err(AsrFailure::at(
+            AsrStage::Recognition,
+            SpeechRecognitionError::Cancelled.into(),
+        )),
+        Ok(answer) => Ok(answer),
+        Err(_) => Ok(None),
+    }
 }
 
 /// Whether the recognizer was asked for this chunk: its answer was kept or

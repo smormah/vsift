@@ -1151,14 +1151,14 @@ holds `session_id`, `requested_range` (null for the whole video), the new `revis
 `recognised_segment_count`, `untranscribed_ranges` (since `0.2.1`, only when part of the range has no
 transcript: see the unusable chunk above) and, since P10 PR 2, `job` (below). A local-ASR revision summary has `alignment.origin`
 `local_asr`, `sidecar: null`, `local_asr` (provider and model by SHA-256, the pinned
-profile, decoding profile (`r0-v2` for every run since `0.4.1`; `r0-v1` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
+profile, decoding profile (`r0-v3` for every run since the release after `0.4.1`; `r0-v2` or `r0-v1` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
 chunk counts: `transcribed_chunks`, `silent_chunks`, `no_audio_chunks` and, only when not zero,
 `unusable_chunks`, and, only when there is any, `unplaced_ranges`), `supersedes`, `replaced_range` and `carried_segment_count`. A local-ASR
 segment has `alignment` with its chunk, the chunk's decoded audio range, the provider's
 chunk-relative times, whether the end was trimmed, and the recognizer; `cue` is `null`
 and confidence is the mean token probability, `provider_uncalibrated` (example
 [`transcript-get.asr.json`](../../schemas/v1/examples/transcript-get.asr.json)).
-**Decoding profiles (`0.4.1`, #678).** `decoding_profile` names how a run's text was decoded, wherever it appears
+**Decoding profiles (`0.4.1`, #678; `r0-v3` after `0.4.1`).** `decoding_profile` names how a run's text was decoded, wherever it appears
 (`local_asr`, a segment's `alignment`, `inherited[].provenance.local_asr`, the stored record). `r0-v1` is beam search 5,
 best-of 5, language detection, non-speech tokens suppressed, on the CPU, one decoding of each chunk. `r0-v2` decodes every
 chunk with the same arguments, and decodes a chunk whose answer the reading rule flags as a loop once more with
@@ -1167,11 +1167,17 @@ it has no flagged word and no words over the loop, and the loop's stretch is the
 (above: a search counts it as untranscribed, and only its time is recorded, never the loop's words); otherwise the first
 answer stands, flagged. A loop becomes a gap or stays flagged, never unflagged text (ADR 0017, note of 2026-12-05 on
 `0.4.1`, amended 2026-12-06). The fixed texts over unplaced stretches (the search warning, the
-`provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. Every run since `0.4.1` records `r0-v2`; a revision an earlier
-release recorded keeps `r0-v1`, read or carried, so one revision may hold segments of both, each naming its own. The value
+`provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. `r0-v3` (after `0.4.1`) is
+`r0-v2` with one more step for a loop the second decoding leaves standing: the chunk is decoded a third time with the first
+arguments plus `-nth 0 -lpt -1.0`, which have the recogniser write nothing where it is very unsure. When that answer has no words over
+the loop, the first answer's flagged segments are dropped, its other segments stay, and the loop's stretch is listed in
+`local_asr.unplaced_ranges`; otherwise the first answer stands, flagged. No text of the third decoding is ever kept. Under
+`r0-v3` the list also holds the time of unflagged words the first answer had where a kept second answer has none, which `r0-v2`
+counted as transcribed ([L-305](../planning/known-limits.md#l-305); ADR 0017, note of 2026-12-22). `0.4.1` records `r0-v2`, and every run since then `r0-v3`; a revision an earlier
+release recorded keeps its own, read or carried, so one revision may hold segments of several, each naming its own. The value
 list grew within v1 (as the chunk outcome `unusable` did in `0.2.1`): a consumer that refuses unknown values must accept
-`r0-v2`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`;
-[L-044](../planning/known-limits.md#l-044)).
+`r0-v2` and `r0-v3`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`;
+[L-044](../planning/known-limits.md#l-044)), and so does `0.4.1` or earlier one holding an `r0-v3` revision.
 
 **A trimmed end** (`end_trimmed` true, counted as the warning `provider_end_trimmed`) means
 the recogniser ended a segment that starts inside the chunk's audio **past that audio, as far
@@ -1407,7 +1413,7 @@ member of the status is unchanged; `session list`, `renew` and `close` do not li
 | No session of the root holds the job (also a missing root) | `INVALID_ARGUMENT` (fixed remediation) |
 | `job resume` of a succeeded, failed or cancelled job | `INVALID_ARGUMENT` (the job in `affected_ids`) |
 | `job resume` of a job whose session is closed or expired | `INVALID_ARGUMENT` (the session and job in `affected_ids`; a closed or expired session cannot be renewed, so open a new session with `ingest` and run the request there) |
-| `job resume` of a job recorded with another recogniser: the whisper.cpp build, the model, the decoding profile or the threads changed since it was recorded, as after the upgrade to `0.4.1` (`r0-v2`) (`0.4.1`) | `INVALID_ARGUMENT` (exit 2; the session and job in `affected_ids`; nothing is recognised or changed; the suggested command is the job's `job cancel`, which seals what it published as stopped, then the original command starts afresh). Before `0.4.1` such a resume started a fresh job beside it, or answered `BUSY` as if the job were running |
+| `job resume` of a job recorded with another recogniser: the whisper.cpp build, the model, the decoding profile or the threads changed since it was recorded, as after the upgrade to `0.4.1` (`r0-v2`) or to the release after it (`r0-v3`) (`0.4.1`) | `INVALID_ARGUMENT` (exit 2; the session and job in `affected_ids`; nothing is recognised or changed; the suggested command is the job's `job cancel`, which seals what it published as stopped, then the original command starts afresh). Before `0.4.1` such a resume started a fresh job beside it, or answered `BUSY` as if the job were running |
 | `job resume` of a job a process owns now | `BUSY` (the job in `affected_ids`, `retry_after_ms` 2000) |
 | `job resume` interrupted by Ctrl-C/`SIGTERM` | `CANCELLED` (exit 6; the session and job named, `job resume` suggested again) |
 | `job cancel` while an owner appeared meanwhile, or the state lock stayed busy | `BUSY` |
@@ -2147,7 +2153,8 @@ warning `Part of the searched range has no transcript, so words said there canno
 found; ...`, and exits 0 like any supported partial result. Since `0.2.3` (#384), when a gap overlaps a stretch the revision
 lists in `local_asr.unplaced_ranges` the warning is instead the fixed prose "Part of the searched range has no transcript, so
 words said there cannot be found; coverage lists the gaps. Some of them are stretches where the recogniser wrote words VSift
-could not place in time (the revision's local_asr.unplaced_ranges); each is an upper bound, because the words took only part of
+could not place in time, or words dropped with a suspected loop when the audio was decoded again (the revision's
+local_asr.unplaced_ranges); each is an upper bound, because the words took only part of
 it. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may
 fill it, but it may give the same stretch back; a transcript file you already have is the sure way: open the video with ingest
 --transcript."; a search whose gaps are all of other causes keeps the earlier text word for word. A complete search has

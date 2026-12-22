@@ -316,11 +316,11 @@ the SHA-256 of its text, so two runs can be compared segment by segment from the
   private item's (the campaign refuses `--keep-segments` with `--private-manifest`, and a test drives a private item and one
   without an open licence and finds nothing written).
   Since Q7 (#678) the hosted campaign counts decodings (`--count-decodings`, Linux and macOS): vsift is given a small
-  shell script in place of whisper-cli, which writes `first` or `second` (`-et 2.80`, decoding profile `r0-v2`) to a log
-  and then becomes the real whisper-cli, so recognition runs at full speed. The report gives, in
+  shell script in place of whisper-cli, which writes `first`, `second` (`-et 2.80`, decoding profile `r0-v2`) or, since
+  `r0-v3`, `guarded` (`-nth`, the third decoding) to a log and then becomes the real whisper-cli, so recognition runs at full speed. The report gives, in
   `transcription.decodings` and `shifted_transcription.decodings`, how many times the recogniser ran in each
-  retranscription and how many of those runs were a chunk's second decoding, with a line per item in `summary.md`. The
-  log holds those two words only. Tracing whisper-cli with strace was tried first and is not used: it slowed RM03's
+  retranscription and how many of those runs were a chunk's second or third decoding, with a line per item in `summary.md`.
+  The log holds those words only. Tracing whisper-cli with strace was tried first and is not used: it slowed RM03's
   chunks past the 120 s chunk deadline (run 47603301019, `DEADLINE_EXCEEDED` after 4 chunks).
   With `-f mode=speakers` (0.4.0, #660; [`real-media-speakers.cjs`](../../tools/p14-campaigns/real-media-speakers.cjs)) it
   runs, instead of the campaign, `vsift transcript speakers` **through the CLI** on ranges that end while someone is still

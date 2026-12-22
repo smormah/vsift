@@ -540,9 +540,9 @@ struct Bench {
     ffprobe: TrustedExecutable,
     whisper: TrustedExecutable,
     operations: std::cell::Cell<u64>,
-    /// Every clip on which decoding profile `r0-v2` asked for a second decoding
-    /// (#678): the profile, the clip and how many chunks. Empty means every
-    /// chunk decoded exactly as under `r0-v1`.
+    /// Every clip on which a chunk asked for a second decoding (#678): the
+    /// profile, the clip and how many chunks. Empty means every chunk decoded
+    /// exactly as under `r0-v1`: the third decoding only ever follows a second.
     second_decodings: std::cell::RefCell<Vec<Value>>,
     // Last: fields drop in order, and on Windows a folder something still
     // holds open cannot be removed (#423).
@@ -833,6 +833,15 @@ impl SpeechRecognizer for CountingSecondDecodings<'_> {
     {
         self.second.fetch_add(1, Ordering::SeqCst);
         self.inner.recognize_again(chunk, pcm).await
+    }
+
+    async fn recognize_guarded(
+        &self,
+        chunk: &vsift_domain::PlannedChunk,
+        pcm: &vsift_application::SpeechPcm,
+    ) -> Result<Option<vsift_domain::ProviderChunkOutput>, vsift_application::SpeechRecognitionError>
+    {
+        self.inner.recognize_guarded(chunk, pcm).await
     }
 }
 

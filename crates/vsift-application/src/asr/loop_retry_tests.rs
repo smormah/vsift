@@ -1,6 +1,7 @@
-//! Decoding profile `r0-v2` (#678): a chunk whose first answer the reading
-//! rule flags as a loop is decoded once more, and the run keeps the answer the
-//! domain's rule prefers ([`vsift_domain::ChunkLoops`]).
+//! Decoding profiles `r0-v2` (#678) and `r0-v3` (story Q25): a chunk whose
+//! first answer the reading rule flags as a loop is decoded once more, and once
+//! more again, with the recognizer's guard on, when its loop still stands; the
+//! run keeps what the domain's rules say ([`vsift_domain::ChunkLoops`]).
 //!
 //! The source is 20 s: one chunk. The recognizer is scripted per decoding, and
 //! counts how often it is asked for each.
@@ -36,6 +37,7 @@ const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 const SECOND: u64 = 1_000_000;
 const SOURCE_SECONDS: u64 = 20;
 const LOOPED: &str = "we are going to win this";
+const AFTER_THE_LOOP: &str = "so please sit down";
 const OVER_THE_LOOP: &str = "we are going to win this state in november";
 
 /// What one decoding of the chunk answers, chunk-relative.
@@ -49,15 +51,19 @@ enum Shape {
     TextOverTheLoop,
     /// The sentence alone: the loop is gone, and nothing replaces it.
     NothingOverTheLoop,
+    /// No segment at all.
+    Nothing,
+    /// One new sentence over 16 to 18 s: nothing at the opening or the loop.
+    OnlyAfterTheLoop,
     /// One segment that starts after the audio ends: the rules refuse the
     /// answer as a whole.
     Unplaceable,
 }
 
-/// What the second decoding does.
+/// What a further decoding does, the second or the guarded one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Second {
-    /// The recognizer has no second setting (a host's, by default).
+    /// The recognizer has no such setting (a host's, by default).
     NoSetting,
     Answers(Shape),
     Fails(SpeechRecognitionError),
@@ -66,17 +72,25 @@ enum Second {
 struct Recogniser {
     first: Shape,
     second: Second,
+    guarded: Second,
     firsts: AtomicUsize,
     seconds: AtomicUsize,
+    guardeds: AtomicUsize,
 }
 
 impl Recogniser {
     const fn new(first: Shape, second: Second) -> Self {
+        Self::with_guard(first, second, Second::NoSetting)
+    }
+
+    const fn with_guard(first: Shape, second: Second, guarded: Second) -> Self {
         Self {
             first,
             second,
+            guarded,
             firsts: AtomicUsize::new(0),
             seconds: AtomicUsize::new(0),
+            guardeds: AtomicUsize::new(0),
         }
     }
 
@@ -85,6 +99,20 @@ impl Recogniser {
             self.firsts.load(Ordering::SeqCst),
             self.seconds.load(Ordering::SeqCst),
         )
+    }
+
+    fn asked_guarded(&self) -> usize {
+        self.guardeds.load(Ordering::SeqCst)
+    }
+}
+
+impl Second {
+    fn answer(self) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        match self {
+            Self::NoSetting => Ok(None),
+            Self::Answers(shape) => answer(shape).map(Some),
+            Self::Fails(error) => Err(error),
+        }
     }
 }
 
@@ -111,11 +139,17 @@ impl SpeechRecognizer for Recogniser {
     ) -> impl Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>> + Send
     {
         self.seconds.fetch_add(1, Ordering::SeqCst);
-        std::future::ready(match self.second {
-            Second::NoSetting => Ok(None),
-            Second::Answers(shape) => answer(shape).map(Some),
-            Second::Fails(error) => Err(error),
-        })
+        std::future::ready(self.second.answer())
+    }
+
+    fn recognize_guarded(
+        &self,
+        _chunk: &PlannedChunk,
+        _pcm: &SpeechPcm,
+    ) -> impl Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>> + Send
+    {
+        self.guardeds.fetch_add(1, Ordering::SeqCst);
+        std::future::ready(self.guarded.answer())
     }
 }
 
@@ -151,6 +185,8 @@ fn answer(shape: Shape) -> Result<ProviderChunkOutput, SpeechRecognitionError> {
         ],
         Shape::TextOverTheLoop => vec![opening, (10_000, 14_000, OVER_THE_LOOP)],
         Shape::NothingOverTheLoop => vec![opening],
+        Shape::Nothing => vec![],
+        Shape::OnlyAfterTheLoop => vec![(16_000, 18_000, AFTER_THE_LOOP)],
         Shape::Unplaceable => vec![(25_000, 26_000, "after the end")],
     };
     Ok(ProviderChunkOutput {
@@ -249,6 +285,7 @@ async fn a_chunk_that_is_not_flagged_is_decoded_once() -> TestResult {
     let recogniser = Recogniser::new(Shape::Speech, Second::Answers(Shape::TextOverTheLoop));
     let kept = run(&recogniser).await??;
     assert_eq!(recogniser.asked(), (1, 0));
+    assert_eq!(recogniser.asked_guarded(), 0);
     assert_eq!(texts(&kept), first_answer_alone(Shape::Speech).await?);
     Ok(())
 }
@@ -275,6 +312,98 @@ async fn a_second_answer_that_only_drops_the_loop_is_kept_with_the_loop_as_a_gap
     assert_eq!(texts(&kept), ["thank you all for coming out tonight"]);
     // The loop's stretch, and only it, is recorded as words no segment holds.
     assert_eq!(kept.unplaced, [stretch(10, 14)?]);
+    // The loop is settled, so no second opinion on it is asked for.
+    assert_eq!(recogniser.asked_guarded(), 0);
+    Ok(())
+}
+
+/// Words the first answer wrote beside its loop, which the kept second answer
+/// does not have, are lost as much as the loop's: the stretch is a gap too,
+/// whether the second answer is empty or has words only after the loop. Under
+/// `r0-v2` only 10 to 14 s was listed, and 0 to 4 s counted as transcribed with
+/// nothing there.
+#[tokio::test]
+async fn words_a_kept_second_answer_lost_beside_the_loop_are_a_gap_too() -> TestResult {
+    let cases: [(Shape, &[&str]); 2] = [
+        (Shape::Nothing, &[]),
+        (Shape::OnlyAfterTheLoop, &[AFTER_THE_LOOP]),
+    ];
+    for (second, words) in cases {
+        let recogniser = Recogniser::new(Shape::Loop, Second::Answers(second));
+        let kept = run(&recogniser).await??;
+        assert_eq!(texts(&kept), words, "{second:?}");
+        assert_eq!(
+            kept.unplaced,
+            [stretch(0, 4)?, stretch(10, 14)?],
+            "{second:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The loop still stands after the second decoding, whatever that one did, and
+/// the guarded decoding writes nothing over it: the loop's segments go, the
+/// first answer's other words stay, and the loop's stretch is a gap.
+#[tokio::test]
+async fn a_loop_the_guarded_decoding_does_not_hear_is_dropped_and_the_rest_stays() -> TestResult {
+    for second in [
+        Second::Answers(Shape::Loop),
+        Second::Answers(Shape::TextOverTheLoop),
+        Second::Answers(Shape::Unplaceable),
+        Second::Fails(SpeechRecognitionError::Deadline),
+        Second::NoSetting,
+    ] {
+        for guarded in [Shape::Nothing, Shape::NothingOverTheLoop] {
+            let recogniser = Recogniser::with_guard(Shape::Loop, second, Second::Answers(guarded));
+            let kept = run(&recogniser).await??;
+            assert_eq!(recogniser.asked(), (1, 1), "{second:?}");
+            assert_eq!(recogniser.asked_guarded(), 1, "{second:?}");
+            // The opening is the first answer's, also when the guarded
+            // decoding wrote nothing at all.
+            assert_eq!(texts(&kept), ["thank you all for coming out tonight"]);
+            assert_eq!(kept.unplaced, [stretch(10, 14)?]);
+        }
+    }
+    Ok(())
+}
+
+/// Anything but silence over the loop leaves the first answer standing,
+/// flagged, and nothing the guarded decoding wrote is ever kept.
+#[tokio::test]
+async fn a_loop_the_guarded_decoding_hears_or_cannot_judge_stays() -> TestResult {
+    for guarded in [
+        Second::Answers(Shape::Loop),
+        Second::Answers(Shape::TextOverTheLoop),
+        Second::Answers(Shape::Unplaceable),
+        Second::Fails(SpeechRecognitionError::Deadline),
+        Second::Fails(SpeechRecognitionError::ProviderFailed),
+        Second::NoSetting,
+    ] {
+        let recogniser = Recogniser::with_guard(Shape::Loop, Second::Answers(Shape::Loop), guarded);
+        let kept = run(&recogniser).await??;
+        assert_eq!(recogniser.asked_guarded(), 1, "{guarded:?}");
+        assert_eq!(
+            texts(&kept),
+            first_answer_alone(Shape::Loop).await?,
+            "{guarded:?}"
+        );
+        assert_eq!(kept.unplaced, [], "{guarded:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cancellation_during_the_guarded_decoding_ends_the_run() -> TestResult {
+    let recogniser = Recogniser::with_guard(
+        Shape::Loop,
+        Second::Answers(Shape::Loop),
+        Second::Fails(SpeechRecognitionError::Cancelled),
+    );
+    let Err(failure) = run(&recogniser).await? else {
+        return Err("a cancelled guarded decoding must end the run".into());
+    };
+    assert_eq!(failure.stage, AsrStage::Recognition);
+    assert_eq!(failure.reason, AsrFailureReason::Cancelled);
     Ok(())
 }
 
@@ -425,53 +554,86 @@ async fn the_checkpoint_stores_the_kept_answer_and_a_resume_decodes_nothing() ->
     Ok(())
 }
 
-/// A dropped loop's gap is stored with the kept answer, so a resume records
-/// the same gap without asking the recognizer anything.
+/// A resumed run is the unbroken one: the checkpoint holds the kept answer's
+/// raw output and its gap, and reading it back drops the same segments and
+/// records the same gap without asking the recognizer anything.
 #[tokio::test]
-async fn a_resume_keeps_the_gap_of_a_dropped_loop() -> TestResult {
-    let source = source()?;
-    let expected = identity()?;
-    let request = TranscribeRangeRequest {
-        source_segment: &source,
-        range: source.range(),
-        plan: ChunkPlan::R0,
-        audio_stream: 1,
-        expected: &expected,
-    };
-    let checkpoints = Checkpoints::default();
-    let key = RecognitionKey::new(Sha256Hex::parse(DIGEST)?);
-    let scope = CheckpointScope {
-        checkpoints: &checkpoints,
-        key: &key,
-        progress: &crate::NoProgress,
-        observer: &crate::NoObserver,
-        stopwatch: &crate::StoppedStopwatch,
-        seed: None,
-        gate: None,
-    };
-    let recogniser = Recogniser::new(Shape::Loop, Second::Answers(Shape::NothingOverTheLoop));
-    let (first_run, _) =
-        transcribe_range_checkpointed(request, scope, &Audio, &recogniser, &Never).await?;
-    assert_eq!(first_run.unplaced, [stretch(10, 14)?]);
-    let CheckpointRead::Found(stored) = checkpoints.load(0) else {
-        return Err("the chunk's checkpoint was not stored".into());
-    };
-    let CheckpointOutcome::Recognised {
-        output,
-        dropped_loop,
-        ..
-    } = stored.outcome()
-    else {
-        return Err("the stored outcome is not a recognised answer".into());
-    };
-    assert_eq!(*output, answer(Shape::NothingOverTheLoop)?);
-    assert_eq!(*dropped_loop, [stretch(10, 14)?]);
+async fn a_resume_drops_the_same_loop_and_keeps_the_same_gap() -> TestResult {
+    let opening = "thank you all for coming out tonight";
+    let beside_and_loop = [stretch(0, 4)?, stretch(10, 14)?];
+    let the_loop = [stretch(10, 14)?];
+    let loop_again = Second::Answers(Shape::Loop);
+    let silence = Second::Answers(Shape::Nothing);
+    let sentence_alone = Second::Answers(Shape::NothingOverTheLoop);
+    // The second and the guarded decoding, the answer the checkpoint holds,
+    // the words the run keeps and the gap it records.
+    let cases: [(Second, Second, Shape, &[&str], &[TimeRange]); 3] = [
+        // The second answer is kept, with the loop as the gap.
+        (
+            sentence_alone,
+            Second::NoSetting,
+            Shape::NothingOverTheLoop,
+            &[opening],
+            &the_loop,
+        ),
+        // The second answer is kept and lost the opening as well.
+        (
+            silence,
+            Second::NoSetting,
+            Shape::Nothing,
+            &[],
+            &beside_and_loop,
+        ),
+        // The first answer is kept: it is stored with its loop still in it.
+        (loop_again, silence, Shape::Loop, &[opening], &the_loop),
+    ];
+    for (second, guarded, stored_shape, words, gap) in cases {
+        let source = source()?;
+        let expected = identity()?;
+        let request = TranscribeRangeRequest {
+            source_segment: &source,
+            range: source.range(),
+            plan: ChunkPlan::R0,
+            audio_stream: 1,
+            expected: &expected,
+        };
+        let checkpoints = Checkpoints::default();
+        let key = RecognitionKey::new(Sha256Hex::parse(DIGEST)?);
+        let scope = CheckpointScope {
+            checkpoints: &checkpoints,
+            key: &key,
+            progress: &crate::NoProgress,
+            observer: &crate::NoObserver,
+            stopwatch: &crate::StoppedStopwatch,
+            seed: None,
+            gate: None,
+        };
+        let recogniser = Recogniser::with_guard(Shape::Loop, second, guarded);
+        let (first_run, _) =
+            transcribe_range_checkpointed(request, scope, &Audio, &recogniser, &Never).await?;
+        assert_eq!(texts(&first_run), words, "{stored_shape:?}");
+        assert_eq!(first_run.unplaced, gap, "{stored_shape:?}");
+        let CheckpointRead::Found(stored) = checkpoints.load(0) else {
+            return Err("the chunk's checkpoint was not stored".into());
+        };
+        let CheckpointOutcome::Recognised {
+            output,
+            dropped_loop,
+            ..
+        } = stored.outcome()
+        else {
+            return Err("the stored outcome is not a recognised answer".into());
+        };
+        assert_eq!(*output, answer(stored_shape)?);
+        assert_eq!(*dropped_loop, gap);
 
-    let resumed = Recogniser::new(Shape::Loop, Second::Answers(Shape::NothingOverTheLoop));
-    let (second_run, used) =
-        transcribe_range_checkpointed(request, scope, &Audio, &resumed, &Never).await?;
-    assert_eq!(used.reused, 1);
-    assert_eq!(resumed.asked(), (0, 0));
-    assert_eq!(second_run, first_run);
+        let resumed = Recogniser::with_guard(Shape::Loop, second, guarded);
+        let (second_run, used) =
+            transcribe_range_checkpointed(request, scope, &Audio, &resumed, &Never).await?;
+        assert_eq!(used.reused, 1);
+        assert_eq!(resumed.asked(), (0, 0));
+        assert_eq!(resumed.asked_guarded(), 0);
+        assert_eq!(second_run, first_run, "{stored_shape:?}");
+    }
     Ok(())
 }

@@ -1,5 +1,5 @@
-//! One more decoding of a chunk whose first answer holds a recogniser loop
-//! (decoding profile `r0-v2`, #678).
+//! The further decodings of a chunk whose first answer holds a recogniser loop
+//! (decoding profiles `r0-v2`, #678, and `r0-v3`, story Q25).
 //!
 //! On noisy audio whisper.cpp can write one sentence again and again inside a
 //! single decoding pass, a second apart, or one word dozens of times inside a
@@ -16,8 +16,20 @@
 //!   ([`ValidatedChunk::with_dropped_loop`], read as untranscribed like the
 //!   stretches of #359). A loop is never replaced by nothing that reads as
 //!   complete: the crowd noise under it may hold real speech, and the gap
-//!   says the run has no words for it.
-//! - Otherwise the first answer stands, still flagged when it is read.
+//!   says the run has no words for it. **The same holds beside the loop**
+//!   (since `r0-v3`): where the first answer had unflagged words and the
+//!   second has none, those words are lost too, so that stretch is part of the
+//!   gap ([`ChunkLoops::stretches_lost_to`]).
+//! - Otherwise the first answer stands, still flagged when it is read, and
+//!   since `r0-v3` it gets a **second opinion**: one more decoding with the
+//!   first setting, told to write nothing where the recogniser is very unsure.
+//!   When that answer has no words over the flagged stretch
+//!   ([`ChunkLoops::is_unheard_by`]), the flagged segments are dropped, every
+//!   other segment of the first answer stays, and the stretch is a gap. Two
+//!   signs have to agree, the repetition and the guarded decoding's silence,
+//!   because each alone also happens over speech: a crowd does chant, and the
+//!   guard drops real speech where only part of a chunk is speech, which is
+//!   why it is never asked about a chunk without a loop.
 //!
 //! A loop therefore becomes a gap or stays flagged, and never becomes text a
 //! reader is not warned about. A second answer that put new, unflagged words
@@ -33,19 +45,20 @@
 use crate::{
     TimeRange, ValidatedChunk,
     search::flagged_in_order,
-    spans::{Span, merged, overlaps_any, span, to_ranges},
+    spans::{Span, merged, overlaps_any, span, subtract, to_ranges},
 };
 
-use super::normalized_words;
+use super::{AsrSegmentDraft, normalized_words};
 
 /// Which answer of a retried chunk the run keeps (decoding profile `r0-v2`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LoopRetryVerdict {
     /// The first answer stands, its loop still flagged when it is read.
     KeepFirst,
-    /// The second answer replaces the first, which it left with no words over
-    /// the stretch the first answer flagged: that stretch is recorded as a gap
-    /// ([`ChunkLoops::flagged_stretches`], [`ValidatedChunk::with_dropped_loop`]).
+    /// The second answer replaces the first and has no words over the stretch
+    /// the first answer flagged: that stretch, and any other where only the
+    /// first answer had words, is recorded as a gap
+    /// ([`ChunkLoops::stretches_lost_to`], [`ValidatedChunk::with_dropped_loop`]).
     KeepRetryWithGap,
 }
 
@@ -54,6 +67,8 @@ pub enum LoopRetryVerdict {
 pub struct ChunkLoops {
     flagged_words: usize,
     flagged: Vec<Span>,
+    /// Where the answer has words the rule does not flag.
+    unflagged: Vec<Span>,
 }
 
 impl ChunkLoops {
@@ -63,17 +78,19 @@ impl ChunkLoops {
         let (words, flagged) = judged(answer);
         let mut loops = Self::default();
         let mut spans = Vec::new();
-        for ((segment, segment_words), _) in answer
-            .segments()
-            .iter()
-            .zip(&words)
-            .zip(&flagged)
-            .filter(|(_, flagged)| **flagged)
+        let mut beside = Vec::new();
+        for ((segment, segment_words), flagged) in
+            answer.segments().iter().zip(&words).zip(&flagged)
         {
-            loops.flagged_words = loops.flagged_words.saturating_add(segment_words.len());
-            spans.push(span(segment.range()));
+            if *flagged {
+                loops.flagged_words = loops.flagged_words.saturating_add(segment_words.len());
+                spans.push(span(segment.range()));
+            } else if !segment_words.is_empty() {
+                beside.push(span(segment.range()));
+            }
         }
         loops.flagged = merged(spans);
+        loops.unflagged = merged(beside);
         loops
     }
 
@@ -121,20 +138,85 @@ impl ChunkLoops {
         }
     }
 
+    /// The gap that `retry`, kept in place of the first answer
+    /// ([`LoopRetryVerdict::KeepRetryWithGap`]), leaves behind, in start order
+    /// and merged: the stretch the first answer flagged, and every stretch
+    /// where the first answer had unflagged words and `retry` has none.
+    ///
+    /// The second kind was not reported under `r0-v2`: the chunk's window
+    /// counted as transcribed there, so words the first answer had written
+    /// beside its loop were gone and nothing said so.
+    #[must_use]
+    pub fn stretches_lost_to(&self, retry: &ValidatedChunk) -> Vec<TimeRange> {
+        let (words, _) = judged(retry);
+        let written = merged(
+            retry
+                .segments()
+                .iter()
+                .zip(&words)
+                .filter(|(_, segment_words)| !segment_words.is_empty())
+                .map(|(segment, _)| span(segment.range()))
+                .collect(),
+        );
+        let mut lost = subtract(&self.unflagged, &written);
+        lost.extend(self.flagged.iter().copied());
+        to_ranges(&merged(lost))
+    }
+
+    /// Whether `guarded`, the first setting's decoding told to write nothing
+    /// where the recogniser is very unsure (decoding profile `r0-v3`), has no
+    /// words over the stretch this answer flagged, so that the flagged
+    /// segments are dropped. False for an answer without a loop.
+    ///
+    /// Words the rules rejected count as words: where one may lie over the
+    /// stretch ([`ValidatedChunk::unplaced`]), the recogniser did write there.
+    #[must_use]
+    pub fn is_unheard_by(&self, guarded: &ValidatedChunk) -> bool {
+        if !self.calls_for_a_retry() {
+            return false;
+        }
+        let (words, _) = judged(guarded);
+        let written_over = guarded
+            .segments()
+            .iter()
+            .zip(&words)
+            .any(|(segment, words)| {
+                !words.is_empty() && overlaps_any(&self.flagged, span(segment.range()))
+            });
+        let rejected_over = guarded
+            .unplaced()
+            .iter()
+            .any(|stretch| overlaps_any(&self.flagged, span(*stretch)));
+        !written_over && !rejected_over
+    }
+
     /// The stretch the first answer flagged, in start order and merged: the
-    /// time of its flagged segments. Under
-    /// [`LoopRetryVerdict::KeepRetryWithGap`] it is the gap, and only it: the
-    /// rest of the chunk keeps the second answer's segments.
+    /// time of its flagged segments. It is the gap when they are dropped from
+    /// the first answer ([`Self::is_unheard_by`]).
     #[must_use]
     pub fn flagged_stretches(&self) -> Vec<TimeRange> {
         to_ranges(&self.flagged)
     }
 }
 
+/// `segments` without those the reading rule flags among them.
+pub(super) fn without_flagged(segments: Vec<AsrSegmentDraft>) -> Vec<AsrSegmentDraft> {
+    let (_, flagged) = judged_segments(&segments);
+    segments
+        .into_iter()
+        .zip(flagged)
+        .filter(|(_, flagged)| !flagged)
+        .map(|(segment, _)| segment)
+        .collect()
+}
+
 /// Each segment's normalised words and whether the reading rule flags it.
 fn judged(answer: &ValidatedChunk) -> (Vec<Vec<String>>, Vec<bool>) {
-    let words: Vec<Vec<String>> = answer
-        .segments()
+    judged_segments(answer.segments())
+}
+
+fn judged_segments(segments: &[AsrSegmentDraft]) -> (Vec<Vec<String>>, Vec<bool>) {
+    let words: Vec<Vec<String>> = segments
         .iter()
         .map(|segment| normalized_words(segment.text().text()))
         .collect();
