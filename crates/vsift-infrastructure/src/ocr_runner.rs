@@ -142,6 +142,10 @@ enum Record {
         /// Protocol 2 only.
         #[serde(default)]
         reused_from: Option<usize>,
+        /// Protocol 2 only: the lines that took a reading by the rule `similar`,
+        /// also those that have no `line` record.
+        #[serde(default)]
+        lines_similar: Option<usize>,
     },
     Error {
         image: Option<usize>,
@@ -283,8 +287,9 @@ pub fn parse_runner_output(
 /// # Errors
 ///
 /// As [`parse_runner_output`], and [`RunnerOutputError::Inconsistent`] for a
-/// reuse that names no earlier image or carried line, or protocol 2's fields in
-/// a protocol 1 run, or their absence in a protocol 2 one.
+/// reuse that names no earlier image or carried line, a line or a count that
+/// tells of similar reuse, or protocol 2's fields in a protocol 1 run, or their
+/// absence in a protocol 2 one.
 pub fn parse_runner_output_carried(
     stdout: &[u8],
     images: &[RunnerImage],
@@ -398,9 +403,7 @@ impl Readings<'_> {
                     .get(current)
                     .ok_or(RunnerOutputError::Inconsistent)?
                     .pts;
-                let outside = [x, y, width, height]
-                    .iter()
-                    .any(|value| *value > MAX_REGION_SIDE);
+                let outside = x.max(y).max(width).max(height) > MAX_REGION_SIDE;
                 if self.lines.len() >= MAX_SCREEN_TEXT_LINES_PER_FRAME
                     || text.len() > MAX_LINE_TEXT_BYTES
                     || outside
@@ -435,9 +438,11 @@ impl Readings<'_> {
                 lines: count,
                 truncated,
                 reused_from,
+                lines_similar,
             } => {
                 if image != current
                     || count != self.lines.len()
+                    || !self.none_similar(lines_similar)
                     || !self.is_size(image, width, height)
                     || reused_from.is_some_and(|earlier| !self.repeats(earlier, width, height))
                 {
@@ -472,6 +477,16 @@ impl Readings<'_> {
             return Err(RunnerOutputError::Inconsistent);
         }
         Ok(())
+    }
+
+    /// Whether an `image` record's count of similar lines is there exactly
+    /// under protocol 2, and is 0: `VSift` asks only for identical reuse, and a
+    /// line that took a similar reading may have no record of its own.
+    const fn none_similar(&self, lines_similar: Option<usize>) -> bool {
+        match lines_similar {
+            None => self.protocol < 2,
+            Some(count) => self.protocol >= 2 && count == 0,
+        }
     }
 
     /// Whether image `at` was handed over with this size.

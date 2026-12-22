@@ -326,7 +326,7 @@ fn line_two(image: usize, text: &str, digest: char, reused_from: &str) -> String
 
 fn image_two(image: usize, lines: usize, reused_from: &str) -> String {
     format!(
-        r#"{{"record":"image","image":{image},"width":1280,"height":720,"lines":{lines},"truncated":false,"reused_from":{reused_from}}}"#
+        r#"{{"record":"image","image":{image},"width":1280,"height":720,"lines":{lines},"truncated":false,"reused_from":{reused_from},"lines_similar":0}}"#
     )
 }
 
@@ -472,7 +472,7 @@ fn a_reuse_must_name_an_earlier_image_or_a_carried_line() {
     }
     let other_size = stream_two(&[
         &image_two(0, 0, "null"),
-        r#"{"record":"image","image":1,"width":640,"height":360,"lines":0,"truncated":false,"reused_from":0}"#,
+        r#"{"record":"image","image":1,"width":640,"height":360,"lines":0,"truncated":false,"reused_from":0,"lines_similar":0}"#,
     ]);
     let smaller = RunnerImage {
         width: 640,
@@ -532,6 +532,34 @@ fn a_reuse_names_its_rule_and_only_identical_is_taken() {
             Err(expected)
         );
     }
+}
+
+/// A line can take a similar reading and be dropped without a record, so the
+/// `image` record's count is what tells of it: required under protocol 2,
+/// refused under protocol 1, and 0 while `VSift` asks only for identical reuse.
+#[test]
+fn an_image_that_counts_similar_lines_is_refused() -> TestResult {
+    let image = image_two(0, 0, "null");
+    let accepted = parse_runner_output(&stream_two(&[&image]), &images(1))?;
+    assert_eq!(accepted.readings.len(), 1);
+    let without = image.replace(r#","lines_similar":0"#, "");
+    assert_ne!(without, image);
+    let one = image.replace(r#""lines_similar":0"#, r#""lines_similar":1"#);
+    let under_protocol_one = IMAGE_ONE.replace(r#""lines":1"#, r#""lines":0"#).replace(
+        r#""truncated":false"#,
+        r#""truncated":false,"lines_similar":0"#,
+    );
+    for bytes in [
+        stream_two(&[&without]),
+        stream_two(&[&one]),
+        stream(&[&under_protocol_one]),
+    ] {
+        assert_eq!(
+            parse_runner_output(&bytes, &images(1)).map(|run| run.readings),
+            Err(RunnerOutputError::Inconsistent)
+        );
+    }
+    Ok(())
 }
 
 #[test]

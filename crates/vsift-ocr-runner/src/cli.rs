@@ -17,7 +17,8 @@
 //!   image's reading without detecting again ([`LineReuse`]). Only when asked
 //!   with `--reuse similar`, a line that looks unchanged from the previous
 //!   image's line at its place takes that line's reading too, which may be
-//!   wrong ([`crate::similarity`]); each `line` record names its rule.
+//!   wrong ([`crate::similarity`]); each `line` record names its rule, and each
+//!   `image` record counts the lines read so, those it did not write included.
 //!
 //! The runtime library and the models sit beside the executable
 //! ([`Layout`]), so the runner reads no environment and no configuration. A
