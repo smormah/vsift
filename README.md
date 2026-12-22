@@ -40,7 +40,7 @@ vsift ./your-video.mp4
   <img src="docs/assets/readme/what-you-get.svg" alt="The command vsift ./walkthrough.mp4 writes three things beside the video: walkthrough.txt, a transcript with times; walkthrough.srt, subtitles; and the folder walkthrough-vsift, with the screen changes and a frame for each. One piece of evidence is opened: the frame at 10 seconds showing order 1017 as FAILED, with its id, its time and its SHA-256." width="100%">
 </p>
 
-Only want a transcript? Stop there: no AI and no account needed. To search a recording, or to cite it in a report, keep a session open with the commands [below](#see-it-work).
+Only want a transcript? Stop there: no AI and no account needed. This command closes its session when it finishes, and the files and their hashes stay. To search a recording, or to cite it in a report, open a session that stays open, with the commands [below](#see-it-work).
 
 ## A claim with no evidence behind it is refused
 
@@ -82,7 +82,7 @@ codex mcp add vsift -- vsift mcp
 
 It runs on your machine, talks only to the client that started it, and installs, downloads and deletes nothing. [Setting it up](docs/agents/mcp.md) covers VS Code and Windows, and lists the tools.
 
-**What has been tried.** The skill has been trialled with Claude Code and Codex, and the MCP server with Claude Code, all on synthetic recordings. Other assistants have not been tried. The MCP server is the newer of the two and [has not yet met every requirement of its trial](docs/planning/known-limits.md#l-290), so start with the skill if your assistant can use it. The numbers, misses included, are in the [release records](docs/planning/README.md).
+**What has been tried,** all of it on synthetic recordings. The skill has been trialled with Claude Code, and with Codex on Linux, last on 0.2.2-rc.1. The MCP server is newer: Claude Code [has not yet passed its trial](docs/planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md), and Codex was tried once and that run failed. So start with the skill if your assistant can use it. Other assistants have not been tried. The numbers, misses included, are in the [release records](docs/planning/README.md).
 
 ### Already have a transcript?
 
@@ -217,7 +217,7 @@ Measured on 3 December 2026 on hosted machines with four CPUs and no graphics ca
 | Words wrong, clean synthetic speech | 3 to 4% | 0% |
 | Words wrong, synthetic speech with office noise | 4 to 7% | 2 to 3% |
 
-**Expect more mistakes on your recordings than in this table.** Real talks have accents, crosstalk and bad microphones, and a synthetic voice has none of them. Figures on public real recordings, with the method, are [on the way](https://github.com/smormah/vsift/issues/674). Names and numbers go wrong most often, so check any you rely on against the audio.
+**Expect more mistakes on your recordings than in this table.** On two short stretches of real public talks, the default model's words differed from the human captions by 14 to 15%, and the larger model's by about 11%. Captions are not word for word, so read that as a rough guide. Fuller figures on real recordings, with the method, are [planned](https://github.com/smormah/vsift/issues/674). Names and numbers go wrong most often, so check any you rely on against the audio.
 
 ## How it works
 
@@ -229,7 +229,7 @@ VSift doesn't reinvent video decoding or speech recognition. It uses FFmpeg and 
 
 - **Your recording stays the authority.** Everything VSift makes points back to it.
 - **Sessions are disposable.** They expire unless you keep them, and cleaning up only touches what VSift created.
-- **It is built for programs too.** Commands provide stable, versioned JSON alongside readable terminal output, and typed errors that say how to fix the call.
+- **It is built for programs too.** Commands provide versioned JSON alongside readable terminal output, and typed errors that say how to fix the call.
 - **Text from a video is treated as untrusted.** It is labelled as data, never as an instruction, with hidden characters made visible.
 - **FFmpeg and whisper.cpp run as separate processes,** started without a shell and with bounded time and output. On a desktop they are [not sandboxed](docs/planning/known-limits.md#l-004), so open videos you would be willing to open in any player.
 

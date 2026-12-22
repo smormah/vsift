@@ -9,7 +9,7 @@ and dark themes, and a `<title>` and `<desc>` for screen readers.
 | --- | --- | --- |
 | `hero.svg` | Logo, wordmark, the category (a video evidence engine); three frames pass through a sieve and come out as speech, a screen change and the exact frame | The real session below |
 | `logo.svg` | The mark alone, 128 px | — |
-| `what-you-get.svg` | The three things `vsift <video>` writes, and one piece of evidence opened: the frame at 10 s with its time, id and hash | ADR 0037 section 4 for the files; the frame is the real session's |
+| `what-you-get.svg` | The three things `vsift <video>` writes, and one piece of evidence opened: the frame at 10 s with its time, id and hash | ADR 0037 section 4 for the files; until the demo is recorded again, the frame and its id are the real session's `frame get`, and then they come from `screen-changes.txt` |
 | `demo-terminal.svg` | Animated terminal (CSS keyframes, a loop of about 16 s that rests on the refusal): search, then a draft with a made-up citation refused by `handoff check` and the report without it passing | Real output of the build named below, trimmed |
 | `evidence-timeline.svg` | 0–14 s timeline: speech, screen changes and the three real frames | The real session; the frames embedded as 496 px PNG |
 | `pipeline.svg` | From video to cited handoff, with the "on your machine" boundary | `docs/architecture.md` |

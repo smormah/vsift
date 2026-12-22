@@ -5,8 +5,9 @@ entry in the [known-limits register](../planning/known-limits.md), which is the 
 authority. This page describes VSift 0.4.1 as it is, not as it will be.
 
 The short version: **VSift is tested mostly on synthetic videos and a synthetic voice, and on a handful of real public
-recordings.** There are no accuracy figures for real meetings, accents or noisy rooms yet
-([#674](https://github.com/smormah/vsift/issues/674)), so every figure below says what was measured, on what.
+recordings.** On real speech there is only a rough accuracy figure, from two short stretches of public talks, and none
+for real meetings or noisy rooms ([#674](https://github.com/smormah/vsift/issues/674)). So every figure below says what
+was measured, on what.
 
 ## What VSift can read
 
@@ -35,10 +36,12 @@ recordings.** There are no accuracy figures for real meetings, accents or noisy 
 
 ## The words: speech recognition
 
-- **Its accuracy is measured only on a synthetic voice** ([L-022](../planning/known-limits.md#l-022)). The recogniser is
-  whisper.cpp with its `base` model. On clean synthetic speech it got 3 to 4% of the words wrong. A few real public
-  recordings are run as well, but there is no measured figure yet for human voices, regional accents or people talking
-  over each other. Expect more mistakes there.
+- **Its accuracy is measured mostly on a synthetic voice** ([L-022](../planning/known-limits.md#l-022)). The recogniser is
+  whisper.cpp with its `base` model. On clean synthetic speech it got 3 to 4% of the words wrong. On two two-minute
+  stretches of real public talks its words differed from the human captions by 14 to 15%, and the larger model's by about
+  11% ([the measurement](../decisions/0017-local-asr-through-whisper-cpp.md#the-measurement-hosted-runners-2026-12-03-head-02a55124)).
+  Captions are not word for word, so that is a rough guide. Regional accents and people talking over each other have not
+  been measured; expect more mistakes there.
 - **Noise makes it worse** ([L-020](../planning/known-limits.md#l-020)). With steady office noise added to synthetic
   speech it got 4 to 7% of the words wrong, and on one short, noisy clip in two languages more than half. Real noise
   is not measured. A transcript of a noisy recording can be substantially wrong.
@@ -272,8 +275,9 @@ recordings.** There are no accuracy figures for real meetings, accents or noisy 
 
 ## AI assistants
 
-- **Two assistants have been tried**, Claude Code and Codex, each with two models, on synthetic videos, with the skill.
-  Other assistants and models are untested; two models were tried and fell short of the bar
+- **Two assistants have been tried**, Claude Code and Codex, each with two models, on synthetic videos, with the skill
+  (Codex last on 0.2.2-rc.1). Over `vsift mcp`, Claude Code has not yet passed its trial, and Codex was tried once and that
+  run failed ([the record](../planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md)). Other assistants and models are untested; two models were tried and fell short of the bar
   ([L-082](../planning/known-limits.md#l-082), [L-084](../planning/known-limits.md#l-084)).
   Codex's own Windows sandbox cannot run VSift ([L-076](../planning/known-limits.md#l-076)).
   [The skill guide](../agents/skill.md#models-and-clients-trialled) has the figures.
