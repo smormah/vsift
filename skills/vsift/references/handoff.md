@@ -248,9 +248,10 @@ crop or segment you extract afterwards is not in the bundle, so nobody can check
 
 - `complete`: every claim the question needs is settled (supported, contradicted or honestly unsupported with a gap
   explaining why).
-- `partial`: a budget, a failure or a gap left something the question needs open; the resume card is filled when
-  another run can continue the work (a budget ran out, a transcription was cancelled or interrupted, or one you
-  started still runs), not when a capability is missing or the session expired.
+- `partial`: a budget, a failure, a gap or marked text you could not confirm (commands.md, Marks) left something
+  the question needs open; the resume card is filled when another run can continue the work (a budget ran out, a
+  transcription was cancelled or interrupted, or one you started still runs), not when a capability is missing or the
+  session expired.
 - `insufficient_evidence`: nothing the question needs could be supported.
 
 **Other stops.** An expired session is a `lifecycle` gap with the reason `session_expired`. An exhausted budget is

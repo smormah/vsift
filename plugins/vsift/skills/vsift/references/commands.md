@@ -230,7 +230,8 @@ vsift job cancel <job> --json
 
 A mark says that text may be wrong. Nothing was removed, and a mark is never a gap: write no
 `untranscribed_range` or other gap for one. `language_suspected` and `repetition_suspected` also make a read or a
-search `partial`, a search even when no hit lies in the stretch.
+search `partial`, a search even when no hit lies in the stretch. After a quick reading `ocr search` is `partial`
+too (`frames_read_quickly`): that is no gap either, and no reason to read again unless the user needs exact text.
 
 | Mark | What it means | What to do |
 | --- | --- | --- |

@@ -314,8 +314,9 @@ impl ToolName {
                  Each hit cites its frame, time and region. read_on is the frame a hit's text was \
                  read on; with reuse similar or frames_similar above 0 it may be out of date: open the \
                  hit's frame (frame_get) before stating a number or a name. The answer is partial, and says how much was read, until ocr \
-                 has read every planned frame: text on a frame not read cannot be found. Pages with \
-                 limit and cursor. Read-only."
+                 has read every planned frame: text on a frame not read cannot be found. After a \
+                 quick reading it stays partial (frames_read_quickly): read again with reading complete \
+                 only if the person needs exact text. Pages with limit and cursor. Read-only."
             }
             Self::Speakers => {
                 "Label the transcript's segments by voice (S1, S2...) between from_us and to_us, at \

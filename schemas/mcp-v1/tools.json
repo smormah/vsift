@@ -326,7 +326,7 @@
   },
   {
     "name": "ocr_search",
-    "description": "Search the on-screen text that ocr has read, for literal words, matched as search matches the transcript: whole words first, then part of a hyphenated name or code (match part), then part of a word (match word_start, inside_word, inside_number). Each hit cites its frame, time and region. read_on is the frame a hit's text was read on; with reuse similar or frames_similar above 0 it may be out of date: open the hit's frame (frame_get) before stating a number or a name. The answer is partial, and says how much was read, until ocr has read every planned frame: text on a frame not read cannot be found. Pages with limit and cursor. Read-only.",
+    "description": "Search the on-screen text that ocr has read, for literal words, matched as search matches the transcript: whole words first, then part of a hyphenated name or code (match part), then part of a word (match word_start, inside_word, inside_number). Each hit cites its frame, time and region. read_on is the frame a hit's text was read on; with reuse similar or frames_similar above 0 it may be out of date: open the hit's frame (frame_get) before stating a number or a name. The answer is partial, and says how much was read, until ocr has read every planned frame: text on a frame not read cannot be found. After a quick reading it stays partial (frames_read_quickly): read again with reading complete only if the person needs exact text. Pages with limit and cursor. Read-only.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
