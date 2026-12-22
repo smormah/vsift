@@ -46,14 +46,15 @@ mod tests;
 use std::{error::Error, fmt, time::Duration};
 
 use vsift_domain::{
-    AttemptFailure, ChunkCheckpoint, ChunkPlan, JobId, JobKind, JobMode, JobState,
-    JobTransitionError, OperationId, OperationKey, PromptTerms, RecognitionKey, RecognitionShare,
-    SessionId, Sha256Hex, SourceId, StorageGeneration, TimeRange, TranscriptRevisionId,
+    AttemptFailure, ChunkCheckpoint, ChunkPlan, GivenLanguage, JobId, JobKind, JobMode, JobState,
+    JobTransitionError, LanguageChoice, OperationId, OperationKey, PromptTerms, RecognitionKey,
+    RecognitionShare, SessionId, Sha256Hex, SourceId, StorageGeneration, TimeRange,
+    TranscriptRevisionId,
 };
 
 use crate::{
     MediaToolFingerprint, RecognizerIdentity, SessionStorageError,
-    transcript::{derived_identity, prompt_terms_line, sha256_hex},
+    transcript::{derived_identity, person_lines, sha256_hex},
 };
 
 pub use prepare::{
@@ -127,16 +128,16 @@ fn digest_lines(domain: &str, lines: &[&str]) -> Result<Sha256Hex, JobKeyError> 
     Sha256Hex::parse(sha256_hex(material.as_bytes())).map_err(|_| JobKeyError::NotCanonical)
 }
 
-/// [`digest_lines`] with `last` appended when present: a line that only some
-/// requests carry (the person's terms, ADR 0040), so the digest of every
-/// request without it stays what it was.
+/// [`digest_lines`] with `given` appended: the lines that only some requests
+/// carry (the person's terms, ADR 0040, and the language they named), so the
+/// digest of every request without them stays what it was.
 fn digest_lines_and(
     domain: &str,
     lines: &[&str],
-    last: Option<&str>,
+    given: &[String],
 ) -> Result<Sha256Hex, JobKeyError> {
     let mut all = lines.to_vec();
-    all.extend(last);
+    all.extend(given.iter().map(String::as_str));
     digest_lines(domain, &all)
 }
 
@@ -157,7 +158,8 @@ fn range_text(range: Option<TimeRange>) -> String {
 ///
 /// `terms`, the person's terms (ADR 0040), add a line only when given, so the
 /// same operation id with other terms, or with terms where there were none, is
-/// another request (`IDEMPOTENCY_CONFLICT`).
+/// another request (`IDEMPOTENCY_CONFLICT`). So does `language`, when the
+/// person said anything about it (story Q23).
 ///
 /// # Errors
 ///
@@ -166,6 +168,7 @@ pub fn retranscribe_request_digest(
     session_id: &SessionId,
     range: Option<TimeRange>,
     terms: Option<&PromptTerms>,
+    language: LanguageChoice,
 ) -> Result<RequestDigest, JobKeyError> {
     digest_lines_and(
         "vsift.retranscribe-request.v1",
@@ -174,7 +177,7 @@ pub fn retranscribe_request_digest(
             RETRANSCRIBE_COMMAND,
             &range_text(range),
         ],
-        terms.map(prompt_terms_line).as_deref(),
+        &person_lines(terms, language.code()),
     )
     .map(RequestDigest)
 }
@@ -202,8 +205,9 @@ pub struct RecognitionScope<'a> {
 /// The recognition key of `scope` (`vsift.recognition.v1`).
 ///
 /// A recognizer prompted with the person's terms adds their line (ADR 0040),
-/// so a prompted run never takes an unprompted run's chunks, or the reverse;
-/// every other key is the value it had before terms existed.
+/// and a run whose language the person gave adds that one (story Q23), so such
+/// a run never takes another's chunks, or the reverse; every other key is the
+/// value it had before either existed.
 ///
 /// # Errors
 ///
@@ -214,7 +218,10 @@ pub fn recognition_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, J
         || "none".to_owned(),
         |fingerprint| sha256_hex_of_digest(fingerprint.digest()),
     );
-    let terms = recognizer.prompt_terms.as_ref().map(prompt_terms_line);
+    let given = person_lines(
+        recognizer.prompt_terms.as_ref(),
+        recognizer.given_language.map(GivenLanguage::code),
+    );
     digest_lines_and(
         "vsift.recognition.v1",
         &[
@@ -233,7 +240,7 @@ pub fn recognition_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, J
             &recognizer.threads.get().to_string(),
             &fingerprint,
         ],
-        terms.as_deref(),
+        &given,
     )
     .map(RecognitionKey::new)
 }
@@ -252,7 +259,10 @@ pub fn seed_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, JobKeyEr
         || "none".to_owned(),
         |fingerprint| sha256_hex_of_digest(fingerprint.digest()),
     );
-    let terms = recognizer.prompt_terms.as_ref().map(prompt_terms_line);
+    let given = person_lines(
+        recognizer.prompt_terms.as_ref(),
+        recognizer.given_language.map(GivenLanguage::code),
+    );
     digest_lines_and(
         "vsift.recognition-seed.v1",
         &[
@@ -269,7 +279,7 @@ pub fn seed_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, JobKeyEr
             &recognizer.threads.get().to_string(),
             &fingerprint,
         ],
-        terms.as_deref(),
+        &given,
     )
     .map(RecognitionKey::new)
 }
@@ -377,6 +387,9 @@ pub enum JobRequest {
         /// The person's terms the recogniser is prompted with (ADR 0040), so
         /// a resume prompts with them again.
         terms: Option<PromptTerms>,
+        /// What the person said of the language (story Q23), so a resume says
+        /// it again.
+        language: LanguageChoice,
     },
     /// `job start`: the preparation of a session (ADR 0033).
     Prepare {
@@ -386,6 +399,8 @@ pub enum JobRequest {
         first: Option<TimeRange>,
         /// The person's terms its transcription is prompted with (ADR 0040).
         terms: Option<PromptTerms>,
+        /// What the person said of its language (story Q23).
+        language: LanguageChoice,
     },
 }
 
@@ -414,18 +429,25 @@ impl JobRequest {
     /// the recognition key already, and two shares that give the recognizer
     /// the same threads (a root of one unit, or a host's recognizer, which
     /// reports its own) name the same job, which keeps the share it was
-    /// created with. The terms are compared: other terms are other work.
+    /// created with. The terms and the language are compared: others are other
+    /// work.
     #[must_use]
     pub fn same_work(&self, other: &Self) -> bool {
         match (self, other) {
             (
-                Self::Retranscribe { range, terms, .. },
+                Self::Retranscribe {
+                    range,
+                    terms,
+                    language,
+                    ..
+                },
                 Self::Retranscribe {
                     range: other_range,
                     terms: other_terms,
+                    language: other_language,
                     ..
                 },
-            ) => range == other_range && terms == other_terms,
+            ) => range == other_range && terms == other_terms && language == other_language,
             (Self::Prepare { .. }, Self::Prepare { .. }) => self == other,
             _ => false,
         }
@@ -466,6 +488,14 @@ impl JobRequest {
     pub const fn terms(&self) -> Option<&PromptTerms> {
         match self {
             Self::Retranscribe { terms, .. } | Self::Prepare { terms, .. } => terms.as_ref(),
+        }
+    }
+
+    /// What the person said of the recording's language (story Q23).
+    #[must_use]
+    pub const fn language(&self) -> LanguageChoice {
+        match self {
+            Self::Retranscribe { language, .. } | Self::Prepare { language, .. } => *language,
         }
     }
 }
@@ -775,7 +805,7 @@ pub enum CheckpointRead {
     /// No checkpoint was stored for the chunk.
     Absent,
     /// A checkpoint that decoded strictly and whose payload matched its digest.
-    Found(ChunkCheckpoint),
+    Found(Box<ChunkCheckpoint>),
     /// A checkpoint file that could not be used (truncated, forged, a newer
     /// version, over its bound); the store has already removed it.
     Unusable,

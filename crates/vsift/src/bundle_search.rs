@@ -7,7 +7,7 @@ use vsift_application::{
     search_bundles,
 };
 use vsift_contract::TranscriptSegmentData;
-use vsift_domain::{PageLimit, SearchQuery, prompt_flags_of};
+use vsift_domain::{PageLimit, SearchQuery, language_doubt_of, prompt_flags_of};
 use vsift_infrastructure::FilesystemSessionStore;
 
 use crate::{
@@ -101,10 +101,12 @@ impl Engine {
             },
             |path| FilesystemSessionStore::open_bundle_for_search(path),
             // A hit in a segment of a prompted run says so (ADR 0040 section
-            // 7), read from the kept record's own run.
+            // 7), and one that may be in the wrong language (story Q23), read
+            // from the kept record's own run.
             |revision, segment| {
                 TranscriptSegmentData::new(revision, segment)
                     .with_prompt_flags(prompt_flags_of(revision, segment))
+                    .with_language_doubt(language_doubt_of(revision, segment))
             },
             || cancellation.is_cancelled(),
         )

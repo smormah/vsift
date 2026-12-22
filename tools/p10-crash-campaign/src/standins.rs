@@ -171,6 +171,7 @@ pub fn recognizer_identity() -> Result<RecognizerIdentity, SpeechRecognitionErro
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
         prompt_terms: None,
+        given_language: None,
     })
 }
 

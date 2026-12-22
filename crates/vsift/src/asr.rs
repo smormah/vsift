@@ -30,19 +30,21 @@ use std::{
 
 use vsift_application::{
     AsrFailure, AsrFailureReason, AsrStage, CachedMediaToolVerification, ChunkSeed, CommitGuard,
-    JobRecord, JobReport, JobRequest, JobSpec, LocalAsrVerification, LocalAsrVerificationFailure,
-    LocalAsrVerifier, MediaToolCheck, MediaToolFailure, MediaToolFingerprint,
-    MediaToolPreflightFailure, MediaToolPreflightOutcome, MediaToolVerificationCache,
-    OperationLookup, RecognitionScope, RecognizerIdentity, RetranscriptionPorts,
-    RetranscriptionRun, RevisionStore, SessionStorageError, SourceProbeError, SpeechPcm,
-    SpeechRecognitionError, SpeechRecognizer, TranscribeRangeRequest, job_id, lookup_operation,
-    preflight_local_asr, recognition_key, retranscribe_operation_key, retranscribe_request_digest,
-    retranscription_range, run_retranscription, seed_key, whole_file_source_segment,
+    DecodingPass, JobRecord, JobReport, JobRequest, JobSpec, LocalAsrVerification,
+    LocalAsrVerificationFailure, LocalAsrVerifier, MediaToolCheck, MediaToolFailure,
+    MediaToolFingerprint, MediaToolPreflightFailure, MediaToolPreflightOutcome,
+    MediaToolVerificationCache, OperationLookup, RecognitionScope, RecognizerIdentity,
+    RetranscriptionPorts, RetranscriptionRun, RevisionStore, SessionStorageError, SourceProbeError,
+    SpeechPcm, SpeechRecognitionError, SpeechRecognizer, TranscribeRangeRequest, job_id,
+    lookup_operation, preflight_local_asr, recognition_key, retranscribe_operation_key,
+    retranscribe_request_digest, retranscription_range, run_retranscription, seed_key,
+    whole_file_source_segment,
 };
 use vsift_domain::{
-    AdmissionWait, AsrModelProfile, CheckpointOutcome, ChunkPlan, JobId, MediaSelection, MediaTime,
-    OperationId, PlannedChunk, PromptTerms, ProviderChunkOutput, RecognitionKey, ReviewedAsrModel,
-    RuntimeDependency, SessionId, SessionPhase, TimeRange, TranscriptRevision, plan_chunks,
+    AdmissionWait, AsrModelProfile, CheckpointOutcome, ChunkPlan, DetectionReading, JobId,
+    LanguageChoice, MediaSelection, MediaTime, OperationId, PlannedChunk, PromptTerms,
+    ProviderChunkOutput, RecognitionKey, ReviewedAsrModel, RuntimeDependency, SessionId,
+    SessionPhase, SpokenLanguage, TimeRange, TranscriptRevision, plan_chunks,
 };
 use vsift_infrastructure::{
     BoundSource, ExecutableResolutionError, ExecutableResolver, FfmpegMedia, FfmpegSpeechAudio,
@@ -105,6 +107,12 @@ pub struct RetranscribeRequest {
     /// [`EngineError::IdempotencyConflict`]. Only whisper.cpp takes them: a
     /// host's recognizer is refused ([`EngineError::TermsNeedWhisper`]).
     pub terms: Option<PromptTerms>,
+    /// What the person said of the recording's language (`--language`, story
+    /// Q23). [`LanguageChoice::Unsaid`] keeps a language a person gave for the
+    /// revision this one supersedes. Like the terms it binds the request digest
+    /// and the job, and only whisper.cpp takes it: a host's recognizer is
+    /// refused ([`EngineError::LanguageNeedsWhisper`]).
+    pub language: LanguageChoice,
 }
 
 /// Most chunk answers a [`RecognitionSeed`] keeps: a first window of at most
@@ -420,9 +428,13 @@ impl Engine {
             })
             .transpose()?;
         let cancellation = request.cancellation.0.clone();
-        let digest =
-            retranscribe_request_digest(&request.session, requested, request.terms.as_ref())
-                .map_err(|_| EngineError::JobInvariant)?;
+        let digest = retranscribe_request_digest(
+            &request.session,
+            requested,
+            request.terms.as_ref(),
+            request.language,
+        )
+        .map_err(|_| EngineError::JobInvariant)?;
 
         // 1. A retry with an operation id is answered first. A committed one
         // is replayed from its commit before any tool is resolved, checked or
@@ -454,6 +466,13 @@ impl Engine {
         // it had one would record terms that never reached it.
         if request.terms.is_some() && matches!(recognizer, SelectedRecognizer::Host(_)) {
             return Err(EngineError::TermsNeedWhisper);
+        }
+        // Nor can a host's be told a language (story Q23): a run that recorded
+        // one it never passed on would be a lie.
+        if matches!(request.language, LanguageChoice::Given(_))
+            && matches!(recognizer, SelectedRecognizer::Host(_))
+        {
+            return Err(EngineError::LanguageNeedsWhisper);
         }
         let identity = match &recognizer {
             SelectedRecognizer::Whisper(cli) => cli.recognizer_identity().await,
@@ -508,12 +527,18 @@ impl Engine {
             .await?;
         // The fixture check above runs without the terms: it proves the engine
         // and model, not a person's words, so its fingerprint holds no terms
-        // (ADR 0040 section 4). Everything after it recognises prompted.
+        // (ADR 0040 section 4). Everything after it recognises prompted. The
+        // same holds for a language: the fixture is in its own.
+        let given = request.language.over(base.as_ref());
         let (recognizer, identity) = match recognizer {
             SelectedRecognizer::Whisper(cli) => (
-                SelectedRecognizer::Whisper(cli.with_prompt_terms(request.terms.clone())),
+                SelectedRecognizer::Whisper(
+                    cli.with_prompt_terms(request.terms.clone())
+                        .with_given_language(given),
+                ),
                 RecognizerIdentity {
                     prompt_terms: request.terms.clone(),
+                    given_language: given,
                     ..identity
                 },
             ),
@@ -587,6 +612,7 @@ impl Engine {
                 range: requested,
                 share: request.share,
                 terms: request.terms.clone(),
+                language: request.language,
             },
             planned_chunks,
         };
@@ -653,11 +679,11 @@ impl Engine {
                         reason: AsrFailureReason::Workspace,
                     })
                 })?;
-                RunRecognizer::Whisper(WhisperSpeechRecognizer::new(
+                RunRecognizer::Whisper(Box::new(WhisperSpeechRecognizer::new(
                     cli.clone(),
                     chunks,
                     cancellation.clone(),
-                ))
+                )))
             }
             SelectedRecognizer::Host(host) => {
                 RunRecognizer::Host(HostRecognizerRef(host.recognizer.as_ref()))
@@ -1115,6 +1141,8 @@ type SecondRecognitionFuture<'a> = Pin<
             + 'a,
     >,
 >;
+type LanguageReadingFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<DetectionReading, SpeechRecognitionError>> + Send + 'a>>;
 type LocalAsrVerificationFuture<'a> =
     Pin<Box<dyn Future<Output = LocalAsrVerification> + Send + 'a>>;
 
@@ -1131,6 +1159,19 @@ trait HostSpeechRecognizer: Send + Sync {
         &'a self,
         chunk: &'a PlannedChunk,
         pcm: &'a SpeechPcm,
+    ) -> SecondRecognitionFuture<'a>;
+    fn language_reading_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+        heard: SpokenLanguage,
+    ) -> LanguageReadingFuture<'a>;
+    fn recognize_in_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+        language: SpokenLanguage,
+        pass: DecodingPass,
     ) -> SecondRecognitionFuture<'a>;
 }
 
@@ -1154,6 +1195,25 @@ impl<Recognizer: SpeechRecognizer> HostSpeechRecognizer for Recognizer {
     ) -> SecondRecognitionFuture<'a> {
         Box::pin(self.recognize_again(chunk, pcm))
     }
+
+    fn language_reading_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+        heard: SpokenLanguage,
+    ) -> LanguageReadingFuture<'a> {
+        Box::pin(self.language_reading(chunk, pcm, heard))
+    }
+
+    fn recognize_in_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+        language: SpokenLanguage,
+        pass: DecodingPass,
+    ) -> SecondRecognitionFuture<'a> {
+        Box::pin(self.recognize_in(chunk, pcm, language, pass))
+    }
 }
 
 struct HostRecognizerRef<'a>(&'a dyn HostSpeechRecognizer);
@@ -1162,7 +1222,7 @@ struct HostRecognizerRef<'a>(&'a dyn HostSpeechRecognizer);
 /// so the job runs through a single call whichever it is.
 enum RunRecognizer<'a> {
     /// whisper.cpp in the session's work directory.
-    Whisper(WhisperSpeechRecognizer),
+    Whisper(Box<WhisperSpeechRecognizer>),
     /// The embedding host's recognizer.
     Host(HostRecognizerRef<'a>),
 }
@@ -1196,6 +1256,31 @@ impl SpeechRecognizer for RunRecognizer<'_> {
             Self::Host(host) => host.recognize_again(chunk, pcm).await,
         }
     }
+
+    async fn language_reading(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        heard: SpokenLanguage,
+    ) -> Result<DetectionReading, SpeechRecognitionError> {
+        match self {
+            Self::Whisper(whisper) => whisper.language_reading(chunk, pcm, heard).await,
+            Self::Host(host) => host.language_reading(chunk, pcm, heard).await,
+        }
+    }
+
+    async fn recognize_in(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        language: SpokenLanguage,
+        pass: DecodingPass,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        match self {
+            Self::Whisper(whisper) => whisper.recognize_in(chunk, pcm, language, pass).await,
+            Self::Host(host) => host.recognize_in(chunk, pcm, language, pass).await,
+        }
+    }
 }
 
 impl SpeechRecognizer for HostRecognizerRef<'_> {
@@ -1217,6 +1302,25 @@ impl SpeechRecognizer for HostRecognizerRef<'_> {
         pcm: &SpeechPcm,
     ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
         self.0.recognize_again_boxed(chunk, pcm).await
+    }
+
+    async fn language_reading(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        heard: SpokenLanguage,
+    ) -> Result<DetectionReading, SpeechRecognitionError> {
+        self.0.language_reading_boxed(chunk, pcm, heard).await
+    }
+
+    async fn recognize_in(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        language: SpokenLanguage,
+        pass: DecodingPass,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        self.0.recognize_in_boxed(chunk, pcm, language, pass).await
     }
 }
 

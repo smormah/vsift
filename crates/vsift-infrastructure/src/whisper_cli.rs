@@ -4,7 +4,19 @@
 //! directory and recognized by one supervised `whisper-cli` run with a closed
 //! argument list. The run's `-ojf` JSON file is the only output read: stdout
 //! and stderr are bounded and ignored, because they carry absolute paths and
-//! loader logs rather than results. The JSON is untrusted. It is size-checked
+//! loader logs rather than results.
+//!
+//! **One exception, for one number (story Q23).** How sure whisper.cpp was of
+//! the language it named is in no output file; it writes it only to stderr. So
+//! a run with `-dl`, which names the language and transcribes nothing, has its
+//! stderr searched for exactly one line of a pinned form
+//! ([`parse_language_detection`]), and only for the build that form was read
+//! from ([`WhisperBuildRecognition::ReviewedV1_9_5`]). The captured text stays
+//! in memory, bounded, and is dropped at once: no line of it is stored, logged
+//! or put in an error, because the others hold absolute paths. Anything
+//! unexpected is "cannot tell", never a guess.
+//!
+//! The JSON is untrusted. It is size-checked
 //! before it is read, opened without following links, and reduced to the few
 //! fields recognition needs (detected language, segment offsets and text, and
 //! token probabilities); the model path and system information it also
@@ -51,19 +63,22 @@ use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, OpenOptions};
 use serde::Deserialize;
 use vsift_application::{
-    AsrCancellation, RecognizerIdentity, SpeechPcm, SpeechRecognitionError, SpeechRecognizer,
+    AsrCancellation, DecodingPass, RecognizerIdentity, SpeechPcm, SpeechRecognitionError,
+    SpeechRecognizer,
 };
 use vsift_domain::{
-    AsrDecodingProfile, AsrModel, AsrProvider, AsrProviderBuild, ChunkTime, CueText, LanguageTag,
-    PlannedChunk, PromptTerms, ProviderChunkOutput, ProviderSegment, ProviderToken,
-    ProviderTokenKind, ReviewedAsrModel, SPEECH_SAMPLE_RATE, Sha256Hex, TranscriptRejection,
+    AsrDecodingProfile, AsrModel, AsrProvider, AsrProviderBuild, ChunkTime, CueText,
+    DetectionProbability, DetectionReading, GivenLanguage, LanguageTag, PlannedChunk, PromptTerms,
+    ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind, ReviewedAsrModel,
+    SPEECH_SAMPLE_RATE, Sha256Hex, SpokenLanguage, TranscriptRejection,
 };
 
 use crate::{
-    HostIsolation, ProcessCancellation, ProcessError, ProcessRequest, ProcessRequestError,
-    ProcessSupervisor, ProcessWorkingDirectory, SupervisorPolicy, TerminationReason,
-    TrustedExecutable, expected_whisper_model, identify_whisper_build,
-    whisper_build::hash_file_bounded, whisper_build::hex, whisper_model_profile,
+    HostIsolation, ProcessCancellation, ProcessError, ProcessOutcome, ProcessRequest,
+    ProcessRequestError, ProcessSupervisor, ProcessWorkingDirectory, SupervisorPolicy,
+    TerminationReason, TrustedExecutable, WhisperBuildRecognition, expected_whisper_model,
+    identify_whisper_build, whisper_build::hash_file_bounded, whisper_build::hex,
+    whisper_model_profile,
 };
 
 /// Retained standard output of one run; whisper prints its transcript there,
@@ -372,6 +387,7 @@ pub struct WhisperCli {
     output_limits: WhisperOutputLimits,
     chunk_deadline: Duration,
     prompt_terms: Option<PromptTerms>,
+    given_language: Option<GivenLanguage>,
 }
 
 impl WhisperCli {
@@ -406,6 +422,7 @@ impl WhisperCli {
             output_limits: WhisperOutputLimits::R0,
             chunk_deadline,
             prompt_terms: None,
+            given_language: None,
         })
     }
 
@@ -436,6 +453,17 @@ impl WhisperCli {
     #[must_use]
     pub fn with_prompt_terms(mut self, terms: Option<PromptTerms>) -> Self {
         self.prompt_terms = terms;
+        self
+    }
+
+    /// The same recognizer for a run whose language a person gave (story Q23),
+    /// or, with `None`, for one that finds its own. It changes no argument: the
+    /// run asks for a chunk in that language when it needs one
+    /// ([`WhisperCli::argv_in`]). It is part of what recognises, so the
+    /// identity names it.
+    #[must_use]
+    pub const fn with_given_language(mut self, language: Option<GivenLanguage>) -> Self {
+        self.given_language = language;
         self
     }
 
@@ -473,6 +501,22 @@ impl WhisperCli {
         chunk_wav: &Path,
         output_base: &Path,
     ) -> Vec<OsString> {
+        self.argv_in(None, decoding, chunk_wav, output_base)
+    }
+
+    /// [`WhisperCli::argv`] with `-l` naming `language` instead of `auto`: the
+    /// same list otherwise, so a chunk decoded again in the run's language
+    /// differs in that alone (decoding profile `r0-v3`, story Q23). The value
+    /// is one of whisper.cpp's own codes, never text from outside.
+    #[must_use]
+    pub fn argv_in(
+        &self,
+        language: Option<SpokenLanguage>,
+        decoding: WhisperDecoding,
+        chunk_wav: &Path,
+        output_base: &Path,
+    ) -> Vec<OsString> {
+        let language = language.map_or("auto", SpokenLanguage::code);
         let mut arguments: Vec<OsString> = Vec::with_capacity(22);
         arguments.push("-m".into());
         arguments.push(self.model.clone().into_os_string());
@@ -480,7 +524,7 @@ impl WhisperCli {
         arguments.push(chunk_wav.as_os_str().to_owned());
         arguments.push("-of".into());
         arguments.push(output_base.as_os_str().to_owned());
-        for flag in ["-ojf", "-np", "-l", "auto", "-t"] {
+        for flag in ["-ojf", "-np", "-l", language, "-t"] {
             arguments.push(flag.into());
         }
         arguments.push(self.threads.get().to_string().into());
@@ -497,6 +541,74 @@ impl WhisperCli {
             }
         }
         arguments
+    }
+
+    /// The closed argument list that asks only for a chunk's language: `-dl`
+    /// stops after naming it. `-np` is left out, because it silences the one
+    /// line that is read; no output file is asked for, and none is written.
+    #[must_use]
+    pub fn argv_for_detection(&self, chunk_wav: &Path) -> Vec<OsString> {
+        let mut arguments: Vec<OsString> = Vec::with_capacity(10);
+        arguments.push("-m".into());
+        arguments.push(self.model.clone().into_os_string());
+        arguments.push("-f".into());
+        arguments.push(chunk_wav.as_os_str().to_owned());
+        arguments.push("-dl".into());
+        arguments.push("-t".into());
+        arguments.push(self.threads.get().to_string().into());
+        for flag in ["-p", "1", "-ng"] {
+            arguments.push(flag.into());
+        }
+        arguments
+    }
+
+    /// Asks how sure whisper.cpp is that one chunk's samples are in `heard`.
+    ///
+    /// [`DetectionReading::Unreadable`] for any build but the reviewed one, for
+    /// a run that did not end well, and for output that does not say it in the
+    /// one form that is read ([`parse_language_detection`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed [`WhisperError`] when the chunk's file or the process
+    /// could not be handled at all, or the run was cancelled.
+    pub async fn detect_language(
+        &self,
+        heard: SpokenLanguage,
+        workspace: &ProcessWorkingDirectory,
+        index: u32,
+        samples: &[i16],
+        cancellation: ProcessCancellation,
+    ) -> Result<DetectionReading, WhisperError> {
+        let reviewed = identify_whisper_build(&self.executable)
+            .await
+            .is_ok_and(|build| build.recognition() == WhisperBuildRecognition::ReviewedV1_9_5);
+        if !reviewed {
+            return Ok(DetectionReading::Unreadable);
+        }
+        let wav_name = format!("chunk-{index:05}.wav");
+        let directory = Dir::open_ambient_dir(workspace.path(), cap_std::ambient_authority())
+            .map_err(WhisperError::Workspace)?;
+        write_new_file(&directory, &wav_name, &encode_speech_wav(samples)?)?;
+        let outcome = self
+            .run(
+                self.argv_for_detection(&workspace.path().join(&wav_name)),
+                cancellation,
+            )
+            .await;
+        let _ = directory.remove_file(&wav_name);
+        let stderr = match outcome {
+            Ok(outcome) => outcome.stderr,
+            Err(WhisperError::ProviderFailed | WhisperError::OutputLimit) => {
+                return Ok(DetectionReading::Unreadable);
+            }
+            Err(error) => return Err(error),
+        };
+        if stderr.truncated || !stderr.complete {
+            return Ok(DetectionReading::Unreadable);
+        }
+        Ok(parse_language_detection(&stderr.bytes, heard)
+            .map_or(DetectionReading::Unreadable, DetectionReading::Read))
     }
 
     /// Recognizes one chunk's samples in `workspace` and returns the parsed output.
@@ -519,6 +631,25 @@ impl WhisperCli {
         samples: &[i16],
         cancellation: ProcessCancellation,
     ) -> Result<ProviderChunkOutput, WhisperError> {
+        self.transcribe_chunk_in(None, decoding, workspace, index, samples, cancellation)
+            .await
+    }
+
+    /// [`WhisperCli::transcribe_chunk`] in `language`, or in the one
+    /// whisper.cpp names when it is `None`.
+    ///
+    /// # Errors
+    ///
+    /// As [`WhisperCli::transcribe_chunk`].
+    pub async fn transcribe_chunk_in(
+        &self,
+        language: Option<SpokenLanguage>,
+        decoding: WhisperDecoding,
+        workspace: &ProcessWorkingDirectory,
+        index: u32,
+        samples: &[i16],
+        cancellation: ProcessCancellation,
+    ) -> Result<ProviderChunkOutput, WhisperError> {
         let stem = format!("chunk-{index:05}");
         let wav_name = format!("{stem}.wav");
         let json_name = format!("{stem}.json");
@@ -528,16 +659,22 @@ impl WhisperCli {
             return Err(WhisperError::StaleChunkFile);
         }
         write_new_file(&directory, &wav_name, &encode_speech_wav(samples)?)?;
-        let result = self
-            .run_and_read(
-                decoding,
-                workspace,
-                &directory,
-                &stem,
-                &json_name,
-                cancellation,
-            )
-            .await;
+        // The chunk files are named by absolute paths: whisper.cpp runs in
+        // its own folder (see `run`).
+        let arguments = self.argv_in(
+            language,
+            decoding,
+            &workspace.path().join(&wav_name),
+            &workspace.path().join(&stem),
+        );
+        let result = match self.run(arguments, cancellation).await {
+            Ok(_) => read_bounded_output(&directory, &json_name, self.output_limits.max_bytes)
+                .and_then(|bytes| {
+                    parse_whisper_full_json(&bytes, self.output_limits)
+                        .map_err(WhisperError::Output)
+                }),
+            Err(error) => Err(error),
+        };
         // Only the two names this call created are removed; a failed removal
         // leaves them for the next run to refuse as stale rather than reuse.
         let _ = directory.remove_file(&wav_name);
@@ -545,26 +682,21 @@ impl WhisperCli {
         result
     }
 
-    async fn run_and_read(
+    /// Runs whisper.cpp once with `arguments` and returns what it left when it
+    /// ended successfully; any other end is a typed error.
+    async fn run(
         &self,
-        decoding: WhisperDecoding,
-        workspace: &ProcessWorkingDirectory,
-        directory: &Dir,
-        stem: &str,
-        json_name: &str,
+        arguments: Vec<OsString>,
         cancellation: ProcessCancellation,
-    ) -> Result<ProviderChunkOutput, WhisperError> {
-        let wav = workspace.path().join(format!("{stem}.wav"));
-        let base = workspace.path().join(stem);
-        // The chunk files are named by absolute paths; whisper.cpp runs in
-        // its own folder, because Windows starts no process in a folder
+    ) -> Result<ProcessOutcome, WhisperError> {
+        // whisper.cpp runs in its own folder, because Windows starts no process in a folder
         // longer than 258 characters and a session's work folder can be
         // (#469, `ProcessWorkingDirectory::of_executable`).
         let cwd = ProcessWorkingDirectory::of_executable(&self.executable)
             .map_err(WhisperError::Request)?;
         let request = ProcessRequest::new(self.executable.clone(), cwd, self.chunk_deadline)
             .map_err(WhisperError::Request)?
-            .with_arguments(self.argv(decoding, &wav, &base));
+            .with_arguments(arguments);
         let stdout = NonZeroUsize::new(WHISPER_STDOUT_LIMIT).unwrap_or(NonZeroUsize::MIN);
         let stderr = NonZeroUsize::new(WHISPER_STDERR_LIMIT).unwrap_or(NonZeroUsize::MIN);
         let supervisor = ProcessSupervisor::new(
@@ -581,17 +713,15 @@ impl WhisperCli {
                 other => WhisperError::Process(other),
             })?;
         match outcome.termination {
-            TerminationReason::Exited if outcome.status.success() => {}
+            TerminationReason::Exited if outcome.status.success() => Ok(outcome),
             TerminationReason::Exited if ended_abnormally(outcome.status) => {
-                return Err(WhisperError::AbnormalTermination);
+                Err(WhisperError::AbnormalTermination)
             }
-            TerminationReason::Exited => return Err(WhisperError::ProviderFailed),
-            TerminationReason::Deadline => return Err(WhisperError::Deadline),
-            TerminationReason::Cancelled => return Err(WhisperError::Cancelled),
-            TerminationReason::OutputLimit(_) => return Err(WhisperError::OutputLimit),
+            TerminationReason::Exited => Err(WhisperError::ProviderFailed),
+            TerminationReason::Deadline => Err(WhisperError::Deadline),
+            TerminationReason::Cancelled => Err(WhisperError::Cancelled),
+            TerminationReason::OutputLimit(_) => Err(WhisperError::OutputLimit),
         }
-        let bytes = read_bounded_output(directory, json_name, self.output_limits.max_bytes)?;
-        parse_whisper_full_json(&bytes, self.output_limits).map_err(WhisperError::Output)
     }
 
     /// Canonical path of the selected model.
@@ -648,6 +778,7 @@ impl WhisperCli {
             decoding: AsrDecodingProfile::CURRENT,
             threads: self.threads,
             prompt_terms: self.prompt_terms.clone(),
+            given_language: self.given_language,
         })
     }
 }
@@ -713,6 +844,43 @@ fn read_bounded_output(
         return Err(WhisperError::Output(WhisperOutputError::TooLarge));
     }
     Ok(bytes)
+}
+
+/// What whisper.cpp v1.9.5 writes to stderr before the language it named.
+const DETECTION_LINE_START: &str = "whisper_full_with_state: auto-detected language: ";
+
+/// Reads how sure whisper.cpp was that a chunk is in `heard` from the stderr of
+/// a run with `-dl`, or `None` when it does not say so plainly.
+///
+/// The line is `whisper_full_with_state: auto-detected language: en (p =
+/// 0.987654)`: `src/whisper.cpp` of v1.9.5 prints it with `%f`, so six
+/// decimals. There must be exactly one that starts like it, it must be exactly
+/// of that form, name `heard`, and hold a value from zero to one; every other
+/// line is skipped without being kept.
+#[must_use]
+pub fn parse_language_detection(
+    stderr: &[u8],
+    heard: SpokenLanguage,
+) -> Option<DetectionProbability> {
+    let mut lines = stderr
+        .split(|byte| *byte == b'\n')
+        .filter_map(|line| line.strip_prefix(DETECTION_LINE_START.as_bytes()));
+    let (Some(line), None) = (lines.next(), lines.next()) else {
+        return None;
+    };
+    let line = std::str::from_utf8(line.strip_suffix(b"\r").unwrap_or(line)).ok()?;
+    let (language, value) = line.strip_suffix(')')?.split_once(" (p = ")?;
+    if SpokenLanguage::parse(language)? != heard {
+        return None;
+    }
+    let (whole, decimals) = value.split_once('.')?;
+    let digits = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
+    if whole.len() != 1 || decimals.len() != 6 || !digits(whole) || !digits(decimals) {
+        return None;
+    }
+    let whole: u32 = whole.parse().ok()?;
+    let decimals: u32 = decimals.parse().ok()?;
+    DetectionProbability::from_millionths(whole * 1_000_000 + decimals)
 }
 
 /// Which decoding of a chunk whisper.cpp is asked for (decoding profile
@@ -789,7 +957,7 @@ impl SpeechRecognizer for WhisperSpeechRecognizer {
         chunk: &PlannedChunk,
         pcm: &SpeechPcm,
     ) -> Result<ProviderChunkOutput, SpeechRecognitionError> {
-        self.decode(WhisperDecoding::First, chunk, pcm).await
+        self.decode(None, WhisperDecoding::First, chunk, pcm).await
     }
 
     async fn recognize_again(
@@ -797,7 +965,41 @@ impl SpeechRecognizer for WhisperSpeechRecognizer {
         chunk: &PlannedChunk,
         pcm: &SpeechPcm,
     ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
-        self.decode(WhisperDecoding::AfterALoop, chunk, pcm)
+        self.decode(None, WhisperDecoding::AfterALoop, chunk, pcm)
+            .await
+            .map(Some)
+    }
+
+    async fn language_reading(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        heard: SpokenLanguage,
+    ) -> Result<DetectionReading, SpeechRecognitionError> {
+        self.cli
+            .detect_language(
+                heard,
+                &self.workspace,
+                chunk.index(),
+                &pcm.samples,
+                self.cancellation.clone(),
+            )
+            .await
+            .map_err(|error| SpeechRecognitionError::from(&error))
+    }
+
+    async fn recognize_in(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        language: SpokenLanguage,
+        pass: DecodingPass,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        let decoding = match pass {
+            DecodingPass::First => WhisperDecoding::First,
+            DecodingPass::AfterALoop => WhisperDecoding::AfterALoop,
+        };
+        self.decode(Some(language), decoding, chunk, pcm)
             .await
             .map(Some)
     }
@@ -806,12 +1008,14 @@ impl SpeechRecognizer for WhisperSpeechRecognizer {
 impl WhisperSpeechRecognizer {
     async fn decode(
         &self,
+        language: Option<SpokenLanguage>,
         decoding: WhisperDecoding,
         chunk: &PlannedChunk,
         pcm: &SpeechPcm,
     ) -> Result<ProviderChunkOutput, SpeechRecognitionError> {
         self.cli
-            .transcribe_chunk(
+            .transcribe_chunk_in(
+                language,
                 decoding,
                 &self.workspace,
                 chunk.index(),

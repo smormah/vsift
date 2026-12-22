@@ -286,7 +286,7 @@ pub use whisper_cli::{
     MAX_WHISPER_MODEL_BYTES, SECOND_DECODING_ARGUMENTS, WHISPER_CHUNK_DEADLINE,
     WHISPER_PROMPT_FLAG, WHISPER_STDERR_LIMIT, WHISPER_STDOUT_LIMIT, WhisperCli, WhisperDecoding,
     WhisperError, WhisperOutputError, WhisperOutputLimits, WhisperSpeechRecognizer,
-    encode_speech_wav, parse_whisper_full_json, whisper_chunk_deadline,
+    encode_speech_wav, parse_language_detection, parse_whisper_full_json, whisper_chunk_deadline,
 };
 pub use xz_tar_inventory::{
     MAX_XZ_ARCHIVE_BYTES, XzTarInventoryError, inspect_xz_tar_inventory,

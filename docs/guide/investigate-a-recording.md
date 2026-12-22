@@ -150,6 +150,13 @@ list and never said, a search for "pay" can find a word the prompt put there; th
 you need the words spelt, and never a secret: other
 programs on the same computer can see them while the recogniser runs ([L-304](../planning/known-limits.md#l-304)).
 
+**The language (the release after 0.4.1 and later).** The recogniser guesses a language for every half minute, and with an accent
+it can guess wrong and write words of another language. VSift compares each guess with the rest of the recording, transcribes a
+doubtful half minute again in the recording's language, and marks it `May not be in the language spoken` so that you listen first. When you
+know that the whole recording is in one language, say so: `vsift transcript retranscribe <session> --language en`, or
+`vsift job start <session> --language en`. For a part spoken in another language, name that part:
+`vsift transcript retranscribe <session> --from 900000000 --to 930000000 --language ru` ([limits](limits.md)).
+
 **Expect mistakes.** Recognition is a machine's best guess, tested here on a synthetic voice only. It can
 mishear names and numbers and does worse with noise ([limits](limits.md)). Search for a number
 the way it is written and also the way it might be misheard, and check anything you will rely on against

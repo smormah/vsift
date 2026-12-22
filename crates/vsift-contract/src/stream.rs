@@ -229,6 +229,7 @@ impl EvidenceEventResponse {
                 TranscriptSegmentData::labelled(revision, segment, speakers)
                     .with_clock_time(anchors)
                     .with_repetition(coverage, segment)
+                    .with_language_doubt(coverage.language_doubt(segment))
                     .with_prompt_flags(coverage.prompt_flags(segment)),
             )),
         }

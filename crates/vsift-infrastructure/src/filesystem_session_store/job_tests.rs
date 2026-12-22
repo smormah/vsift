@@ -79,6 +79,7 @@ fn identity() -> Built<RecognizerIdentity> {
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
         prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -249,13 +250,19 @@ fn resolve(store: &FilesystemSessionStore, requested: Option<TimeRange>) -> Buil
         spec: JobSpec {
             job_id: job_id(&session, &operation_key)?,
             session_id: session.clone(),
-            request_digest: retranscribe_request_digest(&session, requested, None)?,
+            request_digest: retranscribe_request_digest(
+                &session,
+                requested,
+                None,
+                vsift_domain::LanguageChoice::Unsaid,
+            )?,
             operation_key,
             recognition_key: key,
             request: JobRequest::Retranscribe {
                 range: requested,
                 share: vsift_domain::RecognitionShare::Whole,
                 terms: None,
+                language: vsift_domain::LanguageChoice::Unsaid,
             },
             planned_chunks: None,
         },
@@ -414,6 +421,7 @@ fn a_job_is_created_indexed_owned_and_listed() -> TestResult {
         range: None,
         share: vsift_domain::RecognitionShare::Whole,
         terms: None,
+        language: vsift_domain::LanguageChoice::Unsaid,
     };
     assert!(matches!(
         store.open_or_create(&forged, now()?),
@@ -501,6 +509,7 @@ fn a_retranscriptions_share_is_recorded_when_it_is_not_the_whole() -> TestResult
         range: requested()?,
         share: RecognitionShare::LeavingOneFree,
         terms: None,
+        language: vsift_domain::LanguageChoice::Unsaid,
     };
     drop(store.open_or_create(&resolved.spec, now()?)?);
     let written = fs::read_to_string(&path)?;
@@ -517,6 +526,7 @@ fn a_retranscriptions_share_is_recorded_when_it_is_not_the_whole() -> TestResult
         range: requested()?,
         share: RecognitionShare::Whole,
         terms: None,
+        language: vsift_domain::LanguageChoice::Unsaid,
     };
     drop(store.open_or_create(&whole, now()?)?);
     let view = store.job(&session, &job)?.ok_or("no view")?;
@@ -550,6 +560,53 @@ fn a_retranscriptions_share_is_recorded_when_it_is_not_the_whole() -> TestResult
     Ok(())
 }
 
+/// Story Q23: a job keeps what the person said of the language, `auto`
+/// included, so a resume asks for the same; a job for which nothing was said is
+/// written as before, and a code the recogniser does not have is damage.
+#[test]
+fn a_jobs_language_is_recorded_as_it_was_said() -> TestResult {
+    use vsift_domain::{JobMode, LanguageChoice, SpokenLanguage};
+
+    let fixture = Fixture::new()?;
+    let store = open_session(&fixture, StoredDurability::Ephemeral)?;
+    let session = session_id()?;
+    for (language, recorded) in [
+        (LanguageChoice::Unsaid, None),
+        (LanguageChoice::Detected, Some("\"language\":\"auto\"")),
+        (
+            LanguageChoice::Given(SpokenLanguage::ENGLISH),
+            Some("\"language\":\"en\""),
+        ),
+    ] {
+        let spec = vsift_application::prepare_spec(
+            &session,
+            JobMode::Watched,
+            None,
+            None,
+            None,
+            language,
+        )?;
+        drop(store.open_or_create(&spec, now()?)?);
+        let view = store.job(&session, &spec.job_id)?.ok_or("no view")?;
+        assert_eq!(view.record.request.language(), language);
+        let path = job_path(&fixture, &spec.job_id).join("job.json");
+        let written = fs::read_to_string(&path)?;
+        let Some(recorded) = recorded else {
+            assert!(!written.contains("language"), "{written}");
+            continue;
+        };
+        assert!(written.contains(recorded), "{written}");
+        fs::write(&path, written.replace(recorded, "\"language\":\"xx\""))?;
+        assert_eq!(
+            store.job(&session, &spec.job_id).err(),
+            Some(JobStoreError::Storage(
+                SessionStorageError::IntegrityFailure
+            ))
+        );
+    }
+    Ok(())
+}
+
 /// ADR 0033: a `prepare` job's record keeps its mode and only its mode, and
 /// its progress record reads back strictly, a damaged one as none.
 #[test]
@@ -565,8 +622,14 @@ fn a_prepare_job_and_its_progress_record_read_back_strictly() -> TestResult {
     let store = open_session(&fixture, StoredDurability::Ephemeral)?;
     let session = session_id()?;
     let first = range(25 * SECOND, 85 * SECOND)?;
-    let spec =
-        vsift_application::prepare_spec(&session, JobMode::Watched, Some(first), None, None)?;
+    let spec = vsift_application::prepare_spec(
+        &session,
+        JobMode::Watched,
+        Some(first),
+        None,
+        None,
+        vsift_domain::LanguageChoice::Unsaid,
+    )?;
     let job = spec.job_id.clone();
     drop(store.open_or_create(&spec, now()?)?);
     let view = store.job(&session, &job)?.ok_or("no view")?;
@@ -576,6 +639,7 @@ fn a_prepare_job_and_its_progress_record_read_back_strictly() -> TestResult {
             mode: JobMode::Watched,
             first: Some(first),
             terms: None,
+            language: vsift_domain::LanguageChoice::Unsaid,
         }
     );
     assert_eq!(view.record.planned_chunks, None);
@@ -701,7 +765,10 @@ fn checkpoints_read_back_and_damaged_ones_are_removed() -> TestResult {
         },
     );
     owner.store(&checkpoint)?;
-    assert_eq!(owner.load(1), CheckpointRead::Found(checkpoint.clone()));
+    assert_eq!(
+        owner.load(1),
+        CheckpointRead::Found(Box::new(checkpoint.clone()))
+    );
     assert_eq!(owner.load(0), CheckpointRead::Absent);
     let path = job_path(&fixture, &resolved.spec.job_id)
         .join("chunks")
@@ -995,7 +1062,14 @@ fn a_watch_claim_reads_back_strictly_and_older_reads_ignore_it() -> TestResult {
     let fixture = Fixture::new()?;
     let store = open_session(&fixture, StoredDurability::Ephemeral)?;
     let session = session_id()?;
-    let spec = vsift_application::prepare_spec(&session, JobMode::Watched, None, None, None)?;
+    let spec = vsift_application::prepare_spec(
+        &session,
+        JobMode::Watched,
+        None,
+        None,
+        None,
+        vsift_domain::LanguageChoice::Unsaid,
+    )?;
     let job = spec.job_id.clone();
     drop(store.open_or_create(&spec, now()?)?);
     let folder = fs::canonicalize(&fixture.path)?;

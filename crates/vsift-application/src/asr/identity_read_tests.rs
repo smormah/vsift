@@ -46,6 +46,7 @@ fn identity(model: &str) -> Built<RecognizerIdentity> {
         decoding: AsrDecodingProfile::CURRENT,
         threads: NonZeroU16::new(4).ok_or("zero")?,
         prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -68,7 +69,9 @@ impl ChunkCheckpoints for Checkpoints {
             .lock()
             .ok()
             .and_then(|stored| stored.get(&index).cloned())
-            .map_or(CheckpointRead::Absent, CheckpointRead::Found)
+            .map_or(CheckpointRead::Absent, |checkpoint| {
+                CheckpointRead::Found(Box::new(checkpoint))
+            })
     }
 
     fn store(&self, checkpoint: &ChunkCheckpoint) -> Result<(), CheckpointStoreError> {
@@ -90,6 +93,10 @@ impl ChunkCheckpoints for Checkpoints {
 struct Observed(AtomicUsize);
 
 impl RunObserver for Observed {
+    fn publishes_as_it_goes(&self) -> bool {
+        true
+    }
+
     fn chunk_finished(&self, run: &RunSoFar<'_>) {
         self.0.store(run.finished(), Ordering::SeqCst);
     }

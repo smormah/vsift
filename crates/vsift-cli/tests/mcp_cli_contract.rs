@@ -580,6 +580,7 @@ fn start_transcription_answers_while_its_runner_is_still_alive() -> TestResult {
         )?),
         None,
         None,
+        vsift_domain::LanguageChoice::Unsaid,
     )?;
     let (owner, created) = store.open_or_create(&ahead, now()?)?;
     assert!(created);

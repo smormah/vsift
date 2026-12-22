@@ -390,6 +390,7 @@ pub(crate) async fn retranscribe(
 ) -> Result<Response, CommandFailure> {
     // Refused before anything is read (ADR 0040 section 2).
     let terms = crate::terms::parse_terms(arguments.terms.as_deref())?;
+    let language = crate::language::parse_language(arguments.language.as_deref())?;
     let range = arguments
         .from
         .zip(arguments.to)
@@ -413,6 +414,7 @@ pub(crate) async fn retranscribe(
             share: vsift::RecognitionShare::Whole,
             seed: None,
             terms,
+            language,
         })
         .await?;
     let presented = retranscription(&outcome)?;

@@ -145,7 +145,7 @@
             "executable_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
             "model_profile": { "enum": ["base", "base_q5_1", "small", "small_q5_1"] },
             "model_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-            "decoding_profile": { "enum": ["r0-v1", "r0-v2"] }
+            "decoding_profile": { "enum": ["r0-v1", "r0-v2", "r0-v3"] }
           }
         }
       ]
@@ -182,6 +182,15 @@
     "repetition_suspected": {
       "description": "Since 0.4.0 (#678, added to v1 on 2026-12-05): true on a locally recognised segment that is one of three or more consecutive segments with the same words, or that loops on its own words. On noisy audio a recogniser that loops writes words that were never said, so listen to the segment (vsift audio) before quoting it. It is not a gap and the words are not changed. Decided when the transcript is read, never stored; absent on every other segment, and never present on a supplied cue.",
       "const": true
+    },
+    "language_suspected": {
+      "description": "Since the release after 0.4.1 (story Q23): true on a locally recognised segment that may be in the wrong language. The recogniser names a language for each half minute; this one was heard as another language than the recording's (and is then either in that language or recognised again in the recording's), or its words do not read as the language it was written in. Such words may be a translation, or invented, so listen to the segment (vsift audio) before quoting it. A recording that really changes language is marked too. It is not a gap and the words are not changed. Decided once, when the run judged the half minute, and stored with it; absent on every other segment, and never present on a supplied cue.",
+      "const": true
+    },
+    "language_heard": {
+      "description": "Since the release after 0.4.1 (story Q23): the language the recogniser first heard the segment's half minute as, by its code. Present exactly when language_suspected is. The text may be in another language: compare it with what you hear.",
+      "type": "string",
+      "pattern": "^[a-z]{2,3}$"
     },
     "prompt_flags": {
       "description": "Since the release after 0.4.1 (ADR 0040): on a locally recognised segment of a run prompted with the person's terms (the run's local_asr.prompt_terms), the reading rules that apply, in this order: holds_prompted_term when the segment's words hold one of the terms (words compared as search compares them, and a term matches consecutive words joined without spaces, so \"watch list\" holds \"watchlist\"), and prompt_echo when it has at least 2 words and at least 80 percent of them are words of the terms. The prompt helps the recogniser spell the terms and can also make it write a term nobody said, most of all over noise or silence, so listen to the segment (vsift audio) before quoting it. The text is not changed and nothing is hidden. Decided when the transcript is read, never stored; absent when no rule applies, so always absent on a segment of an unprompted run and on a supplied cue.",

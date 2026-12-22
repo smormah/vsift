@@ -19,6 +19,7 @@ mod help_text;
 mod human;
 mod job;
 mod json_input;
+mod language;
 mod live_line;
 mod mcp;
 mod ocr;
@@ -1129,6 +1130,10 @@ fn local_asr_remediation(error: &EngineError) -> Option<String> {
         EngineError::LocalAsrModelNotPinned => Some(UNPINNED_MODEL_REMEDIATION.to_owned()),
         EngineError::TermsNeedWhisper => Some(
             "Terms prompt only whisper.cpp, and this host recognises speech with its own recognizer, which takes no terms. Run the command without --terms."
+                .to_owned(),
+        ),
+        EngineError::LanguageNeedsWhisper => Some(
+            "Only whisper.cpp can be told a recording's language, and this host recognises speech with its own recognizer. Run the command without --language."
                 .to_owned(),
         ),
         EngineError::ModelNotReviewed => Some(MODEL_NOT_REVIEWED_REMEDIATION.to_owned()),

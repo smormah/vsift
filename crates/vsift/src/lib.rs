@@ -331,6 +331,11 @@ pub use vsift_domain::{
     CoverageBasis, MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_TERMS, MIN_PART_WORD_CHARS, SearchCoverage,
     SearchMatch, SearchMatchCounts, SearchQuery, SearchQueryRejection,
 };
+/// What a person says of a recording's language, and what a run made of a
+/// stretch's (story Q23).
+pub use vsift_domain::{
+    GivenLanguage, LanguageChoice, LanguageDoubt, LanguageReading, LanguageSource, SpokenLanguage,
+};
 /// The person's terms for the recogniser's prompt, and the flags a read
 /// computes from them (ADR 0040).
 pub use vsift_domain::{

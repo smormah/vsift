@@ -24,15 +24,15 @@ use vsift_application::{
 };
 use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
-    AsrProviderBuild, AsrRun, AsrRunParts, ChunkPlan, ConfidenceOrigin, MediaTime, PlannedChunk,
-    PromptTerms, ProviderOutputError, ProviderTokenKind, SessionId, Sha256Hex, SourceId,
-    SourceSegmentId, TimeRange, TranscriptRejection, merge_chunks, plan_chunks,
-    validate_chunk_output,
+    AsrProviderBuild, AsrRun, AsrRunParts, ChunkPlan, ConfidenceOrigin, DetectionProbability,
+    LanguageChoice, MediaTime, PlannedChunk, PromptTerms, ProviderOutputError, ProviderTokenKind,
+    SessionId, Sha256Hex, SourceId, SourceSegmentId, SpokenLanguage, TimeRange,
+    TranscriptRejection, merge_chunks, plan_chunks, validate_chunk_output,
 };
 use vsift_infrastructure::{
     HostIsolation, SECOND_DECODING_ARGUMENTS, TrustedExecutable, WHISPER_PROMPT_FLAG, WhisperCli,
     WhisperDecoding, WhisperOutputError, WhisperOutputLimits, decode_transcript_record,
-    encode_speech_wav, encode_transcript_record, parse_whisper_full_json,
+    encode_speech_wav, encode_transcript_record, parse_language_detection, parse_whisper_full_json,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -490,5 +490,114 @@ fn the_persons_terms_are_one_prompt_argument_on_both_decodings() -> TestResult {
         argv_of(&prompted.with_prompt_terms(None), WhisperDecoding::First),
         first
     );
+    Ok(())
+}
+
+/// A chunk decoded again in the run's language (story Q23) differs from its
+/// first decoding in the value after `-l` alone, and the probe that asks how
+/// sure whisper.cpp was is a closed list too: no output file, no transcript,
+/// and no `-np`, which would silence the line that is read.
+#[test]
+fn a_named_language_changes_one_argument_and_the_probe_is_a_closed_list() -> TestResult {
+    let model = env::temp_dir().join(format!("vsift-whisper-language-{}.bin", std::process::id()));
+    fs::write(&model, b"model")?;
+    let cli = WhisperCli::new(
+        TrustedExecutable::explicit(env::current_exe()?)?,
+        &model,
+        NonZeroU16::new(4).ok_or("zero")?,
+        HostIsolation::ProcessOnly,
+    );
+    let canonical_model = fs::canonicalize(&model)?;
+    fs::remove_file(&model)?;
+    let cli = cli?.with_prompt_terms(Some(PromptTerms::parse_list("SQL")?));
+    let work = Path::new("/work");
+    let (wav, base) = (work.join("chunk-00001.wav"), work.join("chunk-00001"));
+    let turkish = SpokenLanguage::parse("tr").ok_or("no such language")?;
+    for decoding in [WhisperDecoding::First, WhisperDecoding::AfterALoop] {
+        let found = cli.argv(decoding, &wav, &base);
+        let named = cli.argv_in(Some(turkish), decoding, &wav, &base);
+        assert_eq!(found.len(), named.len());
+        let changed: Vec<usize> = (0..found.len())
+            .filter(|index| found[*index] != named[*index])
+            .collect();
+        assert_eq!(changed.len(), 1);
+        assert_eq!(found[changed[0] - 1], "-l");
+        assert_eq!(found[changed[0]], "auto");
+        assert_eq!(named[changed[0]], "tr");
+        // The language a person gave changes no argument by itself: a chunk is
+        // heard first.
+        assert_eq!(
+            cli.clone()
+                .with_given_language(LanguageChoice::Given(turkish).over(None))
+                .argv(decoding, &wav, &base),
+            found
+        );
+    }
+    let probe: Vec<String> = cli
+        .argv_for_detection(&wav)
+        .into_iter()
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        probe,
+        [
+            "-m",
+            &canonical_model.to_string_lossy(),
+            "-f",
+            &wav.to_string_lossy(),
+            "-dl",
+            "-t",
+            "4",
+            "-p",
+            "1",
+            "-ng",
+        ]
+    );
+    Ok(())
+}
+
+/// Only the one pinned line is read from whisper.cpp's stderr, and anything
+/// that departs from it says nothing.
+#[test]
+fn the_probability_is_read_from_exactly_one_pinned_line() -> TestResult {
+    let turkish = SpokenLanguage::parse("tr").ok_or("no such language")?;
+    let line = "whisper_full_with_state: auto-detected language: tr (p = 0.539012)";
+    let noise =
+        "whisper_init_from_file_with_params_no_state: loading model from '/home/someone/model.bin'";
+    let read = |stderr: &str| {
+        parse_language_detection(stderr.as_bytes(), turkish).map(DetectionProbability::millionths)
+    };
+    assert_eq!(read(&format!("{noise}\n{line}\nmore\n")), Some(539_012));
+    assert_eq!(read(&format!("{noise}\r\n{line}\r\n")), Some(539_012));
+    assert_eq!(read(line), Some(539_012));
+    assert_eq!(read(&line.replace("0.539012", "1.000000")), Some(1_000_000));
+    assert_eq!(read(&line.replace("0.539012", "0.000000")), Some(0));
+
+    for (label, stderr) in [
+        ("nothing", String::new()),
+        ("no such line", noise.to_owned()),
+        ("twice", format!("{line}\n{line}\n")),
+        (
+            "a second one that cannot be read",
+            format!("{line}\nwhisper_full_with_state: auto-detected language: ?\n"),
+        ),
+        ("another language", line.replace(": tr", ": az")),
+        ("no language of the table", line.replace(": tr", ": xx")),
+        ("above one", line.replace("0.539012", "1.000001")),
+        ("negative", line.replace("0.539012", "-0.539012")),
+        ("not a number", line.replace("0.539012", "nan")),
+        ("infinite", line.replace("0.539012", "inf")),
+        ("an exponent", line.replace("0.539012", "5.39e-01")),
+        ("fewer decimals", line.replace("0.539012", "0.53901")),
+        ("a decimal comma", line.replace("0.539012", "0,539012")),
+        ("cut short", line.trim_end_matches(')').to_owned()),
+        ("more after it", format!("{line} ")),
+        ("not at the start of a line", format!("x{line}")),
+    ] {
+        assert_eq!(read(&stderr), None, "{label}");
+    }
+    let mut not_text = line.as_bytes().to_vec();
+    not_text.push(0xff);
+    assert_eq!(parse_language_detection(&not_text, turkish), None);
     Ok(())
 }

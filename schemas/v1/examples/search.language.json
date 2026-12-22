@@ -1,0 +1,145 @@
+{
+  "command": "search",
+  "coverage": {
+    "gaps": [],
+    "reasons": [
+      "language_suspected"
+    ],
+    "truncated": false
+  },
+  "data": {
+    "hits": [
+      {
+        "match": "phrase",
+        "segment_id": "tsg_00000000000000000000000000000002"
+      }
+    ],
+    "items": [
+      {
+        "alignment": {
+          "chunk_audio_end_us": 55000000,
+          "chunk_audio_start_us": 25000000,
+          "chunk_index": 1,
+          "decoding_profile": "r0-v3",
+          "end_trimmed": false,
+          "executable_sha256": "95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d",
+          "model_profile": "base",
+          "model_sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+          "origin": "local_asr",
+          "provider": "whisper_cpp",
+          "provider_end_us": 11000000,
+          "provider_start_us": 7000000
+        },
+        "confidence": {
+          "origin": "unavailable",
+          "value_basis_points": null
+        },
+        "cue": null,
+        "display_text": "Then we check the totals together.",
+        "end_us": 36000000,
+        "language": null,
+        "language_heard": "tr",
+        "language_suspected": true,
+        "markup": "none",
+        "original_text": null,
+        "revision_id": "trv_6c2f0e4d8a1b3c5e7f9061728394a5b6",
+        "segment_id": "tsg_00000000000000000000000000000002",
+        "source_id": "src_sha256_4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796",
+        "source_segment_id": "sgm_039fe11d21abcca660ea6d515b22c297",
+        "speaker": null,
+        "start_us": 32000000,
+        "text": "Then we check the totals together."
+      }
+    ],
+    "next_cursor": null,
+    "query": {
+      "terms": [
+        "totals"
+      ]
+    },
+    "range": null,
+    "revision": {
+      "alignment": {
+        "origin": "local_asr"
+      },
+      "carried_segment_count": 0,
+      "language": null,
+      "local_asr": {
+        "audio_stream": 1,
+        "chunk_count": 5,
+        "covered_range": {
+          "from_us": 0,
+          "to_us": 110000000
+        },
+        "decoding_profile": "r0-v3",
+        "executable_sha256": "95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d",
+        "language_decoded_again_chunks": 1,
+        "model_profile": "base",
+        "model_sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+        "no_audio_chunks": 0,
+        "overlap_us": 5000000,
+        "provider": "whisper_cpp",
+        "silent_chunks": 0,
+        "threads": 4,
+        "transcribed_chunks": 5,
+        "window_us": 30000000
+      },
+      "replaced_range": null,
+      "revision": 1,
+      "revision_id": "trv_6c2f0e4d8a1b3c5e7f9061728394a5b6",
+      "segment_count": 5,
+      "sidecar": null,
+      "source_id": "src_sha256_4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796",
+      "source_segments": [
+        {
+          "end_us": 110000000,
+          "index": 0,
+          "source_segment_id": "sgm_039fe11d21abcca660ea6d515b22c297",
+          "start_us": 0,
+          "state": "closed"
+        }
+      ],
+      "supersedes": null,
+      "warnings": []
+    },
+    "session_id": "ses_0123456789abcdef0123456789abcdef",
+    "transcript_coverage": {
+      "basis": "local_asr",
+      "language_suspected_ranges": [
+        {
+          "from_us": 32000000,
+          "to_us": 36000000
+        },
+        {
+          "from_us": 85000000,
+          "to_us": 88000000
+        }
+      ],
+      "no_speech_ranges": [],
+      "ranges_truncated": false,
+      "scope": "transcript_text",
+      "searched_range": {
+        "from_us": 0,
+        "to_us": 110000000
+      },
+      "transcribed_ranges": [
+        {
+          "from_us": 0,
+          "to_us": 110000000
+        }
+      ],
+      "untranscribed_ranges": []
+    }
+  },
+  "error": null,
+  "lifecycle": {
+    "expires_at": "2026-09-25T00:00:00Z",
+    "mode": "ephemeral"
+  },
+  "operation_id": null,
+  "schema_version": "1",
+  "status": "partial",
+  "warnings": [
+    "Part of this range may not be in the language that was spoken (transcript_coverage.language_suspected_ranges; each such segment has language_suspected: true, and language_heard names the language it was first heard as): the recogniser heard it as another language than the rest of the recording, or its words do not read as the language it was written in. They may be a translation of what was said, or invented. They are shown and can be found as usual; listen to that stretch (vsift audio with --from and --to) before quoting them. If the whole recording is in one language, vsift transcript retranscribe with --language and its code tells the recogniser so."
+  ]
+}

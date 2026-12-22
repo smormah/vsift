@@ -169,6 +169,7 @@ pub(crate) async fn start(
 ) -> Result<Response, CommandFailure> {
     // Refused before anything is read (ADR 0040 section 2).
     let terms = crate::terms::parse_terms(arguments.terms.as_deref())?;
+    let language = crate::language::parse_language(arguments.language.as_deref())?;
     let plan = engine.job_start(&JobStartRequest {
         session: arguments.session.clone(),
         mode: arguments.mode.map(Into::into),
@@ -177,6 +178,7 @@ pub(crate) async fn start(
             to_micros: first.to_us,
         }),
         terms,
+        language,
     })?;
     if !plan.start().needs_runner() {
         return started(&plan, plan.status(), JobRunner::None);

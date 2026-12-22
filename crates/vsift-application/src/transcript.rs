@@ -468,8 +468,25 @@ pub(crate) fn derived_identity(prefix: &str, domain: &str, parts: &[&str]) -> St
 /// section 4): `terms=` and the SHA-256 of the prompt the recogniser is given.
 /// Keys of runs without terms add nothing, so they keep the values they had
 /// before terms existed.
-pub(crate) fn prompt_terms_line(terms: &PromptTerms) -> String {
+fn prompt_terms_line(terms: &PromptTerms) -> String {
     format!("terms={}", sha256_hex(terms.prompt().as_bytes()))
+}
+
+/// The lines a key or identity adds for what a person gave for a run: the
+/// terms' ([`prompt_terms_line`]), then `language=` and the code they named
+/// (story Q23). Each is there only when it was given, and
+/// names itself, so a run with neither keeps its keys and no two differ
+/// silently.
+pub(crate) fn person_lines(
+    terms: Option<&PromptTerms>,
+    language: Option<&'static str>,
+) -> Vec<String> {
+    let language = language.map(|code| format!("language={code}"));
+    terms
+        .map(prompt_terms_line)
+        .into_iter()
+        .chain(language)
+        .collect()
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {

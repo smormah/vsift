@@ -343,6 +343,14 @@ one word said over and over in one piece), and on a noisy recording that usually
 text, and a transcript file you have is the sure remedy. Transcribing the stretch again may loop the same way
 ([limits](limits.md), [L-276](../planning/known-limits.md#l-276)).
 
+**`search` or `transcript get` is `partial` with nothing missing, and segments say `May not be in the language spoken` (the release
+after 0.4.1 and later).** Nothing is missing: the recogniser heard that half minute as another language than the rest of the
+recording, or its words do not read as the language they are written in. They may be a translation, or invented. In `--json` the
+envelope's `reasons` holds `language_suspected` while `gaps` stays empty. Listen to the stretch before you quote it
+(`vsift audio <session> --from <from_us> --to <to_us>`). If the whole recording is in one language, transcribe it again and name
+it: `vsift transcript retranscribe <session> --language en`. If the stretch really is in another language, name that language for
+that stretch, with `--from`, `--to` and `--language` ([limits](limits.md), [L-188](../planning/known-limits.md#l-188)).
+
 ## `SOURCE_FETCH_FAILED`: a video link could not be fetched
 
 From 0.3.0, `vsift ingest --url <link>` fetches one video from a direct `https://` link to the file (MP4, MOV,

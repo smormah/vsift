@@ -480,6 +480,14 @@ on the revision, `prompt_flags` on the segment that holds a term (`holds_prompte
 one that reads like the list (`holds_prompted_term`, `prompt_echo`), the fixed warning, and the
 status `complete`. `prompt_terms_contract` makes them and also holds the brief views, the stream, a
 read with no flagged segment (no warning) and the same words recognised without terms (unchanged).
+`transcript-get.language.json` and `search.language.json` (the release after 0.4.1, story Q23) read a 110 s stand-in
+local recognition in five chunks, two of them heard as Turkish: one whose text was recognised again in
+English and one kept in Turkish. `status` is `partial` with the reason `language_suspected`
+(`truncated` false, no gaps), `transcript_coverage.language_suspected_ranges` says where, the
+segments of both chunks have `language_suspected: true` and `language_heard: "tr"`, and
+`local_asr.language_decoded_again_chunks` is 1. `language_contract` makes them and also holds the
+brief views, the stream, a read clear of both (complete), a run given its language
+(`given_language`, `language_source`) and a run with no doubt (unchanged).
 `candidates.omit-periodic.json` and `candidates.omit-periodic.brief.json` (0.2.2, #367) are the
 F02 page of `candidates.json` asked for with `--omit periodic`: the same candidates without the
 one whose only reason is `periodic_coverage`, and `data.omitted` saying so (`count` 1); every other

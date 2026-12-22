@@ -123,6 +123,7 @@ fn identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
         prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -308,6 +309,7 @@ async fn an_assistant_reads_the_transcript_before_the_video_is_indexed() -> Test
         mode: Some(JobMode::Watched),
         first: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     })?;
     let job = plan.job_id().clone();
     let running = {

@@ -58,10 +58,10 @@ use std::{
 
 use crate::{Clock, SessionStorageError};
 use vsift_domain::{
-    CandidateReason, EvidenceId, FailureCode, JobId, MAX_VISUAL_INDEX_DURATION_MICROS, MediaTime,
-    OutputNameError, SessionId, SourceId, TimeRange, TranscriptRevisionId, VisualCandidateId,
-    VisualIndexId, WatchOutputNames, frame_file_name, frames_that_fit, settled_screens,
-    spread_evenly,
+    CandidateReason, EvidenceId, FailureCode, JobId, LanguageDoubt,
+    MAX_VISUAL_INDEX_DURATION_MICROS, MediaTime, OutputNameError, SessionId, SourceId, TimeRange,
+    TranscriptRevisionId, VisualCandidateId, VisualIndexId, WatchOutputNames, frame_file_name,
+    frames_that_fit, settled_screens, spread_evenly,
 };
 
 mod follow;
@@ -114,6 +114,8 @@ pub struct TranscriptLine {
     pub repetition: Repetition,
     /// Whether the segment may come from the person's terms prompt (ADR 0040).
     pub terms_prompt: TermsPrompt,
+    /// Whether the segment may be in the wrong language (story Q23).
+    pub language: Option<LanguageDoubt>,
 }
 
 /// Whether a transcript line is one the recogniser may have invented by
@@ -616,6 +618,8 @@ pub enum TranscriptEntry {
         repetition: Repetition,
         /// Whether the line may come from the terms prompt (ADR 0040).
         terms_prompt: TermsPrompt,
+        /// Whether the line may be in the wrong language (story Q23).
+        language: Option<LanguageDoubt>,
     },
     /// A range that was not transcribed, and why, in plain words.
     Gap {
@@ -1354,6 +1358,7 @@ impl<S: WatchSteps> WatchRun<'_, S> {
                         text: line.text.clone(),
                         repetition: line.repetition,
                         terms_prompt: line.terms_prompt,
+                        language: line.language,
                     })
                     .collect(),
                 published_until: following.published_until,
@@ -1507,6 +1512,7 @@ impl<S: WatchSteps> WatchRun<'_, S> {
                 text: line.text,
                 repetition: line.repetition,
                 terms_prompt: line.terms_prompt,
+                language: line.language,
             })
             .chain(
                 transcript

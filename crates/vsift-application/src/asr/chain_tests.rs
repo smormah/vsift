@@ -177,6 +177,7 @@ fn identity() -> Built<RecognizerIdentity> {
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::new(4).ok_or("zero")?,
         prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -554,6 +555,10 @@ struct Watched {
 struct CutRecorder(Mutex<Vec<Result<(AsrTranscription, MediaTime), super::AsrFailure>>>);
 
 impl RunObserver for CutRecorder {
+    fn publishes_as_it_goes(&self) -> bool {
+        true
+    }
+
     fn chunk_finished(&self, run: &RunSoFar<'_>) {
         if run.next().is_some()
             && let Ok(mut cuts) = self.0.lock()

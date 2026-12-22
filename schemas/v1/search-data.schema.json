@@ -163,6 +163,11 @@
           "allOf": [{ "$ref": "#/$defs/ranges" }],
           "minItems": 1
         },
+        "language_suspected_ranges": {
+          "description": "Since the release after 0.4.1 (story Q23): parts of the range whose words may be in the wrong language, one for each unbroken run of segments with language_suspected: true, merged, clipped to the range and cut at 100 like the other lists. Not a gap: the parts are transcribed and their words are read and found. The answer is partial, with the envelope reason language_suspected. Absent when there is no such part, and never present for a supplied transcript.",
+          "allOf": [{ "$ref": "#/$defs/ranges" }],
+          "minItems": 1
+        },
         "pending_covered_by": {
           "description": "Since 0.3.0 (ADR 0033): the earlier, sealed revision (the one the open revision supersedes) that still holds text over part of the pending ranges, and those parts; read them with --revision. Absent when there is none.",
           "type": "object",

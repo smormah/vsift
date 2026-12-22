@@ -20,12 +20,13 @@ use vsift_application::{
 };
 use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
-    AsrProviderBuild, AsrRun, AsrRunParts, ChunkPlan, ChunkTime, CueText, DurabilityRequirement,
+    AsrProviderBuild, AsrRun, AsrRunParts, ChunkLanguage, ChunkPlan, ChunkTime, CueText,
+    DetectionProbability, DurabilityRequirement, GivenLanguage, LanguageReading, LanguageSource,
     LanguageTag, MediaTime, OperationId, PromptTerms, ProviderChunkOutput, ProviderSegment,
     ProviderToken, ProviderTokenKind, SessionArtifactKind, SessionId, Sha256Hex, SourceId,
-    SourceSegment, StorageGeneration, TimeRange, TranscriptOffset, TranscriptRevision,
-    TranscriptRevisionId, TranscriptWarningKind, TranscriptWarnings, merge_chunks, plan_chunks,
-    validate_chunk_output,
+    SourceSegment, SpokenLanguage, StorageGeneration, TimeRange, TranscriptOffset,
+    TranscriptProvenance, TranscriptRevision, TranscriptRevisionId, TranscriptWarningKind,
+    TranscriptWarnings, merge_chunks, plan_chunks, validate_chunk_output,
 };
 use vsift_infrastructure::{
     BundleSourcePolicy, FilesystemSessionStore, SourceError, SourceSnapshot, WhisperOutputLimits,
@@ -314,7 +315,11 @@ fn each_decoding_profile_round_trips_and_an_unknown_one_is_damage() -> TestResul
     let session = SessionId::parse(EXAMPLE_SESSION)?;
     let source_id = SourceId::parse(F01_SPEECH_SOURCE)?;
     let source = whole_file_source_segment(&source_id, MediaTime::from_micros(30 * SECOND))?;
-    for decoding in [AsrDecodingProfile::R0V1, AsrDecodingProfile::R0V2] {
+    for decoding in [
+        AsrDecodingProfile::R0V1,
+        AsrDecodingProfile::R0V2,
+        AsrDecodingProfile::R0V3,
+    ] {
         let planned = plan_chunks(source.id(), source.range(), ChunkPlan::R0)?;
         let run = AsrRun::new(AsrRunParts {
             provider: AsrProviderBuild::new(
@@ -362,11 +367,108 @@ fn each_decoding_profile_round_trips_and_an_unknown_one_is_damage() -> TestResul
         assert_eq!(decode_transcript_record(&encoded)?, revision);
 
         let mut unknown = value.clone();
-        unknown["run"]["decoding_profile"] = serde_json::Value::from("r0-v3");
+        unknown["run"]["decoding_profile"] = serde_json::Value::from("r0-v4");
         assert_eq!(
             decode_transcript_record(&serde_json::to_vec(&unknown)?),
             Err(SessionStorageError::IntegrityFailure)
         );
+    }
+    Ok(())
+}
+
+/// Story Q23: a run stores the language it was given and what it made of each
+/// chunk's, conforms to the published record schema and decodes to the same
+/// revision; a run with neither writes neither member. Anything no run writes
+/// is damage.
+#[test]
+fn languages_round_trip_and_ones_no_run_wrote_are_damage() -> TestResult {
+    let session = SessionId::parse(EXAMPLE_SESSION)?;
+    let source_id = SourceId::parse(F01_SPEECH_SOURCE)?;
+    let source = whole_file_source_segment(&source_id, MediaTime::from_micros(6 * SECOND))?;
+    let plain = heard(&source, source.range(), recorded_f01()?)?;
+    let revision_of = |transcription: AsrTranscription| -> Built<TranscriptRevision> {
+        Ok(build_asr_revision(AsrRevisionRequest {
+            session_id: &session,
+            source_id: &source_id,
+            source_segment: &source,
+            number: NonZeroU32::MIN,
+            transcription,
+            splice: None,
+        })?)
+    };
+    let judged = |language: Option<ChunkLanguage>, given: Option<GivenLanguage>| {
+        let mut transcription = plain.clone();
+        let run = &plain.run;
+        transcription.run = AsrRun::new(AsrRunParts {
+            provider: run.provider().clone(),
+            model: run.model().clone(),
+            decoding: AsrDecodingProfile::R0V3,
+            plan: run.plan(),
+            threads: run.threads(),
+            audio_stream: run.audio_stream(),
+            chunks: run
+                .chunks()
+                .iter()
+                .map(|record| record.clone().with_language(language))
+                .collect(),
+        })?
+        .with_given_language(given);
+        revision_of(transcription)
+    };
+    let without: serde_json::Value =
+        serde_json::from_slice(&encode_transcript_record(&judged(None, None)?)?)?;
+    assert!(without["run"].get("given_language").is_none());
+    assert!(without["run"]["chunks"][0].get("language").is_none());
+
+    let turkish = SpokenLanguage::parse("tr").ok_or("no such language")?;
+    let revision = judged(
+        Some(ChunkLanguage::new(
+            SpokenLanguage::ENGLISH,
+            turkish,
+            DetectionProbability::from_millionths(539_012),
+            LanguageReading::Suspected,
+        )),
+        Some(GivenLanguage {
+            language: SpokenLanguage::ENGLISH,
+            source: LanguageSource::Inherited,
+        }),
+    )?;
+    let encoded = encode_transcript_record(&revision)?;
+    let value: serde_json::Value = serde_json::from_slice(&encoded)?;
+    assert_eq!(
+        value["run"]["given_language"],
+        serde_json::json!({"language": "en", "source": "inherited"})
+    );
+    assert_eq!(
+        value["run"]["chunks"][0]["language"],
+        serde_json::json!({
+            "written": "en",
+            "heard": "tr",
+            "probability_millionths": 539_012,
+            "suspected": true
+        })
+    );
+    assert!(conforms_to_record_schema(&value)?);
+    assert_eq!(decode_transcript_record(&encoded)?, revision);
+
+    for (pointer, damaged) in [
+        ("/run/given_language/language", serde_json::json!("auto")),
+        ("/run/given_language/source", serde_json::json!("heard")),
+        ("/run/chunks/0/language/written", serde_json::json!("EN")),
+        ("/run/chunks/0/language/heard", serde_json::json!("")),
+        (
+            "/run/chunks/0/language/probability_millionths",
+            serde_json::json!(1_000_001),
+        ),
+    ] {
+        let mut changed = value.clone();
+        *changed.pointer_mut(pointer).ok_or("no such member")? = damaged;
+        assert_eq!(
+            decode_transcript_record(&serde_json::to_vec(&changed)?),
+            Err(SessionStorageError::IntegrityFailure),
+            "{pointer}"
+        );
+        assert!(!conforms_to_record_schema(&changed)?, "{pointer}");
     }
     Ok(())
 }
@@ -699,6 +801,11 @@ fn what_an_earlier_revision_left_untranscribed_is_recorded_and_checked_on_readin
 /// 3.0 s, and between them one rejected for a reversed range at 1.0 s, whose words
 /// may lie from there to 3.0 s.
 fn revision_with_words_that_no_segment_holds() -> Built<TranscriptRevision> {
+    unplaced_words_decoded_as(AsrDecodingProfile::R0V1)
+}
+
+/// [`revision_with_words_that_no_segment_holds`] under `decoding`.
+fn unplaced_words_decoded_as(decoding: AsrDecodingProfile) -> Built<TranscriptRevision> {
     let session = SessionId::parse(EXAMPLE_SESSION)?;
     let source_id = SourceId::parse(F01_SPEECH_SOURCE)?;
     let source = whole_file_source_segment(&source_id, MediaTime::from_micros(6 * SECOND))?;
@@ -718,16 +825,48 @@ fn revision_with_words_that_no_segment_holds() -> Built<TranscriptRevision> {
             word(3_000, 3_500, "and the queue is empty")?,
         ],
     };
+    let mut transcription = heard(&source, source.range(), output)?;
+    transcription.run = AsrRun::new(AsrRunParts {
+        provider: transcription.run.provider().clone(),
+        model: transcription.run.model().clone(),
+        decoding,
+        plan: transcription.run.plan(),
+        threads: transcription.run.threads(),
+        audio_stream: transcription.run.audio_stream(),
+        chunks: transcription.run.chunks().to_vec(),
+    })?;
     let revision = build_asr_revision(AsrRevisionRequest {
         session_id: &session,
         source_id: &source_id,
         source_segment: &source,
         number: NonZeroU32::MIN,
-        transcription: heard(&source, source.range(), output)?,
+        transcription,
         splice: None,
     })?;
     assert_eq!(revision.unplaced(), [range(SECOND, 3 * SECOND)?]);
     Ok(revision)
+}
+
+/// Story Q23: a record of decoding profile `r0-v2`, the one before languages
+/// were decided, reads back with the identity and segments it had, says
+/// nothing of a language, and is written again byte for byte.
+#[test]
+fn a_record_of_the_previous_decoding_profile_reads_back_unchanged() -> TestResult {
+    let committed = fs::read(repository(
+        "crates/vsift-infrastructure/tests/data/transcript_records/F01-decoding-r0-v2.json",
+    ))?;
+    let revision = decode_transcript_record(&committed)?;
+    assert_eq!(
+        revision,
+        unplaced_words_decoded_as(AsrDecodingProfile::R0V2)?
+    );
+    assert_eq!(encode_transcript_record(&revision)?, committed);
+    let TranscriptProvenance::LocalAsr(run) = revision.provenance() else {
+        return Err("not a run".into());
+    };
+    assert_eq!(run.given_language(), None);
+    assert!(run.chunks().iter().all(|chunk| chunk.language().is_none()));
+    Ok(())
 }
 
 /// #359: a revision whose run wrote words that no segment holds records where

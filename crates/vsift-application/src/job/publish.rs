@@ -335,6 +335,10 @@ impl<'a, S: RevisionStore> Publisher<'a, S> {
 }
 
 impl<S: RevisionStore> RunObserver for Publisher<'_, S> {
+    fn publishes_as_it_goes(&self) -> bool {
+        matches!(self.publication, Publication::AsItGoes { .. })
+    }
+
     fn chunk_finished(&self, run: &RunSoFar<'_>) {
         // The last chunk is published by the seal.
         if run.next().is_none() {

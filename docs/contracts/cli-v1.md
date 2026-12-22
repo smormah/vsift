@@ -647,8 +647,9 @@ it reads should ask for a smaller page (`--limit`).
 
 - **The status says it too.** The result is `partial`, and still exits 0, exactly when
   `untranscribed_ranges` is not empty or, since `0.4.0` (amended 2026-12-05, #678),
-  `repetition_suspected_ranges` is present ("A stretch of suspected repetition", below; a
-  client reads the envelope's `reasons`, not its `gaps`, to know which). A wordless
+  `repetition_suspected_ranges` is present ("A stretch of suspected repetition", below), or,
+  since the release after `0.4.1`, `language_suspected_ranges` is ("A stretch whose language is
+  in doubt", below; a client reads the envelope's `reasons`, not its `gaps`, to know which). A wordless
   stretch alone does not make it `partial` ("A wordless stretch", below). For a gap the
   envelope `coverage` holds
   `truncated: true`, the gaps as `"<from_us>-<to_us>"` (merged, clipped to the request
@@ -764,6 +765,40 @@ it reads should ask for a smaller page (`--limit`).
   test's layout, `the_list_of_loops_is_cut_at_one_hundred`), and the warning 362; a flagged
   segment adds 28. They add to the worst case above, which is still far under the result
   budget.
+
+- **A stretch whose language is in doubt (the release after `0.4.1`, story Q23,
+  [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-22).** The
+  recogniser names a language for each 30-second chunk, and a wrong guess makes it write speech
+  as another language's words. A **locally recognised** segment is flagged when its chunk was
+  heard as another language than the run's (kept as it was, or recognised again), or when its
+  chunk's words do not read as the language they are written in. The run decides this once per
+  chunk and stores it, so every read says the same. **No flag means "checked" only for text
+  recognised with decoding profile `r0-v3` or later** (`alignment.decoding_profile` on each
+  segment, `local_asr.decoding_profile` on the revision). Text of an earlier profile, and a
+  supplied transcript (`alignment.origin` `imported`), was never checked and is never flagged. As for suspected
+  repetition nothing is removed or changed and it is not a gap. What a reader is given:
+  `transcript_coverage.language_suspected_ranges` (one range for each unbroken run of flagged
+  segments, clipped to the range and cut at 100; absent when there is none);
+  `language_suspected: true`, and `language_heard` (the code of the language its chunk was first
+  heard as; the text may be in another), on each flagged segment record, in both views, as `--json` items,
+  as `--events jsonl` evidence records and in a `bundle search` hit (both absent on every other
+  segment); the status `partial` with the envelope reason `language_suspected`, after any other;
+  and one fixed warning, which names no language: `Part of this range may not be in the language that was spoken
+  (transcript_coverage.language_suspected_ranges; each such segment has language_suspected:
+  true, and language_heard names the language it was first heard as): the recogniser heard it
+  as another language than the rest of the recording, or its words do not read as the language
+  it was written in. They may be a translation of what was said, or invented. They are
+  shown and can be found as usual; listen to that stretch (vsift audio with --from and --to)
+  before quoting them. If the whole recording is in one language, vsift transcript
+  retranscribe with --language and its code tells the recogniser so.`
+  The flag means "listen before quoting", not "this is false": a recording that really changes
+  language is flagged where it does. **While a transcript is still being made** (`pending_ranges`),
+  text of the first four chunks can be shown before its language is judged, so a segment read
+  early can gain the flag later; it never loses one, and `--since` does not repeat a segment for
+  it ([L-316](../planning/known-limits.md#l-316)). What the flag cannot see is
+  [L-312](../planning/known-limits.md#l-312). Examples:
+  [`transcript-get.language.json`](../../schemas/v1/examples/transcript-get.language.json) and
+  [`search.language.json`](../../schemas/v1/examples/search.language.json).
 
 **Display text (`display_text`, added to v1 on 2026-09-29).** `text` and
 `original_text` are the payload: they keep every character as written, including
@@ -1151,7 +1186,7 @@ holds `session_id`, `requested_range` (null for the whole video), the new `revis
 `recognised_segment_count`, `untranscribed_ranges` (since `0.2.1`, only when part of the range has no
 transcript: see the unusable chunk above) and, since P10 PR 2, `job` (below). A local-ASR revision summary has `alignment.origin`
 `local_asr`, `sidecar: null`, `local_asr` (provider and model by SHA-256, the pinned
-profile, decoding profile (`r0-v2` for every run since `0.4.1`; `r0-v1` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
+profile, decoding profile (`r0-v3` for every run since the release after `0.4.1`; `r0-v1` or `r0-v2` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
 chunk counts: `transcribed_chunks`, `silent_chunks`, `no_audio_chunks` and, only when not zero,
 `unusable_chunks`, and, only when there is any, `unplaced_ranges`), `supersedes`, `replaced_range` and `carried_segment_count`. A local-ASR
 segment has `alignment` with its chunk, the chunk's decoded audio range, the provider's
@@ -1170,10 +1205,12 @@ answer stands, flagged. A loop becomes a gap or stays flagged, never unflagged t
 `provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. The
 list also holds the time of other words the first answer had where a kept second answer has none (ADR 0017, note of
 2026-12-22). The candidate `0.4.1-rc.1` counted that time as transcribed, under the same profile
-([L-310](../planning/known-limits.md#l-310)). Every run since `0.4.1` records `r0-v2`; a revision an earlier
-release recorded keeps `r0-v1`, read or carried, so one revision may hold segments of both, each naming its own. The value
+([L-310](../planning/known-limits.md#l-310)). **`r0-v3` (the release after `0.4.1`, story Q23)** decodes every chunk as
+`r0-v2` does, and decodes a chunk that was heard as another language than the run's once more in the run's ("The recording's
+language", below). `0.4.1` records `r0-v2` and every later run `r0-v3`; a revision an earlier release recorded keeps its
+own, read or carried, so one revision may hold segments of several, each naming its own. The value
 list grew within v1 (as the chunk outcome `unusable` did in `0.2.1`): a consumer that refuses unknown values must accept
-`r0-v2`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`;
+`r0-v2` and `r0-v3`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged, and `0.4.1` one holding an `r0-v3` revision (`INTEGRITY_FAILURE`;
 [L-044](../planning/known-limits.md#l-044)).
 
 **A trimmed end** (`end_trimmed` true, counted as the warning `provider_end_trimmed`) means
@@ -1338,6 +1375,46 @@ it. It fails for good only when one chunk failed three times with the same code,
 recogniser's answers were unusable for most chunks, which a resume could only repeat; the same
 command then starts it again from nothing.
 
+### The recording's language (`--language`, the release after 0.4.1, story Q23)
+
+```console
+vsift transcript retranscribe ses_0123456789abcdef --language en --json
+vsift transcript retranscribe ses_0123456789abcdef --from 900000000 --to 930000000 --language ru --json
+vsift job start ses_0123456789abcdef --language en --json
+```
+
+**One language per run ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of
+2026-12-22).** The recogniser names a language for each 30-second chunk by itself. A run then takes one
+language for the whole: the one a person gave, or else the one most of its chunks were heard as (at least
+three chunks of ten words or more, and more than half of those). A chunk of ten words or more that was
+heard as another language is recognised once more in the run's: always when a person gave the language,
+and otherwise only when the recogniser was unsure of its own guess (a probability below 0.70), so that a stretch really spoken in another language mostly stays in it. Such speech
+can be heard unsurely too, and is then written in the run's language ([L-314](../planning/known-limits.md#l-314)): the flag
+and `language_heard` say where. The new answer is kept unless it loops or is
+unusable; time that only the first answer had words for is listed in `local_asr.unplaced_ranges`. Where a
+chunk's language stays in doubt, its segments are flagged ("A stretch whose language is in doubt",
+above). Without `--language`, nothing is recognised again in a run of three chunks or fewer (up to 80 s), or
+while no language has a majority.
+
+**`--language <CODE>`** is an option of `job start` and `transcript retranscribe`: one of whisper.cpp's
+language codes in lower case (mostly the two letters of ISO 639-1), or `auto`. Give it when the recording,
+or the part, is in one language. Any other value is `INVALID_ARGUMENT` (exit 2) before any work, and the
+refusal does not repeat it. With a host's own recogniser (the embeddable engine) the option is refused the
+same way. Without the option, `transcript retranscribe` keeps a language a person **gave** for the revision
+it replaces, never one that was only heard, and `auto` drops it. `vsift <video>`, a `job run` request and
+the MCP tools have no such option ([L-311](../planning/known-limits.md#l-311)). A given language is part of
+the recognition, seed and operation keys, the request digests and the revision id, and is stored with the
+job, so a resume uses it and the same `--operation-id` with another language is `IDEMPOTENCY_CONFLICT`;
+without one every key and id is computed as if the option did not exist.
+
+**What the result says.** `local_asr.given_language` and `local_asr.language_source`, both only when a person
+gave the language: `given` for this run, or `inherited` from the revision it replaces (the terms of
+`--terms` are never inherited, so the result says so), and
+`local_asr.language_decoded_again_chunks`, the number of chunks whose text is from the second
+recognition, only when it is not zero. The revision's `language` is the one every
+chunk's text is in, or `null` when they differ. Since the release after `0.4.1` a chunk the recogniser wrote no
+words for has no say in it, in any run: the language it names over silence or music is a guess about nothing.
+
 ### The person's terms (`--terms`, the release after 0.4.1, ADR 0040)
 
 ```console
@@ -1362,7 +1439,7 @@ option is refused the same way: only whisper.cpp takes a prompt.
 **Opt-in, and its own work.** Without the option nothing changes: the argument list, every key, job
 id, revision id and record are byte for byte what they were. With it, the recogniser is given
 `--prompt <terms>` as one argument, on every chunk's first decoding and on a chunk's second decoding
-(decoding profile `r0-v2`). The terms are part of the recognition, seed and operation keys, the
+(decoding profiles `r0-v2` and `r0-v3`). The terms are part of the recognition, seed and operation keys, the
 request digests and the revision id, and are stored with the job, so a prompted run never reuses an
 unprompted one, a resume prompts the same way, and the same `--operation-id` with other terms is
 `IDEMPOTENCY_CONFLICT`. The local-ASR preflight runs unprompted and its pass is shared.

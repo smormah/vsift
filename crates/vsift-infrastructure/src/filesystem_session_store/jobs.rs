@@ -811,7 +811,7 @@ impl ChunkCheckpoints for FilesystemJobOwner {
             .and_then(|file| read_bounded_to(file, MAX_CHECKPOINT_BYTES).ok())
             .and_then(|bytes| decode_checkpoint(&bytes, ordinal));
         if let Some(checkpoint) = decoded {
-            CheckpointRead::Found(checkpoint)
+            CheckpointRead::Found(Box::new(checkpoint))
         } else {
             // Never guessed at: removed and done again (S-08).
             let _ = self.chunks.remove_file(&name);

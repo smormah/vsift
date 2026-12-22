@@ -40,9 +40,9 @@ use vsift_application::{
 };
 use vsift_domain::{
     ADMISSION_RETRY_AFTER, AdmissionWait, AttemptFailure, ChunkPlan, JobId, JobMode, JobState,
-    MAX_FIRST_WINDOW_MICROS, MediaProgress, PrepareStream, ProgressStage, ProgressUpdate,
-    PromptTerms, ReviewedAsrModel, RevisionState, SessionId, TimeRange, VISUAL_WINDOW_MICROS,
-    align_to_chunk_grid,
+    LanguageChoice, MAX_FIRST_WINDOW_MICROS, MediaProgress, PrepareStream, ProgressStage,
+    ProgressUpdate, PromptTerms, ReviewedAsrModel, RevisionState, SessionId, TimeRange,
+    VISUAL_WINDOW_MICROS, align_to_chunk_grid,
 };
 use vsift_infrastructure::{FilesystemSessionStore, MonotonicStopwatch, QueuedEntry};
 
@@ -86,6 +86,9 @@ pub struct JobStartRequest {
     /// The person's terms the transcription is prompted with (`--terms`, ADR
     /// 0040); `None` for none. Other terms are another job.
     pub terms: Option<PromptTerms>,
+    /// What the person said of the recording's language (`--language`, story
+    /// Q23). Another language is another job.
+    pub language: LanguageChoice,
 }
 
 /// Why a `prepare` job runs in its mode.
@@ -294,8 +297,15 @@ impl Engine {
                 .ok_or(EngineError::InvalidTimeRange)
             })
             .transpose()?;
-        let spec = prepare_spec(session, mode, first, base.as_ref(), request.terms.as_ref())
-            .map_err(|_| EngineError::JobInvariant)?;
+        let spec = prepare_spec(
+            session,
+            mode,
+            first,
+            base.as_ref(),
+            request.terms.as_ref(),
+            request.language,
+        )
+        .map_err(|_| EngineError::JobInvariant)?;
         if !session_open(&store, session, now)? {
             return Err(EngineError::JobSessionNotOpen {
                 session: session.clone(),
@@ -342,17 +352,21 @@ impl Engine {
         })
     }
 
-    /// Runs a `prepare` job resumed by [`Engine::job_resume`], in the mode and
-    /// with the terms (ADR 0040) its record keeps.
+    /// Runs a `prepare` job resumed by [`Engine::job_resume`], as its record
+    /// says it was asked for.
     pub(crate) async fn resume_prepare(
         &self,
         store: FilesystemSessionStore,
         session: SessionId,
         job: JobId,
-        mode: JobMode,
-        terms: Option<PromptTerms>,
+        asked: PreparedAs,
         request: crate::JobResumeRequest,
     ) -> Result<JobResumeReport, EngineError> {
+        let PreparedAs {
+            mode,
+            terms,
+            language,
+        } = asked;
         let streams = EngineStreams {
             engine: self,
             store: &store,
@@ -365,6 +379,7 @@ impl Engine {
             recorded: Arc::new(Mutex::new(Vec::new())),
             seed: RecognitionSeed::new(),
             terms,
+            language,
             turn: Mutex::new(None),
             outcome: Mutex::new(None),
             error: Mutex::new(None),
@@ -411,6 +426,15 @@ impl Engine {
     }
 }
 
+/// How a `prepare` job was asked for, as its record keeps it.
+pub(crate) struct PreparedAs {
+    pub(crate) mode: JobMode,
+    /// The person's terms (ADR 0040).
+    pub(crate) terms: Option<PromptTerms>,
+    /// What the person said of the language (story Q23).
+    pub(crate) language: LanguageChoice,
+}
+
 /// The streams of one `prepare` job, run through the engine.
 struct EngineStreams<'e> {
     engine: &'e Engine,
@@ -428,6 +452,8 @@ struct EngineStreams<'e> {
     /// The person's terms every transcript stream is prompted with (ADR
     /// 0040), as the job's record keeps them.
     terms: Option<PromptTerms>,
+    /// What the person said of the recording's language (story Q23), likewise.
+    language: LanguageChoice,
     /// The root's queue turn, held while a queued job runs.
     turn: Mutex<Option<vsift_infrastructure::QueueTurn>>,
     /// The whole transcript's retranscription, once it committed.
@@ -541,6 +567,7 @@ impl EngineStreams<'_> {
             },
             seed: Some(self.seed.clone()),
             terms: self.terms.clone(),
+            language: self.language,
         }));
         self.watched(run).await
     }

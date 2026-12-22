@@ -5,9 +5,9 @@ use super::{
     text::{Placement, RenderedText, TerminalText, TooLarge},
     time::{push_clock, push_range, push_span},
     view::{
-        BundleSearch, BundleSearchCounts, Envelope, Markup, OcrSearch, Retranscription, Search,
-        SearchScreenText, Since, Speakers, SpeakersResult, TranscriptCoverage, TranscriptPage,
-        TranscriptRevision, TranscriptSegment,
+        BundleSearch, BundleSearchCounts, Envelope, LocalAsrRun, Markup, OcrSearch,
+        Retranscription, Search, SearchScreenText, Since, Speakers, SpeakersResult,
+        TranscriptCoverage, TranscriptPage, TranscriptRevision, TranscriptSegment,
     },
 };
 
@@ -446,6 +446,11 @@ fn push_coverage_ranges(
         "Repetition suspected (the same words again and again; listen before quoting):",
         &coverage.repetition_suspected_ranges,
     );
+    push_ranges(
+        text,
+        "May not be in the language spoken (heard as another, or reads as one; listen before quoting):",
+        &coverage.language_suspected_ranges,
+    );
     if coverage.ranges_truncated {
         text.push_fixed("Range lists are cut at 100 each; use --json for the full coverage.")
             .end_line();
@@ -466,6 +471,27 @@ fn push_prompt_terms(text: &mut TerminalText, terms: usize) {
              in --json); a segment that may come from it is marked.",
         )
         .end_line();
+}
+
+/// Writes the language a person gave the run and how many chunks were
+/// recognised again in the run's language (story Q23), nothing for neither.
+fn push_language(text: &mut TerminalText, run: &LocalAsrRun) {
+    if let Some(language) = &run.given_language {
+        text.push_fixed("  Language: ")
+            .push_value(language)
+            .push_fixed(if run.language_source.as_deref() == Some("inherited") {
+                ", as given with --language for the transcript this one replaces"
+            } else {
+                ", as given with --language"
+            })
+            .end_line();
+    }
+    if let Some(chunks) = run.language_decoded_again_chunks {
+        text.push_fixed("  Recognised again in the recording's language: ")
+            .push_unsigned(chunks)
+            .push_fixed(" of these chunks, first heard as another")
+            .end_line();
+    }
 }
 
 /// Writes a revision's identity, alignment and typed warnings.
@@ -529,6 +555,7 @@ fn push_revision(text: &mut TerminalText, revision: &TranscriptRevision) {
                 .push_fixed(" with an unusable answer");
         }
         text.push_fixed(")").end_line();
+        push_language(text, run);
         push_prompt_terms(text, run.prompt_terms.len());
         push_ranges_cut_at(
             text,
@@ -636,6 +663,16 @@ fn push_segment_details(text: &mut TerminalText, segment: &TranscriptSegment) {
         text.push_fixed(
             "  Repetition suspected: the recogniser wrote these words again and again here; \
              listen before quoting.",
+        )
+        .end_line();
+    }
+    if segment.language_suspected {
+        text.push_fixed("  May not be in the language spoken");
+        if let Some(heard) = &segment.language_heard {
+            text.push_fixed(", first heard as ").push_value(heard);
+        }
+        text.push_fixed(
+            ": the recogniser may have translated or invented these words; listen before quoting.",
         )
         .end_line();
     }

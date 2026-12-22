@@ -147,7 +147,7 @@
         "executable_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "model_profile": { "enum": ["base", "base_q5_1", "small", "small_q5_1"] },
         "model_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "decoding_profile": { "enum": ["r0-v1", "r0-v2"] },
+        "decoding_profile": { "enum": ["r0-v1", "r0-v2", "r0-v3"] },
         "window_us": { "type": "integer", "minimum": 1, "maximum": 30000000 },
         "overlap_us": { "type": "integer", "minimum": 0, "maximum": 14999999 },
         "threads": { "type": "integer", "minimum": 1, "maximum": 65535 },
@@ -210,6 +210,19 @@
               "count": { "type": "integer", "minimum": 1 }
             }
           }
+        },
+        "given_language": {
+          "description": "Since the release after 0.4.1 (story Q23): the language a person gave for this run's recording (--language), or for the revision it replaces. Every part of 10 words or more that was heard as another language was recognised again in this one. Present only with language_source; absent for a run that found its own language, so such a run is presented exactly as before.",
+          "allOf": [{ "$ref": "#/$defs/spoken_language" }]
+        },
+        "language_source": {
+          "description": "Since the release after 0.4.1 (story Q23): where given_language comes from: given, when a person gave it for this run, or inherited, when they gave it for the revision this one supersedes and said nothing of a language for this run (--language auto drops it). Present exactly when given_language is.",
+          "enum": ["given", "inherited"]
+        },
+        "language_decoded_again_chunks": {
+          "description": "Since the release after 0.4.1 (story Q23, decoding profile r0-v3): chunks whose text is from a second recognition in the recording's language, after they were first heard as another. Absent when there is none.",
+          "type": "integer",
+          "minimum": 1
         },
         "prompt_terms": {
           "description": "Since the release after 0.4.1 (ADR 0040): the person's terms this run's recogniser was prompted with (--terms), in the order given, trimmed, and with terms that are the same words joined without spaces counted once. Absent for a run without terms, so such a run is presented exactly as before. A segment of the run that holds a term, or reads like the list, carries prompt_flags. The prompt is a hint: it is dropped in a fallback pass and can be pushed out late in a chunk (L-303).",
@@ -278,6 +291,17 @@
     }
   ],
   "$defs": {
+    "spoken_language": {
+      "description": "One of whisper.cpp v1.9.5's language codes.",
+      "enum": [
+        "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it", "id",
+        "hi", "fi", "vi", "he", "uk", "el", "ms", "cs", "ro", "da", "hu", "ta", "no", "th", "ur", "hr", "bg",
+        "lt", "la", "mi", "ml", "cy", "sk", "te", "fa", "lv", "bn", "sr", "az", "sl", "kn", "et", "mk", "br",
+        "eu", "is", "hy", "ne", "mn", "bs", "kk", "sq", "sw", "gl", "mr", "pa", "si", "km", "sn", "yo", "so",
+        "af", "oc", "ka", "be", "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo", "ht", "ps", "tk", "nn", "mt",
+        "sa", "lb", "my", "bo", "tl", "mg", "as", "tt", "haw", "ln", "ha", "ba", "jw", "su", "yue"
+      ]
+    },
     "range": {
       "type": "object",
       "additionalProperties": false,

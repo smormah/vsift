@@ -31,8 +31,8 @@ use vsift_application::{
 };
 use vsift_contract::render_hidden_characters;
 use vsift_domain::{
-    FailureCode, JobId, JobMode, MAX_VISUAL_INDEX_DURATION_MICROS, MediaTime, ProgressStage,
-    PromptTerms, SearchCoverage, SessionId, SessionPhase, SourceId, TimeRange,
+    FailureCode, JobId, JobMode, LanguageChoice, MAX_VISUAL_INDEX_DURATION_MICROS, MediaTime,
+    ProgressStage, PromptTerms, SearchCoverage, SessionId, SessionPhase, SourceId, TimeRange,
     TranscriptRevisionId, VisualCandidateId,
 };
 use vsift_infrastructure::{
@@ -339,6 +339,7 @@ impl Engine {
             mode: Some(JobMode::Watched),
             first: None,
             terms: terms.cloned(),
+            language: LanguageChoice::Unsaid,
         })?;
         Ok(plan.job_id().clone())
     }
@@ -436,6 +437,7 @@ impl Engine {
                 text: render_hidden_characters(segment.text().text()),
                 repetition: Repetition::of(page.coverage(), segment),
                 terms_prompt: TermsPrompt::of(page.coverage(), segment),
+                language: page.coverage().language_doubt(segment),
             }));
             if let Some(next) = page.next_cursor() {
                 cursor = Some(next.to_owned());
@@ -556,6 +558,7 @@ impl Engine {
                 text: render_hidden_characters(segment.text().text()),
                 repetition: Repetition::of(page.coverage(), segment),
                 terms_prompt: TermsPrompt::of(page.coverage(), segment),
+                language: page.coverage().language_doubt(segment),
             }));
             match page.next_cursor() {
                 Some(next) => cursor = Some(next.to_owned()),

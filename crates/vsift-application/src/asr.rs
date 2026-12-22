@@ -16,6 +16,7 @@
 //! of the source (decision D3, ADR 0017).
 
 use std::{
+    collections::VecDeque,
     error::Error,
     fmt,
     future::{Future, poll_fn},
@@ -29,21 +30,27 @@ use std::{
 use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile,
     AsrProviderBuild, AsrRun, AsrRunParts, CarriedFrom, CheckpointOutcome, ChunkCheckpoint,
-    ChunkLoops, ChunkPlan, ChunkPlanError, EarlierTextRule, InheritedRevision, LanguageTag,
-    LoopRetryVerdict, MediaTime, MergedSegment, PlannedChunk, ProgressStage, ProgressUpdate,
-    PromptTerms, ProviderChunkOutput, ProviderOutputError, RecognitionKey, SegmentOrigin,
-    SessionId, SourceId, SourceSegment, TimeRange, TranscriptProvenance, TranscriptRevision,
-    TranscriptRevisionError, TranscriptRevisionId, TranscriptRevisionParts, TranscriptSegment,
-    TranscriptSegmentParts, TranscriptWarningKind, TranscriptWarnings, ValidatedChunk,
-    audible_tail, decoded_audio_range, is_below_recognition_floor, is_silent_pcm, merge_chunks,
-    plan_chunks, settled_merge, unusable_chunks_end_the_run, validate_chunk_output,
+    ChunkLanguage, ChunkLoops, ChunkPlan, ChunkPlanError, DecodedAgain, DetectionReading,
+    EarlierTextRule, FirstHearing, GivenLanguage, InheritedRevision, LanguageCheck, LanguageStep,
+    LanguageTag, LoopRetryVerdict, MediaTime, MergedSegment, PlannedChunk, ProgressStage,
+    ProgressUpdate, PromptTerms, ProviderChunkOutput, ProviderOutputError, RecognitionKey,
+    RunLanguage, SegmentOrigin, SessionId, SourceId, SourceSegment, SpokenLanguage, TimeRange,
+    TranscriptProvenance, TranscriptRevision, TranscriptRevisionError, TranscriptRevisionId,
+    TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentParts, TranscriptWarningKind,
+    TranscriptWarnings, ValidatedChunk, audible_tail, decoded_audio_range,
+    is_below_recognition_floor, is_silent_pcm, merge_chunks, plan_chunks, settled_merge,
+    unusable_chunks_end_the_run, validate_chunk_output,
 };
 
 use crate::{
     TranscriptBuildError,
     job::{CheckpointRead, ChunkCheckpoints, NoCheckpoints},
-    transcript::{derived_identity, prompt_terms_line, transcript_segment_id},
+    transcript::{derived_identity, person_lines, transcript_segment_id},
 };
+
+mod language;
+
+use language::{Question, Unjudged, ask, how_sure, replaced};
 
 /// Decoded mono 16 kHz signed 16-bit speech for one planned chunk.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -174,6 +181,20 @@ pub struct RecognizerIdentity {
     /// recognises: the recognition and seed keys and the revision identity
     /// bind them when present, and a run records them.
     pub prompt_terms: Option<PromptTerms>,
+    /// The language a person gave for the run (`--language`), if any: every
+    /// chunk heard as another one is decoded again in it (story Q23). Bound
+    /// and recorded as the terms are.
+    pub given_language: Option<GivenLanguage>,
+}
+
+/// Which decoding of a chunk a recognizer is asked for in a named language.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DecodingPass {
+    /// The recognizer's usual setting ([`SpeechRecognizer::recognize`]).
+    First,
+    /// Its second setting, after an answer that holds a suspected loop
+    /// ([`SpeechRecognizer::recognize_again`]).
+    AfterALoop,
 }
 
 /// Port that recognizes speech in one chunk's PCM.
@@ -215,6 +236,40 @@ pub trait SpeechRecognizer: Send + Sync {
     ) -> impl Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>> + Send
     {
         let _ = (chunk, pcm);
+        async { Ok(None) }
+    }
+
+    /// How sure the recognizer is that `pcm` is in `heard`, the language its
+    /// first answer named (decoding profile `r0-v3`, story Q23).
+    ///
+    /// [`DetectionReading::Unreadable`] says it cannot tell, and is the
+    /// default: such a recognizer's answers always stand unless a person gave
+    /// the language.
+    fn language_reading(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        heard: SpokenLanguage,
+    ) -> impl Future<Output = Result<DetectionReading, SpeechRecognitionError>> + Send {
+        let _ = (chunk, pcm, heard);
+        async { Ok(DetectionReading::Unreadable) }
+    }
+
+    /// Recognizes `pcm` in `language` instead of the one the recognizer would
+    /// name, with the setting `pass` names; nothing is translated.
+    ///
+    /// `Ok(None)` means the recognizer cannot be told a language, or has no
+    /// second setting, and the answer it gave before stands. That is the
+    /// default, as for [`Self::recognize_again`].
+    fn recognize_in(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        language: SpokenLanguage,
+        pass: DecodingPass,
+    ) -> impl Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>> + Send
+    {
+        let _ = (chunk, pcm, language, pass);
         async { Ok(None) }
     }
 }
@@ -505,6 +560,11 @@ pub struct AsrTranscription {
 /// [`ChunkLoops::judge`] says so. A recognizer without a second setting is
 /// asked once per chunk.
 ///
+/// A run has one language: the one given in `expected`, or the one most of its
+/// first chunks were heard as. A chunk heard as another is decoded again in the
+/// run's when the language was given, or when the recognizer was unsure of what
+/// it named ([`RunLanguage`], decoding profile `r0-v3`, #539).
+///
 /// Nothing is returned unless the run finished: a failure or cancellation
 /// discards all work, so a caller never commits part of a run.
 ///
@@ -658,8 +718,14 @@ impl std::fmt::Debug for SeedPort<'_> {
 /// it. A job publishes the settled part of the run from it
 /// ([`RunSoFar::open`]).
 pub trait RunObserver: Send + Sync {
-    /// Receives the run after one more chunk.
+    /// Receives the run after one more chunk, or after several that had to
+    /// wait for one another's language (story Q23).
     fn chunk_finished(&self, run: &RunSoFar<'_>);
+
+    /// Whether the run's text may be published before the run ends. Its first
+    /// chunks then ask at once how sure the recognizer was of their language,
+    /// so that their text need not wait for the chunks that judge it.
+    fn publishes_as_it_goes(&self) -> bool;
 }
 
 /// An observer that publishes nothing: the run's revision appears when the
@@ -668,6 +734,10 @@ pub trait RunObserver: Send + Sync {
 pub struct NoObserver;
 
 impl RunObserver for NoObserver {
+    fn publishes_as_it_goes(&self) -> bool {
+        false
+    }
+
     fn chunk_finished(&self, _run: &RunSoFar<'_>) {}
 }
 
@@ -792,7 +862,10 @@ impl RunSoFar<'_> {
             audio_stream: self.request.audio_stream,
             chunks,
         })
-        .map(|run| run.with_prompt_terms(expected.prompt_terms.clone()))
+        .map(|run| {
+            run.with_prompt_terms(expected.prompt_terms.clone())
+                .with_given_language(expected.given_language)
+        })
         .map_err(|error| AsrFailure::at(AsrStage::Assembly, AsrFailureReason::InvalidRun(error)))
     }
 }
@@ -928,24 +1001,16 @@ where
     C: AsrCancellation,
     K: ChunkCheckpoints,
 {
-    let bounds = request.source_segment.range();
-    let overlap = request.plan.overlap_us();
+    let work = ChunkWork {
+        overlap_us: request.plan.overlap_us(),
+        bounds: request.source_segment.range(),
+        audio,
+        recognizer,
+        cancellation,
+    };
     let chunks = plan_run(&request)?;
     ensure_identity(recognizer, request.expected).await?;
-    let mut keeper = Keeper {
-        request: &request,
-        scope: scope.as_ref(),
-        observer,
-        planned: &chunks,
-        meter: scope
-            .as_ref()
-            .map(|scope| Meter::started(request.range, scope.stopwatch)),
-        gathered: Gathered::with_capacity(chunks.len()),
-        completed: 0,
-        // Only a run whose every finished chunk is kept in a checkpoint may
-        // publish (ADR 0033): see [`RunSoFar::all_checkpointed`].
-        all_checkpointed: scope.is_some(),
-    };
+    let mut keeper = Keeper::new(&request, scope.as_ref(), observer, &chunks);
     keeper.report();
     let mut usage = CheckpointUse::default();
     // The chunk the recognizer last answered, while the identity read that
@@ -957,26 +1022,25 @@ where
         // It ends the part only this chunk hears: its wordless tail's (Q19).
         let next = chunks.get(position.saturating_add(1));
         let started = u64::try_from(position).unwrap_or(u64::MAX);
+        let early = if observer.publishes_as_it_goes()
+            && keeper.language.waits_for_later_chunks(position)
+        {
+            EarlyReading::Asked
+        } else {
+            EarlyReading::NotNeeded
+        };
         let step = async {
             ready_for_chunk(scope.as_ref(), cancellation, started).await?;
             let reused = scope
                 .as_ref()
-                .and_then(|scope| reuse_checkpoint(scope, &chunk, next, bounds, &mut usage));
+                .and_then(|scope| reuse_checkpoint(scope, &chunk, next, work.bounds, &mut usage));
             match reused {
-                Some((result, outcome)) => Ok(Step::Reused(result, outcome)),
+                Some(heard) => Ok(Step::Reused(heard)),
                 // Boxed so the run's own future, held by every caller, stays
                 // small: it holds this chunk's work beside the identity read.
-                None => Box::pin(fresh_chunk(
-                    &chunk,
-                    next,
-                    overlap,
-                    bounds,
-                    audio,
-                    recognizer,
-                    cancellation,
-                ))
-                .await
-                .map(|(result, outcome)| Step::Fresh(result, outcome)),
+                None => Box::pin(fresh_chunk(&chunk, next, early, work))
+                    .await
+                    .map(Step::Fresh),
             }
         };
         let step = match unchecked.take() {
@@ -987,7 +1051,7 @@ where
             }
         };
         match step.map_err(at_chunk)? {
-            Step::Reused(result, outcome) => keeper.keep(chunk, result, outcome, false)?,
+            Step::Reused(heard) => keeper.keep(chunk, heard, false)?,
             // The recognizer's identity is read again after every chunk it
             // answered and before that answer is kept (#361): a checkpoint is
             // stored under the recognition key only when the model and the
@@ -996,20 +1060,18 @@ where
             // the resumed run. It is also why a swap that makes the recognizer
             // answer with garbage is reported as `model_changed`, not as
             // unusable answers.
-            Step::Fresh(result, outcome) if answered_by_the_recognizer(&outcome) => {
-                unchecked = Some(Answered {
-                    chunk,
-                    result,
-                    outcome,
-                });
+            Step::Fresh(heard) if answered_by_the_recognizer(&heard.outcome) => {
+                unchecked = Some(Answered { chunk, heard });
             }
-            Step::Fresh(result, outcome) => keeper.keep(chunk, result, outcome, true)?,
+            Step::Fresh(heard) => keeper.keep(chunk, heard, true)?,
         }
+        keeper.ask_what_is_needed(work).await?;
     }
     // The last answer has nothing to run beside its identity read.
     if let Some(answered) = unchecked {
         ensure_identity(recognizer, request.expected).await?;
         keeper.keep_answered(answered)?;
+        keeper.ask_what_is_needed(work).await?;
     }
     let Keeper { mut gathered, .. } = keeper;
     gathered.count_gaps();
@@ -1026,7 +1088,10 @@ where
         audio_stream: request.audio_stream,
         chunks: gathered.records,
     })
-    .map(|run| run.with_prompt_terms(request.expected.prompt_terms.clone()))
+    .map(|run| {
+        run.with_prompt_terms(request.expected.prompt_terms.clone())
+            .with_given_language(request.expected.given_language)
+    })
     .map_err(|error| AsrFailure::at(AsrStage::Assembly, AsrFailureReason::InvalidRun(error)))?;
     Ok((
         AsrTranscription {
@@ -1045,16 +1110,52 @@ where
 /// follows its answer before it is kept (#361).
 struct Answered {
     chunk: PlannedChunk,
+    heard: Heard,
+}
+
+/// What a chunk was first heard as: what it becomes if that answer stands, the
+/// checkpoint that records it, and what is known of its language so far.
+struct Heard {
     result: ChunkResult,
     outcome: CheckpointOutcome,
+    check: Option<LanguageCheck>,
+}
+
+/// What working on any chunk of a run needs.
+struct ChunkWork<'w, A, R, C> {
+    overlap_us: u64,
+    bounds: TimeRange,
+    audio: &'w A,
+    recognizer: &'w R,
+    cancellation: &'w C,
+}
+
+// References and numbers: copyable whatever the ports are, which a derive
+// would not allow.
+impl<A, R, C> Clone for ChunkWork<'_, A, R, C> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<A, R, C> Copy for ChunkWork<'_, A, R, C> {}
+
+/// Whether a chunk's recognizer is asked, right after its answer, how sure it
+/// was of the language ([`RunObserver::publishes_as_it_goes`]).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum EarlyReading {
+    /// The chunk's text would otherwise wait for later chunks.
+    Asked,
+    /// It is asked later, and only if the answer matters.
+    NotNeeded,
 }
 
 /// What one chunk of a run brought: an answer stored before, or one found now.
 enum Step {
     /// A checkpoint or a seeded answer: no recognizer ran.
-    Reused(ChunkResult, CheckpointOutcome),
+    Reused(Heard),
     /// Decoded, and recognised unless it had nothing to recognise.
-    Fresh(ChunkResult, CheckpointOutcome),
+    Fresh(Heard),
 }
 
 /// Waits for the identity read that follows `answered`'s answer while the
@@ -1118,11 +1219,45 @@ struct Keeper<'r, 'a, K> {
     planned: &'r [PlannedChunk],
     meter: Option<Meter<'a>>,
     gathered: Gathered,
+    /// The run's language, from every chunk heard so far.
+    language: RunLanguage,
+    /// Chunks that are heard and not yet gathered, because what becomes of
+    /// their text still depends on the run's language.
+    waiting: VecDeque<Answered>,
+    /// Gathered chunks whose language is not judged yet.
+    unjudged: Vec<Unjudged>,
     completed: u64,
     all_checkpointed: bool,
 }
 
-impl<K: ChunkCheckpoints> Keeper<'_, '_, K> {
+impl<'r, 'a, K: ChunkCheckpoints> Keeper<'r, 'a, K> {
+    /// A keeper of a run that has heard nothing yet.
+    fn new(
+        request: &'r TranscribeRangeRequest<'a>,
+        scope: Option<&'r CheckpointScope<'a, K>>,
+        observer: &'r dyn RunObserver,
+        planned: &'r [PlannedChunk],
+    ) -> Self {
+        Self {
+            request,
+            scope,
+            observer,
+            planned,
+            meter: scope.map(|scope| Meter::started(request.range, scope.stopwatch)),
+            gathered: Gathered::with_capacity(planned.len()),
+            language: RunLanguage::new(
+                request.expected.given_language.map(|given| given.language),
+                planned.len(),
+            ),
+            waiting: VecDeque::new(),
+            unjudged: Vec::new(),
+            completed: 0,
+            // Only a run whose every finished chunk is kept in a checkpoint may
+            // publish (ADR 0033): see [`RunSoFar::all_checkpointed`].
+            all_checkpointed: scope.is_some(),
+        }
+    }
+
     fn report(&self) {
         if let Some(scope) = self.scope {
             scope.progress.report(ProgressUpdate {
@@ -1136,10 +1271,11 @@ impl<K: ChunkCheckpoints> Keeper<'_, '_, K> {
 
     /// Keeps an answer whose identity read found the expected recognizer.
     fn keep_answered(&mut self, answered: Answered) -> Result<(), AsrRunFailure> {
-        self.keep(answered.chunk, answered.result, answered.outcome, true)
+        self.keep(answered.chunk, answered.heard, true)
     }
 
-    /// Keeps one finished chunk, the next of the plan. A fresh chunk's outcome
+    /// Keeps one heard chunk, the next of the plan, and gathers every chunk
+    /// whose text can no longer change. A fresh chunk's outcome
     /// is stored as its checkpoint before the run goes on; a checkpoint that
     /// cannot be stored costs only the redo, and stops the run publishing.
     ///
@@ -1152,41 +1288,207 @@ impl<K: ChunkCheckpoints> Keeper<'_, '_, K> {
     fn keep(
         &mut self,
         chunk: PlannedChunk,
-        result: ChunkResult,
-        outcome: CheckpointOutcome,
+        heard: Heard,
         fresh: bool,
     ) -> Result<(), AsrRunFailure> {
-        keep_answer(self.scope, &chunk, &outcome);
-        if fresh && let Some(scope) = self.scope {
-            // Best effort by design: see the port's documentation.
-            let stored =
-                scope
-                    .checkpoints
-                    .store(&ChunkCheckpoint::new(scope.key.clone(), &chunk, outcome));
-            self.all_checkpointed &= stored.is_ok();
+        keep_answer(self.scope, &chunk, &heard.outcome);
+        if fresh {
+            self.store(&chunk, &heard);
         }
         let reached = chunk.window().end();
-        self.gathered.take(chunk, result);
+        self.language.hear(match &heard.result {
+            ChunkResult::Transcribed { validated, .. } => FirstHearing::of(validated),
+            ChunkResult::Gap(_) | ChunkResult::Unusable { .. } => FirstHearing::NOTHING,
+        });
+        self.waiting.push_back(Answered { chunk, heard });
         self.completed = self.completed.saturating_add(1);
         if let Some(meter) = &mut self.meter {
             meter.finished(reached, fresh);
         }
         self.report();
-        self.observer.chunk_finished(&RunSoFar {
-            request: self.request,
-            planned: self.planned,
-            gathered: &self.gathered,
-            all_checkpointed: self.all_checkpointed,
+        self.gather()
+    }
+
+    /// Stores a chunk's checkpoint, best effort by design (see the port's
+    /// documentation): one that is missing stops the run publishing.
+    fn store(&mut self, chunk: &PlannedChunk, heard: &Heard) {
+        let Some(scope) = self.scope else {
+            return;
+        };
+        let stored = scope.checkpoints.store(
+            &ChunkCheckpoint::new(scope.key.clone(), chunk, heard.outcome.clone())
+                .with_language_check(heard.check.clone()),
+        );
+        self.all_checkpointed &= stored.is_ok();
+    }
+
+    /// Gathers, in plan order, every waiting chunk whose text can no longer
+    /// change (story Q23), completes the language of those gathered before it
+    /// could be judged, and tells the observer.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::keep`].
+    fn gather(&mut self) -> Result<(), AsrRunFailure> {
+        let language = &self.language;
+        let records = &mut self.gathered.records;
+        self.unjudged.retain(|chunk| {
+            if !language.is_judged(chunk.position) {
+                return true;
+            }
+            if let Some(record) = records.get_mut(chunk.position) {
+                *record = record.clone().with_language(chunk.judged(language));
+            }
+            false
         });
+        let before = self.gathered.records.len();
+        while let Some(answered) = self.next_that_stands() {
+            let position = self.gathered.records.len();
+            let Heard { result, check, .. } = answered.heard;
+            let reading = check.as_ref().map(|check| check.reading);
+            let again = check.and_then(|check| check.again);
+            let (result, again) =
+                self.with_the_answer_kept(position, &answered.chunk, result, again.as_ref());
+            let language = match &result {
+                ChunkResult::Transcribed { validated, .. } => {
+                    if !self.language.is_judged(position) {
+                        self.unjudged.push(Unjudged {
+                            position,
+                            reading,
+                            kept: validated.clone(),
+                        });
+                    }
+                    self.language.record(position, reading, again, validated)
+                }
+                ChunkResult::Gap(_) | ChunkResult::Unusable { .. } => None,
+            };
+            self.gathered.take(answered.chunk, result, language);
+        }
+        if self.gathered.records.len() > before {
+            self.observer.chunk_finished(&RunSoFar {
+                request: self.request,
+                planned: self.planned,
+                gathered: &self.gathered,
+                all_checkpointed: self.all_checkpointed,
+            });
+        }
         // No identity check is needed before the verdict: every answer kept
         // was followed by one, and a reused checkpoint was stored only after
         // one.
         let planned = u32::try_from(self.planned.len()).unwrap_or(u32::MAX);
-        let done = u32::try_from(self.completed).unwrap_or(u32::MAX);
+        // A chunk that is heard and still waits is not counted as answered
+        // yet, so it counts as one still to come.
+        let done = u32::try_from(self.gathered.records.len()).unwrap_or(u32::MAX);
         match self.gathered.failure(planned, done) {
             Some(failure) => Err(failure),
             None => Ok(()),
         }
+    }
+
+    /// The step of the first waiting chunk, which is the next to be gathered.
+    fn next_step(&self) -> Option<(&Answered, LanguageStep)> {
+        let answered = self.waiting.front()?;
+        let reading = answered.heard.check.as_ref().map(|check| check.reading);
+        let position = self.gathered.records.len();
+        Some((answered, self.language.step(position, reading)))
+    }
+
+    /// Takes the first waiting chunk if its text can no longer change. The text
+    /// of a chunk that is not judged yet is only worth taking in a run that
+    /// publishes it.
+    fn next_that_stands(&mut self) -> Option<Answered> {
+        let (answered, step) = self.next_step()?;
+        let stands = match step {
+            LanguageStep::Stands => true,
+            LanguageStep::TextStands => self.observer.publishes_as_it_goes(),
+            LanguageStep::Waits | LanguageStep::NeedsProbability => false,
+            LanguageStep::DecodeAgain(wanted) => answered
+                .heard
+                .check
+                .as_ref()
+                .and_then(|check| check.again.as_ref())
+                .is_some_and(|again| again.language == wanted),
+        };
+        if stands {
+            self.waiting.pop_front()
+        } else {
+            None
+        }
+    }
+
+    /// What a chunk becomes: `result`, its first answer, or the answer it was
+    /// decoded again to and the language of that one.
+    fn with_the_answer_kept(
+        &self,
+        position: usize,
+        chunk: &PlannedChunk,
+        result: ChunkResult,
+        again: Option<&DecodedAgain>,
+    ) -> (ChunkResult, Option<SpokenLanguage>) {
+        let kept = match (&result, again) {
+            (
+                ChunkResult::Transcribed { audio, validated },
+                Some(DecodedAgain {
+                    language,
+                    answer: Some(answer),
+                }),
+            ) => replaced(
+                chunk,
+                self.planned.get(position.saturating_add(1)),
+                *audio,
+                self.request.source_segment.range(),
+                validated,
+                answer,
+            )
+            .map(|validated| {
+                let audio = *audio;
+                (ChunkResult::Transcribed { audio, validated }, *language)
+            }),
+            _ => None,
+        };
+        match kept {
+            Some((result, language)) => (result, Some(language)),
+            None => (result, None),
+        }
+    }
+
+    /// Asks the recognizer about each waiting chunk that cannot go on without
+    /// it, and gathers what that settles. The recognizer's identity is read
+    /// again after each answer, before it is kept, as after any other (#361).
+    async fn ask_what_is_needed<A, R, C>(
+        &mut self,
+        work: ChunkWork<'_, A, R, C>,
+    ) -> Result<(), AsrRunFailure>
+    where
+        A: SpeechAudioSource,
+        R: SpeechRecognizer,
+        C: AsrCancellation,
+    {
+        while let Some((
+            Answered { chunk, heard },
+            LanguageStep::NeedsProbability | LanguageStep::DecodeAgain(_),
+        )) = self.next_step()
+        {
+            let question = Question {
+                position: self.gathered.records.len(),
+                chunk,
+                result: &heard.result,
+                reading: heard.check.as_ref().map(|check| check.reading),
+                language: &self.language,
+            };
+            let index = chunk.index();
+            let check = Box::pin(ask(question, work))
+                .await
+                .map_err(failure_at(index))?;
+            ensure_identity(work.recognizer, self.request.expected).await?;
+            if let Some(mut answered) = self.waiting.pop_front() {
+                answered.heard.check = Some(check);
+                self.store(&answered.chunk, &answered.heard);
+                self.waiting.push_front(answered);
+            }
+            self.gather()?;
+        }
+        Ok(())
     }
 }
 
@@ -1273,18 +1575,24 @@ fn reuse_checkpoint<K: ChunkCheckpoints>(
     next: Option<&PlannedChunk>,
     bounds: TimeRange,
     usage: &mut CheckpointUse,
-) -> Option<(ChunkResult, CheckpointOutcome)> {
+) -> Option<Heard> {
     let checkpoint = match scope.checkpoints.load(chunk.index()) {
         CheckpointRead::Absent => return seeded_answer(scope, chunk, next, bounds, usage),
         CheckpointRead::Unusable => {
             usage.discarded = usage.discarded.saturating_add(1);
             return None;
         }
-        CheckpointRead::Found(checkpoint) => checkpoint,
+        CheckpointRead::Found(checkpoint) => *checkpoint,
     };
     let result = if checkpoint.belongs_to(scope.key, chunk) {
-        let outcome = checkpoint.into_outcome();
-        stored_result(chunk, next, bounds, outcome.clone()).map(|result| (result, outcome))
+        let (outcome, check) = checkpoint.into_parts();
+        stored_result(chunk, next, bounds, outcome.clone())
+            .filter(|result| is_sound(check.as_ref(), chunk, bounds, result))
+            .map(|result| Heard {
+                result,
+                outcome,
+                check,
+            })
     } else {
         None
     };
@@ -1295,6 +1603,28 @@ fn reuse_checkpoint<K: ChunkCheckpoints>(
         usage.discarded = usage.discarded.saturating_add(1);
     }
     result
+}
+
+/// Whether an answer stored as replacing the chunk's first one (story Q23) is
+/// one the rules still accept; if not, the checkpoint is damaged.
+fn is_sound(
+    check: Option<&LanguageCheck>,
+    chunk: &PlannedChunk,
+    bounds: TimeRange,
+    first: &ChunkResult,
+) -> bool {
+    let Some(answer) = check
+        .and_then(|check| check.again.as_ref())
+        .and_then(|again| again.answer.as_ref())
+    else {
+        return true;
+    };
+    match first {
+        ChunkResult::Transcribed { audio, validated } => {
+            replaced(chunk, None, *audio, bounds, validated, answer).is_some()
+        }
+        ChunkResult::Gap(_) | ChunkResult::Unusable { .. } => false,
+    }
 }
 
 /// A failure of the run at chunk `index`, for the poison rule.
@@ -1340,7 +1670,7 @@ fn seeded_answer<K: ChunkCheckpoints>(
     next: Option<&PlannedChunk>,
     bounds: TimeRange,
     usage: &mut CheckpointUse,
-) -> Option<(ChunkResult, CheckpointOutcome)> {
+) -> Option<Heard> {
     let port = scope.seed?;
     let outcome = port.seed.find(port.key, chunk.window())?;
     let result = stored_result(chunk, next, bounds, outcome.clone())?;
@@ -1351,7 +1681,13 @@ fn seeded_answer<K: ChunkCheckpoints>(
         outcome.clone(),
     ));
     usage.reused = usage.reused.saturating_add(1);
-    Some((result, outcome))
+    // A seed holds only the first answer: what became of it depended on the
+    // other run's language, and is judged again by this one's.
+    Some(Heard {
+        result,
+        outcome,
+        check: None,
+    })
 }
 
 /// What a stored answer of `chunk` becomes, or `None` for one this run must
@@ -1410,24 +1746,27 @@ fn stored_result(
 async fn fresh_chunk<A, R, C>(
     chunk: &PlannedChunk,
     next: Option<&PlannedChunk>,
-    overlap_us: u64,
-    bounds: TimeRange,
-    audio: &A,
-    recognizer: &R,
-    cancellation: &C,
-) -> Result<(ChunkResult, CheckpointOutcome), AsrFailure>
+    early: EarlyReading,
+    work: ChunkWork<'_, A, R, C>,
+) -> Result<Heard, AsrFailure>
 where
     A: SpeechAudioSource,
     R: SpeechRecognizer,
     C: AsrCancellation,
 {
+    let bounds = work.bounds;
+    let without_a_language = |result, outcome| Heard {
+        result,
+        outcome,
+        check: None,
+    };
     if chunk.is_below_recognition_floor() {
-        return Ok((
+        return Ok(without_a_language(
             ChunkResult::Gap(AsrChunkOutcome::NoAudio),
             CheckpointOutcome::NoAudio,
         ));
     }
-    let decoded = match audio.speech_pcm(chunk).await {
+    let decoded = match work.audio.speech_pcm(chunk).await {
         Ok(pcm) => {
             decoded_audio_range(pcm.actual_start, pcm.samples.len()).map(|range| (pcm, range))
         }
@@ -1437,7 +1776,7 @@ where
         }
     };
     let Some((pcm, decoded)) = decoded else {
-        return Ok((
+        return Ok(without_a_language(
             ChunkResult::Gap(AsrChunkOutcome::NoAudio),
             CheckpointOutcome::NoAudio,
         ));
@@ -1445,13 +1784,14 @@ where
     // The floor comes first and does not look at the signal: under 100 ms
     // nothing is sent, loud or quiet (#322; the domain constant says why).
     if is_below_recognition_floor(&pcm.samples) || is_silent_pcm(&pcm.samples) {
-        return Ok((
+        return Ok(without_a_language(
             ChunkResult::Gap(AsrChunkOutcome::Silent { audio: decoded }),
             CheckpointOutcome::Silent { audio: decoded },
         ));
     }
-    stop_if_cancelled(cancellation, AsrStage::Recognition)?;
-    let output = recognizer
+    stop_if_cancelled(work.cancellation, AsrStage::Recognition)?;
+    let output = work
+        .recognizer
         .recognize(chunk, &pcm)
         .await
         .map_err(|error| AsrFailure::at(AsrStage::Recognition, error.into()))?;
@@ -1463,7 +1803,7 @@ where
     let validated = match validate_chunk_output(chunk, decoded, bounds, output) {
         Ok(validated) => validated,
         Err(error) => {
-            return Ok((
+            return Ok(without_a_language(
                 ChunkResult::Unusable {
                     audio: decoded,
                     error,
@@ -1481,31 +1821,41 @@ where
     // `large_futures`). It runs once per flagged chunk, so one allocation
     // there costs nothing that matters.
     let kept = Box::pin(retried_after_a_loop(
-        chunk,
-        bounds,
-        decoded,
-        &pcm,
-        recognizer,
-        cancellation,
-        validated,
-        raw,
+        chunk, decoded, &pcm, work, None, validated, raw,
     ))
     .await?;
+    let asked = match early {
+        EarlyReading::Asked => FirstHearing::of(&kept.validated).worth_asking_early(),
+        EarlyReading::NotNeeded => None,
+    };
+    let check = match asked {
+        Some(language) => Some(LanguageCheck {
+            reading: Box::pin(how_sure(chunk, &pcm, language, work)).await?,
+            again: None,
+        }),
+        None => None,
+    };
     // Judged on the answer the chunk keeps, from the audio it was given; kept
     // with the checkpoint, since a resumed run does not decode it again.
-    let audible = audible_tail(&kept.validated, overlap_us, pcm.actual_start, &pcm.samples);
-    Ok((
-        ChunkResult::Transcribed {
+    let audible = audible_tail(
+        &kept.validated,
+        work.overlap_us,
+        pcm.actual_start,
+        &pcm.samples,
+    );
+    Ok(Heard {
+        result: ChunkResult::Transcribed {
             audio: decoded,
             validated: kept.validated.with_wordless_tail(&audible, next, bounds),
         },
-        CheckpointOutcome::Recognised {
+        outcome: CheckpointOutcome::Recognised {
             audio: decoded,
             output: kept.raw,
             dropped_loop: kept.dropped_loop,
             audible_tail: audible,
         },
-    ))
+        check,
+    })
 }
 
 /// The answer a chunk keeps after [`retried_after_a_loop`]: validated, its raw
@@ -1542,21 +1892,20 @@ impl KeptAnswer {
 /// the first answer standing, flagged when it is read. A cancellation still ends
 /// the run. The kept answer's raw output and any gap are what the checkpoint
 /// stores, so a resume reuses them and never decodes the chunk a third time.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the chunk's own inputs, each needed once; a struct would only rename them"
-)]
-async fn retried_after_a_loop<R, C>(
+///
+/// `language` is the one the first answer was asked for in, when the chunk is
+/// decoded again in the run's (story Q23): so is the second.
+async fn retried_after_a_loop<A, R, C>(
     chunk: &PlannedChunk,
-    bounds: TimeRange,
     decoded: TimeRange,
     pcm: &SpeechPcm,
-    recognizer: &R,
-    cancellation: &C,
+    work: ChunkWork<'_, A, R, C>,
+    language: Option<SpokenLanguage>,
     first: ValidatedChunk,
     first_raw: ProviderChunkOutput,
 ) -> Result<KeptAnswer, AsrFailure>
 where
+    A: SpeechAudioSource,
     R: SpeechRecognizer,
     C: AsrCancellation,
 {
@@ -1564,8 +1913,17 @@ where
     if !loops.calls_for_a_retry() {
         return Ok(KeptAnswer::as_is(first, first_raw));
     }
-    stop_if_cancelled(cancellation, AsrStage::Recognition)?;
-    let second = match recognizer.recognize_again(chunk, pcm).await {
+    let bounds = work.bounds;
+    stop_if_cancelled(work.cancellation, AsrStage::Recognition)?;
+    let second = match language {
+        None => work.recognizer.recognize_again(chunk, pcm).await,
+        Some(language) => {
+            work.recognizer
+                .recognize_in(chunk, pcm, language, DecodingPass::AfterALoop)
+                .await
+        }
+    };
+    let second = match second {
         Ok(Some(second)) => second,
         Err(SpeechRecognitionError::Cancelled) => {
             return Err(AsrFailure::at(
@@ -1695,7 +2053,8 @@ impl Gathered {
     }
 
     /// Records what `chunk` became.
-    fn take(&mut self, chunk: PlannedChunk, result: ChunkResult) {
+    /// Its `language` is what the run made of it, if anything.
+    fn take(&mut self, chunk: PlannedChunk, result: ChunkResult, language: Option<ChunkLanguage>) {
         match result {
             ChunkResult::Gap(outcome) => {
                 self.gaps = self.gaps.saturating_add(1);
@@ -1706,13 +2065,17 @@ impl Gathered {
             }
             ChunkResult::Transcribed { audio, validated } => {
                 self.answered = self.answered.saturating_add(1);
-                self.records.push(AsrChunkRecord::new(
-                    chunk,
-                    AsrChunkOutcome::Transcribed { audio },
-                ));
-                let (segments, language, chunk_warnings) = validated.into_parts();
+                self.records.push(
+                    AsrChunkRecord::new(chunk, AsrChunkOutcome::Transcribed { audio })
+                        .with_language(language),
+                );
+                let (segments, named, chunk_warnings) = validated.into_parts();
                 self.warnings.extend(&chunk_warnings);
-                self.languages.push(language);
+                // A chunk without a word has no language: what the recogniser
+                // names over music or silence says nothing about the run.
+                if !segments.segments.is_empty() {
+                    self.languages.push(named);
+                }
                 self.merge_input.push(segments);
             }
             ChunkResult::Unusable { audio, error } => {
@@ -2037,7 +2400,10 @@ pub fn build_stopped_asr_revision(
         audio_stream: open_run.audio_stream(),
         chunks,
     })
-    .map(|run| run.with_prompt_terms(open_run.prompt_terms().cloned()))
+    .map(|run| {
+        run.with_prompt_terms(open_run.prompt_terms().cloned())
+            .with_given_language(open_run.given_language())
+    })
     .map_err(TranscriptBuildError::Invalid)?;
     let mut segments = open.segments().to_vec();
     let mut inherited = open.inherited().to_vec();
@@ -2112,9 +2478,13 @@ fn assemble_asr_revision(
         ));
     }
     let supersedes = request.splice.map(|splice| splice.base.id().clone());
-    // Only a prompted run adds a line, so every other revision keeps the
-    // identity it had before terms existed (ADR 0040 section 4).
-    let prompt_terms_line = run.prompt_terms().map(prompt_terms_line);
+    // Only a prompted run, or one whose language was given, adds a line, so
+    // every other revision keeps the identity it had before either existed
+    // (ADR 0040 section 4).
+    let person_lines = person_lines(
+        run.prompt_terms(),
+        run.given_language().map(GivenLanguage::code),
+    );
     let identity_parts: &[&str] = &[
         request.session_id.as_str(),
         &request.number.get().to_string(),
@@ -2133,7 +2503,7 @@ fn assemble_asr_revision(
         supersedes.as_ref().map_or("", |id| id.as_str()),
     ];
     let mut parts = identity_parts.to_vec();
-    parts.extend(prompt_terms_line.as_deref());
+    parts.extend(person_lines.iter().map(String::as_str));
     let revision_id = TranscriptRevisionId::parse(derived_identity(
         "trv_",
         "vsift.transcript-revision.local-asr.v1",
@@ -2321,6 +2691,9 @@ mod chain_tests;
 
 #[cfg(test)]
 mod loop_retry_tests;
+
+#[cfg(test)]
+mod language_tests;
 
 #[cfg(test)]
 mod identity_read_tests;

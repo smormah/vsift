@@ -156,6 +156,16 @@ pub(crate) struct LocalAsrRun {
     /// release. Only their number is printed: they are the person's own text.
     #[serde(default)]
     pub(crate) prompt_terms: Vec<serde::de::IgnoredAny>,
+    /// The language a person gave for the run (story Q23); absent when the run
+    /// found its own.
+    #[serde(default)]
+    pub(crate) given_language: Option<String>,
+    /// `inherited` when it was given for the transcript this one replaces.
+    #[serde(default)]
+    pub(crate) language_source: Option<String>,
+    /// Chunks recognised again in the recording's language; absent when none.
+    #[serde(default)]
+    pub(crate) language_decoded_again_chunks: Option<u64>,
 }
 
 /// One transcript segment, without its raw text.
@@ -180,6 +190,12 @@ pub(crate) struct TranscriptSegment {
     /// Whether the reading rule for recogniser loops flags it (#678).
     #[serde(default)]
     pub(crate) repetition_suspected: bool,
+    /// Whether it may be in the wrong language (story Q23).
+    #[serde(default)]
+    pub(crate) language_suspected: bool,
+    /// The language it was first heard as; present exactly with the mark.
+    #[serde(default)]
+    pub(crate) language_heard: Option<String>,
     /// The flags of ADR 0040 that apply to it; empty for a segment of an
     /// unprompted run.
     #[serde(default)]
@@ -686,6 +702,9 @@ pub(crate) struct TranscriptCoverage {
     /// Where the recogniser wrote the same words again and again (#678).
     #[serde(default)]
     pub(crate) repetition_suspected_ranges: Vec<Range>,
+    /// Where the words may be in the wrong language (story Q23).
+    #[serde(default)]
+    pub(crate) language_suspected_ranges: Vec<Range>,
     /// Where no words were written over sound (story Q19); absent when none.
     #[serde(default)]
     pub(crate) wordless_ranges: Vec<Range>,
