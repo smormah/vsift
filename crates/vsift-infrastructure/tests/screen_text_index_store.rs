@@ -3,7 +3,8 @@
 //! the records a bundle carries. Every record a bundle carries conforms to the
 //! published `bundle-screen-text-index-record.schema.json`, and the frozen
 //! example `bundle-screen-text-index-record.json` is the record of the sample
-//! index built here.
+//! index built here; `bundle-screen-text-index-record.reused.json` is the same
+//! index with a later frame that reuses a line (record version 2, story Q22).
 
 use std::{
     env,
@@ -23,10 +24,11 @@ use vsift_application::{
 };
 use vsift_domain::{
     Confidence, ConfidenceOrigin, DEFAULT_READ_PERIOD_MICROS, DurabilityRequirement,
-    FrameDimensions, FrameRef, MediaTime, OperationId, ProviderLabel, ReadTarget, ScreenText,
-    ScreenTextFailure, ScreenTextFrame, ScreenTextIndex, ScreenTextIndexParts, ScreenTextLine,
-    ScreenTextOutcome, ScreenTextProfile, ScreenTextProvider, ScreenTextScope, SessionArtifactKind,
-    SessionId, Sha256Hex, SourceId, StorageGeneration, TextRegion, TimeBase, VisualCandidateId,
+    FrameDimensions, FrameRef, LineOrigin, MediaTime, OperationId, ProviderLabel, ReadTarget,
+    ScreenText, ScreenTextFailure, ScreenTextFrame, ScreenTextIndex, ScreenTextIndexParts,
+    ScreenTextLine, ScreenTextOutcome, ScreenTextProfile, ScreenTextProvider, ScreenTextScope,
+    SessionArtifactKind, SessionId, Sha256Hex, SourceId, StorageGeneration, TextRegion, TimeBase,
+    VisualCandidateId,
 };
 use vsift_infrastructure::{
     BundleSourcePolicy, FilesystemSessionStore, SourceSnapshot, decode_screen_text_index_record,
@@ -40,6 +42,7 @@ const OWNED_PREFIX: &str = "vsift-screen-text-store-test-";
 const OPENED_AT: u64 = 1_000;
 const SECOND: u64 = 1_000_000;
 const EXAMPLE: &str = "schemas/v1/examples/bundle-screen-text-index-record.json";
+const REUSED_EXAMPLE: &str = "schemas/v1/examples/bundle-screen-text-index-record.reused.json";
 const SCHEMA: &str = "schemas/v1/bundle-screen-text-index-record.schema.json";
 
 static NEXT_ROOT: AtomicU64 = AtomicU64::new(0);
@@ -128,13 +131,17 @@ fn line(
             basis_points,
             ConfidenceOrigin::ProviderUncalibrated,
         )?,
+        origin: LineOrigin::Recognised,
     })
 }
 
 /// Revision 1 reads the frame at 1 s; revision 2 adds an unreadable frame at
 /// 10 s and a target at 60 s with no frame.
 fn sample(session: &SessionId, source: &SourceId, revision: u32) -> Built<ScreenTextIndex> {
-    let scope = scope(session, source)?;
+    sample_in(scope(session, source)?, revision)
+}
+
+fn sample_in(scope: ScreenTextScope, revision: u32) -> Built<ScreenTextIndex> {
     let mut frames = vec![ScreenTextFrame {
         frame: frame(30)?,
         targets: vec![
@@ -181,6 +188,38 @@ fn sample(session: &SessionId, source: &SourceId, revision: u32) -> Built<Screen
     })?)
 }
 
+/// Revision 3: revision 2 and a frame at 12 s that reuses the first line of the
+/// frame at 1 s, so its record is version 2. Read by runner 0.2.0, the first that
+/// reuses a reading.
+fn reusing_sample(session: &SessionId, source: &SourceId) -> Built<ScreenTextIndex> {
+    let mut scope = scope(session, source)?;
+    scope.provider.runner_version = ProviderLabel::parse("0.2.0")?;
+    let before = sample_in(scope.clone(), 2)?;
+    let mut frames = before.frames().to_vec();
+    let mut reused = line(&scope, 360, 1, (40, 28, 300, 14), "Invoice total", 9_912)?;
+    reused.origin = LineOrigin::Identical { pts: 30 };
+    frames.push(ScreenTextFrame {
+        frame: frame(360)?,
+        targets: vec![ReadTarget {
+            time: MediaTime::from_micros(12 * SECOND),
+            candidate: None,
+        }],
+        outcome: ScreenTextOutcome::Read {
+            lines: vec![reused],
+            truncated: false,
+        },
+    });
+    let number = NonZeroU32::new(3).ok_or("revision")?;
+    Ok(ScreenTextIndex::new(ScreenTextIndexParts {
+        id: screen_text_index_id(&scope, number)?,
+        revision: number,
+        scope,
+        period_micros: DEFAULT_READ_PERIOD_MICROS,
+        frames,
+        unresolved: before.unresolved().to_vec(),
+    })?)
+}
+
 fn example_session() -> Built<(SessionId, SourceId)> {
     Ok((
         SessionId::parse("ses_0123456789abcdef")?,
@@ -223,6 +262,42 @@ fn the_sample_record_is_the_frozen_bundle_example() -> TestResult {
     let mut failed_with_lines = example;
     failed_with_lines["frames"][1]["lines"] = serde_json::json!([]);
     assert!(!conforms_to_record_schema(&failed_with_lines)?);
+    Ok(())
+}
+
+/// Story Q22: the record of an index with a reused line is version 2, and the
+/// schema holds the version to the lines, as the decoder does.
+#[test]
+fn a_record_with_a_reused_line_is_the_frozen_version_two_example() -> TestResult {
+    let (session, source) = example_session()?;
+    let index = reusing_sample(&session, &source)?;
+    let record: serde_json::Value =
+        serde_json::from_slice(&encode_screen_text_index_record(&index)?)?;
+    if env::var("VSIFT_REGENERATE_CONTRACT_EXAMPLES").is_ok_and(|value| value == "1") {
+        let mut text = serde_json::to_string_pretty(&record)?;
+        text.push('\n');
+        fs::write(repository(REUSED_EXAMPLE), text)?;
+    }
+    let example: serde_json::Value =
+        serde_json::from_slice(&fs::read(repository(REUSED_EXAMPLE))?)?;
+    assert!(
+        record == example,
+        "the record with a reused line differs from {REUSED_EXAMPLE}"
+    );
+    assert_eq!(example["schema_version"], 2);
+    assert!(conforms_to_record_schema(&example)?);
+    assert_eq!(
+        decode_screen_text_index_record(&serde_json::to_vec(&example)?, &session)?,
+        index
+    );
+    let mut old = example.clone();
+    old["schema_version"] = 1.into();
+    assert!(!conforms_to_record_schema(&old)?);
+    let mut unused = example;
+    if let Some(line) = unused["frames"][2]["lines"][0].as_object_mut() {
+        line.remove("read_on_pts");
+    }
+    assert!(!conforms_to_record_schema(&unused)?);
     Ok(())
 }
 
@@ -390,6 +465,48 @@ async fn revisions_are_committed_the_newest_is_read_and_bundles_validate_them() 
     assert_eq!(
         FilesystemSessionStore::validate_bundle(&copy),
         Err(SessionStorageError::IntegrityFailure)
+    );
+    Ok(())
+}
+
+/// Story Q22: a bundle with a version 2 record validates, and one whose origin
+/// was edited by hand, with every digest made to agree, is refused.
+#[tokio::test]
+async fn a_bundle_with_a_reused_line_validates_and_an_edited_origin_is_refused() -> TestResult {
+    let mut session = open_session().await?;
+    let index = reusing_sample(&session.session_id, &session.source_id)?;
+    publish(&mut session, 10, &index)?;
+    let store = FilesystemSessionStore::open_existing(&session.workspace)?;
+    let (newest, _) = store.read_screen_text_index(&session.session_id, OPENED_AT + 2)?;
+    assert_eq!(newest, Some(index));
+    let bundle = session.root.0.join("bundle");
+    store.retain_bundle(
+        &session.session_id,
+        &bundle,
+        BundleSourcePolicy::EvidenceOnly,
+    )?;
+    assert_eq!(
+        FilesystemSessionStore::validate_bundle(&bundle)?.artifact_count(),
+        1
+    );
+    for (pts, what) in [(360, "own"), (31, "unknown"), (300, "failed")] {
+        let copy = session.root.0.join(format!("bundle-{what}"));
+        store.retain_bundle(&session.session_id, &copy, BundleSourcePolicy::EvidenceOnly)?;
+        rewrite_last_artifact(&copy, |record| {
+            record["frames"][2]["lines"][0]["read_on_pts"] = pts.into();
+        })?;
+        assert_eq!(
+            FilesystemSessionStore::validate_bundle(&copy),
+            Err(SessionStorageError::IntegrityFailure),
+            "{what}"
+        );
+    }
+    let copy = session.root.0.join("bundle-newer");
+    store.retain_bundle(&session.session_id, &copy, BundleSourcePolicy::EvidenceOnly)?;
+    rewrite_last_artifact(&copy, |record| record["schema_version"] = 3.into())?;
+    assert_eq!(
+        FilesystemSessionStore::validate_bundle(&copy),
+        Err(SessionStorageError::UnsupportedVersion)
     );
     Ok(())
 }

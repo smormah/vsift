@@ -32,10 +32,10 @@ use vsift_application::{
     screen_text_line_id,
 };
 use vsift_domain::{
-    Confidence, ConfidenceOrigin, FrameDimensions, FrameRef, ProviderLabel, ReadTarget, ScreenText,
-    ScreenTextFrame, ScreenTextIndex, ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome,
-    ScreenTextProfile, ScreenTextProvider, ScreenTextScope, SessionArtifactKind, Sha256Hex,
-    SourceId, TextRegion, TimeBase,
+    Confidence, ConfidenceOrigin, FrameDimensions, FrameRef, LineOrigin, ProviderLabel, ReadTarget,
+    ScreenText, ScreenTextFrame, ScreenTextIndex, ScreenTextIndexParts, ScreenTextLine,
+    ScreenTextOutcome, ScreenTextProfile, ScreenTextProvider, ScreenTextScope, SessionArtifactKind,
+    Sha256Hex, SourceId, TextRegion, TimeBase,
 };
 use vsift_infrastructure::{
     FilesystemSessionStore, SourceSnapshot, encode_screen_text_index_record,
@@ -290,6 +290,12 @@ fn sample_index(seeded: &Seeded) -> Built<ScreenTextIndex> {
                         9_640,
                         ConfidenceOrigin::ProviderUncalibrated,
                     )?,
+                    // The dialog stands still: 3 s took the reading of 2 s.
+                    origin: if seconds == 2 {
+                        LineOrigin::Recognised
+                    } else {
+                        LineOrigin::Identical { pts: 50 }
+                    },
                 }],
                 truncated: false,
             },
@@ -523,6 +529,7 @@ async fn search_finds_text_read_off_the_screen_with_its_frame_time_and_region() 
     assert_eq!(hit["frame"]["pts"], 50);
     assert_eq!(hit["frame"]["time_base_denominator"], 25);
     assert_eq!(hit["frame"]["time_us"], 2 * SECOND);
+    assert_eq!(hit["read_on"], hit["frame"]);
     assert_eq!(hit["last_time_us"], 3 * SECOND);
     assert_eq!(hit["frames"], 2);
     assert_eq!(
@@ -582,6 +589,26 @@ async fn ocr_search_finds_on_screen_text_without_a_transcript() -> TestResult {
     let text = String::from_utf8(human.stdout)?;
     assert!(text.contains("On-screen search of session"), "{text}");
     assert!(text.contains("  | Dialog R-17"), "{text}");
+    assert!(!text.contains("where the text was recognised"), "{text}");
+
+    // From 2.5 s on, the first frame that shows the dialog took its reading from
+    // the frame at 2 s, and both forms say so.
+    let late = ["--query", "R-17", "--from", "2500000", "--to", "9000000"];
+    let mut arguments = vec!["ocr", "search", session.as_str()];
+    arguments.extend(late);
+    let human = String::from_utf8(vsift(&root, &arguments)?.stdout)?;
+    assert!(
+        human.contains(
+            "same pixels as on the frame at 00:00:02.000000, where the text was recognised"
+        ),
+        "{human}"
+    );
+    arguments.push("--json");
+    let page = json(&vsift(&root, &arguments)?)?;
+    let hit = &page["data"]["hits"][0];
+    assert_eq!(hit["frame"]["time_us"], 3 * SECOND);
+    assert_eq!(hit["read_on"]["time_us"], 2 * SECOND);
+    assert_eq!(hit["read_on"]["pts"], 50);
 
     let forged = vsift(
         &root,

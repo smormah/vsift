@@ -27,6 +27,8 @@ use crate::{
     VideoStreamFacts,
 };
 
+mod reuse;
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Built<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -219,8 +221,10 @@ impl Scripted {
                             height: 20,
                             text: format!("frame {name}"),
                             confidence_basis_points: 9_900,
+                            origin: vsift_domain::LineOrigin::Recognised,
                         }],
                         truncated: false,
+                        same_as_previous: false,
                     },
                 }
             })
@@ -299,6 +303,7 @@ async fn read(
             plan,
             max_frames,
             revisions_left: 64,
+            left_out: &[],
         },
         video,
         engine,
@@ -332,6 +337,7 @@ fn held_index(engine: &Scripted, frames: usize, lines: usize) -> Built<ScreenTex
                     9_000,
                     vsift_domain::ConfidenceOrigin::ProviderUncalibrated,
                 )?,
+                origin: vsift_domain::LineOrigin::Recognised,
             });
         }
         held.push(vsift_domain::ScreenTextFrame {
@@ -425,6 +431,7 @@ async fn no_revision_left_runs_nothing() -> TestResult {
             plan: &plan,
             max_frames: 40,
             revisions_left: 0,
+            left_out: &[],
         },
         &video,
         &engine,
@@ -564,8 +571,10 @@ async fn an_invalid_or_refused_reading_fails_its_frame_and_nothing_else() -> Tes
                 height: 20,
                 text: String::from("outside"),
                 confidence_basis_points: 9_000,
+                origin: vsift_domain::LineOrigin::Recognised,
             }],
             truncated: false,
+            same_as_previous: false,
         },
     ));
     let extension = read(&plan, None, &video, &engine, 40).await?;
@@ -676,6 +685,7 @@ async fn a_cancelled_call_reads_nothing() -> TestResult {
             plan: &plan,
             max_frames: 40,
             revisions_left: 64,
+            left_out: &[],
         },
         &video,
         &Scripted::new('1'),

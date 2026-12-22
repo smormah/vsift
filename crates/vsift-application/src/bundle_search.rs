@@ -203,6 +203,8 @@ pub struct BundleScreenTextHit {
     pub line: ScreenTextLine,
     /// The first frame.
     pub frame: FrameRef,
+    /// The frame whose pixels the line's text was recognised on.
+    pub read_on: FrameRef,
     /// The candidates whose representative frame that is.
     pub candidates: Vec<VisualCandidateId>,
     /// The last consecutive read frame's time that held the same text there.
@@ -218,7 +220,7 @@ pub enum BundleHitEvidence<T> {
     /// A transcript segment.
     Transcript(T),
     /// An occurrence of on-screen text.
-    ScreenText(BundleScreenTextHit),
+    ScreenText(Box<BundleScreenTextHit>),
 }
 
 /// One hit, naming its bundle, session, source, time and evidence id.
@@ -686,9 +688,10 @@ where
                     identity: identity.clone(),
                     evidence_id: hit.line.id.as_str().to_owned(),
                     time: hit.first.frame.time,
-                    evidence: BundleHitEvidence::ScreenText(BundleScreenTextHit {
+                    evidence: BundleHitEvidence::ScreenText(Box::new(BundleScreenTextHit {
                         line: hit.line.clone(),
                         frame: hit.first.frame,
+                        read_on: *hit.read_on,
                         candidates: hit
                             .first
                             .targets
@@ -697,7 +700,7 @@ where
                             .collect(),
                         last_time: hit.last_time,
                         frames: hit.frames,
-                    }),
+                    })),
                 },
             });
         }

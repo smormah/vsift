@@ -258,6 +258,7 @@ fn commit_reads(seeded: &Seeded, reads: &[(u64, String)]) -> TestResult {
                         9_640,
                         ConfidenceOrigin::ProviderUncalibrated,
                     )?,
+                    origin: vsift_domain::LineOrigin::Recognised,
                 }],
                 truncated: false,
             },

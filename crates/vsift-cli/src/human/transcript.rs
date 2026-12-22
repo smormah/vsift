@@ -389,6 +389,12 @@ fn push_screen_text_hits(text: &mut TerminalText, part: &SearchScreenText) {
             .push_fixed("x")
             .push_unsigned(hit.region.height)
             .end_line();
+        if hit.read_on.time_us != hit.frame.time_us {
+            text.push_fixed("  same pixels as on the frame at ");
+            push_clock(text, hit.read_on.time_us);
+            text.push_fixed(", where the text was recognised")
+                .end_line();
+        }
         text.push_untrusted(&hit.display_text, Placement::Quoted);
     }
     text.blank_line();

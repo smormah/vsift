@@ -2704,9 +2704,11 @@ examples [`ocr.json`](../../schemas/v1/examples/ocr.json) and
 [`ocr.partial.json`](../../schemas/v1/examples/ocr.partial.json)) holds `session_id`, the `range`
 read (clipped to the video), `index` (the newest revision's `index_id`, `revision`, `engine` and
 its `frames` and `lines` counts; null while nothing has been attempted), `read_now` (the frames this
-call attempted), `stopped` (why it ended with reads pending: `frame_limit`, `deadline_exceeded`,
+call attempted), `frames_reused`, `lines_recognised` and `lines_reused` (see "Reused readings" below),
+`stopped` (why it ended with reads pending: `frame_limit`, `deadline_exceeded`,
 `cancelled`, `engine_failed`, `media_failed`, or `index_full` when the index had room for no more;
-null otherwise), `coverage` and `candidate_gaps`.
+null otherwise, and also null when the only reads left pending are frames whose reused reading lost its
+origin, described there), `coverage` and `candidate_gaps`.
 `coverage` (scope `screen_text`) counts the range's planned reads once each: `planned` = `read` +
 `failed` (the runner rejected the image or failed on it; not retried by the same build) +
 `unresolved` + `pending`, with `awaiting_analysis` (reads not planned yet because their visual window is not analysed: always 0 for `vsift ocr`, which analyses missing windows itself; counted by the engine's analysed-windows-only calls for ADR 0033's background `prepare` job), `period_us` and `candidates_complete` (false while a visual window
@@ -2718,6 +2720,22 @@ has been read: ...`, exactly while a read is pending or failed or the candidates
 its `gaps` are the candidate gaps that can still be filled, as `"<from_us>-<to_us>"`, and its
 `reasons` name `frames_pending`, `frames_failed`, `frames_awaiting_analysis` and each of those gaps' reasons. A partial result exits 0.
 
+**Reused readings (since the release after `0.4.1`, story Q22).** **VSift still installs the OCR runner `0.1.0`, which reuses
+nothing, so for now `read_on` equals `frame` on every hit and `frames_reused` and `lines_reused` are 0.** What follows applies
+to runner `0.2.0`, which a later change pins once it is published. With it, a line image
+of the same size and bytes as one already recognised in the call keeps that reading instead of being
+recognised again; the reading is the one the engine would give again. Nothing is reused from an earlier call. Every hit
+says so: `frame` is where the line is, and `read_on`, in the same terms, is the frame its text was recognised on. The two
+are equal unless the reading was reused; then `read_on` may be earlier or later in the video, because one call can read
+in several rounds. `frames_reused` counts the frames read whose pixels equal the frame read just before, `lines_recognised`
+the lines recognised on their own frame, and `lines_reused` those that took another frame's reading. The counts cover
+this call and the lines the index keeps: a line the runner drops for its low confidence is in neither.
+**A frame can be left out:** when the
+frame a reused line was recognised on turns out to have given no text (its reading failed VSift's checks, or
+another call recorded it as failed first), the frame that reused the line is not committed. It stays pending, is in none of
+these counts nor in `read_now`, and the next `ocr` call for the range recognises it afresh. `stopped` can then be null
+while `coverage.pending` is not 0; as always with pending reads, the result is `partial` and says to run `ocr` again.
+
 **Search.** Since `0.3.0` a `search` first page has a `screen_text` member
 ([`search.screen-text.json`](../../schemas/v1/examples/search.screen-text.json); the definition is
 `screen-text-data.schema.json#/$defs/search_part`) in the full, brief and stream views alike. It
@@ -2726,7 +2744,7 @@ the transcript's rule (`phrase`, then `all_terms`, then `part`, then the part-wo
 `word_start`, `inside_word` and `inside_number`, each by time), at most `--limit`, with `total_hits`
 counting them all and `total_hits_by_match` counting them by tier. A line read on consecutive read frames with the same words in the
 same place (at least half of the smaller region overlapping) is one hit: its first `frame` (stream,
-time base, `pts`, `time_us`, size), its `region` in that frame's displayed pixels, its `text` and
+time base, `pts`, `time_us`, size), `read_on` (the frame its text was recognised on, in the same terms), its `region` in that frame's displayed pixels, its `text` and
 `display_text`, the runner's uncalibrated `confidence`, `last_time_us` and `frames` (how long it
 stayed), and the `candidate_ids` whose representative frame the first frame is. `state` is
 `not_run` before `ocr` has read the session, `partial` while its coverage of the searched range is
@@ -2763,9 +2781,13 @@ writes nothing. A rejected query, an empty range and a closed or expired session
 **Storage.** Each call that attempts a frame commits one `screen_text_index_record` artifact
 (strict versioned JSON, at most 48 MiB, at most 64 per session; the shape is
 [`bundle-screen-text-index-record.schema.json`](../../schemas/v1/bundle-screen-text-index-record.schema.json),
-example [`bundle-screen-text-index-record.json`](../../schemas/v1/examples/bundle-screen-text-index-record.json)).
+examples [`bundle-screen-text-index-record.json`](../../schemas/v1/examples/bundle-screen-text-index-record.json)
+and [`bundle-screen-text-index-record.reused.json`](../../schemas/v1/examples/bundle-screen-text-index-record.reused.json)).
+Its record version is 2 when a line's reading was reused, which adds the line's `read_on_pts`, and 1
+otherwise; 0.4.1 and earlier read version 1 only (L-309).
 It holds what was read and where, never pixels. It is removed with the session and carried by
-`session retain`; `bundle validate` re-checks every record's frames, regions, bounds and identities.
+`session retain`; `bundle validate` re-checks every record's frames, regions, bounds, identities and the frames its
+reused lines name.
 A release before `0.3.0` does not know the artifact kind and refuses a session or bundle that holds
 one (L-203).
 

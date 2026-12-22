@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://vsift.dev/schemas/v1/bundle-screen-text-index-record.schema.json",
   "title": "VSift retained bundle screen-text index record v1",
-  "description": "The content of a session or retained bundle artifact whose kind is screen_text_index_record (0.3.0, ADR 0030): one immutable revision of the session's on-screen text index, stored as compact UTF-8 JSON and named artifact-<sha256>.json. This is a storage record, not an operation response: schema_version is the integer record version and format names the record. Each ocr call that attempts a frame commits one; a revision holds every frame of the revision before it read by the same engine build, so only the newest is read. Times are integer microseconds on the normalized source timeline. The record holds no pixels, only what was read and where. A session holds at most 64 such records of at most 48 MiB. Releases before 0.3.0 do not know the kind and refuse a session or bundle that holds one. bundle validate decodes every record strictly (unknown fields, values and newer versions are rejected) and checks what a record could claim without being true: frames in ascending pts order, each with a target, regions inside their frame, the bounds below, and every index and line identity derived again from the session, source, stream, profile, engine build, frame and line ordinal. This schema describes its shape.",
+  "description": "The content of a session or retained bundle artifact whose kind is screen_text_index_record (0.3.0, ADR 0030): one immutable revision of the session's on-screen text index, stored as compact UTF-8 JSON and named artifact-<sha256>.json. This is a storage record, not an operation response: schema_version is the integer record version and format names the record. Each ocr call that attempts a frame commits one; a revision holds every frame of the revision before it read by the same engine build, so only the newest is read. Times are integer microseconds on the normalized source timeline. The record holds no pixels, only what was read and where. A session holds at most 64 such records of at most 48 MiB. Releases before 0.3.0 do not know the kind and refuse a session or bundle that holds one. bundle validate decodes every record strictly (unknown fields, values and newer versions are rejected) and checks what a record could claim without being true: frames in ascending pts order, each with a target, regions inside their frame, a read_on_pts that names another frame of the record with at least one line, a schema_version that matches the lines, the bounds below, and every index and line identity derived again from the session, source, stream, profile, engine build, frame and line ordinal. This schema describes its shape.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,7 +20,10 @@
     "unresolved"
   ],
   "properties": {
-    "schema_version": { "const": 1 },
+    "schema_version": {
+      "description": "2 exactly when a line has read_on_pts (since the release after 0.4.1, story Q22), 1 otherwise. VSift still installs OCR runner 0.1.0, which reuses nothing, so it writes version 1 until a later change pins runner 0.2.0. A release before that reads version 1 only: it refuses version 2 as written by a newer release, never as damaged.",
+      "enum": [1, 2]
+    },
     "format": { "const": "vsift.screen_text_index_record" },
     "index_id": { "type": "string", "pattern": "^sti_[a-z0-9]{16,64}$" },
     "revision": { "$ref": "#/$defs/positive_u32" },
@@ -65,6 +68,11 @@
       "items": { "$ref": "#/$defs/target" }
     }
   },
+  "if": { "properties": { "schema_version": { "const": 2 } } },
+  "then": { "properties": { "frames": { "contains": { "$ref": "#/$defs/reusing_frame" } } } },
+  "else": {
+    "properties": { "frames": { "not": { "contains": { "$ref": "#/$defs/reusing_frame" } } } }
+  },
   "$defs": {
     "u32": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
     "positive_u32": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
@@ -101,7 +109,19 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 10000
+        },
+        "read_on_pts": {
+          "description": "Version 2 only: the pts of the other frame whose pixels the line's text was recognised on, when its reading was reused because the line image there has the same size and bytes. Absent for a line recognised on its own frame.",
+          "type": "integer"
         }
+      }
+    },
+    "reusing_frame": {
+      "description": "A read frame with a line whose reading was reused.",
+      "type": "object",
+      "required": ["lines"],
+      "properties": {
+        "lines": { "contains": { "type": "object", "required": ["read_on_pts"] } }
       }
     },
     "frame": {

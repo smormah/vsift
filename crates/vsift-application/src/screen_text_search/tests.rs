@@ -56,6 +56,7 @@ fn index(frames: i64, revision: u32) -> Built<ScreenTextIndex> {
                     9_000,
                     ConfidenceOrigin::ProviderUncalibrated,
                 )?,
+                origin: vsift_domain::LineOrigin::Recognised,
             })
         };
         read.push(ScreenTextFrame {
@@ -297,6 +298,7 @@ fn crowded_index(frames: i64, text: impl Fn(i64, usize) -> String) -> Built<Scre
                     9_000,
                     ConfidenceOrigin::ProviderUncalibrated,
                 )?,
+                origin: vsift_domain::LineOrigin::Recognised,
             });
         }
         read.push(ScreenTextFrame {

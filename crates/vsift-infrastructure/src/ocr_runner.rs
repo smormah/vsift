@@ -39,8 +39,8 @@ use vsift_application::{
     EngineLine, EngineReading, ScreenTextImage, ScreenTextReadError, ScreenTextReader,
 };
 use vsift_domain::{
-    MAX_SCREEN_TEXT_LINES_PER_FRAME, ProviderLabel, ScreenTextProfile, ScreenTextProvider,
-    Sha256Hex,
+    LineOrigin, MAX_SCREEN_TEXT_LINES_PER_FRAME, ProviderLabel, ScreenTextProfile,
+    ScreenTextProvider, Sha256Hex,
 };
 
 use crate::{
@@ -184,6 +184,21 @@ pub struct CarriedLine {
     pub text_cut: bool,
     /// The confidence in basis points, as the runner wrote it to four places.
     pub confidence_basis_points: u16,
+    /// The timestamp of the frame the line was recognised on. It is not written
+    /// to the carry file: the runner names the line by its place there, and
+    /// `VSift` keeps which frame that was.
+    pub recognised_on: i64,
+}
+
+/// An image handed to the runner, as its output is checked against.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RunnerImage {
+    /// Its width in pixels.
+    pub width: u32,
+    /// Its height in pixels.
+    pub height: u32,
+    /// Its frame's timestamp.
+    pub pts: i64,
 }
 
 impl CarriedLine {
@@ -241,7 +256,7 @@ pub struct RunnerRun {
     pub carry: Vec<CarriedLine>,
 }
 
-/// Parses one run's output for images of `dimensions` (width, height), in order:
+/// Parses one run's output for `images`, in order:
 /// the greeting, then each image's lines and its `image` record, or its `error`
 /// record. A line the runner cut at its length bound marks its image's reading
 /// as truncated.
@@ -254,12 +269,13 @@ pub struct RunnerRun {
 /// `image` record whose size is not the image's.
 pub fn parse_runner_output(
     stdout: &[u8],
-    dimensions: &[(u32, u32)],
+    images: &[RunnerImage],
 ) -> Result<RunnerRun, RunnerOutputError> {
-    parse_runner_output_carried(stdout, dimensions, 0)
+    parse_runner_output_carried(stdout, images, &[])
 }
 
-/// [`parse_runner_output`] for a run handed `carried` carried lines: a protocol 2
+/// [`parse_runner_output`] for a run handed carried lines, whose frames'
+/// timestamps `carried` gives in the order they were written: a protocol 2
 /// line may name one of them, by its place, as where its reading came from, and
 /// an earlier image of the run; an `image` record may name an earlier image of
 /// the same size whose reading it took.
@@ -271,8 +287,8 @@ pub fn parse_runner_output(
 /// a protocol 1 run, or their absence in a protocol 2 one.
 pub fn parse_runner_output_carried(
     stdout: &[u8],
-    dimensions: &[(u32, u32)],
-    carried: usize,
+    images: &[RunnerImage],
+    carried: &[i64],
 ) -> Result<RunnerRun, RunnerOutputError> {
     if stdout.len() > MAX_RUNNER_OUTPUT_BYTES {
         return Err(RunnerOutputError::TooLarge);
@@ -302,10 +318,10 @@ pub fn parse_runner_output_carried(
         Some(Err(_)) => return Err(RunnerOutputError::Malformed),
     };
     let mut readings = Readings {
-        dimensions,
+        images,
         protocol,
         carried,
-        done: Vec::with_capacity(dimensions.len()),
+        done: Vec::with_capacity(images.len()),
         lines: Vec::new(),
         cut: false,
         carry: Vec::new(),
@@ -343,9 +359,9 @@ fn greeting(
 
 /// The readings of one run as its records arrive, image by image.
 struct Readings<'a> {
-    dimensions: &'a [(u32, u32)],
+    images: &'a [RunnerImage],
     protocol: u32,
-    carried: usize,
+    carried: &'a [i64],
     done: Vec<EngineReading>,
     lines: Vec<EngineLine>,
     cut: bool,
@@ -375,7 +391,13 @@ impl Readings<'_> {
                 if image != current {
                     return Err(RunnerOutputError::Inconsistent);
                 }
-                let crop_sha256 = self.reuse_fields(current, crop_sha256, reused_from, reuse)?;
+                let (crop_sha256, origin) =
+                    self.reuse_fields(current, crop_sha256, reused_from, reuse)?;
+                let own = self
+                    .images
+                    .get(current)
+                    .ok_or(RunnerOutputError::Inconsistent)?
+                    .pts;
                 let outside = [x, y, width, height]
                     .iter()
                     .any(|value| *value > MAX_REGION_SIDE);
@@ -393,6 +415,7 @@ impl Readings<'_> {
                         text: text.clone(),
                         text_cut,
                         confidence_basis_points: basis_points(confidence),
+                        recognised_on: origin.other_frame().unwrap_or(own),
                     });
                 }
                 self.lines.push(EngineLine {
@@ -402,6 +425,7 @@ impl Readings<'_> {
                     height,
                     text,
                     confidence_basis_points: basis_points(confidence),
+                    origin,
                 });
             }
             Record::Image {
@@ -414,22 +438,15 @@ impl Readings<'_> {
             } => {
                 if image != current
                     || count != self.lines.len()
-                    || self.dimensions.get(image) != Some(&(width, height))
+                    || !self.is_size(image, width, height)
+                    || reused_from.is_some_and(|earlier| !self.repeats(earlier, width, height))
                 {
                     return Err(RunnerOutputError::Inconsistent);
-                }
-                if let Some(earlier) = reused_from {
-                    // Only an earlier image of the same size can have had the same pixels.
-                    if self.protocol < 2
-                        || earlier >= current
-                        || self.dimensions.get(earlier) != Some(&(width, height))
-                    {
-                        return Err(RunnerOutputError::Inconsistent);
-                    }
                 }
                 self.done.push(EngineReading::Lines {
                     lines: std::mem::take(&mut self.lines),
                     truncated: truncated || self.cut,
+                    same_as_previous: reused_from.is_some(),
                 });
                 self.last_carry = std::mem::take(&mut self.carry);
                 self.cut = false;
@@ -451,26 +468,49 @@ impl Readings<'_> {
                 return Err(RunnerOutputError::Inconsistent);
             }
         }
-        if self.done.len() > self.dimensions.len() {
+        if self.done.len() > self.images.len() {
             return Err(RunnerOutputError::Inconsistent);
         }
         Ok(())
     }
 
+    /// Whether image `at` was handed over with this size.
+    fn is_size(&self, at: usize, width: u32, height: u32) -> bool {
+        self.images
+            .get(at)
+            .is_some_and(|image| (image.width, image.height) == (width, height))
+    }
+
+    /// Whether the current image, of this size and with the lines it has, can
+    /// have taken the whole reading of image `earlier`: only an earlier image of
+    /// the same size can have had the same pixels, and a line of an image that
+    /// was not read cannot have been recognised on it.
+    fn repeats(&self, earlier: usize, width: u32, height: u32) -> bool {
+        self.protocol >= 2
+            && earlier < self.done.len()
+            && self.is_size(earlier, width, height)
+            && self
+                .lines
+                .iter()
+                .all(|line| line.origin.other_frame().is_some())
+    }
+
     /// Checks protocol 2's fields of a line of image `current`: present, a
     /// digest, and a reuse that names an earlier image or a carried line and
     /// the rule `identical`, the only one `VSift` asks for; absent under
-    /// protocol 1.
+    /// protocol 1. The runner names the image, or the carried line, that was
+    /// recognised, never one that itself reused it, so that image's frame is
+    /// the line's origin.
     fn reuse_fields(
         &self,
         current: usize,
         crop_sha256: Option<String>,
         reused_from: Option<ReusedFrom>,
         reuse: Option<ReuseRule>,
-    ) -> Result<Option<Sha256Hex>, RunnerOutputError> {
+    ) -> Result<(Option<Sha256Hex>, LineOrigin), RunnerOutputError> {
         if self.protocol < 2 {
             return if crop_sha256.is_none() && reused_from.is_none() && reuse.is_none() {
-                Ok(None)
+                Ok((None, LineOrigin::Recognised))
             } else {
                 Err(RunnerOutputError::Inconsistent)
             };
@@ -478,18 +518,22 @@ impl Readings<'_> {
         let digest = crop_sha256
             .and_then(|digest| Sha256Hex::parse(digest).ok())
             .ok_or(RunnerOutputError::Malformed)?;
-        match (reused_from, reuse) {
-            (None, None) => {}
+        let recognised_on = match (reused_from, reuse) {
+            (None, None) => return Ok((Some(digest), LineOrigin::Recognised)),
             (Some(ReusedFrom::Image(earlier)), Some(ReuseRule::Identical)) if earlier < current => {
+                self.images.get(earlier).map(|image| image.pts)
             }
-            (Some(ReusedFrom::Carry(line)), Some(ReuseRule::Identical)) if line < self.carried => {}
-            _ => return Err(RunnerOutputError::Inconsistent),
-        }
-        Ok(Some(digest))
+            (Some(ReusedFrom::Carry(line)), Some(ReuseRule::Identical)) => {
+                self.carried.get(line).copied()
+            }
+            _ => None,
+        };
+        let pts = recognised_on.ok_or(RunnerOutputError::Inconsistent)?;
+        Ok((Some(digest), LineOrigin::Identical { pts }))
     }
 
     fn finish(self) -> Result<Vec<EngineReading>, RunnerOutputError> {
-        if self.done.len() != self.dimensions.len() || !self.lines.is_empty() {
+        if self.done.len() != self.images.len() || !self.lines.is_empty() {
             return Err(RunnerOutputError::Inconsistent);
         }
         Ok(self.done)
@@ -727,7 +771,7 @@ impl OcrRunner {
                 build,
                 &names,
                 images,
-                carry_file.map(|name| (name, carried.len())),
+                carry_file.map(|name| (name, carried)),
                 cancellation,
             )
             .await
@@ -748,7 +792,7 @@ impl OcrRunner {
         build: &ScreenTextProvider,
         names: &[String],
         images: &[ScreenTextImage<'_>],
-        carry: Option<(&str, usize)>,
+        carry: Option<(&str, &[CarriedLine])>,
         cancellation: ProcessCancellation,
     ) -> Result<RunnerRun, ScreenTextReadError> {
         let mut arguments: Vec<OsString> = vec![
@@ -770,20 +814,28 @@ impl OcrRunner {
         let deadline = READ_BASE_DEADLINE
             + READ_DEADLINE_PER_IMAGE * u32::try_from(images.len()).unwrap_or(u32::MAX);
         let stdout = self.run(arguments, deadline, cancellation).await?;
-        let sizes: Vec<(u32, u32)> = images
+        let handed: Vec<RunnerImage> = images
             .iter()
-            .map(|image| (image.dimensions.width(), image.dimensions.height()))
+            .map(|image| RunnerImage {
+                width: image.dimensions.width(),
+                height: image.dimensions.height(),
+                pts: image.pts,
+            })
             .collect();
-        let carried = carry.map_or(0, |(_, lines)| lines);
+        let carried: Vec<i64> = carry
+            .map(|(_, lines)| lines.iter().map(|line| line.recognised_on).collect())
+            .unwrap_or_default();
         let run =
-            parse_runner_output_carried(&stdout, &sizes, carried).map_err(|error| match error {
-                RunnerOutputError::TooLarge | RunnerOutputError::OverBound => {
-                    ScreenTextReadError::ResourceLimit
-                }
-                RunnerOutputError::Malformed
-                | RunnerOutputError::Protocol
-                | RunnerOutputError::Inconsistent => ScreenTextReadError::UnparseableOutput,
-            })?;
+            parse_runner_output_carried(&stdout, &handed, &carried).map_err(
+                |error| match error {
+                    RunnerOutputError::TooLarge | RunnerOutputError::OverBound => {
+                        ScreenTextReadError::ResourceLimit
+                    }
+                    RunnerOutputError::Malformed
+                    | RunnerOutputError::Protocol
+                    | RunnerOutputError::Inconsistent => ScreenTextReadError::UnparseableOutput,
+                },
+            )?;
         if !run.greeting.is_build(build) {
             return Err(ScreenTextReadError::BuildChanged);
         }

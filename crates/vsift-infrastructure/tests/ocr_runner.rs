@@ -17,7 +17,8 @@ use std::{
 use vsift_application::{EngineReading, ScreenTextImage, ScreenTextReadError};
 use vsift_application::{InitializeSessionStorage, InitializeSessionStorageRequest};
 use vsift_domain::{
-    DurabilityRequirement, FrameDimensions, OperationId, ScreenTextProvider, SessionId, Sha256Hex,
+    DurabilityRequirement, FrameDimensions, LineOrigin, OperationId, ScreenTextProvider, SessionId,
+    Sha256Hex,
 };
 use vsift_infrastructure::{
     CarriedLine, FfmpegMedia, FilesystemSessionStore, HostIsolation, MediaError,
@@ -80,10 +81,12 @@ async fn the_runner_identifies_itself_and_reads_each_frame() -> TestResult {
         ScreenTextImage {
             png: &first,
             dimensions,
+            pts: 10,
         },
         ScreenTextImage {
             png: &second,
             dimensions,
+            pts: 20,
         },
     ];
     let workspace = ProcessWorkingDirectory::new(hand_over.path())?;
@@ -118,6 +121,7 @@ async fn each_failing_runner_is_classified_and_leaves_no_files() -> TestResult {
     let images = [ScreenTextImage {
         png: &png,
         dimensions: FrameDimensions::new(640, 360)?,
+        pts: 30,
     }; 2];
     let build = good_build(&tools).await?;
     for (behaviour, expected) in [
@@ -147,6 +151,7 @@ async fn a_cancelled_run_stops_the_runner() -> TestResult {
     let images = [ScreenTextImage {
         png: &png,
         dimensions: FrameDimensions::new(640, 360)?,
+        pts: 40,
     }];
     let build = good_build(&tools).await?;
     let cancellation = ProcessCancellation::new();
@@ -181,6 +186,7 @@ async fn an_executable_changed_since_describe_is_refused_before_it_runs() -> Tes
     let images = [ScreenTextImage {
         png: &png,
         dimensions: FrameDimensions::new(640, 360)?,
+        pts: 50,
     }];
     let read = runner(&tools, "good")?
         .read(&workspace, &build, &images, ProcessCancellation::new())
@@ -203,6 +209,7 @@ async fn a_hanging_runner_ends_with_its_call() -> TestResult {
     let images = [ScreenTextImage {
         png: &png,
         dimensions: FrameDimensions::new(640, 360)?,
+        pts: 60,
     }; 8];
     let started = Instant::now();
     let hanging = runner(&tools, "hang")?.with_call_deadline(started + Duration::from_secs(2));
@@ -310,10 +317,12 @@ async fn a_protocol_two_runner_is_handed_the_last_lines_of_the_run_before() -> T
                 ScreenTextImage {
                     png: &second,
                     dimensions,
+                    pts: 70,
                 },
                 ScreenTextImage {
                     png: &first,
                     dimensions,
+                    pts: 80,
                 },
             ],
             &[],
@@ -329,6 +338,7 @@ async fn a_protocol_two_runner_is_handed_the_last_lines_of_the_run_before() -> T
         text: String::from("Total"),
         text_cut: false,
         confidence_basis_points: 9_000,
+        recognised_on: 5,
     }];
 
     let next = runner
@@ -338,6 +348,7 @@ async fn a_protocol_two_runner_is_handed_the_last_lines_of_the_run_before() -> T
             &[ScreenTextImage {
                 png: &first,
                 dimensions,
+                pts: 90,
             }],
             &handed,
             ProcessCancellation::new(),
@@ -359,6 +370,31 @@ async fn a_protocol_two_runner_is_handed_the_last_lines_of_the_run_before() -> T
         Some("b".repeat(64)),
         "the stand-in took the carried reading, so the carry file reached it"
     );
+    // Its line names the frame the carried line was recognised on, not the frame
+    // it was carried from, and so does the line it carries on, over a third run.
+    let third = runner
+        .read_carrying(
+            &workspace,
+            &identity,
+            &[ScreenTextImage {
+                png: &first,
+                dimensions,
+                pts: 100,
+            }],
+            &next.carry,
+            ProcessCancellation::new(),
+        )
+        .await?;
+    for run in [&next, &third] {
+        let Some(EngineReading::Lines { lines, .. }) = run.readings.first() else {
+            return Err("no reading".into());
+        };
+        assert_eq!(
+            lines.first().map(|line| line.origin),
+            Some(LineOrigin::Identical { pts: 5 })
+        );
+        assert_eq!(run.carry.first().map(|line| line.recognised_on), Some(5));
+    }
     assert_eq!(
         fs::read_dir(hand_over.path())?.count(),
         0,

@@ -3,18 +3,23 @@
 
 use std::{
     future::{Future, ready},
-    sync::atomic::{AtomicUsize, Ordering},
+    path::PathBuf,
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use vsift_application::{
     EngineLine, EngineReading, EvidenceControl, EvidenceMediaError, EvidenceStop, ExtractedFrame,
     FrameExtractor, ScreenTextExtension, ScreenTextImage, ScreenTextReadError, ScreenTextReader,
-    ScreenTextStop, VideoStreamFacts, merge_screen_text,
+    ScreenTextReuse, ScreenTextStop, VideoStreamFacts, merge_screen_text,
 };
 use vsift_domain::{
-    FrameDimensions, FrameListing, ListedFrame, ListingTail, MediaTime, ProviderLabel, ReadTarget,
-    ScreenTextIndex, ScreenTextProvider, SessionId, Sha256Hex, SourceId, TimeBase, TimeRange,
-    analyse_clocks,
+    FrameDimensions, FrameListing, LineOrigin, ListedFrame, ListingTail, MediaTime, ProviderLabel,
+    ReadTarget, ScreenTextIndex, ScreenTextProvider, SessionId, Sha256Hex, SourceId, TimeBase,
+    TimeRange, analyse_clocks,
 };
 
 use super::{RoundsStart, read_rounds};
@@ -142,8 +147,10 @@ impl ClockReader {
                 height: 14,
                 text: format!("{:02}:{:02}", shown / 3_600, shown / 60 % 60),
                 confidence_basis_points: 9_500,
+                origin: LineOrigin::Recognised,
             }],
             truncated: false,
+            same_as_previous: false,
         }
     }
 }
@@ -366,5 +373,243 @@ async fn a_single_plan_reads_once_and_an_empty_one_still_answers() -> TestResult
     .await?;
     assert_eq!(empty.frames.len(), 0);
     assert_eq!(empty.stop, None::<ScreenTextStop>);
+    Ok(())
+}
+
+/// An engine that recognises `Menu` once a call and reuses it on every later
+/// frame. The frame at `broken` also has a line outside its picture, so its
+/// reading fails `VSift`'s own check.
+struct MenuReader {
+    first: Mutex<Option<i64>>,
+    broken: Option<i64>,
+}
+
+impl MenuReader {
+    const fn new(broken: Option<i64>) -> Self {
+        Self {
+            first: Mutex::new(None),
+            broken,
+        }
+    }
+
+    fn reading(&self, pts: i64) -> Result<EngineReading, ScreenTextReadError> {
+        let mut first = self
+            .first
+            .lock()
+            .map_err(|_| ScreenTextReadError::ProviderFailed)?;
+        let recognised = *first.get_or_insert(pts);
+        let line = |x: u32, origin: LineOrigin| EngineLine {
+            x,
+            y: 10,
+            width: 60,
+            height: 14,
+            text: String::from("Menu"),
+            confidence_basis_points: 9_500,
+            origin,
+        };
+        let mut lines = vec![line(
+            10,
+            if recognised == pts {
+                LineOrigin::Recognised
+            } else {
+                LineOrigin::Identical { pts: recognised }
+            },
+        )];
+        if self.broken == Some(pts) {
+            lines.push(line(5_000, LineOrigin::Recognised));
+        }
+        Ok(EngineReading::Lines {
+            lines,
+            truncated: false,
+            same_as_previous: false,
+        })
+    }
+}
+
+impl ScreenTextReader for MenuReader {
+    fn identity(
+        &self,
+    ) -> impl Future<Output = Result<ScreenTextProvider, ScreenTextReadError>> + Send {
+        ready(ClockReader::provider())
+    }
+
+    fn max_images_per_run(&self) -> usize {
+        8
+    }
+
+    fn read(
+        &self,
+        _build: &ScreenTextProvider,
+        images: &[ScreenTextImage<'_>],
+    ) -> impl Future<Output = Result<Vec<EngineReading>, ScreenTextReadError>> + Send {
+        ready(images.iter().map(|image| self.reading(image.pts)).collect())
+    }
+}
+
+fn at_seconds(seconds: &[u64]) -> Vec<ReadTarget> {
+    seconds
+        .iter()
+        .map(|second| ReadTarget {
+            time: MediaTime::from_micros(second * SECOND),
+            candidate: None,
+        })
+        .collect()
+}
+
+/// A frame left out in one round is not read as failed in a later one, and a
+/// round that kept nothing ends the call: the next round would leave the same
+/// frames out again.
+#[tokio::test]
+async fn frames_left_out_end_the_rounds_and_stay_pending() -> TestResult {
+    let call = Call::new()?;
+    let mut rounds = 0;
+    let extension = read_rounds(
+        call.start(40),
+        &FakeVideo::new()?,
+        &MenuReader::new(Some(0)),
+        &Running,
+        &mut |_: Option<&ScreenTextIndex>| {
+            rounds += 1;
+            match rounds {
+                1 => at_seconds(&[0, 10]),
+                _ => at_seconds(&[10, 20]),
+            }
+        },
+    )
+    .await?;
+    assert_eq!(rounds, 2);
+    assert_eq!(extension.stop, None);
+    assert_eq!(extension.left_out, vec![100, 100, 200]);
+    let index = committed(&extension)?;
+    assert_eq!(index.frames().len(), 1, "only the frame that failed");
+    assert!(!index.attempted(&ReadTarget {
+        time: MediaTime::from_micros(10 * SECOND),
+        candidate: None,
+    }));
+    Ok(())
+}
+
+const OWNED_PREFIX: &str = "vsift-ocr-race-test-";
+
+/// A folder of its own in the system's temporary folder, removed on drop.
+struct OwnedRoot(PathBuf);
+
+impl OwnedRoot {
+    fn new() -> Built<Self> {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("{OWNED_PREFIX}{}-{stamp}", std::process::id()));
+        std::fs::create_dir(&path)?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for OwnedRoot {
+    fn drop(&mut self) {
+        let owned = self.0.file_name().and_then(|name| name.to_str());
+        if owned.is_some_and(|name| name.starts_with(OWNED_PREFIX)) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+/// Two calls read at once, and the other commits first, with the frame this
+/// one's lines were recognised on as failed. This one's commit finds the newer
+/// revision, leaves its dependent frames out, and counts none of them; the call
+/// after it reads them.
+#[tokio::test]
+async fn a_commit_after_another_writers_leaves_out_what_lost_its_origin() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let engine = crate::Engine::new(
+        crate::EngineConfig {
+            session_root: crate::SessionRootLocation::Explicit(root.0.join("sessions")),
+            user_configuration: crate::UserConfigurationLocation::Explicit(root.0.join("config")),
+            managed_root: crate::ManagedRootLocation::Explicit(root.0.join("managed")),
+            host_isolation: crate::HostIsolation::ProcessOnly,
+        },
+        crate::EnginePorts::system(),
+    );
+    let stand_in = root.0.join("stand-in.mp4");
+    std::fs::write(&stand_in, b"\0\0\0\x18ftypisomocr-race")?;
+    let session = engine
+        .ingest(crate::IngestRequest {
+            source: stand_in,
+            transcript: None,
+            cancellation: crate::Cancellation::new(),
+            durability: crate::DurabilityRequirement::Ephemeral,
+        })
+        .await?
+        .session
+        .session_id;
+    let (store, now) = engine.existing_store()?;
+    let store = store.ok_or("no store")?;
+    let (none, before) = store.read_screen_text_index(&session, now)?;
+    assert_eq!(none, None);
+    let source = before.source_id().clone();
+    let start = |previous| RoundsStart {
+        session_id: &session,
+        source_id: &source,
+        previous,
+        max_frames: 40,
+        revisions_left: 64,
+        period: PERIOD,
+    };
+    let video = FakeVideo::new()?;
+    let plan = at_seconds(&[0, 10, 20]);
+    let once = |plan: Vec<ReadTarget>| {
+        let mut plan = Some(plan);
+        move |_: Option<&ScreenTextIndex>| plan.take().unwrap_or_default()
+    };
+    let theirs = read_rounds(
+        start(None),
+        &video,
+        &MenuReader::new(Some(0)),
+        &Running,
+        &mut once(at_seconds(&[0])),
+    )
+    .await?;
+    let mut ours = read_rounds(
+        start(None),
+        &video,
+        &MenuReader::new(None),
+        &Running,
+        &mut once(plan.clone()),
+    )
+    .await?;
+    assert_eq!(ours.frames.len(), 3);
+    engine.commit_screen_text(&store, &session, None, before.clone(), &theirs, PERIOD)?;
+    let index = engine
+        .commit_screen_text(&store, &session, None, before, &ours, PERIOD)?
+        .ok_or("no index")?;
+    assert_eq!(index.frames().len(), 1);
+    ours.keep_committed(Some(&index));
+    assert_eq!(ours.reuse(), ScreenTextReuse::default());
+
+    let (newest, status) = store.read_screen_text_index(&session, now)?;
+    assert_eq!(newest.as_ref(), Some(&index));
+    let next = read_rounds(
+        start(Some(&index)),
+        &video,
+        &MenuReader::new(None),
+        &Running,
+        &mut once(plan.clone()),
+    )
+    .await?;
+    assert_eq!(next.left_out, Vec::<i64>::new());
+    let index = engine
+        .commit_screen_text(&store, &session, newest, status, &next, PERIOD)?
+        .ok_or("no index")?;
+    assert!(plan.iter().all(|target| index.attempted(target)));
+    let origins: Vec<i64> = index
+        .frames()
+        .iter()
+        .flat_map(|frame| {
+            frame
+                .lines()
+                .iter()
+                .map(|line| index.read_on(frame, line).pts)
+        })
+        .collect();
+    assert_eq!(origins, vec![100, 100]);
     Ok(())
 }

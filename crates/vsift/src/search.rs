@@ -84,6 +84,7 @@ impl SearchResultHit {
 pub struct ScreenTextResultHit {
     line: ScreenTextLine,
     frame: FrameRef,
+    read_on: FrameRef,
     candidates: Vec<VisualCandidateId>,
     last_time: MediaTime,
     frames: u32,
@@ -101,6 +102,13 @@ impl ScreenTextResultHit {
     #[must_use]
     pub const fn frame(&self) -> &FrameRef {
         &self.frame
+    }
+
+    /// The frame whose pixels the line's text was recognised on: [`Self::frame`],
+    /// or another one, earlier or later, when its reading was reused.
+    #[must_use]
+    pub const fn read_on(&self) -> &FrameRef {
+        &self.read_on
     }
 
     /// The visual candidates whose representative frame that is.
@@ -489,6 +497,7 @@ fn result_hit(hit: &ScreenTextOccurrence<'_>) -> ScreenTextResultHit {
     ScreenTextResultHit {
         line: hit.line.clone(),
         frame: hit.first.frame,
+        read_on: *hit.read_on,
         candidates: hit
             .first
             .targets

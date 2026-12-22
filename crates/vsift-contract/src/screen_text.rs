@@ -2,8 +2,9 @@
 //! of their failures (ADR 0030).
 //!
 //! On-screen text is derived, untrusted evidence: every line is published with
-//! the exact frame it was read from (stream, timestamp, time base, time), its
-//! region in that frame's displayed pixels, the engine's own uncalibrated
+//! the exact frame it lies on (stream, timestamp, time base, time), the frame
+//! its text was recognised on (the same one unless the reading was reused), its
+//! region in its own frame's displayed pixels, the engine's own uncalibrated
 //! confidence, and the engine build that read it. Text is presented twice, as
 //! read (`text`) and with hidden characters made visible (`display_text`).
 //!
@@ -15,7 +16,7 @@
 //! `not_run` until `ocr` has read the session.
 
 use serde::Serialize;
-use vsift_application::{ScreenTextStop, SessionStorageError};
+use vsift_application::{ScreenTextReuse, ScreenTextStop, SessionStorageError};
 use vsift_domain::{
     FrameRef, MediaTime, ScreenTextCoverage, ScreenTextIndex, ScreenTextLine, SearchMatch,
     SearchMatchCounts, SearchQuery, SessionId, TimeRange, VisualCandidateId, VisualCoverageGap,
@@ -76,6 +77,8 @@ pub struct ScreenTextPresentation<'a> {
     pub candidates_complete: bool,
     /// Frames this call read or found unreadable.
     pub read_now: usize,
+    /// How much of what this call read was recognised, and how much reused.
+    pub reuse: ScreenTextReuse,
     /// Why the call stopped early, if it did.
     pub stop: Option<ScreenTextStop>,
     /// The visual index's gaps in the range.
@@ -181,6 +184,9 @@ pub struct ScreenTextData {
     range: RangeData,
     index: Option<IndexData>,
     read_now: usize,
+    frames_reused: usize,
+    lines_recognised: usize,
+    lines_reused: usize,
     stopped: Option<&'static str>,
     coverage: CoverageData,
     candidate_gaps: Vec<GapData>,
@@ -195,6 +201,9 @@ impl ScreenTextData {
             range: RangeData::new(call.range),
             index: call.index.map(IndexData::new),
             read_now: call.read_now,
+            frames_reused: call.reuse.frames_reused,
+            lines_recognised: call.reuse.lines_recognised,
+            lines_reused: call.reuse.lines_reused,
             stopped: call.stop.map(ScreenTextStop::identifier),
             coverage: CoverageData::new(
                 call.coverage,
@@ -283,6 +292,8 @@ pub struct ScreenTextHitPresentation<'a> {
     pub line: &'a ScreenTextLine,
     /// The first frame.
     pub frame: &'a FrameRef,
+    /// The frame its text was recognised on: that one, unless the reading was reused.
+    pub read_on: &'a FrameRef,
     /// The candidates whose representative frame that is.
     pub candidates: &'a [VisualCandidateId],
     /// The last consecutive read frame's time that held the same text there.
@@ -323,7 +334,7 @@ struct RegionData {
     height: u32,
 }
 
-/// The exact frame a line was read from, in `frame_evidence`'s terms.
+/// The exact frame a line lies on or was recognised on, in `frame_evidence`'s terms.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 struct FrameData {
     stream_index: u32,
@@ -333,6 +344,20 @@ struct FrameData {
     time_us: u64,
     width: u32,
     height: u32,
+}
+
+impl From<&FrameRef> for FrameData {
+    fn from(frame: &FrameRef) -> Self {
+        Self {
+            stream_index: frame.stream_index,
+            time_base_numerator: frame.time_base.numerator(),
+            time_base_denominator: frame.time_base.denominator(),
+            pts: frame.pts,
+            time_us: frame.time.as_micros(),
+            width: frame.dimensions.width(),
+            height: frame.dimensions.height(),
+        }
+    }
 }
 
 /// One occurrence of the query in on-screen text.
@@ -345,6 +370,7 @@ pub struct ScreenTextHitData {
     display_text: String,
     confidence: ConfidenceResponse,
     frame: FrameData,
+    read_on: FrameData,
     region: RegionData,
     last_time_us: u64,
     frames: u32,
@@ -362,15 +388,8 @@ impl ScreenTextHitData {
             display_text: render_hidden_characters(&text),
             text,
             confidence: ConfidenceResponse::from(hit.line.confidence),
-            frame: FrameData {
-                stream_index: hit.frame.stream_index,
-                time_base_numerator: hit.frame.time_base.numerator(),
-                time_base_denominator: hit.frame.time_base.denominator(),
-                pts: hit.frame.pts,
-                time_us: hit.frame.time.as_micros(),
-                width: hit.frame.dimensions.width(),
-                height: hit.frame.dimensions.height(),
-            },
+            frame: FrameData::from(hit.frame),
+            read_on: FrameData::from(hit.read_on),
             region: RegionData {
                 x: hit.line.region.x(),
                 y: hit.line.region.y(),

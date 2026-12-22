@@ -38,6 +38,15 @@
         "last_time_us": 6000000,
         "line_id": "stl_00c6d6d00917be8b0ddef115cd4fb948",
         "match": "phrase",
+        "read_on": {
+          "height": 720,
+          "pts": 150,
+          "stream_index": 0,
+          "time_base_denominator": 30,
+          "time_base_numerator": 1,
+          "time_us": 5000000,
+          "width": 1280
+        },
         "region": {
           "height": 32,
           "width": 360,

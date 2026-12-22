@@ -29,6 +29,7 @@
       "scope": "screen_text",
       "unresolved": 0
     },
+    "frames_reused": 0,
     "index": {
       "engine": {
         "detector_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
@@ -43,6 +44,8 @@
       "lines": 1,
       "revision": 1
     },
+    "lines_recognised": 1,
+    "lines_reused": 0,
     "range": {
       "from_us": 0,
       "to_us": 15000000

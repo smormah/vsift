@@ -3,9 +3,9 @@
 {"record":"line","image":0,"x":70,"y":5,"width":96,"height":12,"text":"4,731,145","text_cut":false,"confidence":0.9311,"crop_sha256":"9e079e079e079e079e079e079e079e079e079e079e079e079e079e079e079e07","reused_from":null,"reuse":null}
 {"record":"image","image":0,"width":1280,"height":720,"lines":2,"truncated":false,"reused_from":null}
 {"record":"line","image":1,"x":4,"y":5,"width":60,"height":12,"text":"Total","text_cut":false,"confidence":0.9877,"crop_sha256":"4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c","reused_from":{"carry":0},"reuse":"identical"}
-{"record":"line","image":1,"x":70,"y":5,"width":96,"height":12,"text":"4,731,145","text_cut":false,"confidence":0.9311,"crop_sha256":"9e079e079e079e079e079e079e079e079e079e079e079e079e079e079e079e07","reused_from":null,"reuse":null}
+{"record":"line","image":1,"x":70,"y":5,"width":96,"height":12,"text":"4,731,145","text_cut":false,"confidence":0.9311,"crop_sha256":"9e079e079e079e079e079e079e079e079e079e079e079e079e079e079e079e07","reused_from":{"image":0},"reuse":"identical"}
 {"record":"image","image":1,"width":1280,"height":720,"lines":2,"truncated":false,"reused_from":0}
 {"record":"error","image":2,"code":"image_invalid"}
 {"record":"line","image":3,"x":0,"y":700,"width":1280,"height":20,"text":"Página principal","text_cut":true,"confidence":0.5,"crop_sha256":"d215d215d215d215d215d215d215d215d215d215d215d215d215d215d215d215","reused_from":null,"reuse":null}
-{"record":"line","image":3,"x":4,"y":5,"width":60,"height":12,"text":"Total","text_cut":false,"confidence":0.9877,"crop_sha256":"4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c","reused_from":{"image":0},"reuse":"identical"}
+{"record":"line","image":3,"x":4,"y":5,"width":60,"height":12,"text":"Total","text_cut":false,"confidence":0.9877,"crop_sha256":"4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c4f1c","reused_from":{"carry":0},"reuse":"identical"}
 {"record":"image","image":3,"width":1280,"height":720,"lines":2,"truncated":false,"reused_from":null}

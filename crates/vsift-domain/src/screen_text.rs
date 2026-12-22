@@ -63,6 +63,9 @@ pub enum ScreenTextError {
     TooLarge,
     /// A line identity repeats within the index.
     DuplicateLine,
+    /// A line's reading is said to come from its own frame, or from one the
+    /// index does not hold or that gave no text.
+    InvalidOrigin,
 }
 
 impl fmt::Display for ScreenTextError {
@@ -77,6 +80,9 @@ impl fmt::Display for ScreenTextError {
             }
             Self::TooLarge => "a screen-text index exceeds its bounds",
             Self::DuplicateLine => "a screen-text line identity repeats",
+            Self::InvalidOrigin => {
+                "a screen-text line names no other frame with text as its origin"
+            }
         })
     }
 }
@@ -276,6 +282,37 @@ pub struct ScreenTextLine {
     pub text: ScreenText,
     /// The engine's own score (uncalibrated).
     pub confidence: Confidence,
+    /// Whether the engine recognised it on this frame or took another frame's reading.
+    pub origin: LineOrigin,
+}
+
+/// Where a line's reading came from.
+///
+/// A line on this frame is always evidence of this frame: its region is where it
+/// lies here. The origin says on which frame's pixels the engine recognised the
+/// text, so that a reading that was reused is never presented as a fresh one.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum LineOrigin {
+    /// The engine recognised the line on this frame.
+    Recognised,
+    /// The line image has the same size and bytes as one the engine recognised
+    /// on another frame, so the reading is the one it would give again.
+    Identical {
+        /// That frame's timestamp. It may be earlier or later: one call reads in
+        /// rounds, and a later round may read earlier frames.
+        pts: i64,
+    },
+}
+
+impl LineOrigin {
+    /// The timestamp of the other frame the line was recognised on, if it was another.
+    #[must_use]
+    pub const fn other_frame(self) -> Option<i64> {
+        match self {
+            Self::Recognised => None,
+            Self::Identical { pts } => Some(pts),
+        }
+    }
 }
 
 /// A time the plan asked to read, and the candidate it stands for, if any.
@@ -336,6 +373,13 @@ pub struct ScreenTextFrame {
 }
 
 impl ScreenTextFrame {
+    /// Whether reading it gave any line: only then can a line have been
+    /// recognised on it.
+    #[must_use]
+    pub fn has_text(&self) -> bool {
+        !self.lines().is_empty()
+    }
+
     /// The lines, empty for a failed frame.
     #[must_use]
     pub fn lines(&self) -> &[ScreenTextLine] {
@@ -391,7 +435,9 @@ impl ScreenTextIndex {
     ///
     /// [`ScreenTextError`] for a period outside its bounds, frames out of
     /// timestamp order, repeated or of another stream, a frame without a
-    /// target, a bound exceeded, or a repeated line identity.
+    /// target, a bound exceeded, a repeated line identity, or a line said to
+    /// be recognised on its own frame, or on one the index does not hold or
+    /// that gave no text.
     pub fn new(mut parts: ScreenTextIndexParts) -> Result<Self, ScreenTextError> {
         if !(MIN_READ_PERIOD_MICROS..=MAX_READ_PERIOD_MICROS).contains(&parts.period_micros) {
             return Err(ScreenTextError::InvalidPeriod);
@@ -431,6 +477,25 @@ impl ScreenTextIndex {
             if lines.len() > MAX_SCREEN_TEXT_LINES {
                 return Err(ScreenTextError::TooLarge);
             }
+        }
+        let names_another_frame = |frame: &ScreenTextFrame, line: &ScreenTextLine| {
+            line.origin.other_frame().is_none_or(|pts| {
+                pts != frame.frame.pts
+                    && parts
+                        .frames
+                        .binary_search_by_key(&pts, |held| held.frame.pts)
+                        .ok()
+                        .and_then(|at| parts.frames.get(at))
+                        .is_some_and(ScreenTextFrame::has_text)
+            })
+        };
+        if !parts.frames.iter().all(|frame| {
+            frame
+                .lines()
+                .iter()
+                .all(|line| names_another_frame(frame, line))
+        }) {
+            return Err(ScreenTextError::InvalidOrigin);
         }
         parts.unresolved.sort();
         parts.unresolved.dedup();
@@ -481,6 +546,21 @@ impl ScreenTextIndex {
             .binary_search_by_key(&pts, |frame| frame.frame.pts)
             .ok()
             .and_then(|index| self.parts.frames.get(index))
+    }
+
+    /// The frame whose pixels `line` of `frame` was recognised on: `frame`
+    /// itself unless the reading was reused. [`Self::new`] has checked that
+    /// the index holds the frame an origin names, with text.
+    #[must_use]
+    pub fn read_on<'a>(
+        &'a self,
+        frame: &'a ScreenTextFrame,
+        line: &ScreenTextLine,
+    ) -> &'a FrameRef {
+        line.origin
+            .other_frame()
+            .and_then(|pts| self.frame_at_pts(pts))
+            .map_or(&frame.frame, |held| &held.frame)
     }
 
     /// Whether `target` was attempted: it resolved to a frame of the index, or to none.

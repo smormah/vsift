@@ -296,11 +296,11 @@ The content of a session or retained bundle artifact whose kind is evidence_reco
 
 **VSift retained bundle screen-text index record v1** ([the schema](../../../schemas/v1/bundle-screen-text-index-record.schema.json))
 
-The content of a session or retained bundle artifact whose kind is screen_text_index_record (0.3.0, ADR 0030): one immutable revision of the session's on-screen text index, stored as compact UTF-8 JSON and named artifact-<sha256>.json. This is a storage record, not an operation response: schema_version is the integer record version and format names the record. Each ocr call that attempts a frame commits one; a revision holds every frame of the revision before it read by the same engine build, so only the newest is read. Times are integer microseconds on the normalized source timeline. The record holds no pixels, only what was read and where. A session holds at most 64 such records of at most 48 MiB. Releases before 0.3.0 do not know the kind and refuse a session or bundle that holds one. bundle validate decodes every record strictly (unknown fields, values and newer versions are rejected) and checks what a record could claim without being true: frames in ascending pts order, each with a target, regions inside their frame, the bounds below, and every index and line identity derived again from the session, source, stream, profile, engine build, frame and line ordinal. This schema describes its shape.
+The content of a session or retained bundle artifact whose kind is screen_text_index_record (0.3.0, ADR 0030): one immutable revision of the session's on-screen text index, stored as compact UTF-8 JSON and named artifact-<sha256>.json. This is a storage record, not an operation response: schema_version is the integer record version and format names the record. Each ocr call that attempts a frame commits one; a revision holds every frame of the revision before it read by the same engine build, so only the newest is read. Times are integer microseconds on the normalized source timeline. The record holds no pixels, only what was read and where. A session holds at most 64 such records of at most 48 MiB. Releases before 0.3.0 do not know the kind and refuse a session or bundle that holds one. bundle validate decodes every record strictly (unknown fields, values and newer versions are rejected) and checks what a record could claim without being true: frames in ascending pts order, each with a target, regions inside their frame, a read_on_pts that names another frame of the record with at least one line, a schema_version that matches the lines, the bounds below, and every index and line identity derived again from the session, source, stream, profile, engine build, frame and line ordinal. This schema describes its shape.
 
 | Member | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `schema_version` | constant 1 | yes |  |
+| `schema_version` | 1 \| 2 | yes | 2 exactly when a line has read_on_pts (since the release after 0.4.1, story Q22), 1 otherwise. VSift still installs OCR runner 0.1.0, which reuses nothing, so it writes version 1 until a later change pins runner 0.2.0. A release before that reads version 1 only: it refuses version 2 as written by a newer release, never as damaged. |
 | `format` | constant "vsift.screen_text_index_record" | yes |  |
 | `index_id` | string | yes | pattern `^sti_[a-z0-9]{16,64}$` |
 | `revision` | integer | yes | 1 to 4294967295 |
@@ -334,11 +334,12 @@ The content of a session or retained bundle artifact whose kind is screen_text_i
 | `frames[].lines[].height` | integer | yes | 1 to 4294967295 |
 | `frames[].lines[].text` | string | yes | 1 to 512 characters |
 | `frames[].lines[].confidence_bp` | integer | yes | The engine's uncalibrated score in basis points.; 0 to 10000 |
+| `frames[].lines[].read_on_pts` | integer | no | Version 2 only: the pts of the other frame whose pixels the line's text was recognised on, when its reading was reused because the line image there has the same size and bytes. Absent for a line recognised on its own frame. |
 | `unresolved` | array of object | yes | Planned targets that resolved to no decodable frame.; at most 4096 items |
 | `unresolved[].time_us` | integer | yes | at least 0 |
 | `unresolved[].candidate_id` | string | no | pattern `^vcd_[a-z0-9]{16,64}$` |
 
-This schema also holds 1 conditional rule (a member that is required, or fixed, when another has a given value); read [the schema](../../../schemas/v1/bundle-screen-text-index-record.schema.json) for it.
+This schema also holds 2 conditional rules (a member that is required, or fixed, when another has a given value); read [the schema](../../../schemas/v1/bundle-screen-text-index-record.schema.json) for them.
 
 ### bundle-search-data.schema.json
 
@@ -370,7 +371,7 @@ The data member of a complete or partial bundle.search result (0.3.0, ADR 0035):
 | `hits[].line.confidence` | object | yes | The engine's own recognition score for the line, provider_uncalibrated: not a probability that the text is right. |
 | `hits[].line.confidence.value_basis_points` | integer | yes | 0 to 10000 |
 | `hits[].line.confidence.origin` | constant "provider_uncalibrated" | yes |  |
-| `hits[].line.frame` | object | yes | The exact displayed frame a line was read from, in frame-evidence.schema.json's terms: frame get at time_us returns it. |
+| `hits[].line.frame` | object | yes | The frame the line is on: cite this one. |
 | `hits[].line.frame.stream_index` | integer | yes | 0 to 4294967295 |
 | `hits[].line.frame.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `hits[].line.frame.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -378,6 +379,14 @@ The data member of a complete or partial bundle.search result (0.3.0, ADR 0035):
 | `hits[].line.frame.time_us` | integer | yes | at least 0 |
 | `hits[].line.frame.width` | integer | yes | 1 to 4294967295 |
 | `hits[].line.frame.height` | integer | yes | 1 to 4294967295 |
+| `hits[].line.read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `hits[].line.read_on.stream_index` | integer | yes | 0 to 4294967295 |
+| `hits[].line.read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
+| `hits[].line.read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
+| `hits[].line.read_on.pts` | integer | yes |  |
+| `hits[].line.read_on.time_us` | integer | yes | at least 0 |
+| `hits[].line.read_on.width` | integer | yes | 1 to 4294967295 |
+| `hits[].line.read_on.height` | integer | yes | 1 to 4294967295 |
 | `hits[].line.region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `hits[].line.region.x` | integer | yes | 0 to 4294967295 |
 | `hits[].line.region.y` | integer | yes | 0 to 4294967295 |
@@ -1556,7 +1565,7 @@ The data member of a complete or partial ocr.search result (0.3.0, ADR 0030 deci
 | `hits[].confidence` | object | yes | The engine's own recognition score for the line, provider_uncalibrated: not a probability that the text is right. |
 | `hits[].confidence.value_basis_points` | integer | yes | 0 to 10000 |
 | `hits[].confidence.origin` | constant "provider_uncalibrated" | yes |  |
-| `hits[].frame` | object | yes | The exact displayed frame a line was read from, in frame-evidence.schema.json's terms: frame get at time_us returns it. |
+| `hits[].frame` | object | yes | The frame the line is on: cite this one. |
 | `hits[].frame.stream_index` | integer | yes | 0 to 4294967295 |
 | `hits[].frame.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `hits[].frame.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -1564,6 +1573,14 @@ The data member of a complete or partial ocr.search result (0.3.0, ADR 0030 deci
 | `hits[].frame.time_us` | integer | yes | at least 0 |
 | `hits[].frame.width` | integer | yes | 1 to 4294967295 |
 | `hits[].frame.height` | integer | yes | 1 to 4294967295 |
+| `hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `hits[].read_on.stream_index` | integer | yes | 0 to 4294967295 |
+| `hits[].read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
+| `hits[].read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
+| `hits[].read_on.pts` | integer | yes |  |
+| `hits[].read_on.time_us` | integer | yes | at least 0 |
+| `hits[].read_on.width` | integer | yes | 1 to 4294967295 |
+| `hits[].read_on.height` | integer | yes | 1 to 4294967295 |
 | `hits[].region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `hits[].region.x` | integer | yes | 0 to 4294967295 |
 | `hits[].region.y` | integer | yes | 0 to 4294967295 |
@@ -1776,8 +1793,11 @@ The data member of a complete or partial ocr result (0.3.0, ADR 0030): what one 
 | `index.engine.recognizer_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `index.frames` | integer | yes | Frames the index holds, read or unreadable.; 0 to 4096 |
 | `index.lines` | integer | yes | Lines of text the index holds.; 0 to 200000 |
-| `read_now` | integer | yes | Frames this call attempted: read, or found unreadable.; 0 to 200 |
-| `stopped` | "frame_limit" \| "deadline_exceeded" \| "cancelled" \| "engine_failed" \| "media_failed" \| "index_full" or null | yes | Why the call ended with frames still pending, or null when it was not stopped. frame_limit: it read --max-frames frames. deadline_exceeded: its time ran out. cancelled: it was cancelled. engine_failed: the OCR runner failed and what it had read before is kept. media_failed: the media tools could not extract a frame. index_full (0.3.0, RV-2 finding 5): the index had room for no more frames (4,096 frames, 200,000 lines counted as 256 a frame), so the call read only what fitted; later calls by the same engine build read nothing more of this session. engine_failed also covers a runner whose files changed during the call (its build no longer the one the index records). Every stop keeps what was read before it. |
+| `read_now` | integer | yes | Frames this call attempted: read, or found unreadable. A frame left pending because the frame one of its lines was recognised on gave no text (see stopped) is not counted here, nor in the three counts below.; 0 to 200 |
+| `frames_reused` | integer | yes | Since the release after 0.4.1 (story Q22): how many of the frames read had exactly the pixels of the frame the call read just before, whose whole reading they took. Always 0 with OCR runner 0.1.0, which reuses nothing and is the one VSift still installs; a later change pins 0.2.0.; 0 to 200 |
+| `lines_recognised` | integer | yes | Since the release after 0.4.1 (story Q22): lines of the frames this call read whose text was recognised on their own frame. Only lines the index keeps are counted; one the runner dropped for its low confidence is in neither count.; 0 to 51200 |
+| `lines_reused` | integer | yes | Since the release after 0.4.1 (story Q22): lines of the frames this call read that took the reading of a line image of the same size and bytes on another frame, named by the hit's read_on. The reading is the one the engine would give again. Always 0 with OCR runner 0.1.0, which reuses nothing and is the one VSift still installs; a later change pins 0.2.0.; 0 to 51200 |
+| `stopped` | "frame_limit" \| "deadline_exceeded" \| "cancelled" \| "engine_failed" \| "media_failed" \| "index_full" or null | yes | Why the call ended with frames still pending, or null when it was not stopped. Frames can be pending with stopped null (only with OCR runner 0.2.0 or later, which VSift does not install yet): a frame that took the reading of a line on another frame is left out, and stays pending, when that other frame turns out to have given no text; the next call reads it afresh. frame_limit: it read --max-frames frames. deadline_exceeded: its time ran out. cancelled: it was cancelled. engine_failed: the OCR runner failed and what it had read before is kept. media_failed: the media tools could not extract a frame. index_full (0.3.0, RV-2 finding 5): the index had room for no more frames (4,096 frames, 200,000 lines counted as 256 a frame), so the call read only what fitted; later calls by the same engine build read nothing more of this session. engine_failed also covers a runner whose files changed during the call (its build no longer the one the index records). Every stop keeps what was read before it. |
 | `coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
 | `coverage.scope` | constant "screen_text" | yes | What the block covers: on-screen text only. |
 | `coverage.period_us` | integer or null | yes | The period of the frames planned between candidates: the call's --period-us (default 10000000). In search, the period of the index's latest call; null before ocr has run.; 1000000 to 600000000 |
@@ -1870,7 +1890,7 @@ The data member of a complete or partial search result asked for with --view bri
 | `screen_text.hits[].confidence` | object | yes | The engine's own recognition score for the line, provider_uncalibrated: not a probability that the text is right. |
 | `screen_text.hits[].confidence.value_basis_points` | integer | yes | 0 to 10000 |
 | `screen_text.hits[].confidence.origin` | constant "provider_uncalibrated" | yes |  |
-| `screen_text.hits[].frame` | object | yes | The exact displayed frame a line was read from, in frame-evidence.schema.json's terms: frame get at time_us returns it. |
+| `screen_text.hits[].frame` | object | yes | The frame the line is on: cite this one. |
 | `screen_text.hits[].frame.stream_index` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].frame.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].frame.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -1878,6 +1898,14 @@ The data member of a complete or partial search result asked for with --view bri
 | `screen_text.hits[].frame.time_us` | integer | yes | at least 0 |
 | `screen_text.hits[].frame.width` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].frame.height` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `screen_text.hits[].read_on.stream_index` | integer | yes | 0 to 4294967295 |
+| `screen_text.hits[].read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on.pts` | integer | yes |  |
+| `screen_text.hits[].read_on.time_us` | integer | yes | at least 0 |
+| `screen_text.hits[].read_on.width` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on.height` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `screen_text.hits[].region.x` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].region.y` | integer | yes | 0 to 4294967295 |
@@ -2028,7 +2056,7 @@ The data member of a complete or partial search result: one bounded page of the 
 | `screen_text.hits[].confidence` | object | yes | The engine's own recognition score for the line, provider_uncalibrated: not a probability that the text is right. |
 | `screen_text.hits[].confidence.value_basis_points` | integer | yes | 0 to 10000 |
 | `screen_text.hits[].confidence.origin` | constant "provider_uncalibrated" | yes |  |
-| `screen_text.hits[].frame` | object | yes | The exact displayed frame a line was read from, in frame-evidence.schema.json's terms: frame get at time_us returns it. |
+| `screen_text.hits[].frame` | object | yes | The frame the line is on: cite this one. |
 | `screen_text.hits[].frame.stream_index` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].frame.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].frame.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -2036,6 +2064,14 @@ The data member of a complete or partial search result: one bounded page of the 
 | `screen_text.hits[].frame.time_us` | integer | yes | at least 0 |
 | `screen_text.hits[].frame.width` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].frame.height` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `screen_text.hits[].read_on.stream_index` | integer | yes | 0 to 4294967295 |
+| `screen_text.hits[].read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on.pts` | integer | yes |  |
+| `screen_text.hits[].read_on.time_us` | integer | yes | at least 0 |
+| `screen_text.hits[].read_on.width` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on.height` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `screen_text.hits[].region.x` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].region.y` | integer | yes | 0 to 4294967295 |
@@ -2186,7 +2222,7 @@ The data member of the complete or partial terminal result that ends a search --
 | `screen_text.hits[].confidence` | object | yes | The engine's own recognition score for the line, provider_uncalibrated: not a probability that the text is right. |
 | `screen_text.hits[].confidence.value_basis_points` | integer | yes | 0 to 10000 |
 | `screen_text.hits[].confidence.origin` | constant "provider_uncalibrated" | yes |  |
-| `screen_text.hits[].frame` | object | yes | The exact displayed frame a line was read from, in frame-evidence.schema.json's terms: frame get at time_us returns it. |
+| `screen_text.hits[].frame` | object | yes | The frame the line is on: cite this one. |
 | `screen_text.hits[].frame.stream_index` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].frame.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].frame.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -2194,6 +2230,14 @@ The data member of the complete or partial terminal result that ends a search --
 | `screen_text.hits[].frame.time_us` | integer | yes | at least 0 |
 | `screen_text.hits[].frame.width` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].frame.height` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `screen_text.hits[].read_on.stream_index` | integer | yes | 0 to 4294967295 |
+| `screen_text.hits[].read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on.pts` | integer | yes |  |
+| `screen_text.hits[].read_on.time_us` | integer | yes | at least 0 |
+| `screen_text.hits[].read_on.width` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].read_on.height` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `screen_text.hits[].region.x` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].region.y` | integer | yes | 0 to 4294967295 |

@@ -37,7 +37,7 @@ use vsift_application::{
     DEFAULT_SCREEN_TEXT_FRAMES_PER_CALL, EngineReading, EvidenceControl, EvidenceMediaError,
     EvidenceStop, FrameExtractor, MAX_SCREEN_TEXT_FRAMES_PER_CALL, ReadScreenTextRequest,
     ScreenTextBuildError, ScreenTextExtension, ScreenTextImage, ScreenTextReadError,
-    ScreenTextReader, ScreenTextStop, SessionStorageError, merge_screen_text,
+    ScreenTextReader, ScreenTextReuse, ScreenTextStop, SessionStorageError, merge_screen_text,
     read_screen_text_within,
 };
 use vsift_domain::{
@@ -137,6 +137,7 @@ pub struct ScreenTextResults {
     plan: Vec<ReadTarget>,
     coverage: ScreenTextCoverage,
     read_now: usize,
+    reuse: ScreenTextReuse,
     stop: Option<ScreenTextStop>,
     visual_gaps: Vec<VisualCoverageGap>,
     period_micros: u64,
@@ -177,6 +178,12 @@ impl ScreenTextResults {
     #[must_use]
     pub const fn read_now(&self) -> usize {
         self.read_now
+    }
+
+    /// How much of what this call read was recognised, and how much reused.
+    #[must_use]
+    pub const fn reuse(&self) -> ScreenTextReuse {
+        self.reuse
     }
 
     /// Why this call stopped before the plan was done, if it did.
@@ -404,6 +411,7 @@ where
     let mut held = start.previous.cloned();
     let mut total: Option<ScreenTextExtension> = None;
     let mut left = start.max_frames;
+    let mut left_out: Vec<i64> = Vec::new();
     for _ in 0..MAX_READ_ROUNDS {
         let plan = next(held.as_ref());
         if plan.is_empty() && total.is_some() {
@@ -418,13 +426,19 @@ where
                 plan: &plan,
                 max_frames: left,
                 revisions_left: start.revisions_left,
+                left_out: &left_out,
             },
             extractor,
             reader,
             control,
         )
         .await?;
-        let read = u16::try_from(extension.frames.len()).unwrap_or(u16::MAX);
+        // A frame left out was read too, so it counts against the budget; a round
+        // that kept nothing would only leave the same frames out again.
+        let kept_none = extension.frames.is_empty();
+        let read = extension.frames.len() + extension.left_out.len();
+        let read = u16::try_from(read).unwrap_or(u16::MAX);
+        left_out.extend_from_slice(&extension.left_out);
         let stopped = extension.stop.is_some();
         if let Some(merged) = merge_screen_text(held.as_ref(), &extension, start.period)? {
             held = Some(merged);
@@ -434,7 +448,7 @@ where
             None => extension,
         });
         left = left.saturating_sub(read);
-        if stopped || read == 0 || left == 0 {
+        if stopped || kept_none || left == 0 {
             break;
         }
     }
@@ -463,6 +477,8 @@ fn absorbed(mut earlier: ScreenTextExtension, later: ScreenTextExtension) -> Scr
     earlier.frames.sort_by_key(|frame| frame.frame.pts);
     earlier.unresolved.extend(later.unresolved);
     earlier.stop = later.stop;
+    earlier.repeated.extend(later.repeated);
+    earlier.left_out.extend(later.left_out);
     earlier
 }
 
@@ -600,6 +616,7 @@ impl Engine {
             plan,
             coverage,
             read_now,
+            reuse: extension.reuse(),
             stop: extension.stop,
             visual_gaps,
             period_micros: period,
@@ -698,7 +715,7 @@ impl Engine {
         };
         drop(extractor);
         drop(media);
-        let extension = extension.map_err(|error| match error {
+        let mut extension = extension.map_err(|error| match error {
             ScreenTextBuildError::Engine(error) => EngineError::Ocr(OcrError::Failed(error)),
             ScreenTextBuildError::IndexFull => EngineError::Ocr(OcrError::BudgetExhausted),
             ScreenTextBuildError::ScopeMismatch => {
@@ -706,8 +723,7 @@ impl Engine {
             }
             ScreenTextBuildError::Index(error) => EngineError::Ocr(OcrError::Index(error)),
         })?;
-        let read_now = extension.frames.len();
-        if read_now == 0
+        if extension.frames.is_empty()
             && extension.unresolved.is_empty()
             && extension.joined.is_empty()
             && let Some(stop) = extension.stop
@@ -721,6 +737,9 @@ impl Engine {
         let index =
             self.commit_screen_text(store, session, previous, status, &extension, period)?;
         drop(snapshot);
+        // What the commit left out is still pending, so it was not read now.
+        extension.keep_committed(index.as_ref());
+        let read_now = extension.frames.len();
         Ok(ReadDone {
             index,
             extension,

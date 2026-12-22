@@ -478,6 +478,34 @@ development dependency only, and the built runner still links no VSift crate.
 - **VSift does not ask for it yet.** Until the quick reading, the adapter refuses a run that answers with a `similar`
   line, as it refuses a reuse with no source.
 
+## Note of 2026-12-22: every line says on which frame its text was recognised (story Q22 PR 1b)
+
+**VSift still installs runner `0.1.0`, which reuses nothing: until a later change pins `0.2.0`, every line is recognised on
+its own frame and no reading is faster.** This change makes the index and the output ready for it.
+
+Why: with runner `0.2.0` a line can show text that was recognised on another frame. The reading is the one the engine
+would give again, but a hit is evidence, so it must say where its text comes from.
+
+- **The index keeps the origin.** Each line is either recognised on its own frame or identical to a line of another
+  frame, which it names by `pts`. That other frame is the one whose pixels were really recognised, also when the reading
+  passed through several batches. The index refuses an origin that is the line's own frame, a frame it does not hold, or
+  a frame that gave no text. An origin may be later in the video, because one call reads in up to eight rounds.
+- **Every on-screen hit carries `read_on`** (`ocr search`, `search` and `bundle search`): `frame` is where the line is,
+  `read_on` is where its text was recognised. The `ocr` result adds `frames_reused`, `lines_recognised` and
+  `lines_reused`, which count this call and the lines the index keeps.
+- **A frame whose origin gave no text is left out, not failed.** The origin's reading can fail VSift's own checks after a
+  later frame reused one of its lines, or another call can commit it as failed first. The dependent frames, and those
+  that depend on them, are then not committed: they stay pending, are in no count, and the next call recognises them
+  afresh. Recording them as failed would keep them from ever being read. `stopped` gains no value for this: it can be
+  null while reads are pending, and the result says to run `ocr` again, as always with pending reads.
+- **Record version 2.** A revision with a reused line is written as version 2, with `read_on_pts` on that line; any
+  other is still version 1, and the version must match the lines. A release before this one reads version 1 only and
+  refuses version 2 as written by a newer release ([L-309](../planning/known-limits.md#l-309)); left at version 1 it
+  would have called the record damaged.
+- **`clocks` does not change:** an identical line image gives the same text.
+- **The time to expect once `0.2.0` is pinned** is what the note on PR 1a measured: 92.7% of the reading time with no word lost (hosted runs 50198201994
+  and 50206239746). That is the reader's own time, not the whole command's.
+
 ## Consequences
 
 - An agent can find what was shown as it finds what was said, and cite the exact frame, time and

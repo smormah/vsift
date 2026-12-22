@@ -1,10 +1,10 @@
 use std::num::NonZeroU32;
 
 use super::{
-    DEFAULT_READ_PERIOD_MICROS, MAX_SCREEN_TEXT_CHARS, ProviderLabel, ReadTarget, ScreenText,
-    ScreenTextCoverage, ScreenTextError, ScreenTextFailure, ScreenTextFrame, ScreenTextIndex,
-    ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome, ScreenTextProfile, ScreenTextProvider,
-    ScreenTextScope, TextRegion, plan_reads,
+    DEFAULT_READ_PERIOD_MICROS, LineOrigin, MAX_SCREEN_TEXT_CHARS, ProviderLabel, ReadTarget,
+    ScreenText, ScreenTextCoverage, ScreenTextError, ScreenTextFailure, ScreenTextFrame,
+    ScreenTextIndex, ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome, ScreenTextProfile,
+    ScreenTextProvider, ScreenTextScope, TextRegion, plan_reads,
 };
 use crate::{
     Confidence, ConfidenceOrigin, FrameDimensions, FrameRef, MediaTime, ScreenTextIndexId,
@@ -52,6 +52,7 @@ fn line(id: &str, text: &str) -> TestResultOf<ScreenTextLine> {
         region: TextRegion::new(10, 20, 300, 18, FrameDimensions::new(1280, 720)?)?,
         text: ScreenText::parse(text)?,
         confidence: Confidence::provider_score(9_850, ConfidenceOrigin::ProviderUncalibrated)?,
+        origin: LineOrigin::Recognised,
     })
 }
 
@@ -214,6 +215,66 @@ fn an_index_keeps_frames_in_timestamp_order_with_unique_lines() -> TestResult {
     Ok(())
 }
 
+fn reused(id: &str, text: &str, pts: i64) -> TestResultOf<ScreenTextLine> {
+    Ok(ScreenTextLine {
+        origin: LineOrigin::Identical { pts },
+        ..line(id, text)?
+    })
+}
+
+/// Story Q22: a line whose reading was reused names another frame of the index
+/// that gave text, earlier or later; anything else is refused.
+#[test]
+fn an_origin_is_another_frame_of_the_index_with_text() -> TestResult {
+    let with = |pts: i64| -> TestResultOf<Vec<ScreenTextFrame>> {
+        Ok(vec![
+            read_frame(
+                30,
+                periodic(1),
+                vec![line("stl_0000000000000001", "Watchlist")?],
+            )?,
+            read_frame(
+                60,
+                periodic(2),
+                vec![reused("stl_0000000000000002", "Watchlist", pts)?],
+            )?,
+            ScreenTextFrame {
+                frame: frame_ref(90)?,
+                targets: vec![periodic(3)],
+                outcome: ScreenTextOutcome::Failed(ScreenTextFailure::EngineFailed),
+            },
+            read_frame(120, periodic(4), Vec::new())?,
+            read_frame(
+                150,
+                periodic(5),
+                vec![line("stl_0000000000000005", "Watchlist")?],
+            )?,
+        ])
+    };
+    for named in [30, 150] {
+        let built = index(with(named)?, Vec::new())?;
+        let frame = built.frame_at_pts(60).ok_or("no frame")?;
+        let line = frame.lines().first().ok_or("no line")?;
+        assert_eq!(built.read_on(frame, line).pts, named);
+        let first = built.frame_at_pts(30).ok_or("no frame")?;
+        let own = first.lines().first().ok_or("no line")?;
+        assert_eq!(built.read_on(first, own), &first.frame);
+    }
+    for (named, what) in [
+        (60, "its own frame"),
+        (45, "a frame the index does not hold"),
+        (90, "a frame that failed"),
+        (120, "a frame without text"),
+    ] {
+        assert_eq!(
+            index(with(named)?, Vec::new()),
+            Err(ScreenTextError::InvalidOrigin),
+            "{what}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn coverage_counts_read_failed_unresolved_and_pending_targets() -> TestResult {
     let range = TimeRange::new(
@@ -280,7 +341,7 @@ fn profiles_round_trip_their_identifiers() {
 }
 
 mod search {
-    use super::{TestResult, frame_ref, index, line, periodic, read_frame};
+    use super::{TestResult, frame_ref, index, line, periodic, read_frame, reused};
     use crate::{
         FrameDimensions, MediaTime, PageLimit, ScreenText, ScreenTextFailure, ScreenTextFrame,
         ScreenTextLine, ScreenTextLineId, ScreenTextOutcome, SearchMatch, SearchQuery, TextRegion,
@@ -344,6 +405,32 @@ mod search {
         );
         assert_eq!(first.tier, SearchMatch::Phrase);
         assert!(!slice.has_more);
+        Ok(())
+    }
+
+    /// An occurrence is on its first frame, and says on which frame that frame's
+    /// line was recognised, also when a window leaves that frame out.
+    #[test]
+    fn an_occurrence_names_the_frame_its_text_was_recognised_on() -> TestResult {
+        let frames = vec![
+            read_frame(30, periodic(1), vec![line("stl_0000000000000001", "Menu")?])?,
+            read_frame(
+                60,
+                periodic(2),
+                vec![reused("stl_0000000000000002", "Menu", 30)?],
+            )?,
+        ];
+        let built = index(frames, Vec::new())?;
+        let query = SearchQuery::parse("menu")?;
+        let late = TimeRange::new(
+            MediaTime::from_micros(1_500_000),
+            MediaTime::from_micros(9_000_000),
+        )?;
+        for (window, frame) in [(None, 30), (Some(late), 60)] {
+            let slice = search_screen_text(&built, &query, window, None, PageLimit::DEFAULT);
+            let hit = slice.hits.first().ok_or("no hit")?;
+            assert_eq!((hit.first.frame.pts, hit.read_on.pts), (frame, 30));
+        }
         Ok(())
     }
 

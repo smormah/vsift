@@ -218,6 +218,11 @@ const SEEDS: &[Seed] = &[
         "bundle-screen-text-index-record.json",
         Origin::Copy("schemas/v1/examples"),
     ),
+    seed(
+        Target::ScreenTextIndexRecord,
+        "bundle-screen-text-index-record.reused.json",
+        Origin::Copy("schemas/v1/examples"),
+    ),
     // The skill's own instructions: a report with one valid handoff block,
     // the REPORT skeleton, and every other kind of Markdown the skill uses.
     seed(
@@ -1080,6 +1085,10 @@ fn well_formed_seeds_are_accepted() -> TestResult {
             Target::ScreenTextIndexRecord,
             "bundle-screen-text-index-record.json",
         ),
+        (
+            Target::ScreenTextIndexRecord,
+            "bundle-screen-text-index-record.reused.json",
+        ),
     ];
     for (target, file) in accepted {
         let data = fs::read(seed_directory(target).join(file))?;
@@ -1345,7 +1354,7 @@ fn is_accepted_in_p14(target: Target, data: &[u8]) -> Result<bool, Box<dyn Error
         }
         // 0.3.0 (ADR 0030): the recorded run of four images, and the example record.
         Target::OcrRunnerOutput => {
-            parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, OCR_FUZZ_CARRIED).is_ok()
+            parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, &OCR_FUZZ_CARRIED).is_ok()
         }
         Target::ScreenTextIndexRecord => {
             decode_screen_text_index_record(data, &SessionId::parse(SCREEN_TEXT_FUZZ_SESSION)?)

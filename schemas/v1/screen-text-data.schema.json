@@ -10,6 +10,9 @@
     "range",
     "index",
     "read_now",
+    "frames_reused",
+    "lines_recognised",
+    "lines_reused",
     "stopped",
     "coverage",
     "candidate_gaps"
@@ -28,13 +31,31 @@
       ]
     },
     "read_now": {
-      "description": "Frames this call attempted: read, or found unreadable.",
+      "description": "Frames this call attempted: read, or found unreadable. A frame left pending because the frame one of its lines was recognised on gave no text (see stopped) is not counted here, nor in the three counts below.",
       "type": "integer",
       "minimum": 0,
       "maximum": 200
     },
+    "frames_reused": {
+      "description": "Since the release after 0.4.1 (story Q22): how many of the frames read had exactly the pixels of the frame the call read just before, whose whole reading they took. Always 0 with OCR runner 0.1.0, which reuses nothing and is the one VSift still installs; a later change pins 0.2.0.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200
+    },
+    "lines_recognised": {
+      "description": "Since the release after 0.4.1 (story Q22): lines of the frames this call read whose text was recognised on their own frame. Only lines the index keeps are counted; one the runner dropped for its low confidence is in neither count.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 51200
+    },
+    "lines_reused": {
+      "description": "Since the release after 0.4.1 (story Q22): lines of the frames this call read that took the reading of a line image of the same size and bytes on another frame, named by the hit's read_on. The reading is the one the engine would give again. Always 0 with OCR runner 0.1.0, which reuses nothing and is the one VSift still installs; a later change pins 0.2.0.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 51200
+    },
     "stopped": {
-      "description": "Why the call ended with frames still pending, or null when it was not stopped. frame_limit: it read --max-frames frames. deadline_exceeded: its time ran out. cancelled: it was cancelled. engine_failed: the OCR runner failed and what it had read before is kept. media_failed: the media tools could not extract a frame. index_full (0.3.0, RV-2 finding 5): the index had room for no more frames (4,096 frames, 200,000 lines counted as 256 a frame), so the call read only what fitted; later calls by the same engine build read nothing more of this session. engine_failed also covers a runner whose files changed during the call (its build no longer the one the index records). Every stop keeps what was read before it.",
+      "description": "Why the call ended with frames still pending, or null when it was not stopped. Frames can be pending with stopped null (only with OCR runner 0.2.0 or later, which VSift does not install yet): a frame that took the reading of a line on another frame is left out, and stays pending, when that other frame turns out to have given no text; the next call reads it afresh. frame_limit: it read --max-frames frames. deadline_exceeded: its time ran out. cancelled: it was cancelled. engine_failed: the OCR runner failed and what it had read before is kept. media_failed: the media tools could not extract a frame. index_full (0.3.0, RV-2 finding 5): the index had room for no more frames (4,096 frames, 200,000 lines counted as 256 a frame), so the call read only what fitted; later calls by the same engine build read nothing more of this session. engine_failed also covers a runner whose files changed during the call (its build no longer the one the index records). Every stop keeps what was read before it.",
       "oneOf": [
         { "type": "null" },
         {
@@ -186,7 +207,7 @@
       }
     },
     "frame": {
-      "description": "The exact displayed frame a line was read from, in frame-evidence.schema.json's terms: frame get at time_us returns it.",
+      "description": "The exact displayed frame a line lies on (frame) or was recognised on (read_on), in frame-evidence.schema.json's terms: frame get at time_us returns it.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -231,6 +252,7 @@
         "display_text",
         "confidence",
         "frame",
+        "read_on",
         "region",
         "last_time_us",
         "frames",
@@ -264,7 +286,14 @@
             "origin": { "const": "provider_uncalibrated" }
           }
         },
-        "frame": { "$ref": "#/$defs/frame" },
+        "frame": {
+          "description": "The frame the line is on: cite this one.",
+          "$ref": "#/$defs/frame"
+        },
+        "read_on": {
+          "description": "Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes.",
+          "$ref": "#/$defs/frame"
+        },
         "region": { "$ref": "#/$defs/region" },
         "last_time_us": {
           "description": "The time of the last consecutive read frame that held the same words in the same place; equal to frame.time_us when only one did.",

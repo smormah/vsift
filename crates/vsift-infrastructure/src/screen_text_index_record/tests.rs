@@ -2,10 +2,11 @@ use std::num::NonZeroU32;
 
 use vsift_application::{SessionStorageError, screen_text_index_id, screen_text_line_id};
 use vsift_domain::{
-    Confidence, ConfidenceOrigin, DEFAULT_READ_PERIOD_MICROS, FrameDimensions, FrameRef, MediaTime,
-    ProviderLabel, ReadTarget, ScreenText, ScreenTextFailure, ScreenTextFrame, ScreenTextIndex,
-    ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome, ScreenTextProfile, ScreenTextProvider,
-    ScreenTextScope, SessionId, Sha256Hex, SourceId, TextRegion, TimeBase, VisualCandidateId,
+    Confidence, ConfidenceOrigin, DEFAULT_READ_PERIOD_MICROS, FrameDimensions, FrameRef,
+    LineOrigin, MediaTime, ProviderLabel, ReadTarget, ScreenText, ScreenTextFailure,
+    ScreenTextFrame, ScreenTextIndex, ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome,
+    ScreenTextProfile, ScreenTextProvider, ScreenTextScope, SessionId, Sha256Hex, SourceId,
+    TextRegion, TimeBase, VisualCandidateId,
 };
 
 use super::{decode_screen_text_index_record, encode_screen_text_index_record};
@@ -60,6 +61,7 @@ pub(crate) fn sample_index(session: &SessionId) -> Built<ScreenTextIndex> {
                         9_912,
                         ConfidenceOrigin::ProviderUncalibrated,
                     )?,
+                    origin: LineOrigin::Recognised,
                 },
                 ScreenTextLine {
                     id: screen_text_line_id(&scope, 30, 2)?,
@@ -69,6 +71,7 @@ pub(crate) fn sample_index(session: &SessionId) -> Built<ScreenTextIndex> {
                         8_001,
                         ConfidenceOrigin::ProviderUncalibrated,
                     )?,
+                    origin: LineOrigin::Recognised,
                 },
             ],
             truncated: true,
@@ -186,10 +189,95 @@ fn a_newer_record_version_is_unsupported_not_damaged() -> TestResult {
     let session = session()?;
     let text = String::from_utf8(encode_screen_text_index_record(&sample_index(&session)?)?)?;
     let mut value: serde_json::Value = serde_json::from_str(&text)?;
-    value["schema_version"] = serde_json::Value::from(2);
+    value["schema_version"] = serde_json::Value::from(3);
     assert_eq!(
         decode_screen_text_index_record(&serde_json::to_vec(&value)?, &session),
         Err(SessionStorageError::UnsupportedVersion)
     );
+    Ok(())
+}
+
+/// The sample with a third frame at 12 s that reuses the first line of the frame at 1 s.
+fn reusing_index(session: &SessionId) -> Built<ScreenTextIndex> {
+    let sample = sample_index(session)?;
+    let scope = sample.scope().clone();
+    let mut frames = sample.frames().to_vec();
+    let first = frames.first().ok_or("no frame")?.clone();
+    let mut line = first.lines().first().ok_or("no line")?.clone();
+    line.id = screen_text_line_id(&scope, 360, 1)?;
+    line.origin = LineOrigin::Identical { pts: 30 };
+    frames.push(ScreenTextFrame {
+        frame: FrameRef {
+            pts: 360,
+            time: MediaTime::from_micros(12_000_000),
+            ..first.frame
+        },
+        targets: vec![ReadTarget {
+            time: MediaTime::from_micros(12_000_000),
+            candidate: None,
+        }],
+        outcome: ScreenTextOutcome::Read {
+            lines: vec![line],
+            truncated: false,
+        },
+    });
+    Ok(ScreenTextIndex::new(ScreenTextIndexParts {
+        id: sample.id().clone(),
+        revision: sample.revision(),
+        scope,
+        period_micros: DEFAULT_READ_PERIOD_MICROS,
+        frames,
+        unresolved: Vec::new(),
+    })?)
+}
+
+/// Story Q22: only a revision with a reused line is written as version 2, so an
+/// older `VSift` still reads every other one.
+#[test]
+fn a_reused_line_makes_the_record_version_two() -> TestResult {
+    let session = session()?;
+    let plain: serde_json::Value =
+        serde_json::from_slice(&encode_screen_text_index_record(&sample_index(&session)?)?)?;
+    assert_eq!(plain["schema_version"], 1);
+    assert!(!plain.to_string().contains("read_on_pts"));
+
+    let index = reusing_index(&session)?;
+    let bytes = encode_screen_text_index_record(&index)?;
+    assert_eq!(decode_screen_text_index_record(&bytes, &session)?, index);
+    let record: serde_json::Value = serde_json::from_slice(&bytes)?;
+    assert_eq!(record["schema_version"], 2);
+    assert_eq!(record["frames"][2]["lines"][0]["read_on_pts"], 30);
+    assert_eq!(record["frames"][0]["lines"][0].get("read_on_pts"), None);
+    Ok(())
+}
+
+/// A version that does not match its lines, and an origin that is the line's own
+/// frame, a frame the record does not hold or one that failed, are refused.
+#[test]
+fn an_edited_origin_or_a_wrong_version_is_refused() -> TestResult {
+    let session = session()?;
+    let refused = |value: &serde_json::Value| -> Built<bool> {
+        Ok(
+            decode_screen_text_index_record(&serde_json::to_vec(value)?, &session)
+                == Err(SessionStorageError::IntegrityFailure),
+        )
+    };
+    let mut plain: serde_json::Value =
+        serde_json::from_slice(&encode_screen_text_index_record(&sample_index(&session)?)?)?;
+    plain["schema_version"] = 2.into();
+    assert!(refused(&plain)?, "version 2 without a reused line");
+    let record: serde_json::Value =
+        serde_json::from_slice(&encode_screen_text_index_record(&reusing_index(&session)?)?)?;
+    let mut old = record.clone();
+    old["schema_version"] = 1.into();
+    assert!(refused(&old)?, "version 1 with a reused line");
+    for (pts, what) in [(360, "own"), (31, "unknown"), (300, "failed")] {
+        let mut edited = record.clone();
+        edited["frames"][2]["lines"][0]["read_on_pts"] = pts.into();
+        assert!(refused(&edited)?, "{what}");
+    }
+    let mut emptied = record;
+    emptied["frames"][0]["lines"] = serde_json::json!([]);
+    assert!(refused(&emptied)?, "a frame without text");
     Ok(())
 }
