@@ -120,6 +120,7 @@ fn index(texts: &[&str]) -> Built<ScreenTextIndex> {
                     origin: vsift_domain::LineOrigin::Recognised,
                 }],
                 truncated: false,
+                reading: vsift_domain::ScreenTextReading::Complete,
             },
         });
     }

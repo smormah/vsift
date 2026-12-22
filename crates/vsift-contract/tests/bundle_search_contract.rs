@@ -14,8 +14,8 @@ use vsift_application::{
     ImportedRevisionRequest, SuppliedTranscript, build_imported_revision,
 };
 use vsift_contract::{
-    BUNDLE_NOT_PRIVATE_WARNING, BUNDLE_SEARCH_PARTIAL_WARNING, BundleSearchData, ResultView,
-    TranscriptSegmentData, bundle_search_response,
+    BUNDLE_NOT_PRIVATE_WARNING, BUNDLE_READ_QUICKLY_WARNING, BUNDLE_SEARCH_PARTIAL_WARNING,
+    BundleSearchData, ResultView, TranscriptSegmentData, bundle_search_response,
 };
 use vsift_domain::{
     BundleHitPosition, Confidence, ConfidenceOrigin, CoverageBasis, CueSource, CueText, CueTiming,
@@ -163,6 +163,7 @@ fn screen_hit(number: u32, bundle: &str, rank: u16) -> Built<BundleHit<Transcrip
             candidates: Vec::new(),
             last_time: time,
             frames: 1,
+            frames_similar: 0,
         })),
         continuation: format!("cursor-after-{bundle}"),
     })
@@ -393,6 +394,57 @@ fn on_screen_gaps_never_change_the_status() -> TestResult {
         value["data"]["sessions"][0]["screen_text"]["state"],
         "not_run"
     );
+    Ok(())
+}
+
+/// Frames read quickly make the bundle's on-screen text partial and add a
+/// warning, but not a status: like every gap on screen, it is no gap of the
+/// transcript. The warning names no command, since a bundle cannot be read again.
+#[test]
+fn frames_read_quickly_warn_and_never_change_the_status() -> TestResult {
+    let outcome = BundleSearchOutcome {
+        hits: Vec::new(),
+        total_hits: 0,
+        total_hits_by_match: SearchMatchCounts::none(),
+        has_more: false,
+        counts: BundleSearchCounts {
+            found: 1,
+            searched: 1,
+            screen_text_incomplete: 1,
+            ..BundleSearchCounts::default()
+        },
+        sessions: vec![searched(
+            1,
+            "call-1",
+            0,
+            complete_transcript(1)?,
+            BundleScreenText::Read {
+                index_id: ScreenTextIndexId::parse(format!("sti_{}", "d".repeat(32)))?,
+                period_micros: 10 * SECOND,
+                coverage: vsift_domain::ScreenTextCoverage {
+                    planned: 6,
+                    read: 6,
+                    read_quickly: 2,
+                    ..Default::default()
+                },
+                candidates_complete: true,
+                visual_unavailable: None,
+            },
+        )?],
+        not_searched: Vec::new(),
+    };
+    let value = serde_json::to_value(bundle_search_response(
+        &query()?,
+        &outcome,
+        ResultView::Full,
+    )?)?;
+    validate("bundle-search-data.schema.json", &value["data"])?;
+    assert_eq!(value["status"], "complete");
+    assert_eq!(value["warnings"], json!([BUNDLE_READ_QUICKLY_WARNING]));
+    assert!(!BUNDLE_READ_QUICKLY_WARNING.contains("--reading"));
+    let screen = &value["data"]["sessions"][0]["screen_text"];
+    assert_eq!(screen["state"], "partial");
+    assert_eq!(screen["coverage"]["read_quickly"], 2);
     Ok(())
 }
 

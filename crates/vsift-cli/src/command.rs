@@ -7,8 +7,8 @@ use vsift::{
     AgentClient, ClockId, ClockReading, CropRectangle, DurabilityRequirement, EvidenceId,
     FrameSelection, GapId, IsolationProfile, JobId, ManagedComponent, ManagedVersionKey,
     ManagedVersionKeyError, OperationId, OptionalComponent, OptionalComponentSet,
-    RuntimeDependency, SessionId, SetupProfile, TimeAnchorError, TranscriptRevisionId, UtcOffset,
-    VisualCandidateId,
+    RuntimeDependency, ScreenTextReading, SessionId, SetupProfile, TimeAnchorError,
+    TranscriptRevisionId, UtcOffset, VisualCandidateId,
 };
 use vsift_contract::{CommandName, ResultView};
 
@@ -366,6 +366,26 @@ pub(crate) struct SetupPlanArguments {
     /// operator first. The plan lists what it leaves out.
     #[arg(long = "include", value_enum, value_name = "NAME")]
     pub include: Vec<OptionalComponentArgument>,
+}
+
+/// How `ocr` reads, named as the JSON results name it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub(crate) enum ReadingArgument {
+    /// Recognise every line, or take a reading that is exact.
+    #[default]
+    Complete,
+    /// Also keep a line's earlier text while it looks unchanged, which can be
+    /// wrong after a small change.
+    Quick,
+}
+
+impl From<ReadingArgument> for ScreenTextReading {
+    fn from(argument: ReadingArgument) -> Self {
+        match argument {
+            ReadingArgument::Complete => Self::Complete,
+            ReadingArgument::Quick => Self::Quick,
+        }
+    }
 }
 
 /// An optional component `setup plan --include` adds, named as the JSON
@@ -1088,6 +1108,11 @@ pub(crate) struct OcrArguments {
     /// 1000000 (one a second) to 600000000; defaults to 10000000 (ten seconds).
     #[arg(long, value_parser = clap::value_parser!(u64).range(1_000_000..=600_000_000), hide_short_help = true)]
     pub period_us: Option<u64>,
+    /// How frames are read. quick may miss a small change in a line, and takes
+    /// less time with OCR runner 0.2.0 or later; an older one reads every line.
+    /// A later complete call reads again the frames that were read quickly.
+    #[arg(long, value_enum, default_value_t = ReadingArgument::Complete)]
+    pub reading: ReadingArgument,
     /// Most frames this call reads, 1 through 200; defaults to 40.
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..=200))]
     pub max_frames: Option<u16>,

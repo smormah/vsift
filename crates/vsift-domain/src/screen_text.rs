@@ -9,14 +9,22 @@
 //! **Which frames are read.** A call plans *read targets* over a range: the
 //! representative frame of every visual candidate in it, and one frame every
 //! period (ten seconds unless the caller chooses). Each target resolves to the
-//! first displayed frame at or after its time. A frame read once is never read
-//! again by the same engine; a later call reads the targets still pending, so a
-//! long recording is read over several bounded calls.
+//! first displayed frame at or after its time. A frame read completely is
+//! never read again by the same engine; a later call reads the targets still
+//! pending, so a long recording is read over several bounded calls.
 //!
 //! **What an index holds.** The index is the session's set of frame readings by
-//! one engine build and one profile, revised as calls add frames: every
-//! revision holds every frame of the one before. A different engine build
-//! starts a new index rather than mixing readings.
+//! one engine build and one profile, revised as calls add frames: a revision
+//! holds the frames of the one before, except that a complete reading replaces a
+//! quick one (below), and a frame that took a line from it can go back to pending.
+//! The newest revision is therefore the only one to read. A different engine
+//! build starts a new index rather than mixing readings.
+//!
+//! **Two readings.** A complete reading recognises every line, or takes a reading
+//! that is exact. A quick one ([`ScreenTextReading::Quick`]) may also take the
+//! reading of a line that looks unchanged, which can be wrong. A frame on which
+//! that happened says so ([`ScreenTextFrame::read_quickly`]), also when no line of
+//! it was kept, and a complete reading reads it again and replaces it.
 //!
 //! [R1 invariant 2]: ../../docs/planning/r1-industrial-capability-expansion.md
 
@@ -115,6 +123,31 @@ impl ScreenTextProfile {
         Self::ALL
             .into_iter()
             .find(|profile| profile.identifier() == value)
+    }
+}
+
+/// How a call reads frames.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum ScreenTextReading {
+    /// Every line is recognised, or takes a reading that is exact.
+    #[default]
+    Complete,
+    /// A line that looks unchanged since the frame read just before may also take
+    /// that line's reading, which can be wrong: small changes are missed.
+    Quick,
+}
+
+impl ScreenTextReading {
+    /// Every reading.
+    pub const ALL: [Self; 2] = [Self::Complete, Self::Quick];
+
+    /// Stable identifier, as commands take it and results name it.
+    #[must_use]
+    pub const fn identifier(self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::Quick => "quick",
+        }
     }
 }
 
@@ -302,6 +335,13 @@ pub enum LineOrigin {
         /// rounds, and a later round may read earlier frames.
         pts: i64,
     },
+    /// The line looked unchanged from one the engine recognised on another frame,
+    /// so it took that reading, which may be wrong for this frame. Only a quick
+    /// reading does this ([`ScreenTextReading::Quick`]).
+    Similar {
+        /// That frame's timestamp, as for [`Self::Identical`].
+        pts: i64,
+    },
 }
 
 impl LineOrigin {
@@ -310,7 +350,23 @@ impl LineOrigin {
     pub const fn other_frame(self) -> Option<i64> {
         match self {
             Self::Recognised => None,
-            Self::Identical { pts } => Some(pts),
+            Self::Identical { pts } | Self::Similar { pts } => Some(pts),
+        }
+    }
+
+    /// Whether the reading was taken because the line looked unchanged, so it may be wrong.
+    #[must_use]
+    pub const fn is_similar(self) -> bool {
+        matches!(self, Self::Similar { .. })
+    }
+
+    /// The rule by which another frame's reading was taken, as results name it.
+    #[must_use]
+    pub const fn reuse_identifier(self) -> Option<&'static str> {
+        match self {
+            Self::Recognised => None,
+            Self::Identical { .. } => Some("identical"),
+            Self::Similar { .. } => Some("similar"),
         }
     }
 }
@@ -356,6 +412,11 @@ pub enum ScreenTextOutcome {
         lines: Vec<ScreenTextLine>,
         /// True when the frame held more lines than were kept.
         truncated: bool,
+        /// [`ScreenTextReading::Quick`] when a line of the frame took a reading
+        /// by similarity. That line need not be among `lines`: a
+        /// reading without text, or too unsure, is dropped, and so is a line that
+        /// looks like it, though its text may be new.
+        reading: ScreenTextReading,
     },
     /// The frame could not be read.
     Failed(ScreenTextFailure),
@@ -378,6 +439,19 @@ impl ScreenTextFrame {
     #[must_use]
     pub fn has_text(&self) -> bool {
         !self.lines().is_empty()
+    }
+
+    /// Whether a line of it, kept or not, took a reading by similarity, so that
+    /// only a quick reading may count it as read.
+    #[must_use]
+    pub const fn read_quickly(&self) -> bool {
+        matches!(
+            self.outcome,
+            ScreenTextOutcome::Read {
+                reading: ScreenTextReading::Quick,
+                ..
+            }
+        )
     }
 
     /// The lines, empty for a failed frame.
@@ -490,10 +564,10 @@ impl ScreenTextIndex {
             })
         };
         if !parts.frames.iter().all(|frame| {
-            frame
-                .lines()
-                .iter()
-                .all(|line| names_another_frame(frame, line))
+            frame.lines().iter().all(|line| {
+                names_another_frame(frame, line)
+                    && (frame.read_quickly() || !line.origin.is_similar())
+            })
         }) {
             return Err(ScreenTextError::InvalidOrigin);
         }
@@ -566,12 +640,19 @@ impl ScreenTextIndex {
     /// Whether `target` was attempted: it resolved to a frame of the index, or to none.
     #[must_use]
     pub fn attempted(&self, target: &ReadTarget) -> bool {
+        self.settles(target, ScreenTextReading::Quick)
+    }
+
+    /// Whether `reading` has nothing left to do for `target`: it resolved to no
+    /// frame, or to one this reading does not read again. A complete reading
+    /// reads a frame again that was read quickly.
+    #[must_use]
+    pub fn settles(&self, target: &ReadTarget, reading: ScreenTextReading) -> bool {
         self.parts.unresolved.binary_search(target).is_ok()
-            || self
-                .parts
-                .frames
-                .iter()
-                .any(|frame| frame.targets.binary_search(target).is_ok())
+            || self.parts.frames.iter().any(|frame| {
+                frame.targets.binary_search(target).is_ok()
+                    && (reading == ScreenTextReading::Quick || !frame.read_quickly())
+            })
     }
 
     /// The parts, for a new revision built on this one.
@@ -653,6 +734,9 @@ pub struct ScreenTextCoverage {
     pub planned: usize,
     /// Targets whose frame was read.
     pub read: usize,
+    /// Those of [`Self::read`] whose frame was read quickly
+    /// ([`ScreenTextFrame::read_quickly`]).
+    pub read_quickly: usize,
     /// Targets whose frame could not be read.
     pub failed: usize,
     /// Targets that resolved to no frame.
@@ -686,7 +770,10 @@ impl ScreenTextCoverage {
                 .find(|frame| frame.targets.binary_search(target).is_ok())
             {
                 match frame.outcome {
-                    ScreenTextOutcome::Read { .. } => coverage.read += 1,
+                    ScreenTextOutcome::Read { .. } => {
+                        coverage.read += 1;
+                        coverage.read_quickly += usize::from(frame.read_quickly());
+                    }
                     ScreenTextOutcome::Failed(_) => coverage.failed += 1,
                 }
             } else {
@@ -696,8 +783,21 @@ impl ScreenTextCoverage {
         coverage
     }
 
+    /// The same counts as `reading` sees them: to a complete reading, a target
+    /// whose frame was read quickly is still pending.
+    #[must_use]
+    pub const fn seen_by(mut self, reading: ScreenTextReading) -> Self {
+        if matches!(reading, ScreenTextReading::Complete) {
+            self.read -= self.read_quickly;
+            self.pending += self.read_quickly;
+            self.read_quickly = 0;
+        }
+        self
+    }
+
     /// Every planned target was attempted and read or found to have no frame,
-    /// and no read waits for its window to be analysed.
+    /// and no read waits for its window to be analysed. Targets read quickly
+    /// count as read here; see [`Self::seen_by`].
     #[must_use]
     pub const fn is_complete(self) -> bool {
         self.pending == 0 && self.failed == 0 && self.awaiting_analysis == 0

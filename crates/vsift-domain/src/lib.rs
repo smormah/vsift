@@ -141,8 +141,8 @@ pub use screen_text::{
     MAX_SCREEN_TEXT_LINES_PER_FRAME, MAX_UNRESOLVED_TARGETS, MIN_READ_PERIOD_MICROS, ProviderLabel,
     ReadTarget, ScreenText, ScreenTextCoverage, ScreenTextError, ScreenTextFailure,
     ScreenTextFrame, ScreenTextIndex, ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome,
-    ScreenTextProfile, ScreenTextProvider, ScreenTextScope, TextRegion, plan_reads,
-    plan_reads_in_analysed_windows,
+    ScreenTextProfile, ScreenTextProvider, ScreenTextReading, ScreenTextScope, TextRegion,
+    plan_reads, plan_reads_in_analysed_windows,
 };
 pub use search::{
     BundleHitKey, BundleHitKind, BundleHitPosition, CoverageBasis, MAX_SEARCH_QUERY_BYTES,

@@ -10,6 +10,11 @@
 //! Engine output is untrusted (SEC-28): a line whose region leaves the frame or
 //! whose text is empty, too long or holds control characters is not repaired;
 //! the frame's reading is recorded as [`ScreenTextFailure::EngineFailed`].
+//!
+//! A quick reading ([`ScreenTextReading::Quick`]) lets the engine take the reading
+//! of a line that only looks unchanged. A frame on which that happened, also when
+//! the engine then dropped the line, stays unread to a complete reading, which
+//! reads it again; its reading then replaces the quick one.
 
 use std::{collections::BTreeSet, error::Error, fmt, future::Future, num::NonZeroU32};
 
@@ -18,9 +23,9 @@ use vsift_domain::{
     FrameTolerance, LineOrigin, ListedFrame, MAX_SCREEN_TEXT_FRAMES, MAX_SCREEN_TEXT_LINES,
     MAX_SCREEN_TEXT_LINES_PER_FRAME, MediaTime, ReadTarget, ScreenText, ScreenTextError,
     ScreenTextFailure, ScreenTextFrame, ScreenTextIndex, ScreenTextIndexId, ScreenTextIndexParts,
-    ScreenTextLine, ScreenTextLineId, ScreenTextOutcome, ScreenTextProvider, ScreenTextScope,
-    TextRegion, TimeRange, VISUAL_WINDOW_MICROS, VisualCandidateId, VisualCoverageGap, VisualIndex,
-    plan_reads_in_analysed_windows, select_frame,
+    ScreenTextLine, ScreenTextLineId, ScreenTextOutcome, ScreenTextProvider, ScreenTextReading,
+    ScreenTextScope, TextRegion, TimeRange, VISUAL_WINDOW_MICROS, VisualCandidateId,
+    VisualCoverageGap, VisualIndex, plan_reads_in_analysed_windows, select_frame,
 };
 
 use crate::{
@@ -79,6 +84,10 @@ pub enum EngineReading {
         /// the engine took that image's whole reading. An image without text
         /// can be reused too, which no line would show.
         same_as_previous: bool,
+        /// How many lines of the image took a reading by similarity, those the
+        /// engine then dropped included: they are not in `lines`, though their
+        /// text may be new.
+        lines_similar: usize,
     },
     /// The engine refused the image.
     Rejected,
@@ -179,14 +188,25 @@ pub trait ScreenTextReader: Send + Sync {
     /// Most images one [`Self::read`] call takes.
     fn max_images_per_run(&self) -> usize;
 
+    /// How the engine reads when `asked`, once [`Self::identity`] has answered:
+    /// an engine that cannot read quickly reads completely.
+    fn reads_as(&self, asked: ScreenTextReading) -> ScreenTextReading {
+        asked
+    }
+
     /// Reads `images` with `build`, the build [`Self::identity`] reported,
     /// answering one reading per image in order. A run by any other build is
     /// [`ScreenTextReadError::BuildChanged`], so an index only ever holds text
     /// its own build read (ADR 0030 decision 7).
+    ///
+    /// Only under [`ScreenTextReading::Quick`] may a line take a reading by
+    /// similarity ([`LineOrigin::Similar`]); an engine that cannot do that reads
+    /// every line, which is always allowed.
     fn read(
         &self,
         build: &ScreenTextProvider,
         images: &[ScreenTextImage<'_>],
+        reading: ScreenTextReading,
     ) -> impl Future<Output = Result<Vec<EngineReading>, ScreenTextReadError>> + Send;
 }
 
@@ -264,6 +284,9 @@ pub struct ScreenTextReuse {
     pub lines_recognised: usize,
     /// Lines that took the exact reading of another frame's same line image.
     pub lines_reused: usize,
+    /// Lines that took another frame's reading because they looked unchanged,
+    /// which may be wrong; only a quick reading has any.
+    pub lines_reused_similar: usize,
 }
 
 /// What one call read.
@@ -271,6 +294,10 @@ pub struct ScreenTextReuse {
 pub struct ScreenTextExtension {
     /// The index scope the engine build reads in.
     pub scope: ScreenTextScope,
+    /// How the call reads: a complete reading replaces a quick one in the index.
+    pub reading: ScreenTextReading,
+    /// How the engine read when asked for that ([`ScreenTextReader::reads_as`]).
+    pub read_as: ScreenTextReading,
     /// The frames read (or failed) this call, in timestamp order.
     pub frames: Vec<ScreenTextFrame>,
     /// Targets that resolved to frames the continued index already holds, by timestamp.
@@ -294,9 +321,8 @@ impl ScreenTextExtension {
     #[must_use]
     pub fn reuse(&self) -> ScreenTextReuse {
         let lines = || self.frames.iter().flat_map(ScreenTextFrame::lines);
-        let lines_reused = lines()
-            .filter(|line| line.origin.other_frame().is_some())
-            .count();
+        let took =
+            |origin: fn(LineOrigin) -> bool| lines().filter(|line| origin(line.origin)).count();
         ScreenTextReuse {
             frames_reused: self
                 .frames
@@ -306,8 +332,9 @@ impl ScreenTextExtension {
                         && self.repeated.contains(&frame.frame.pts)
                 })
                 .count(),
-            lines_recognised: lines().count().saturating_sub(lines_reused),
-            lines_reused,
+            lines_recognised: took(|origin| matches!(origin, LineOrigin::Recognised)),
+            lines_reused: took(|origin| matches!(origin, LineOrigin::Identical { .. })),
+            lines_reused_similar: took(LineOrigin::is_similar),
         }
     }
 
@@ -348,6 +375,8 @@ pub struct ReadScreenTextRequest<'a> {
     pub previous: Option<&'a ScreenTextIndex>,
     /// Every target of the plan, in time order.
     pub plan: &'a [ReadTarget],
+    /// How the call reads.
+    pub reading: ScreenTextReading,
     /// Most frames this call reads.
     pub max_frames: u16,
     /// How many more index revisions the session may hold; with none the call
@@ -362,6 +391,8 @@ pub struct ReadScreenTextRequest<'a> {
 /// bound, and the line bound as if every new frame held the most lines a frame
 /// may. The budget is clipped to this before anything is read, so a full index
 /// costs no runner work and a commit never fails on these bounds (RV-2 finding 5).
+/// A frame that a complete reading reads again takes no more room, but is counted
+/// as if it did, which can only stop a nearly full index a little early.
 #[must_use]
 pub fn frames_with_room(continued: Option<&ScreenTextIndex>) -> usize {
     let (frames, lines) = continued.map_or((0, 0), |index| {
@@ -416,6 +447,33 @@ pub fn screen_text_line_id(
     .map_err(|_| ScreenTextError::DuplicateLine)
 }
 
+/// [`screen_text_line_id`] for a line of a frame that was read quickly
+/// ([`ScreenTextFrame::read_quickly`]).
+///
+/// A complete reading may later replace that frame's lines, so they have
+/// identities of their own: one identity never names two texts.
+///
+/// # Errors
+///
+/// As [`screen_text_line_id`].
+pub fn quick_screen_text_line_id(
+    scope: &ScreenTextScope,
+    pts: i64,
+    ordinal: usize,
+) -> Result<ScreenTextLineId, ScreenTextError> {
+    ScreenTextLineId::parse(scope_identity(
+        "stl_",
+        "vsift.screen-text-line.v1",
+        scope,
+        &[
+            &pts.to_string(),
+            &ordinal.to_string(),
+            ScreenTextReading::Quick.identifier(),
+        ],
+    ))
+    .map_err(|_| ScreenTextError::DuplicateLine)
+}
+
 fn scope_identity(prefix: &str, domain: &str, scope: &ScreenTextScope, tail: &[&str]) -> String {
     let stream = scope.stream_index.to_string();
     let mut parts = vec![
@@ -444,13 +502,25 @@ pub fn verify_screen_text_identities(index: &ScreenTextIndex) -> Result<(), Scre
         return Err(ScreenTextError::InvalidFrames);
     }
     for frame in index.frames() {
+        let identity = line_identity(frame.read_quickly());
         for (ordinal, line) in frame.lines().iter().enumerate() {
-            if screen_text_line_id(index.scope(), frame.frame.pts, ordinal + 1)? != line.id {
+            if identity(index.scope(), frame.frame.pts, ordinal + 1)? != line.id {
                 return Err(ScreenTextError::DuplicateLine);
             }
         }
     }
     Ok(())
+}
+
+/// How the lines of a frame are identified, by whether it was read quickly.
+fn line_identity(
+    read_quickly: bool,
+) -> fn(&ScreenTextScope, i64, usize) -> Result<ScreenTextLineId, ScreenTextError> {
+    if read_quickly {
+        quick_screen_text_line_id
+    } else {
+        screen_text_line_id
+    }
 }
 
 /// The index `provider` continues: `previous` when the same engine build read it.
@@ -462,14 +532,17 @@ pub fn continued_index<'a>(
     previous.filter(|index| index.scope().provider == *provider)
 }
 
-/// The targets of `plan` that `continued` (see [`continued_index`]) has not attempted.
+/// The targets of `plan` that `reading` has still to read, given `continued`
+/// (see [`continued_index`]): those it has not attempted, and to a complete
+/// reading also those whose frame was read quickly.
 #[must_use]
 pub fn pending_targets<'a>(
     plan: &'a [ReadTarget],
     continued: Option<&ScreenTextIndex>,
+    reading: ScreenTextReading,
 ) -> Vec<&'a ReadTarget> {
     plan.iter()
-        .filter(|target| continued.is_none_or(|index| !index.attempted(target)))
+        .filter(|target| continued.is_none_or(|index| !index.settles(target, reading)))
         .collect()
 }
 
@@ -521,9 +594,11 @@ pub async fn read_screen_text_within<X: FrameExtractor, R: ScreenTextReader, C: 
         return Err(ScreenTextBuildError::ScopeMismatch);
     }
     let continued = continued_index(request.previous, &provider);
-    let pending = pending_targets(request.plan, continued);
+    let pending = pending_targets(request.plan, continued, request.reading);
     let mut extension = ScreenTextExtension {
         scope,
+        reading: request.reading,
+        read_as: reader.reads_as(request.reading),
         frames: Vec::new(),
         joined: Vec::new(),
         unresolved: Vec::new(),
@@ -622,7 +697,8 @@ pub async fn read_screen_text_within<X: FrameExtractor, R: ScreenTextReader, C: 
                     }
                 };
             let pts = selected.frame.pts;
-            if continued.is_some_and(|index| index.frame_at_pts(pts).is_some()) {
+            let held = continued.and_then(|index| index.frame_at_pts(pts));
+            if held.is_some_and(|frame| !replaced_by(request.reading, frame)) {
                 match extension.joined.iter_mut().find(|(held, _)| *held == pts) {
                     Some((_, targets)) => targets.push((*target).clone()),
                     None => extension.joined.push((pts, vec![(*target).clone()])),
@@ -674,7 +750,7 @@ pub async fn read_screen_text_within<X: FrameExtractor, R: ScreenTextReader, C: 
                 pts: *pts,
             })
             .collect();
-        let readings = match reader.read(&provider, &handed).await {
+        let readings = match reader.read(&provider, &handed, request.reading).await {
             Ok(readings) if readings.len() == batch.len() => readings,
             Ok(_) => {
                 extension.stop = Some(ScreenTextStop::Engine(
@@ -706,11 +782,16 @@ pub async fn read_screen_text_within<X: FrameExtractor, R: ScreenTextReader, C: 
             );
             let left_out =
                 |pts: &i64| extension.left_out.contains(pts) || request.left_out.contains(pts);
-            let outcome = match origins(&reading, frame.pts, left_out, |pts| {
-                continued
-                    .and_then(|index| index.frame_at_pts(pts))
-                    .or_else(|| extension.frames.iter().find(|read| read.frame.pts == pts))
-            }) {
+            // This call's own reading of a frame comes first: it may replace
+            // the one the index holds.
+            let held = |pts: i64| {
+                extension
+                    .frames
+                    .iter()
+                    .find(|read| read.frame.pts == pts)
+                    .or_else(|| continued.and_then(|index| index.frame_at_pts(pts)))
+            };
+            let outcome = match origins(&reading, frame.pts, request.reading, left_out, held) {
                 Origins::Held => checked_outcome(&extension.scope, &frame, reading)?,
                 Origins::Unknown => ScreenTextOutcome::Failed(ScreenTextFailure::EngineFailed),
                 // The reading is sound, but it could not say where it came
@@ -759,11 +840,18 @@ const fn media_stop(error: EvidenceMediaError) -> ScreenTextStop {
     }
 }
 
+/// Whether a call of `reading` reads `held` again and replaces it: only a
+/// complete one does, and only a frame that was read quickly.
+fn replaced_by(reading: ScreenTextReading, held: &ScreenTextFrame) -> bool {
+    reading == ScreenTextReading::Complete && held.read_quickly()
+}
+
 /// Drops every frame with a line whose origin is not a held frame with text, so
 /// that it stays pending and is read afresh. Another writer may have recorded a
 /// frame of this call as failed first, and its record is kept. A dropped frame
-/// may itself be an origin, so this repeats until nothing more is dropped; the
-/// frames of a revision hold every origin they name, so only new ones can go.
+/// may itself be an origin, so this repeats until nothing more is dropped. The
+/// frames of a revision hold every origin they name, so a frame of the revision
+/// before can only go when a complete reading of its origin gave no text.
 fn drop_without_origin(frames: &mut Vec<ScreenTextFrame>) {
     loop {
         let with_text: BTreeSet<i64> = frames
@@ -790,8 +878,9 @@ fn drop_without_origin(frames: &mut Vec<ScreenTextFrame>) {
 enum Origins {
     /// Each is another frame with text that the index will hold, or there are none.
     Held,
-    /// One is the frame itself, or a frame this session has not read: the
-    /// engine's answer is wrong.
+    /// One is the frame itself, or a frame this session has not read, or a
+    /// complete reading took one by similarity, or more were taken so than the
+    /// engine counted: its answer is wrong.
     Unknown,
     /// One is a frame that gave no text the index keeps: its reading failed, or
     /// it was left out.
@@ -804,12 +893,23 @@ enum Origins {
 fn origins<'a>(
     reading: &EngineReading,
     pts: i64,
+    asked: ScreenTextReading,
     left_out: impl Fn(&i64) -> bool,
     held: impl Fn(i64) -> Option<&'a ScreenTextFrame>,
 ) -> Origins {
-    let EngineReading::Lines { lines, .. } = reading else {
+    let EngineReading::Lines {
+        lines,
+        lines_similar,
+        ..
+    } = reading
+    else {
         return Origins::Held;
     };
+    let kept_similar = lines.iter().filter(|line| line.origin.is_similar()).count();
+    if kept_similar > *lines_similar || (asked == ScreenTextReading::Complete && *lines_similar > 0)
+    {
+        return Origins::Unknown;
+    }
     let mut without_text = false;
     for origin in lines.iter().filter_map(|line| line.origin.other_frame()) {
         if origin == pts {
@@ -835,10 +935,21 @@ fn checked_outcome(
     frame: &FrameRef,
     reading: EngineReading,
 ) -> Result<ScreenTextOutcome, ScreenTextBuildError> {
-    let (lines, truncated) = match reading {
+    let (lines, truncated, reading) = match reading {
         EngineReading::Lines {
-            lines, truncated, ..
-        } => (lines, truncated),
+            lines,
+            truncated,
+            lines_similar,
+            ..
+        } => (
+            lines,
+            truncated,
+            if lines_similar > 0 {
+                ScreenTextReading::Quick
+            } else {
+                ScreenTextReading::Complete
+            },
+        ),
         EngineReading::Rejected => {
             return Ok(ScreenTextOutcome::Failed(ScreenTextFailure::ImageRejected));
         }
@@ -849,6 +960,7 @@ fn checked_outcome(
     if lines.len() > MAX_SCREEN_TEXT_LINES_PER_FRAME {
         return Ok(ScreenTextOutcome::Failed(ScreenTextFailure::EngineFailed));
     }
+    let identity = line_identity(reading == ScreenTextReading::Quick);
     let mut checked = Vec::with_capacity(lines.len());
     for (ordinal, line) in lines.into_iter().enumerate() {
         let region = TextRegion::new(line.x, line.y, line.width, line.height, frame.dimensions);
@@ -860,8 +972,7 @@ fn checked_outcome(
         let (Ok(region), Ok(text), Ok(confidence)) = (region, text, confidence) else {
             return Ok(ScreenTextOutcome::Failed(ScreenTextFailure::EngineFailed));
         };
-        let id = screen_text_line_id(scope, frame.pts, ordinal + 1)
-            .map_err(ScreenTextBuildError::Index)?;
+        let id = identity(scope, frame.pts, ordinal + 1).map_err(ScreenTextBuildError::Index)?;
         checked.push(ScreenTextLine {
             id,
             region,
@@ -873,6 +984,7 @@ fn checked_outcome(
     Ok(ScreenTextOutcome::Read {
         lines: checked,
         truncated,
+        reading,
     })
 }
 
@@ -948,6 +1060,8 @@ impl Error for AnalysedPlanError {}
 
 /// The next revision: the continued index's frames with this call's frames,
 /// joined targets and unresolved targets added, or `None` when nothing changed.
+/// A frame of a complete reading replaces the same frame read quickly, whatever
+/// it gave; the targets of both are kept.
 ///
 /// `previous` read by another engine build is not continued: the revision starts a
 /// new index of the extension's engine.
@@ -987,6 +1101,12 @@ pub fn merge_screen_text(
         match frames.binary_search_by_key(&pts, |held| held.frame.pts) {
             Ok(at) => {
                 if let Some(held) = frames.get_mut(at) {
+                    if let Some(frame) = frame
+                        && replaced_by(extension.reading, held)
+                    {
+                        held.outcome = frame.outcome.clone();
+                        changed = true;
+                    }
                     for target in targets {
                         if !held.targets.contains(target) {
                             held.targets.push(target.clone());
@@ -1003,7 +1123,8 @@ pub fn merge_screen_text(
         }
     }
     drop_without_origin(&mut frames);
-    // The frames of the revision before are never dropped, so any more are new.
+    // A frame of the revision before is dropped only when another was replaced,
+    // which is a change already; otherwise any more frames are new ones.
     changed |= frames.len() > base.map_or(0, |index| index.frames().len());
     for target in &extension.unresolved {
         if !unresolved.contains(target) {

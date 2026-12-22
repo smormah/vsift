@@ -9,10 +9,12 @@
     "session_id",
     "range",
     "index",
+    "reading",
     "read_now",
     "frames_reused",
     "lines_recognised",
     "lines_reused",
+    "lines_reused_similar",
     "stopped",
     "coverage",
     "candidate_gaps"
@@ -30,8 +32,12 @@
         { "$ref": "#/$defs/index" }
       ]
     },
+    "reading": {
+      "description": "How the call read, its --reading (since the release after 0.4.1, story Q22). complete: every line was recognised, or took the reading of a line image of the same size and bytes. quick: a line that looked unchanged since the frame read just before could also keep that line's text, which may be wrong. A complete call reads the frames again on which that happened. A quick call to an OCR runner that cannot read quickly reads completely, and a fixed warning says so.",
+      "enum": ["complete", "quick"]
+    },
     "read_now": {
-      "description": "Frames this call attempted: read, or found unreadable. A frame left pending because the frame one of its lines was recognised on gave no text (see stopped) is not counted here, nor in the three counts below.",
+      "description": "Frames this call attempted: read, or found unreadable. A frame left pending because the frame one of its lines was recognised on gave no text (see stopped) is not counted here, nor in the four counts below.",
       "type": "integer",
       "minimum": 0,
       "maximum": 200
@@ -50,6 +56,12 @@
     },
     "lines_reused": {
       "description": "Since the release after 0.4.1 (story Q22): lines of the frames this call read that took the reading of a line image of the same size and bytes on another frame, named by the hit's read_on. The reading is the one the engine would give again. Always 0 with OCR runner 0.1.0, which reuses nothing and is the one VSift still installs; a later change pins 0.2.0.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 51200
+    },
+    "lines_reused_similar": {
+      "description": "Since the release after 0.4.1 (story Q22): lines of the frames this call read that kept another frame's text because they looked unchanged; the text may be wrong for the frame. Always 0 under reading complete, and with OCR runner 0.1.0, which reuses nothing.",
       "type": "integer",
       "minimum": 0,
       "maximum": 51200
@@ -122,7 +134,7 @@
       }
     },
     "index": {
-      "description": "One immutable revision of the session's screen-text index. A revision holds every frame of the one before it.",
+      "description": "One immutable revision of the session's screen-text index. A revision holds the frames of the one before it, except that a complete reading replaces a quick one, and a frame that took a line from it can go back to pending.",
       "type": "object",
       "additionalProperties": false,
       "required": ["index_id", "revision", "engine", "frames", "lines"],
@@ -145,7 +157,7 @@
       }
     },
     "coverage": {
-      "description": "How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read.",
+      "description": "How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). read_quickly: the part of read on whose frame a line kept an earlier text because it looked unchanged, also when that line was then left out of the frame's lines; an ocr call with reading complete counts those frames as pending instead, so there it is 0. failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -153,6 +165,7 @@
         "period_us",
         "planned",
         "read",
+        "read_quickly",
         "failed",
         "unresolved",
         "pending",
@@ -173,6 +186,11 @@
         },
         "planned": { "type": "integer", "minimum": 0 },
         "read": { "type": "integer", "minimum": 0 },
+        "read_quickly": {
+          "description": "Since the release after 0.4.1 (story Q22): planned frames counted in read that were read quickly. An ocr call with reading quick is complete with them, and a fixed warning says so; the on-screen text of a search over them is partial, because a small change may not have been read. ocr with --reading complete reads them again.",
+          "type": "integer",
+          "minimum": 0
+        },
         "failed": { "type": "integer", "minimum": 0 },
         "unresolved": { "type": "integer", "minimum": 0 },
         "pending": { "type": "integer", "minimum": 0 },
@@ -253,9 +271,11 @@
         "confidence",
         "frame",
         "read_on",
+        "reuse",
         "region",
         "last_time_us",
         "frames",
+        "frames_similar",
         "candidate_ids"
       ],
       "properties": {
@@ -291,8 +311,12 @@
           "$ref": "#/$defs/frame"
         },
         "read_on": {
-          "description": "Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes.",
+          "description": "Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same.",
           "$ref": "#/$defs/frame"
+        },
+        "reuse": {
+          "description": "Since the release after 0.4.1 (story Q22): how the line took the reading made on read_on, or null when its text was recognised on frame itself. identical: the line image there has the same size and bytes, so the reading is the one the engine would give again. similar: it only looked the same to a quick reading, so the text may be wrong for frame; look at the frame before relying on it.",
+          "enum": [null, "identical", "similar"]
         },
         "region": { "$ref": "#/$defs/region" },
         "last_time_us": {
@@ -304,6 +328,12 @@
           "description": "How many consecutive read frames held it.",
           "type": "integer",
           "minimum": 1,
+          "maximum": 4096
+        },
+        "frames_similar": {
+          "description": "Since the release after 0.4.1 (story Q22): on how many of frames the line only looked the same to a quick reading (reuse similar), so its text there may be wrong. reuse speaks for the first frame alone.",
+          "type": "integer",
+          "minimum": 0,
           "maximum": 4096
         },
         "candidate_ids": {
@@ -329,7 +359,7 @@
       }
     },
     "search_part": {
-      "description": "The screen_text member of a search first page (0.3.0, ADR 0030): the query's occurrences in the session's screen-text index within the searched range, in rank order (by tier, as search ranks transcript segments, each by time), at most the page's limit, with total_hits counting them all and total_hits_by_match counting them by tier (ADR 0018's note of 2026-12-15). It is on the first page only, never on a page a cursor continues, and it does not change the envelope's status or coverage, which stay the transcript's. state: not_run before ocr has read the session (index is null, every count 0, period_us null and candidates_complete false: nothing about the screen is known); partial while coverage.pending or coverage.failed is not 0 or the candidates are not all known; complete when every planned frame is read or has none; unavailable when the session's screen-text index could not be read (see unavailable; index is null and every count 0, as for not_run). An index that cannot be read never fails the search. Absence of a hit is never evidence the text was not on screen: only the planned frames were read.",
+      "description": "The screen_text member of a search first page (0.3.0, ADR 0030): the query's occurrences in the session's screen-text index within the searched range, in rank order (by tier, as search ranks transcript segments, each by time), at most the page's limit, with total_hits counting them all and total_hits_by_match counting them by tier (ADR 0018's note of 2026-12-15). It is on the first page only, never on a page a cursor continues, and it does not change the envelope's status or coverage, which stay the transcript's. state: not_run before ocr has read the session (index is null, every count 0, period_us null and candidates_complete false: nothing about the screen is known); partial while coverage.pending or coverage.failed is not 0, the candidates are not all known, or part of the range was read quickly (coverage.read_quickly); complete when every planned frame is read, none of them quickly, or has none; unavailable when the session's screen-text index could not be read (see unavailable; index is null and every count 0, as for not_run). An index that cannot be read never fails the search. Absence of a hit is never evidence the text was not on screen: only the planned frames were read.",
       "type": "object",
       "additionalProperties": false,
       "required": ["state", "index", "hits", "total_hits", "total_hits_by_match", "coverage"],

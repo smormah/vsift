@@ -15,12 +15,14 @@ use jsonschema::{Retrieve, Uri};
 use serde_json::Value;
 use vsift_application::{
     ImportedRevisionRequest, ScreenTextReuse, ScreenTextStop, SearchPageRequest,
-    SuppliedTranscript, build_imported_revision, page_search, screen_text_index_id,
-    screen_text_line_id,
+    SuppliedTranscript, build_imported_revision, page_search, quick_screen_text_line_id,
+    screen_text_index_id, screen_text_line_id,
 };
 use vsift_contract::{
-    EvidenceStream, LifecycleResponse, OCR_FAILED_REMEDIATION, OCR_RUNNER_REMEDIATION, ResultView,
-    SCREEN_TEXT_PARTIAL_WARNING, ScreenTextHitPresentation, ScreenTextPresentation,
+    EvidenceStream, FRAMES_PENDING_REASON, FRAMES_READ_QUICKLY_REASON, LifecycleResponse,
+    OCR_FAILED_REMEDIATION, OCR_RUNNER_REMEDIATION, OCR_SEARCH_QUICK_WARNING,
+    QUICK_READING_UNAVAILABLE_WARNING, ResultView, SCREEN_TEXT_PARTIAL_WARNING,
+    SCREEN_TEXT_QUICK_WARNING, ScreenTextHitPresentation, ScreenTextPresentation,
     ScreenTextSearchPresentation, ScreenTextUnavailable, SearchEvidenceStream, SearchPresentation,
     UnreadableIndex, UnreadableReason, screen_text_response, search_response,
     search_response_with_view,
@@ -30,8 +32,8 @@ use vsift_domain::{
     FrameDimensions, FrameRef, ImportedCue, LineOrigin, MediaTime, PageLimit, ParsedTranscript,
     ProviderLabel, ReadTarget, ScreenText, ScreenTextCoverage, ScreenTextFrame, ScreenTextIndex,
     ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome, ScreenTextProfile, ScreenTextProvider,
-    ScreenTextScope, SearchMatchCounts, SearchQuery, SessionId, Sha256Hex, SidecarIdentity,
-    SourceId, TextRegion, TimeBase, TimeRange, TranscriptFormat, TranscriptOffset,
+    ScreenTextReading, ScreenTextScope, SearchMatchCounts, SearchQuery, SessionId, Sha256Hex,
+    SidecarIdentity, SourceId, TextRegion, TimeBase, TimeRange, TranscriptFormat, TranscriptOffset,
     TranscriptRevision, TranscriptWarnings, VisualCandidateId, VisualCoverageGap, plan_reads,
     screen_text_occurrences,
 };
@@ -51,6 +53,8 @@ const OCR_EXAMPLE: &str = "examples/ocr.json";
 const OCR_PARTIAL_EXAMPLE: &str = "examples/ocr.partial.json";
 const SEARCH_EXAMPLE: &str = "examples/search.screen-text.json";
 const OCR_REUSED_EXAMPLE: &str = "examples/ocr.reused.json";
+const OCR_QUICK_EXAMPLE: &str = "examples/ocr.quick.json";
+const OCR_SEARCH_QUICK_EXAMPLE: &str = "examples/ocr-search.quick.json";
 
 fn schema_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../schemas/v1")
@@ -173,6 +177,7 @@ fn read_frame(
         outcome: ScreenTextOutcome::Read {
             lines: read,
             truncated: false,
+            reading: ScreenTextReading::Complete,
         },
     })
 }
@@ -244,6 +249,7 @@ const fn recognised(lines: usize) -> ScreenTextReuse {
         frames_reused: 0,
         lines_recognised: lines,
         lines_reused: 0,
+        lines_reused_similar: 0,
     }
 }
 
@@ -298,6 +304,8 @@ fn frames_pending_without_a_stop_still_say_to_run_ocr_again() -> TestResult {
             index: Some(&index),
             range: range(0, 15 * SECOND)?,
             period_micros: PERIOD,
+            reading: ScreenTextReading::Complete,
+            read_as: ScreenTextReading::Complete,
             coverage: ScreenTextCoverage::of(&plan()?, Some(&index)),
             candidates_complete: true,
             read_now: 3,
@@ -305,6 +313,7 @@ fn frames_pending_without_a_stop_still_say_to_run_ocr_again() -> TestResult {
                 frames_reused: 1,
                 lines_recognised: 1,
                 lines_reused: 1,
+                lines_reused_similar: 0,
             },
             stop: None,
             visual_gaps: &[],
@@ -338,6 +347,194 @@ fn frames_pending_without_a_stop_still_say_to_run_ocr_again() -> TestResult {
     Ok(())
 }
 
+/// The whole plan read by a quick call: the candidate at 6 s kept the dialog's
+/// text from 5 s, and the frames at 5 s and 10 s were recognised.
+fn quick_index() -> Built<ScreenTextIndex> {
+    let mut parts = index(10)?.into_parts();
+    parts.scope.provider.runner_version = ProviderLabel::parse("0.2.0")?;
+    let recognised = |frame: &ScreenTextFrame| frame.frame.pts != 180;
+    for frame in &mut parts.frames {
+        let own = recognised(frame);
+        let pts = frame.frame.pts;
+        if let ScreenTextOutcome::Read { lines, reading, .. } = &mut frame.outcome {
+            if !own {
+                *reading = ScreenTextReading::Quick;
+            }
+            for (ordinal, line) in (1..).zip(lines) {
+                line.id = if own {
+                    screen_text_line_id(&parts.scope, pts, ordinal)?
+                } else {
+                    line.origin = LineOrigin::Similar { pts: 150 };
+                    quick_screen_text_line_id(&parts.scope, pts, ordinal)?
+                };
+            }
+        }
+    }
+    parts.id = screen_text_index_id(&parts.scope, parts.revision)?;
+    let index = ScreenTextIndex::new(parts)?;
+    vsift_application::verify_screen_text_identities(&index)?;
+    Ok(index)
+}
+
+/// Story Q22: a quick call that read its whole plan is complete and says how
+/// many frames and lines were read quickly. The same index is not yet complete
+/// to a complete call.
+#[test]
+fn a_quick_reading_is_complete_and_counts_what_it_did_not_recognise() -> TestResult {
+    let index = quick_index()?;
+    let session = SessionId::parse(SESSION)?;
+    let present = |reading: ScreenTextReading, read_now, reuse| -> Built<Value> {
+        Ok(serde_json::to_value(screen_text_response(
+            &ScreenTextPresentation {
+                session_id: &session,
+                index: Some(&index),
+                range: range(0, 15 * SECOND)?,
+                period_micros: PERIOD,
+                reading,
+                read_as: reading,
+                coverage: ScreenTextCoverage::of(&plan()?, Some(&index)).seen_by(reading),
+                candidates_complete: true,
+                read_now,
+                reuse,
+                stop: None,
+                visual_gaps: &[],
+            },
+            lifecycle(),
+        )?)?)
+    };
+    let quick = present(
+        ScreenTextReading::Quick,
+        4,
+        ScreenTextReuse {
+            frames_reused: 0,
+            lines_recognised: 3,
+            lines_reused: 0,
+            lines_reused_similar: 1,
+        },
+    )?;
+    regenerate(OCR_QUICK_EXAMPLE, &quick)?;
+    validate("operation-response.schema.json", &quick)?;
+    validate("screen-text-data.schema.json", &quick["data"])?;
+    assert!(
+        quick == load(OCR_QUICK_EXAMPLE)?,
+        "the quick ocr result differs from {OCR_QUICK_EXAMPLE}"
+    );
+    assert_eq!(quick["status"], "complete");
+    assert_eq!(quick["data"]["reading"], "quick");
+    assert_eq!(quick["data"]["coverage"]["read"], 4);
+    assert_eq!(quick["data"]["coverage"]["read_quickly"], 1);
+    assert_eq!(
+        quick["warnings"],
+        serde_json::json!([SCREEN_TEXT_QUICK_WARNING])
+    );
+    assert!(SCREEN_TEXT_QUICK_WARNING.contains("ocr for the same range with --reading complete"));
+
+    let complete = present(ScreenTextReading::Complete, 0, recognised(0))?;
+    validate("screen-text-data.schema.json", &complete["data"])?;
+    assert_eq!(complete["status"], "partial");
+    assert_eq!(
+        complete["coverage"]["reasons"],
+        serde_json::json!([FRAMES_PENDING_REASON])
+    );
+    assert_eq!(complete["data"]["coverage"]["read"], 3);
+    assert_eq!(complete["data"]["coverage"]["read_quickly"], 0);
+    assert_eq!(
+        complete["warnings"],
+        serde_json::json!([SCREEN_TEXT_PARTIAL_WARNING])
+    );
+    assert_eq!(complete["data"]["coverage"]["pending"], 1);
+    Ok(())
+}
+
+/// Runner 0.1.0 cannot read quickly: the call read completely, so the result says
+/// that it was no faster, unless there was nothing left to read.
+#[test]
+fn a_quick_call_to_a_runner_that_cannot_says_so() -> TestResult {
+    let index = index(10)?;
+    let session = SessionId::parse(SESSION)?;
+    for (read_now, warnings) in [
+        (4, serde_json::json!([QUICK_READING_UNAVAILABLE_WARNING])),
+        (0, serde_json::json!([])),
+    ] {
+        let response = serde_json::to_value(screen_text_response(
+            &ScreenTextPresentation {
+                session_id: &session,
+                index: Some(&index),
+                range: range(0, 15 * SECOND)?,
+                period_micros: PERIOD,
+                reading: ScreenTextReading::Quick,
+                read_as: ScreenTextReading::Complete,
+                coverage: ScreenTextCoverage::of(&plan()?, Some(&index)),
+                candidates_complete: true,
+                read_now,
+                reuse: recognised(read_now),
+                stop: None,
+                visual_gaps: &[],
+            },
+            lifecycle(),
+        )?)?;
+        validate("operation-response.schema.json", &response)?;
+        assert_eq!(response["status"], "complete");
+        assert_eq!(response["data"]["reading"], "quick");
+        assert_eq!(response["warnings"], warnings);
+    }
+    Ok(())
+}
+
+/// A search over frames read quickly is partial for that reason alone, with a
+/// warning of its own, and a hit says when its text may be old.
+#[test]
+fn a_search_over_a_quick_reading_is_partial_and_says_why() -> TestResult {
+    let index = quick_index()?;
+    let response = ocr_search("R-17", Some(&index), 20, None)?;
+    regenerate(OCR_SEARCH_QUICK_EXAMPLE, &response)?;
+    validate("operation-response.schema.json", &response)?;
+    validate("ocr-search-data.schema.json", &response["data"])?;
+    assert!(
+        response == load(OCR_SEARCH_QUICK_EXAMPLE)?,
+        "the quick ocr search differs from {OCR_SEARCH_QUICK_EXAMPLE}"
+    );
+    assert_eq!(response["status"], "partial");
+    assert_eq!(response["data"]["state"], "partial");
+    assert_eq!(
+        response["coverage"]["reasons"],
+        serde_json::json!([FRAMES_READ_QUICKLY_REASON])
+    );
+    assert_eq!(
+        response["warnings"],
+        serde_json::json!([OCR_SEARCH_QUICK_WARNING])
+    );
+    let query = SearchQuery::parse("Dialog")?;
+    for (window, reuse, frames) in [
+        (None, Value::Null, 2),
+        (
+            Some(range(5_500_000, 15 * SECOND)?),
+            Value::from("similar"),
+            1,
+        ),
+    ] {
+        let hits = screen_text_occurrences(&index, &query, window);
+        let hit = hits.first().ok_or("no hit")?;
+        let data = serde_json::to_value(vsift_contract::ScreenTextHitData::new(
+            &ScreenTextHitPresentation {
+                line: hit.line,
+                frame: &hit.first.frame,
+                read_on: hit.read_on,
+                candidates: &[],
+                last_time: hit.last_time,
+                frames: hit.frames,
+                frames_similar: hit.frames_similar,
+                tier: hit.tier,
+            },
+        ))?;
+        assert_eq!(data["reuse"], reuse);
+        assert_eq!(data["frames"], frames);
+        assert_eq!(data["frames_similar"], 1);
+        assert_eq!(data["read_on"]["pts"], 150);
+    }
+    Ok(())
+}
+
 /// A hit is on its own frame and names the frame its text was recognised on, in
 /// the same terms.
 #[test]
@@ -356,6 +553,7 @@ fn a_hit_names_the_frame_its_text_was_recognised_on() -> TestResult {
                 candidates: &[],
                 last_time: hit.last_time,
                 frames: hit.frames,
+                frames_similar: hit.frames_similar,
                 tier: hit.tier,
             },
         ))?;
@@ -377,6 +575,8 @@ fn a_wholly_read_range_is_a_complete_ocr_result() -> TestResult {
             index: Some(&index),
             range: range(0, 15 * SECOND)?,
             period_micros: PERIOD,
+            reading: ScreenTextReading::Complete,
+            read_as: ScreenTextReading::Complete,
             coverage,
             candidates_complete: true,
             read_now: 2,
@@ -426,6 +626,8 @@ fn a_call_stopped_by_its_frame_limit_is_partial_and_names_the_stop() -> TestResu
             index: Some(&index),
             range: range(0, 15 * SECOND)?,
             period_micros: PERIOD,
+            reading: ScreenTextReading::Complete,
+            read_as: ScreenTextReading::Complete,
             coverage: ScreenTextCoverage::of(&plan()?, Some(&index)),
             candidates_complete: false,
             read_now: 2,
@@ -474,6 +676,8 @@ fn a_deadline_stop_with_frames_pending_is_partial() -> TestResult {
             index: Some(&index),
             range: range(0, 15 * SECOND)?,
             period_micros: PERIOD,
+            reading: ScreenTextReading::Complete,
+            read_as: ScreenTextReading::Complete,
             coverage: ScreenTextCoverage::of(&plan()?, Some(&index)),
             candidates_complete: true,
             read_now: 1,
@@ -576,6 +780,7 @@ fn search_with(
             candidates,
             last_time: hit.last_time,
             frames: hit.frames,
+            frames_similar: hit.frames_similar,
             tier: hit.tier,
         })
         .collect();
@@ -921,6 +1126,7 @@ fn ocr_search(
             candidates,
             last_time: hit.last_time,
             frames: hit.frames,
+            frames_similar: hit.frames_similar,
             tier: hit.tier,
         })
         .collect();
@@ -1063,6 +1269,8 @@ fn reads_awaiting_analysis_are_counted_apart_and_keep_the_result_partial() -> Te
             index: Some(&index),
             range: range(0, 15 * SECOND)?,
             period_micros: PERIOD,
+            reading: ScreenTextReading::Complete,
+            read_as: ScreenTextReading::Complete,
             coverage: ScreenTextCoverage {
                 awaiting_analysis: 3,
                 ..ScreenTextCoverage::of(&plan()?, Some(&index))

@@ -211,6 +211,8 @@ pub struct BundleScreenTextHit {
     pub last_time: MediaTime,
     /// How many consecutive read frames held it.
     pub frames: u32,
+    /// On how many of those the line only looked the same.
+    pub frames_similar: u32,
 }
 
 /// What a hit found. `T` is a transcript segment as the host presents it,
@@ -312,8 +314,8 @@ pub enum BundleScreenText {
 }
 
 impl BundleScreenText {
-    /// Whether all of the bundle's planned frames were read, so a missing hit
-    /// says something.
+    /// Whether all of the bundle's planned frames were read, and none quickly,
+    /// so a missing hit says something.
     #[must_use]
     pub const fn is_complete(&self) -> bool {
         match self {
@@ -325,6 +327,7 @@ impl BundleScreenText {
             } => {
                 coverage.pending == 0
                     && coverage.failed == 0
+                    && coverage.read_quickly == 0
                     && coverage.awaiting_analysis == 0
                     && *candidates_complete
             }
@@ -700,6 +703,7 @@ where
                             .collect(),
                         last_time: hit.last_time,
                         frames: hit.frames,
+                        frames_similar: hit.frames_similar,
                     })),
                 },
             });

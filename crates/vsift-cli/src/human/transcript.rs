@@ -344,6 +344,12 @@ fn push_screen_text_hits(text: &mut TerminalText, part: &SearchScreenText) {
             .push_fixed(" failed)");
     }
     text.end_line();
+    if coverage.read_quickly > 0 {
+        text.push_fixed("Frames read quickly, where a small change may not be found: ")
+            .push_unsigned(coverage.read_quickly)
+            .push_fixed(". To read them again: vsift ocr --reading complete")
+            .end_line();
+    }
     if let Some(unavailable) = &part.unavailable {
         let what = if unavailable.index == "screen_text" {
             "The session's screen-text index could not be read ("
@@ -390,9 +396,24 @@ fn push_screen_text_hits(text: &mut TerminalText, part: &SearchScreenText) {
             .push_unsigned(hit.region.height)
             .end_line();
         if hit.read_on.time_us != hit.frame.time_us {
-            text.push_fixed("  same pixels as on the frame at ");
+            let similar = hit.reuse.as_deref() == Some("similar");
+            text.push_fixed(if similar {
+                "  looked the same as on the frame at "
+            } else {
+                "  same pixels as on the frame at "
+            });
             push_clock(text, hit.read_on.time_us);
-            text.push_fixed(", where the text was recognised")
+            text.push_fixed(if similar {
+                ", where the text was recognised; it may have changed a little since"
+            } else {
+                ", where the text was recognised"
+            })
+            .end_line();
+        }
+        if hit.frames_similar > 0 {
+            text.push_fixed("  the line only looked the same on ")
+                .push_unsigned(hit.frames_similar)
+                .push_fixed(" of these frames; a small change there may be missed")
                 .end_line();
         }
         text.push_untrusted(&hit.display_text, Placement::Quoted);

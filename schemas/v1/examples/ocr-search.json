@@ -14,6 +14,7 @@
       "period_us": 5000000,
       "planned": 4,
       "read": 4,
+      "read_quickly": 0,
       "scope": "screen_text",
       "unresolved": 0
     },
@@ -35,6 +36,7 @@
           "width": 1280
         },
         "frames": 2,
+        "frames_similar": 0,
         "last_time_us": 6000000,
         "line_id": "stl_00c6d6d00917be8b0ddef115cd4fb948",
         "match": "phrase",
@@ -53,6 +55,7 @@
           "x": 420,
           "y": 300
         },
+        "reuse": null,
         "text": "Dialog R-17"
       }
     ],

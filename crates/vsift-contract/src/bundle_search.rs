@@ -59,6 +59,10 @@ pub const READ_BUDGET_REASON: &str = "read_budget";
 /// Fixed warning of a result that is not complete.
 pub const BUNDLE_SEARCH_PARTIAL_WARNING: &str = "Not every recording could be searched in full: sessions says what each one holds and not_searched names the bundles left out, so words said there cannot be found. To search bundles left out, name them in another call.";
 
+/// Fixed warning of a result over a bundle whose on-screen text was partly read
+/// quickly. It names no command: a bundle's frames cannot be read again.
+pub const BUNDLE_READ_QUICKLY_WARNING: &str = "Some frames of a searched bundle were read quickly: a line that looked unchanged kept its earlier text, so a small change on screen may not be found, and a hit with frames_similar above 0 may show old text there. screen_text.coverage.read_quickly in sessions counts those reads for each bundle. A bundle's frames cannot be read again.";
+
 /// Fixed warning of a result with a bundle that is not private.
 pub const BUNDLE_NOT_PRIVATE_WARNING: &str = "A bundle was left out because its folder is not private to you: a copied bundle takes its new folder's permissions, while a move within a drive keeps them. Retain the session again into that folder, or restrict the bundle's folder to your own account, then search again.";
 
@@ -175,6 +179,7 @@ fn screen_text_hit<T>(hit: &BundleHit<T>, line: &BundleScreenTextHit) -> ScreenT
         candidates: &line.candidates,
         last_time: line.last_time,
         frames: line.frames,
+        frames_similar: line.frames_similar,
         tier: hit.position.tier(),
     })
 }
@@ -484,6 +489,21 @@ fn partial_reasons(outcome: &BundleSearchOutcome<TranscriptSegmentData>) -> Vec<
     .collect()
 }
 
+/// Whether a searched bundle holds frames that were read quickly. It changes no
+/// status, as nothing about on-screen text does here (see the module documentation).
+fn holds_quick_readings(outcome: &BundleSearchOutcome<TranscriptSegmentData>) -> bool {
+    outcome.sessions.iter().any(|entry| {
+        matches!(
+            entry,
+            BundleSessionEntry::Searched(searched)
+                if matches!(
+                    searched.screen_text,
+                    BundleScreenText::Read { coverage, .. } if coverage.read_quickly > 0
+                )
+        )
+    })
+}
+
 /// The complete `bundle search` result.
 ///
 /// # Errors
@@ -518,6 +538,9 @@ pub fn bundle_search_response(
     }
     if not_private {
         warnings.push(BUNDLE_NOT_PRIVATE_WARNING);
+    }
+    if holds_quick_readings(outcome) {
+        warnings.push(BUNDLE_READ_QUICKLY_WARNING);
     }
     // A hit shown in a segment of a prompted run (ADR 0040 section 7).
     if data.hits.iter().any(HitData::holds_prompt_flags) {

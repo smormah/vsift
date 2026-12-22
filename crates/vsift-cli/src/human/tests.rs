@@ -1565,6 +1565,7 @@ fn part_two_examples_render_as_readable_text() -> TestResult {
         (CommandName::Ocr, "ocr.partial.json", "ocr-partial"),
         // Pending frames without a stop still say to run `ocr` again (story Q22).
         (CommandName::Ocr, "ocr.reused.json", "ocr-reused"),
+        (CommandName::Ocr, "ocr.quick.json", "ocr-quick"),
         (
             CommandName::BundleSearch,
             "bundle-search.json",
@@ -1575,6 +1576,11 @@ fn part_two_examples_render_as_readable_text() -> TestResult {
             CommandName::OcrSearch,
             "ocr-search.not-run.json",
             "ocr-search-not-run",
+        ),
+        (
+            CommandName::OcrSearch,
+            "ocr-search.quick.json",
+            "ocr-search-quick",
         ),
         (
             CommandName::Search,

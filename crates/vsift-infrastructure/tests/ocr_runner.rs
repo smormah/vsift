@@ -14,16 +14,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use vsift_application::{EngineReading, ScreenTextImage, ScreenTextReadError};
+use vsift_application::{EngineReading, ScreenTextImage, ScreenTextReadError, ScreenTextReader};
 use vsift_application::{InitializeSessionStorage, InitializeSessionStorageRequest};
 use vsift_domain::{
-    DurabilityRequirement, FrameDimensions, LineOrigin, OperationId, ScreenTextProvider, SessionId,
-    Sha256Hex,
+    DurabilityRequirement, FrameDimensions, LineOrigin, OperationId, ScreenTextProvider,
+    ScreenTextReading, SessionId, Sha256Hex,
 };
 use vsift_infrastructure::{
     CarriedLine, FfmpegMedia, FilesystemSessionStore, HostIsolation, MediaError,
-    MediaProviderConformance, OcrRunner, ProcessCancellation, ProcessWorkingDirectory,
-    SourceSnapshot, TrustedExecutable,
+    MediaProviderConformance, OcrRunner, OcrScreenTextReader, ProcessCancellation,
+    ProcessWorkingDirectory, SourceSnapshot, TrustedExecutable,
 };
 
 use support::PrivateStaging;
@@ -399,6 +399,125 @@ async fn a_protocol_two_runner_is_handed_the_last_lines_of_the_run_before() -> T
         fs::read_dir(hand_over.path())?.count(),
         0,
         "the carry file is removed with the frames"
+    );
+    Ok(())
+}
+
+/// The text and origin of the one line of each reading.
+fn read_lines(readings: &[EngineReading]) -> Vec<(String, LineOrigin)> {
+    readings
+        .iter()
+        .filter_map(|reading| match reading {
+            EngineReading::Lines { lines, .. } => {
+                lines.first().map(|line| (line.text.clone(), line.origin))
+            }
+            EngineReading::Rejected | EngineReading::Failed => None,
+        })
+        .collect()
+}
+
+fn image_of(png: &[u8], pts: i64) -> Built<ScreenTextImage<'_>> {
+    Ok(ScreenTextImage {
+        png,
+        dimensions: FrameDimensions::new(1280, 720)?,
+        pts,
+    })
+}
+
+/// A quick reading over two batches: `Total 2` keeps the text of `Total 1`, which
+/// is wrong, and that text is not handed to the next batch, where the same
+/// picture is recognised. A complete reading never takes such a line.
+#[tokio::test]
+async fn a_similar_reading_stays_in_its_batch() -> TestResult {
+    let tools = PrivateStaging::new("vsift-ocr-tools")?;
+    let hand_over = PrivateStaging::new("vsift-ocr-hand-over")?;
+    let storage = PrivateStaging::new("vsift-ocr-store")?;
+    let store = FilesystemSessionStore::provision_default(storage.path().join("root"))?;
+    let reader = OcrScreenTextReader::new(
+        runner(&tools, "carry")?,
+        ProcessWorkingDirectory::new(hand_over.path())?,
+        &store,
+        ProcessCancellation::new(),
+    );
+    let build = reader.identity().await?;
+    assert_eq!(
+        reader.reads_as(ScreenTextReading::Quick),
+        ScreenTextReading::Quick
+    );
+    let (one, two) = (image(1280, 720, "Total 1"), image(1280, 720, "Total 2"));
+
+    let first = reader
+        .read(
+            &build,
+            &[image_of(&one, 10)?, image_of(&two, 20)?],
+            ScreenTextReading::Quick,
+        )
+        .await?;
+    assert_eq!(
+        read_lines(&first),
+        vec![
+            (String::from("Total 1"), LineOrigin::Recognised),
+            (String::from("Total 1"), LineOrigin::Similar { pts: 10 }),
+        ]
+    );
+    let next = reader
+        .read(&build, &[image_of(&two, 30)?], ScreenTextReading::Quick)
+        .await?;
+    assert_eq!(
+        read_lines(&next),
+        vec![(String::from("Total 2"), LineOrigin::Recognised)]
+    );
+    let complete = reader
+        .read(
+            &build,
+            &[image_of(&one, 40)?, image_of(&two, 50)?],
+            ScreenTextReading::Complete,
+        )
+        .await?;
+    assert_eq!(
+        read_lines(&complete),
+        vec![
+            (String::from("Total 1"), LineOrigin::Recognised),
+            (String::from("Total 2"), LineOrigin::Identical { pts: 30 }),
+        ]
+    );
+    Ok(())
+}
+
+/// Runner 0.1.0 does not know the option, so it is not given it: a quick
+/// reading then reads every line.
+#[tokio::test]
+async fn an_older_runner_reads_every_line_of_a_quick_reading() -> TestResult {
+    let tools = PrivateStaging::new("vsift-ocr-tools")?;
+    let hand_over = PrivateStaging::new("vsift-ocr-hand-over")?;
+    let storage = PrivateStaging::new("vsift-ocr-store")?;
+    let store = FilesystemSessionStore::provision_default(storage.path().join("root"))?;
+    let reader = OcrScreenTextReader::new(
+        runner(&tools, "good")?,
+        ProcessWorkingDirectory::new(hand_over.path())?,
+        &store,
+        ProcessCancellation::new(),
+    );
+    let build = reader.identity().await?;
+    assert_eq!(
+        reader.reads_as(ScreenTextReading::Quick),
+        ScreenTextReading::Complete,
+        "so the call can say that it was no faster"
+    );
+    let (one, two) = (image(1280, 720, "Total 1"), image(1280, 720, "Total 2"));
+    let readings = reader
+        .read(
+            &build,
+            &[image_of(&one, 10)?, image_of(&two, 20)?],
+            ScreenTextReading::Quick,
+        )
+        .await?;
+    assert_eq!(
+        read_lines(&readings),
+        vec![
+            (String::from("Total 1"), LineOrigin::Recognised),
+            (String::from("Total 2"), LineOrigin::Recognised),
+        ]
     );
     Ok(())
 }

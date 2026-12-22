@@ -98,6 +98,10 @@ version and the two model digests. A call by another build starts a new index; t
 builds is never mixed, and only the newest index is searched. A frame a build failed on is not
 read again by that build.
 
+*Since the [note of 2026-12-22](#note-of-2026-12-22-the-quick-reading-ocr---reading-quick-story-q22-pr-2) on the quick reading:* a
+complete reading replaces a quick one, and a frame that took a line from it can go back to pending, so a revision need not
+hold every frame of the one before it. Only the newest is still read.
+
 ### 8. How a call reads (maintainer, as proposed)
 
 The order is part of the contract: validate; resolve the runner (no runner is
@@ -513,6 +517,55 @@ would give again, but a hit is evidence, so it must say where its text comes fro
 - **`clocks` does not change:** an identical line image gives the same text.
 - **The time to expect once `0.2.0` is pinned** is what the note on PR 1a measured: 92.7% of the reading time with no word lost (hosted runs 50198201994
   and 50206239746). That is the reader's own time, not the whole command's.
+
+## Note of 2026-12-22: the quick reading, `ocr --reading quick` (story Q22 PR 2)
+
+**Decision (the maintainer, 2026-12-18, option Q2): a person can ask for a quicker reading that says it is one.**
+`--reading complete` stays the default and does not change. `--reading quick` asks runner `0.2.0` for `--reuse similar`. It
+reads every planned frame, and lets a line that looks unchanged keep its earlier text.
+
+Why not faster by skipping frames: reading only settled screens missed 16 to 29% of the distinct words on three of four
+recordings. Measured per run of eight images (hosted run 51024698917), the chosen rule gave:
+
+| Recording | Distinct words lost | Recognition time, of the complete reading's |
+| --- | --- | --- |
+| RM01 | 2 of 685 (0.3%) | 71.9% |
+| RM10 | 3 of 346 (0.9%) | 73.5% |
+| RM04 | 4 of 731 (0.5%) | 84.2% |
+| RM03, a talk filmed with a moving camera | 90 of 1,252 (7.2%) | 80.5% |
+
+Two limits of these figures: a word is lost only when it is found nowhere in the recording, so a line that shows
+out-of-date text for a moment is not counted; and the time is the runner's alone, not the whole command's.
+
+- **A similar reading never passes for an exact one.** It is stored with its rule (`reuse`: `similar` beside `read_on_pts`),
+  shown on every hit (`reuse`), and **never put in the carry file**: the runner answers a carried line as `identical`, so
+  one carried similar reading would become exact in the next batch. A line that was similar is therefore recognised again
+  at the next run of eight images. The adapter still refuses a `similar` line in a run that did not ask for one.
+- **The frame carries the mark, not only its lines.** The runner drops a line with no text or a low score, also when that
+  reading was a similar one, though the line's text may be new. So every `image` record counts the lines read so
+  (`lines_similar`), and a frame with a count above 0 is stored with `reading` `quick`. A similar line on a frame without
+  the mark is refused, by the adapter and by the record's decoder. A record is version 2 when it has a reused line or such
+  a frame.
+- **Coverage says which frames.** `read_quickly` counts the planned reads of such frames. The quick call is
+  complete with them, and warns; a complete `ocr` counts them as pending, and reads only those again. The on-screen part
+  of a search is `partial` over them, because an absent hit may be a missed change: `ocr search` with the reason
+  `frames_read_quickly`, `search` and `bundle search` in `screen_text.state` alone, because on-screen text never changes
+  their status ([ADR 0035](0035-search-across-kept-sessions.md)).
+- **A hit speaks for its first frame, and counts the others.** `reuse` is that of the hit's first frame, and
+  `frames_similar` counts those of its `frames` on which the line only looked the same.
+- **A complete reading replaces the quick one, never the other way round.** This is the one case where a later revision does
+  not hold a frame as the one before did. If the runner fails on that frame, the failure is recorded too, and a frame that
+  took a line from it is dropped to pending, as with any origin without text. A deadline, a cancellation or a runner that
+  stops is no such failure, and leaves the quick readings in place.
+- **Its lines have identities of their own** (the reading is part of the derivation), so a line id cited from a quick
+  reading never comes to name another text.
+- **`clocks` stays on the complete reading.** A clock's digit can change without its line looking changed, so it passes over
+  similar lines and counts the frames read quickly as not yet read.
+- **Runner `0.1.0` is not asked.** It does not know `--reuse`, so a quick call with it reads every line. That is more than was
+  asked for; the frames count as read completely, and a fixed warning says that the call was no faster.
+- **Record version 2 gains the member,** because no release has written version 2 yet. A quick reading in a release after
+  version 2 has shipped would have needed version 3.
+- **No new `stopped` value and no MCP argument.** The MCP tool `ocr` reads completely until its tool list can change.
 
 ## Consequences
 

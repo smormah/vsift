@@ -2445,7 +2445,7 @@ status is `partial`, with a fixed warning, only for a transcript gap or a bundle
 `bundle_unavailable`, `bundle_limit` and `read_budget`. On-screen gaps are in each `sessions` entry,
 counted in `bundles.screen_text_incomplete` and stated by the human view on every result that has
 any: on-screen text was not read in full for 2 of 3 recordings, so a missing hit there means nothing. A
-`not_private` bundle adds a second fixed warning saying what to do. `lifecycle` is `retained`.
+`not_private` bundle adds a second fixed warning saying what to do, and a bundle with frames read quickly (`ocr --reading quick`) one that says a small change on screen may not be found. `lifecycle` is `retained`.
 
 **Paging.** 20 hits by default, 1 to 100 with `--limit`. `total_hits` is exact on every page, because
 every page reads every bundle, and so is `total_hits_by_match`. A page ends early when its hits pass 768 KiB, so a page of very long
@@ -2722,7 +2722,7 @@ vsift ocr ses_0123456789abcdef --from 0 --to 600000000 --period-us 5000000 --max
 vsift search ses_0123456789abcdef --query "invoice 4407" --json
 ```
 
-`ocr <session> [--from <us> --to <us>] [--period-us 1000000..600000000] [--max-frames 1..200]
+`ocr <session> [--from <us> --to <us>] [--reading complete|quick] [--period-us 1000000..600000000] [--max-frames 1..200]
 [--runner <path>] [--threads 1..8]` reads the text shown on the session's video with the
 optional OCR runner and commits what it read to the session's screen-text index
 ([ADR 0030](../decisions/0030-on-screen-text.md)). It is opt-in: nothing else runs it, and
@@ -2746,7 +2746,8 @@ handed to the runner; no pixels are kept.
 pending reads, in time order, within 300 s, then commits them as one new revision of the index and
 stops: every media and runner process of the call is given at most the time the call has left, so
 the bound holds however late a batch starts. Running `ocr` again for the same range continues:
-reads the index has attempted are never read again by the same engine build. The budget is first
+reads the index has attempted are never read again by the same engine build, except that a complete call reads again the
+frames that were read quickly (see "The quick reading" below). The budget is first
 clipped to the room the session's index has left (4,096 frames; 200,000 lines, counted as 256 a
 frame): a call that fills it stops as `index_full`, and a call with no room, or on a session that
 already holds 64 index revisions, reads nothing and fails with `RESOURCE_LIMIT` before the runner
@@ -2786,13 +2787,13 @@ Only Latin script is read (`ppocrv5-latin-v1`); other scripts are later work.
 examples [`ocr.json`](../../schemas/v1/examples/ocr.json) and
 [`ocr.partial.json`](../../schemas/v1/examples/ocr.partial.json)) holds `session_id`, the `range`
 read (clipped to the video), `index` (the newest revision's `index_id`, `revision`, `engine` and
-its `frames` and `lines` counts; null while nothing has been attempted), `read_now` (the frames this
-call attempted), `frames_reused`, `lines_recognised` and `lines_reused` (see "Reused readings" below),
+its `frames` and `lines` counts; null while nothing has been attempted), `reading` (`complete` or `quick`), `read_now` (the frames this
+call attempted), `frames_reused`, `lines_recognised`, `lines_reused` and `lines_reused_similar` (see "Reused readings" and "The quick reading" below),
 `stopped` (why it ended with reads pending: `frame_limit`, `deadline_exceeded`,
 `cancelled`, `engine_failed`, `media_failed`, or `index_full` when the index had room for no more;
 null otherwise, and also null when the only reads left pending are frames whose reused reading lost its
 origin, described there), `coverage` and `candidate_gaps`.
-`coverage` (scope `screen_text`) counts the range's planned reads once each: `planned` = `read` +
+`coverage` (scope `screen_text`) counts the range's planned reads once each (`read_quickly` is a part of `read`): `planned` = `read` +
 `failed` (the runner rejected the image or failed on it; not retried by the same build) +
 `unresolved` + `pending`, with `awaiting_analysis` (reads not planned yet because their visual window is not analysed: always 0 for `vsift ocr`, which analyses missing windows itself; counted by the engine's analysed-windows-only calls for ADR 0033's background `prepare` job), `period_us` and `candidates_complete` (false while a visual window
 of the range can still be analysed, `not_analyzed` or `deadline_exceeded`, so its candidates are not
@@ -2819,6 +2820,41 @@ another call recorded it as failed first), the frame that reused the line is not
 these counts nor in `read_now`, and the next `ocr` call for the range recognises it afresh. `stopped` can then be null
 while `coverage.pending` is not 0; as always with pending reads, the result is `partial` and says to run `ocr` again.
 
+**The quick reading (`--reading quick`, since the release after `0.4.1`, story Q22).** It is asked for by name; `complete`
+is the default and is unchanged. A quick call reads the same planned frames, but a line that looks unchanged since the
+frame read just before keeps that line's text instead of being recognised again, within one run of at most eight images.
+**Its text can be wrong:** a small change, such as one digit, can be missed. **With OCR runner `0.1.0`, the one VSift still installs, a
+quick call reads every line and saves no time:** `reading` is `quick`, `lines_reused_similar` and `read_quickly` are 0, what
+it read counts as completely read, and a call that read a frame says so with the fixed warning
+`This OCR runner cannot read quickly, ...`. The rest applies to runner `0.2.0`. Only a call that asks for it reads quickly:
+the engine's calls for ADR 0033's background `prepare` job and `clocks` read completely.
+- **It says what it did.** `reading` names the reading asked for, `lines_reused_similar` counts the lines that kept an earlier
+  text, and `coverage.read_quickly` counts the planned reads, within `read`, on whose frame a line did. It also counts a frame
+  whose such line was left out of the index (it had no text or a low score), because its text may be new. Every on-screen
+  hit has `reuse`: null when its text was recognised on its own `frame`, `identical` when it took the exact reading of the
+  line image on `read_on`, and `similar` when it only looked the same there. That is the hit's first frame alone;
+  `frames_similar` says on how many of its `frames` the line only looked the same.
+- **Where such a frame is counted.** In the result of a quick `ocr` and in every search it is in `read`, and in
+  `read_quickly`. In the result of a complete `ocr` it is in `pending` instead, and `read_quickly` is 0.
+- **A quick call that read its whole range is `complete`,** with the fixed warning `Some frames of the range were read
+  quickly: ...` when there are such frames. `ocr` with `--reading complete` reads only them again and replaces what they hold;
+  one that stops early leaves the rest as they were, for the next. A quick call never replaces a complete reading. If the
+  runner fails on a frame that is read again, that failure is recorded, and frames that took a line from it go back to
+  `pending`; a deadline, a cancellation or a runner that stops leaves the quick readings in place. The lines of a frame
+  read quickly have line ids of their own, so one id never names two texts.
+- **A search's on-screen state is `partial` over them.** `ocr search` is then `partial` as a whole, with the reason
+  `frames_read_quickly`, and when nothing else is missing its warning is `Some frames of the searched range were read quickly: ...`.
+  In `search` and `bundle search` only the state of the on-screen part (`screen_text.state`) is `partial`: their status and
+  envelope coverage stay the transcript's, as for every gap in on-screen text. `bundle search` adds the fixed warning
+  `Some frames of a searched bundle were read quickly: ...`, because a bundle's frames cannot be read again
+  (examples [`ocr.quick.json`](../../schemas/v1/examples/ocr.quick.json) and
+  [`ocr-search.quick.json`](../../schemas/v1/examples/ocr-search.quick.json)).
+- **`clocks` stays complete.** It reads completely, passes over a line that kept an earlier text, and counts the frames
+  read quickly as still to be read by `ocr`.
+- **What it saves and loses:** 16 to 28% less recognition time on four real recordings, with under 1% of the distinct words
+  lost on three of them and about 7% on a talk filmed with a moving camera ([L-318](../planning/known-limits.md#l-318)).
+  The time is the runner's alone, and a line that shows out-of-date text for a moment is not counted as a lost word.
+
 **Search.** Since `0.3.0` a `search` first page has a `screen_text` member
 ([`search.screen-text.json`](../../schemas/v1/examples/search.screen-text.json); the definition is
 `screen-text-data.schema.json#/$defs/search_part`) in the full, brief and stream views alike. It
@@ -2827,11 +2863,11 @@ the transcript's rule (`phrase`, then `all_terms`, then `part`, then the part-wo
 `word_start`, `inside_word` and `inside_number`, each by time), at most `--limit`, with `total_hits`
 counting them all and `total_hits_by_match` counting them by tier. A line read on consecutive read frames with the same words in the
 same place (at least half of the smaller region overlapping) is one hit: its first `frame` (stream,
-time base, `pts`, `time_us`, size), `read_on` (the frame its text was recognised on, in the same terms), its `region` in that frame's displayed pixels, its `text` and
+time base, `pts`, `time_us`, size), `read_on` (the frame its text was recognised on, in the same terms), `reuse` (how it took that frame's reading, or null), its `region` in that frame's displayed pixels, its `text` and
 `display_text`, the runner's uncalibrated `confidence`, `last_time_us` and `frames` (how long it
-stayed), and the `candidate_ids` whose representative frame the first frame is. `state` is
+stayed), `frames_similar` (on how many of those it only looked the same to a quick reading), and the `candidate_ids` whose representative frame the first frame is. `state` is
 `not_run` before `ocr` has read the session, `partial` while its coverage of the searched range is
-not complete and `complete` otherwise; `coverage` is the same block as `ocr`'s. The member never
+not complete or part of it was read quickly, and `complete` otherwise; `coverage` is the same block as `ocr`'s. The member never
 changes the search's status or envelope coverage, which stay the transcript's, and it is absent on
 a page a `--cursor` continues: on-screen hits are not paged. **On-screen text never fails a
 search:** an index the member cannot read is named in an `unavailable` member (`index`
@@ -2854,7 +2890,7 @@ hit). `data` ([`ocr-search-data.schema.json`](../../schemas/v1/ocr-search-data.s
 `query.terms`, `range`, `state` (`not_run`, `partial`, `complete`), `index`, `hits` (20 by default),
 `total_hits` (the whole search, on every page), `total_hits_by_match`, `next_cursor` and the
 screen-text `coverage` of the searched range. While the state is not `complete` the envelope `coverage` is `truncated` with reasons
-`not_run`, or `frames_pending`, `frames_failed`, `frames_awaiting_analysis` and `candidates_incomplete`, and the status `partial`
+`not_run`, or `frames_pending`, `frames_failed`, `frames_read_quickly`, `frames_awaiting_analysis` and `candidates_incomplete`, and the status `partial`
 with the fixed warning `Not every planned frame of the searched range has been read, ...`; it exits 0.
 The cursor is bound to the session, the index revision, the range and the normalised query (with its
 written words when they differ, as for `search`), and the session's expiry; once `ocr` commits a new revision, or for any other search, it is `INVALID_ARGUMENT`
@@ -2866,8 +2902,8 @@ writes nothing. A rejected query, an empty range and a closed or expired session
 [`bundle-screen-text-index-record.schema.json`](../../schemas/v1/bundle-screen-text-index-record.schema.json),
 examples [`bundle-screen-text-index-record.json`](../../schemas/v1/examples/bundle-screen-text-index-record.json)
 and [`bundle-screen-text-index-record.reused.json`](../../schemas/v1/examples/bundle-screen-text-index-record.reused.json)).
-Its record version is 2 when a line's reading was reused, which adds the line's `read_on_pts`, and 1
-otherwise; 0.4.1 and earlier read version 1 only (L-309).
+Its record version is 2 when a line's reading was reused, which adds the line's `read_on_pts` (and `reuse`: `similar` when
+the line only looked the same), and 1 otherwise; 0.4.1 and earlier read version 1 only (L-309).
 It holds what was read and where, never pixels. It is removed with the session and carried by
 `session retain`; `bundle validate` re-checks every record's frames, regions, bounds, identities and the frames its
 reused lines name.
@@ -2880,7 +2916,7 @@ the user rather than search folders), when the runner cannot describe itself, lo
 models, or answer in its protocol (remediation `The OCR runner could not read the frames: ...`), and
 when FFmpeg or FFprobe is missing, as for `candidates`; `INVALID_ARGUMENT` for an empty or reversed
 range, a video without a video stream and a closed or expired session, and, as parse errors, a
-value of `--period-us`, `--max-frames` or `--threads` outside its bounds or a lone `--from` or
+value of `--reading`, `--period-us`, `--max-frames` or `--threads` outside its bounds or a lone `--from` or
 `--to`; `BUSY` when the admission capacity is in use; `DEADLINE_EXCEEDED` or `CANCELLED` only when
 the call read nothing (otherwise the result is `partial`); `RESOURCE_LIMIT` for a 65th record, a
 record over 48 MiB, an index over its bounds (4,096 frames, 256 lines a frame, 200,000 lines) or a

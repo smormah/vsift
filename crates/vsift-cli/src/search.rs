@@ -73,6 +73,7 @@ pub(crate) fn screen_text_part(part: &ScreenTextSearch) -> ScreenTextSearchPrese
                 candidates: hit.candidates(),
                 last_time: hit.last_time(),
                 frames: hit.frames(),
+                frames_similar: hit.frames_similar(),
                 tier: hit.tier(),
             })
             .collect(),

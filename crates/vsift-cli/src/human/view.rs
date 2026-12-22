@@ -481,9 +481,11 @@ pub(crate) struct ScreenTextHit {
     pub(crate) display_text: DisplayText,
     pub(crate) frame: ScreenTextFrame,
     pub(crate) read_on: ScreenTextFrame,
+    pub(crate) reuse: Option<String>,
     pub(crate) region: ScreenTextRegion,
     pub(crate) last_time_us: u64,
     pub(crate) frames: u64,
+    pub(crate) frames_similar: u64,
 }
 
 /// The frame a line lies on, or was recognised on.
@@ -507,6 +509,7 @@ pub(crate) struct ScreenTextCoverage {
     pub(crate) period_us: Option<u64>,
     pub(crate) planned: u64,
     pub(crate) read: u64,
+    pub(crate) read_quickly: u64,
     pub(crate) failed: u64,
     pub(crate) unresolved: u64,
     pub(crate) pending: u64,
@@ -635,10 +638,12 @@ pub(crate) struct ScreenTextResult {
     pub(crate) session_id: String,
     pub(crate) range: Range,
     pub(crate) index: Option<ScreenTextIndex>,
+    pub(crate) reading: String,
     pub(crate) read_now: u64,
     pub(crate) frames_reused: u64,
     pub(crate) lines_recognised: u64,
     pub(crate) lines_reused: u64,
+    pub(crate) lines_reused_similar: u64,
     pub(crate) stopped: Option<String>,
     pub(crate) coverage: ScreenTextCoverage,
     pub(crate) candidate_gaps: Vec<ScreenTextGap>,

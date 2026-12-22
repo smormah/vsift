@@ -337,6 +337,9 @@ pub use vsift_domain::{
 pub use vsift_domain::{
     GivenLanguage, LanguageChoice, LanguageDoubt, LanguageReading, LanguageSource, SpokenLanguage,
 };
+/// How an `ocr` call reads, and where a line it answers with came from (ADR
+/// 0030, notes of 2026-12-22).
+pub use vsift_domain::{LineOrigin, ScreenTextReading};
 /// The person's terms for the recogniser's prompt, and the flags a read
 /// computes from them (ADR 0040).
 pub use vsift_domain::{

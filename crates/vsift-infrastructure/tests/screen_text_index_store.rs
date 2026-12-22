@@ -160,6 +160,7 @@ fn sample_in(scope: ScreenTextScope, revision: u32) -> Built<ScreenTextIndex> {
                 line(&scope, 30, 2, (40, 60, 200, 14), "4,731,145", 8_001)?,
             ],
             truncated: false,
+            reading: vsift_domain::ScreenTextReading::Complete,
         },
     }];
     let mut unresolved = Vec::new();
@@ -207,6 +208,7 @@ fn reusing_sample(session: &SessionId, source: &SourceId) -> Built<ScreenTextInd
         outcome: ScreenTextOutcome::Read {
             lines: vec![reused],
             truncated: false,
+            reading: vsift_domain::ScreenTextReading::Complete,
         },
     });
     let number = NonZeroU32::new(3).ok_or("revision")?;
@@ -293,6 +295,27 @@ fn a_record_with_a_reused_line_is_the_frozen_version_two_example() -> TestResult
     let mut old = example.clone();
     old["schema_version"] = 1.into();
     assert!(!conforms_to_record_schema(&old)?);
+    // A line taken by similarity names its rule, only beside the frame.
+    let mut similar = example.clone();
+    similar["frames"][2]["lines"][0]["reuse"] = "similar".into();
+    assert!(!conforms_to_record_schema(&similar)?, "an unmarked frame");
+    similar["frames"][2]["reading"] = "quick".into();
+    assert!(conforms_to_record_schema(&similar)?);
+    // The mark alone makes a record version 2, and only a read frame has it.
+    let mut marked = example.clone();
+    marked["frames"][0]["reading"] = "quick".into();
+    if let Some(line) = marked["frames"][2]["lines"][0].as_object_mut() {
+        line.remove("read_on_pts");
+    }
+    assert!(conforms_to_record_schema(&marked)?);
+    marked["schema_version"] = 1.into();
+    assert!(!conforms_to_record_schema(&marked)?);
+    let mut unread = example.clone();
+    unread["frames"][1]["reading"] = "quick".into();
+    assert!(!conforms_to_record_schema(&unread)?);
+    let mut unnamed = example.clone();
+    unnamed["frames"][0]["lines"][0]["reuse"] = "similar".into();
+    assert!(!conforms_to_record_schema(&unnamed)?);
     let mut unused = example;
     if let Some(line) = unused["frames"][2]["lines"][0].as_object_mut() {
         line.remove("read_on_pts");

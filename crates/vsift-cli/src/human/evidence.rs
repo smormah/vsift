@@ -203,6 +203,38 @@ fn push_screen_clock(text: &mut TerminalText, clock: &ScreenClockView) {
     }
 }
 
+/// How many frames one `ocr` call read, how, and what it reused.
+fn push_reading(text: &mut TerminalText, call: &ScreenTextResult) {
+    text.push_fixed("Read by this call: ")
+        .push_unsigned(call.read_now)
+        .push_fixed(" frames");
+    if call.reading == "quick" {
+        text.push_fixed(", asked for a quick reading");
+    }
+    if let Some(stopped) = &call.stopped {
+        text.push_fixed(", stopped: ").push_value(stopped);
+    }
+    text.end_line();
+    if call.lines_reused > 0 || call.frames_reused > 0 {
+        text.push_fixed("Lines: ")
+            .push_unsigned(call.lines_recognised)
+            .push_fixed(" recognised, ")
+            .push_unsigned(call.lines_reused)
+            .push_fixed(
+                " with the reading of an identical line; frames identical to the one before: ",
+            )
+            .push_unsigned(call.frames_reused)
+            .end_line();
+    }
+    if call.lines_reused_similar > 0 {
+        text.push_fixed(
+            "Lines that looked unchanged and kept their earlier text, which may be wrong: ",
+        )
+        .push_unsigned(call.lines_reused_similar)
+        .end_line();
+    }
+}
+
 /// `ocr`: what one call read and how much of the range's plan is read.
 pub(super) fn screen_text(envelope: &Envelope<ScreenTextResult>) -> Result<RenderedText, TooLarge> {
     let call = &envelope.data;
@@ -236,24 +268,7 @@ pub(super) fn screen_text(envelope: &Envelope<ScreenTextResult>) -> Result<Rende
             text.push_fixed("Index: none yet").end_line();
         }
     }
-    text.push_fixed("Read by this call: ")
-        .push_unsigned(call.read_now)
-        .push_fixed(" frames");
-    if let Some(stopped) = &call.stopped {
-        text.push_fixed(", stopped: ").push_value(stopped);
-    }
-    text.end_line();
-    if call.lines_reused > 0 || call.frames_reused > 0 {
-        text.push_fixed("Lines: ")
-            .push_unsigned(call.lines_recognised)
-            .push_fixed(" recognised, ")
-            .push_unsigned(call.lines_reused)
-            .push_fixed(
-                " with the reading of an identical line; frames identical to the one before: ",
-            )
-            .push_unsigned(call.frames_reused)
-            .end_line();
-    }
+    push_reading(&mut text, call);
     let coverage = &call.coverage;
     text.push_fixed("Plan: ")
         .push_unsigned(coverage.planned)
@@ -290,9 +305,19 @@ pub(super) fn screen_text(envelope: &Envelope<ScreenTextResult>) -> Result<Rende
             text.push_fixed(": ").push_value(&gap.reason).end_line();
         }
     }
-    if coverage.pending > 0 {
-        text.push_fixed("Run vsift ocr again for the same range to continue.")
+    if coverage.read_quickly > 0 {
+        text.push_fixed("Frames read quickly: ")
+            .push_unsigned(coverage.read_quickly)
+            .push_fixed(". To read them again: vsift ocr --reading complete")
             .end_line();
+    }
+    if coverage.pending > 0 {
+        text.push_fixed(if call.reading == "quick" {
+            "Run vsift ocr --reading quick again for the same range to continue."
+        } else {
+            "Run vsift ocr again for the same range to continue."
+        })
+        .end_line();
     }
     push_outcome(&mut text, envelope);
     text.finish()

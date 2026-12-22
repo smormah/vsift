@@ -192,15 +192,15 @@ These files are the machine-readable public v1 boundary:
 - `screen-text-data.schema.json` - the `data` member of a complete or partial `ocr`
   result (0.3.0, ADR 0030): the range read, the session's newest screen-text `index`
   revision and the engine build that read it, the frames this call read (`read_now`),
-  how much of them was reused (`frames_reused`, `lines_recognised`, `lines_reused`, since the
+  how it read (`reading`, since the release after 0.4.1), how much of them was reused (`frames_reused`, `lines_recognised`, `lines_reused`, `lines_reused_similar`, since the
   release after 0.4.1; nothing is reused while VSift installs OCR runner 0.1.0), why it `stopped`, and `coverage` of the range's plan (scope `screen_text`: `planned`,
-  `read`, `failed`, `unresolved`, `pending`, `period_us`, `candidates_complete`) with the
+  `read` and the part of it `read_quickly`, `failed`, `unresolved`, `pending`, `period_us`, `candidates_complete`) with the
   visual index's `candidate_gaps`. Its envelope `coverage` is `truncated`, and its status
   `partial`, exactly while a planned frame is pending or failed or the candidates are not
   all known. Its `$defs/search_part` is the `screen_text` member that a `search` first
   page carries since 0.3.0 (full, brief and stream views alike): the query's on-screen
   hits, each with its line, `match`, text, uncalibrated confidence, exact `frame`, `read_on` (the
-  frame its text was recognised on), `region`,
+  frame its text was recognised on), `reuse` (`identical`, `similar` or null), `region`,
   `last_time_us`, `frames` and `candidate_ids`, then `total_hits`, `total_hits_by_match` (the
   hits counted by tier, every tier named), the `state`
   (`not_run`, `partial`, `complete`) and the same coverage. The member is absent on a page a
@@ -305,7 +305,7 @@ These files are the machine-readable public v1 boundary:
   timestamp, targets, outcome and lines with region, text and score) and the targets that
   resolved to no frame. A storage record, not a response: its `schema_version` is the
   integer record version, `2` when a line names the frame its reading was reused from
-  (`read_on_pts`, since the release after 0.4.1) and `1` otherwise; it never holds pixels;
+  (`read_on_pts`, since the release after 0.4.1, with `reuse` when the line only looked the same) and `1` otherwise; it never holds pixels;
 - `bundle-evidence-record.schema.json` â the content of a session or retained bundle's
   `evidence_record` artifact: the lineage of one evidence call (request key and
   parameters, selections with requested and actual time, items with their media
@@ -519,6 +519,9 @@ frame limit after two with the candidates of 12-15 s not yet known (`partial`, c
 transcript cue and two on-screen hits, one held over two frames in the same place.
 `ocr.reused.json` is a call that read the frame at 0 s as failed and the candidate at 6 s as a
 repeat of the frame at 5 s, and left 10 s pending without a stop (`partial`).
+`ocr.quick.json` is a quick call that read the whole plan, in which the candidate at 6 s kept the
+text of 5 s because it looked unchanged (`complete`, `read_quickly` 1), and
+`ocr-search.quick.json` searches that index (`partial`, reason `frames_read_quickly`).
 `search.screen-text-unavailable.json` is the same search on a session whose screen-text record
 fails verification: the transcript page is unchanged and the member is `unavailable`, naming the
 index and `integrity_failure`.

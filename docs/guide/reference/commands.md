@@ -1839,6 +1839,15 @@ Options:
       --period-us <PERIOD_US>
           The period of the frames read between candidates, in microseconds, from 1000000 (one a second) to 600000000; defaults to 10000000 (ten seconds)
 
+      --reading <READING>
+          How frames are read. quick may miss a small change in a line, and takes less time with OCR runner 0.2.0 or later; an older one reads every line. A later complete call reads again the frames that were read quickly
+
+          Possible values:
+          - complete: Recognise every line, or take a reading that is exact
+          - quick:    Also keep a line's earlier text while it looks unchanged, which can be wrong after a small change
+
+          [default: complete]
+
       --max-frames <MAX_FRAMES>
           Most frames this call reads, 1 through 200; defaults to 40
 

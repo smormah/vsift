@@ -4,7 +4,7 @@ use super::{
     DEFAULT_READ_PERIOD_MICROS, LineOrigin, MAX_SCREEN_TEXT_CHARS, ProviderLabel, ReadTarget,
     ScreenText, ScreenTextCoverage, ScreenTextError, ScreenTextFailure, ScreenTextFrame,
     ScreenTextIndex, ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome, ScreenTextProfile,
-    ScreenTextProvider, ScreenTextScope, TextRegion, plan_reads,
+    ScreenTextProvider, ScreenTextReading, ScreenTextScope, TextRegion, plan_reads,
 };
 use crate::{
     Confidence, ConfidenceOrigin, FrameDimensions, FrameRef, MediaTime, ScreenTextIndexId,
@@ -74,8 +74,18 @@ fn read_frame(
         outcome: ScreenTextOutcome::Read {
             lines,
             truncated: false,
+            reading: ScreenTextReading::Complete,
         },
     })
+}
+
+/// The same frame as a quick reading leaves it when it took a reading by
+/// similarity on it.
+fn quickly_read(mut frame: ScreenTextFrame) -> ScreenTextFrame {
+    if let ScreenTextOutcome::Read { reading, .. } = &mut frame.outcome {
+        *reading = ScreenTextReading::Quick;
+    }
+    frame
 }
 
 fn index(
@@ -307,6 +317,7 @@ fn coverage_counts_read_failed_unresolved_and_pending_targets() -> TestResult {
         ScreenTextCoverage {
             planned: 4,
             read: 1,
+            read_quickly: 0,
             failed: 1,
             unresolved: 1,
             pending: 1,
@@ -341,11 +352,11 @@ fn profiles_round_trip_their_identifiers() {
 }
 
 mod search {
-    use super::{TestResult, frame_ref, index, line, periodic, read_frame, reused};
+    use super::{TestResult, frame_ref, index, line, periodic, quickly_read, read_frame, reused};
     use crate::{
-        FrameDimensions, MediaTime, PageLimit, ScreenText, ScreenTextFailure, ScreenTextFrame,
-        ScreenTextLine, ScreenTextLineId, ScreenTextOutcome, SearchMatch, SearchQuery, TextRegion,
-        TimeRange, search_screen_text,
+        FrameDimensions, LineOrigin, MediaTime, PageLimit, ScreenText, ScreenTextFailure,
+        ScreenTextFrame, ScreenTextLine, ScreenTextLineId, ScreenTextOutcome, SearchMatch,
+        SearchQuery, TextRegion, TimeRange, search_screen_text,
     };
 
     fn placed(id: &str, text: &str, y: u32) -> Result<ScreenTextLine, Box<dyn std::error::Error>> {
@@ -431,6 +442,33 @@ mod search {
             let hit = slice.hits.first().ok_or("no hit")?;
             assert_eq!((hit.first.frame.pts, hit.read_on.pts), (frame, 30));
         }
+        Ok(())
+    }
+
+    /// An occurrence's own reuse is that of its first frame, so it also counts
+    /// the later frames on which the line only looked the same.
+    #[test]
+    fn an_occurrence_counts_the_frames_that_only_looked_the_same() -> TestResult {
+        let mut similar = line("stl_0000000000000003", "Menu")?;
+        similar.origin = LineOrigin::Similar { pts: 30 };
+        let frames = vec![
+            read_frame(30, periodic(1), vec![line("stl_0000000000000001", "Menu")?])?,
+            read_frame(
+                60,
+                periodic(2),
+                vec![reused("stl_0000000000000002", "Menu", 30)?],
+            )?,
+            quickly_read(read_frame(90, periodic(3), vec![similar])?),
+        ];
+        let built = index(frames, Vec::new())?;
+        let query = SearchQuery::parse("menu")?;
+        let slice = search_screen_text(&built, &query, None, None, PageLimit::DEFAULT);
+        let hit = slice.hits.first().ok_or("no hit")?;
+        assert_eq!(
+            (slice.hits.len(), hit.frames, hit.frames_similar),
+            (1, 3, 1)
+        );
+        assert_eq!(hit.line.origin, LineOrigin::Recognised);
         Ok(())
     }
 
@@ -642,5 +680,96 @@ fn a_plan_in_analysed_windows_leaves_out_and_counts_the_reads_awaiting_analysis(
         plan_reads(range, &candidates, DEFAULT_READ_PERIOD_MICROS)?
     );
     assert_eq!(none, 0);
+    Ok(())
+}
+
+/// A frame with a line taken by similarity is read to a quick reading and still
+/// pending to a complete one.
+#[test]
+fn a_frame_read_quickly_is_pending_to_a_complete_reading() -> TestResult {
+    let whole = read_frame(
+        0,
+        periodic(0),
+        vec![line("stl_0000000000000001", "Search")?],
+    )?;
+    let mut similar = line("stl_0000000000000002", "Search")?;
+    similar.origin = LineOrigin::Similar { pts: 0 };
+    let quickly = quickly_read(read_frame(300, periodic(10), vec![similar])?);
+    assert!(!whole.read_quickly() && quickly.read_quickly());
+    let plan = [periodic(0), periodic(10)];
+    let built = index(vec![whole, quickly], Vec::new())?;
+    let [complete, quick] = ScreenTextReading::ALL;
+    assert_eq!(
+        (complete.identifier(), quick.identifier()),
+        ("complete", "quick")
+    );
+    assert!(built.attempted(&periodic(10)) && built.settles(&periodic(10), quick));
+    assert!(!built.settles(&periodic(10), complete) && built.settles(&periodic(0), complete));
+    let coverage = ScreenTextCoverage::of(&plan, Some(&built));
+    assert_eq!(
+        (coverage.read, coverage.read_quickly, coverage.pending),
+        (2, 1, 0)
+    );
+    assert_eq!(coverage.seen_by(quick), coverage);
+    assert_eq!(
+        coverage.seen_by(complete),
+        ScreenTextCoverage {
+            planned: 2,
+            read: 1,
+            pending: 1,
+            ..ScreenTextCoverage::default()
+        }
+    );
+    assert_eq!(LineOrigin::Recognised.reuse_identifier(), None);
+    assert_eq!(
+        LineOrigin::Identical { pts: 0 }.reuse_identifier(),
+        Some("identical")
+    );
+    assert_eq!(
+        LineOrigin::Similar { pts: 0 }.reuse_identifier(),
+        Some("similar")
+    );
+    Ok(())
+}
+
+/// The engine can drop a line it took by similarity, so the mark is the frame's
+/// own: a frame that kept no such line is still one read quickly, and a line
+/// taken so on a frame that says it was read completely is refused.
+#[test]
+fn the_frame_says_that_it_was_read_quickly_whatever_lines_it_kept() -> TestResult {
+    let whole = || -> TestResultOf<ScreenTextFrame> {
+        read_frame(
+            0,
+            periodic(0),
+            vec![line("stl_0000000000000001", "Search")?],
+        )
+    };
+    let empty = quickly_read(read_frame(300, periodic(10), Vec::new())?);
+    assert!(empty.read_quickly());
+    let built = index(vec![whole()?, empty], Vec::new())?;
+    assert!(!built.settles(&periodic(10), ScreenTextReading::Complete));
+    let coverage = ScreenTextCoverage::of(&[periodic(0), periodic(10)], Some(&built));
+    assert_eq!((coverage.read, coverage.read_quickly), (2, 1));
+
+    let mut similar = line("stl_0000000000000002", "Search")?;
+    similar.origin = LineOrigin::Similar { pts: 0 };
+    let unmarked = read_frame(300, periodic(10), vec![similar])?;
+    assert_eq!(
+        index(vec![whole()?, unmarked], Vec::new()),
+        Err(ScreenTextError::InvalidOrigin)
+    );
+    Ok(())
+}
+
+/// A clock's digit can change without its line looking changed, so a time taken
+/// by similarity says nothing about the clock.
+#[test]
+fn a_clock_face_taken_by_similarity_is_no_clock_read() -> TestResult {
+    let shown = read_frame(0, periodic(0), vec![line("stl_0000000000000001", "14:03")?])?;
+    let mut similar = line("stl_0000000000000002", "14:03")?;
+    similar.origin = LineOrigin::Similar { pts: 0 };
+    let later = quickly_read(read_frame(300, periodic(10), vec![similar])?);
+    let (reads, _) = crate::clock_reads(&index(vec![shown, later], Vec::new())?);
+    assert_eq!(reads.iter().map(|read| read.pts).collect::<Vec<_>>(), [0]);
     Ok(())
 }

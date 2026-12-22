@@ -261,6 +261,7 @@ fn commit_reads(seeded: &Seeded, reads: &[(u64, String)]) -> TestResult {
                     origin: vsift_domain::LineOrigin::Recognised,
                 }],
                 truncated: false,
+                reading: vsift_domain::ScreenTextReading::Complete,
             },
         });
     }

@@ -21,7 +21,9 @@
 //! - `carry`: speaks protocol 2 as runner 0.2.0 does: `read` takes an optional
 //!   `--carry <file>` before the images, and an image whose text equals a
 //!   carried line's text takes that line's reading (`reused_from` names it),
-//!   so the tests see what `VSift` handed over.
+//!   so the tests see what `VSift` handed over. With `--reuse similar` before
+//!   that, an image whose text differs from the image before it only in its last
+//!   character takes that image's text, as a changed digit can be missed.
 
 use std::{
     env, fs,
@@ -119,22 +121,42 @@ fn run() -> io::Result<ExitCode> {
 /// `read` as protocol 2 with a carry file: each image's one line is its text,
 /// taken from the carried line of the same text when there is one.
 fn read_carrying(arguments: &[String], stdout: &mut impl Write) -> io::Result<ExitCode> {
-    let (carried, images) = match arguments.get(5).map(String::as_str) {
-        Some("--carry") => {
-            let file = arguments.get(6).map(fs::read_to_string).transpose()?;
-            (
-                carried_lines(&file.unwrap_or_default()),
-                arguments.iter().skip(7),
-            )
-        }
-        _ => (Vec::new(), arguments.iter().skip(5)),
+    let mut at = 5;
+    let similar = arguments.get(at).is_some_and(|flag| flag == "--reuse")
+        && arguments.get(at + 1).is_some_and(|rule| rule == "similar");
+    if similar {
+        at += 2;
+    }
+    let carried = if arguments.get(at).is_some_and(|flag| flag == "--carry") {
+        let file = arguments.get(at + 1).map(fs::read_to_string).transpose()?;
+        at += 2;
+        carried_lines(&file.unwrap_or_default())
+    } else {
+        Vec::new()
     };
     writeln!(stdout, "{HELLO_TWO}")?;
-    for (index, path) in images.enumerate() {
+    // The last text recognised, and the image it was recognised on.
+    let mut shown: Option<(usize, String)> = None;
+    for (index, path) in arguments.iter().skip(at).enumerate() {
         let bytes = fs::read(path)?;
         let (width, height) = size(&bytes);
         let text = String::from_utf8_lossy(bytes.get(HEADER..).unwrap_or_default())
             .replace(['"', '\\'], "");
+        if let Some((image, earlier)) = &shown
+            && similar
+            && looks_like(&text, earlier)
+        {
+            writeln!(
+                stdout,
+                r#"{{"record":"line","image":{index},"x":1,"y":1,"width":10,"height":5,"text":"{earlier}","text_cut":false,"confidence":0.9,"crop_sha256":"{}","reused_from":{{"image":{image}}},"reuse":"similar"}}"#,
+                "9".repeat(64)
+            )?;
+            writeln!(
+                stdout,
+                r#"{{"record":"image","image":{index},"width":{width},"height":{height},"lines":1,"truncated":false,"reused_from":null,"lines_similar":1}}"#
+            )?;
+            continue;
+        }
         let (digest, reused_from) = carried
             .iter()
             .position(|(_, carried)| *carried == text)
@@ -157,8 +179,19 @@ fn read_carrying(arguments: &[String], stdout: &mut impl Write) -> io::Result<Ex
             stdout,
             r#"{{"record":"image","image":{index},"width":{width},"height":{height},"lines":1,"truncated":false,"reused_from":null,"lines_similar":0}}"#
         )?;
+        shown = Some((index, text));
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Whether two different texts have all but their last character in common.
+fn looks_like(text: &str, earlier: &str) -> bool {
+    let start = |text: &str| {
+        let mut characters: Vec<char> = text.chars().collect();
+        characters.pop();
+        characters
+    };
+    text != earlier && start(text) == start(earlier)
 }
 
 /// The digest and text of each line of a carry file, read the plain way the
