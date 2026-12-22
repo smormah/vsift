@@ -20,9 +20,8 @@
     "docs/assets/readme/demo-terminal.svg",
     "docs/assets/readme/evidence-timeline.svg",
     "docs/assets/readme/pipeline.svg",
-    "docs/assets/readme/before-after.svg",
     "docs/assets/readme/architecture.svg",
-    "docs/assets/readme/roadmap.svg",
+    "docs/assets/readme/what-you-get.svg",
     "docs/guide/index.md",
     "docs/guide/first-investigation.md",
     "docs/guide/investigate-a-recording.md",
@@ -46,7 +45,7 @@
     {
       "id": "BAN-01",
       "phrases": ["production ready", "production grade", "ready for production", "enterprise ready"],
-      "reason": "Production readiness on real recordings is never claimed: every accuracy number is measured on a synthetic corpus (ADR 0024 decision G).",
+      "reason": "Production readiness on real recordings is never claimed: accuracy is measured almost entirely on a synthetic corpus (ADR 0024 decision G).",
       "lifted_by": []
     },
     {
@@ -104,7 +103,7 @@
       "id": "NC-001",
       "documents": ["README.md", "docs/operations/install.md"],
       "text": "not yet a supported platform",
-      "note": "A negation: the R0 targets are not yet supported platforms. The README's sentence was rewritten on 2026-10-16 (the front-page rebuild): it now gives the reason in the same sentence (Windows Smart App Control, a clean machine and macOS Gatekeeper were not tried); the phrase is unchanged."
+      "note": "A negation: the R0 targets are not yet supported platforms. The README's sentence was rewritten on 2026-10-16 (the front-page rebuild): it now gives the reason in the same sentence (Windows Smart App Control, a clean machine and macOS Gatekeeper were not tried); the phrase is unchanged, and it is unchanged again in the front page written for 0.4.1 (2026-12-22), where it sits in 'What it can't do yet'."
     },
     {
       "kind": "non_claim",
@@ -297,16 +296,6 @@
     },
     {
       "kind": "claim",
-      "id": "CL-002",
-      "rung": "now",
-      "documents": ["README.md"],
-      "text": "provide stable, versioned JSON",
-      "basis": ["docs/contracts/cli-v1.md"],
-      "limits": ["L-043", "L-044"],
-      "note": "The v1 JSON contract is versioned, additive-only since 0.1.0 and held by contract tests; it is not a statement that the readable text is stable, and no 1.0 promise is made."
-    },
-    {
-      "kind": "claim",
       "id": "CL-004",
       "rung": "now",
       "documents": ["README.md", "docs/operations/install.md"],
@@ -382,7 +371,7 @@
       "documents": ["README.md", "docs/operations/install.md"],
       "text": "the evidence gathered so far, with its gaps, is recorded in the release evidence ledger",
       "requires": ["RQ-19"],
-      "note": "The evidence summary as it stands; points at the ledger rather than restating results. In the README, since the front-page rebuild of 2026-10-16, the sentence sits in the bullet that says R0 is complete, after the waived and failed items; the phrase is unchanged."
+      "note": "The evidence summary as it stands; points at the ledger rather than restating results. In the README, since the front-page rebuild of 2026-10-16, the sentence sat in the bullet that says R0 is complete; since the front page written for 0.4.1 (2026-12-22) it closes 'What it can't do yet'. The phrase is unchanged."
     },
     {
       "kind": "claim",

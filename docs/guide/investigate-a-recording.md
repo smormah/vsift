@@ -136,7 +136,7 @@ before quoting. Nothing is hidden or changed: the words are still shown and foun
 sentence said twice is not flagged, and an imported transcript is never flagged. `vsift <video>` marks the same lines in its
 `.txt`.
 
-**Expect mistakes.** Recognition is a machine's best guess, tested here on a synthetic voice only. It can
+**Expect mistakes.** Recognition is a machine's best guess, tested here mostly on a synthetic voice. It can
 mishear names and numbers and does worse with noise ([limits](limits.md)). Search for a number
 the way it is written and also the way it might be misheard, and check anything you will rely on against
 the audio (step 7).

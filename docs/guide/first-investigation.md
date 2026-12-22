@@ -81,8 +81,8 @@ With `--json` the answer is for a program: its `status` is `ready`, `degraded` o
 FFmpeg or FFprobe is missing or did not answer), and each tool carries its own advice.
 
 VSift never installs anything on its own. Where its reviewed catalogue has the tools (Ubuntu 24.04
-for all of them today), `vsift setup` installs them after you say yes; everywhere else you install
-them yourself and register them with the command it gives.
+x64 and, since `0.3.0`, Windows x64 and macOS on Apple silicon), `vsift setup` installs them after you
+say yes; everywhere else you install them yourself and register them with the command it gives.
 
 ## 2. Get the practice files
 
