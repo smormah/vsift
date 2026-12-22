@@ -23,6 +23,7 @@ use crate::{
 };
 
 mod part_word;
+mod prompt_flags;
 mod repetition;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;

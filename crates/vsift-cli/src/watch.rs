@@ -156,6 +156,8 @@ pub(crate) async fn watch(
     cancellation: &Cancellation,
     progress: ProgressObserver,
 ) -> Result<Response, CommandFailure> {
+    // Refused before anything is read or claimed (ADR 0040 section 2).
+    let terms = crate::terms::parse_terms(arguments.terms.as_deref())?;
     let outcome = engine
         .watch(WatchRequest {
             source: arguments.source.clone(),
@@ -163,6 +165,7 @@ pub(crate) async fn watch(
             keep: arguments.keep.clone(),
             cancellation: cancellation.clone(),
             progress,
+            terms,
         })
         .await
         .map_err(failure)?;

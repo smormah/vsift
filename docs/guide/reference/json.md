@@ -508,6 +508,7 @@ The content of a retained bundle artifact whose bundle.json kind is transcript_r
 | `run.chunks[].audio` | object or null | yes |  |
 | `run.chunks[].audio.start_us` | integer | yes | at least 0 |
 | `run.chunks[].audio.end_us` | integer | yes | at least 1 |
+| `run.prompt_terms` | array of string | no | Since the release after 0.4.1 (ADR 0040): the person's terms the run was prompted with, in the order given. Omitted when the run had none. Each term is trimmed, 1 to 64 bytes, holds a letter or digit and no comma or control character; no two terms are the same words joined without spaces; joined by ", " they are at most 200 bytes. A record of a run without terms is written as before; 0.4.1 and earlier releases read this member as damage.; 1 to 32 items; each: 1 to 64 characters |
 | `supersedes` | string or null | yes | pattern `^trv_[a-z0-9]{16,64}$` |
 | `replaced_range` | object or null | yes |  |
 | `replaced_range.start_us` | integer | yes | at least 0 |
@@ -554,6 +555,7 @@ The content of a retained bundle artifact whose bundle.json kind is transcript_r
 | `inherited[].provenance.local_asr.chunks[].audio` | object or null | yes |  |
 | `inherited[].provenance.local_asr.chunks[].audio.start_us` | integer | yes | at least 0 |
 | `inherited[].provenance.local_asr.chunks[].audio.end_us` | integer | yes | at least 1 |
+| `inherited[].provenance.local_asr.prompt_terms` | array of string | no | Since the release after 0.4.1 (ADR 0040): the person's terms the run was prompted with, in the order given. Omitted when the run had none. Each term is trimmed, 1 to 64 bytes, holds a letter or digit and no comma or control character; no two terms are the same words joined without spaces; joined by ", " they are at most 200 bytes. A record of a run without terms is written as before; 0.4.1 and earlier releases read this member as damage.; 1 to 32 items; each: 1 to 64 characters |
 | `language` | string or null | yes | pattern `^[A-Za-z][A-Za-z0-9-]{0,34}$` |
 | `warnings` | array of object | yes | at most 13 items |
 | `warnings[].kind` | "empty_cues_skipped" \| "markup_removed" \| "speaker_label_discarded" \| "overlapping_cues" \| "cues_outside_source" \| "cues_crossing_source_boundary" \| "provider_segments_rejected" \| "provider_end_trimmed" \| "non_speech_markers_removed" \| "seam_duplicates_removed" \| "silent_chunks_skipped" \| "no_speech_recognised" \| "provider_chunks_rejected" | yes |  |
@@ -1317,7 +1319,7 @@ The data member of the terminal job.batch result (P11, ADR 0021): per-status cou
 | `items[].operation_id` | string or null | yes | pattern `^op_[a-z0-9]{16,64}$` |
 | `items[].status` | "complete" \| "partial" \| "failed" \| "cancelled" \| "rejected" | yes |  |
 | `items[].code` | "INTERNAL" \| "INVALID_ARGUMENT" \| "UNSUPPORTED_SCHEMA" \| "MISSING_CAPABILITY" \| "ISOLATION_UNAVAILABLE" \| "COMMAND_NOT_IMPLEMENTED" \| "INVALID_SOURCE" \| "BUSY" \| "DEADLINE_EXCEEDED" \| "RESOURCE_LIMIT" \| "CANCELLED" \| "STORAGE_IO" \| "INTEGRITY_FAILURE" \| "IDEMPOTENCY_CONFLICT" \| "DOWNLOAD_FAILED" \| "SOURCE_FETCH_FAILED" or null | yes |  |
-| `items[].rejection` | "request_too_large" \| "request_too_deep" \| "malformed_request" \| "unsupported_schema_version" \| "invalid_operation_id" \| "invalid_session_id" \| "invalid_path" \| "invalid_transcript_offset" \| "invalid_deadline" \| "invalid_range" \| "invalid_bundle_name" \| "too_many_steps" \| "step_order" \| "no_work" \| "path_outside_input_root" \| "duplicate_operation_id" \| "workspace_not_durable" \| "invalid_recorded_at" or null | yes |  |
+| `items[].rejection` | "request_too_large" \| "request_too_deep" \| "malformed_request" \| "unsupported_schema_version" \| "invalid_operation_id" \| "invalid_session_id" \| "invalid_path" \| "invalid_transcript_offset" \| "invalid_deadline" \| "invalid_range" \| "invalid_bundle_name" \| "too_many_steps" \| "step_order" \| "no_work" \| "path_outside_input_root" \| "duplicate_operation_id" \| "workspace_not_durable" \| "invalid_recorded_at" \| "invalid_terms" or null | yes |  |
 | `not_started_from_line` | integer or null | yes | 1 to 1001 |
 | `termination_reason` | "end_of_input" \| "shutdown" \| "line_limit" \| "input_error" | yes |  |
 
@@ -1379,7 +1381,7 @@ The data member of a complete job.status or job.cancel result: one recoverable j
 
 **VSift worker job request v1** ([the schema](../../../schemas/v1/job-request.schema.json))
 
-One request of `job run --request <file>`, or one line of `job batch --requests <file>` (P11, ADR 0021). Strict: every member is required except deadline_ms, unknown members are refused, and a document is at most 64 KiB and 16 levels deep. Paths are relative to the operator's --input-root with / between names; besides this pattern the decoder also refuses . and .. names, names ending in a dot or space and Windows device names (CON, NUL, COM1, ...). Steps run in order after the target: retain at most once and followed only by close; close at most once and last; a session target needs at least one step. The request digest is SHA-256 over 'vsift.job-request.v1', a line feed and the canonical serialization of the decoded request without its operation_id.
+One request of `job run --request <file>`, or one line of `job batch --requests <file>` (P11, ADR 0021). Strict: every member is required except deadline_ms, a target's recorded_at and a retranscribe step's terms, unknown members are refused, and a document is at most 64 KiB and 16 levels deep. Paths are relative to the operator's --input-root with / between names; besides this pattern the decoder also refuses . and .. names, names ending in a dot or space and Windows device names (CON, NUL, COM1, ...). Steps run in order after the target: retain at most once and followed only by close; close at most once and last; a session target needs at least one step. The request digest is SHA-256 over 'vsift.job-request.v1', a line feed and the canonical serialization of the decoded request without its operation_id.
 
 | Member | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -1396,10 +1398,11 @@ One request of `job run --request <file>`, or one line of `job batch --requests 
 | `target.ingest.recorded_at` | string | no | When the recording started, as ingest --recorded-at takes it: RFC 3339, with an offset, Z, or no zone for a local time whose zone is unknown. Clock times need it or the file's own tags. Since 0.3.0 (ADR 0029 decision 20); a request without it keeps its digest.; at most 40 characters |
 | `target.session_id` | string | yes | pattern `^ses_[a-z0-9]{16,64}$` |
 | `steps` | array of object or object or object or object | yes | at most 8 items |
-| `steps[].retranscribe` | object | yes |  |
+| `steps[].retranscribe` | object | yes | A retranscribe step. Since the release after 0.4.1 (ADR 0040) it may carry terms, the person's terms the recogniser is prompted with, as --terms gives them: each 1 to 64 bytes with a letter or digit and no comma or control character, at most 200 bytes joined by ", "; terms are trimmed, and terms that are the same words joined without spaces count once. A list --terms would refuse is invalid_terms. Terms bind the request digest only when given, so a request without them keeps its digest; 0.4.1 and earlier releases refuse the member as malformed_request. |
 | `steps[].retranscribe.range` | object or null | yes |  |
 | `steps[].retranscribe.range.from_us` | integer | yes | at least 0 |
 | `steps[].retranscribe.range.to_us` | integer | yes | at least 1 |
+| `steps[].retranscribe.terms` | array of string | no | 1 to 32 items; each: 1 to 64 characters |
 | `steps[].candidates` | object | yes |  |
 | `steps[].candidates.range` | object or null | yes |  |
 | `steps[].candidates.range.from_us` | integer | yes | at least 0 |
@@ -1448,7 +1451,7 @@ The answer to one job request (P11, ADR 0021): the data of a job.run result and 
 | `failure.retryable` | boolean | yes |  |
 | `failure.retry_after_ms` | integer or null | yes | 1 to 86400000 |
 | `failure.step` | integer or null | yes | 0 to 8 |
-| `failure.rejection` | "request_too_large" \| "request_too_deep" \| "malformed_request" \| "unsupported_schema_version" \| "invalid_operation_id" \| "invalid_session_id" \| "invalid_path" \| "invalid_transcript_offset" \| "invalid_deadline" \| "invalid_range" \| "invalid_bundle_name" \| "too_many_steps" \| "step_order" \| "no_work" \| "path_outside_input_root" \| "duplicate_operation_id" \| "workspace_not_durable" \| "invalid_recorded_at" or null | yes |  |
+| `failure.rejection` | "request_too_large" \| "request_too_deep" \| "malformed_request" \| "unsupported_schema_version" \| "invalid_operation_id" \| "invalid_session_id" \| "invalid_path" \| "invalid_transcript_offset" \| "invalid_deadline" \| "invalid_range" \| "invalid_bundle_name" \| "too_many_steps" \| "step_order" \| "no_work" \| "path_outside_input_root" \| "duplicate_operation_id" \| "workspace_not_durable" \| "invalid_recorded_at" \| "invalid_terms" or null | yes |  |
 | `controls` | object | yes |  |
 | `controls.isolation` | "process_only" \| "strict_linux" | yes |  |
 | `controls.admission_capacity` | integer | yes | 1 to 65535 |
@@ -1506,7 +1509,7 @@ A worker host's own state in a job.run or job.batch --events jsonl stream (P11, 
 | `request_operation_id` | string or null | yes | at most 67 characters; pattern `^op_[a-z0-9]{16,64}$` |
 | `status` | "complete" \| "partial" \| "failed" \| "cancelled" \| "rejected" or null | yes |  |
 | `code` | "INTERNAL" \| "INVALID_ARGUMENT" \| "UNSUPPORTED_SCHEMA" \| "MISSING_CAPABILITY" \| "ISOLATION_UNAVAILABLE" \| "COMMAND_NOT_IMPLEMENTED" \| "INVALID_SOURCE" \| "BUSY" \| "DEADLINE_EXCEEDED" \| "RESOURCE_LIMIT" \| "CANCELLED" \| "STORAGE_IO" \| "INTEGRITY_FAILURE" \| "IDEMPOTENCY_CONFLICT" \| "DOWNLOAD_FAILED" \| "SOURCE_FETCH_FAILED" or null | yes |  |
-| `rejection` | "request_too_large" \| "request_too_deep" \| "malformed_request" \| "unsupported_schema_version" \| "invalid_operation_id" \| "invalid_session_id" \| "invalid_path" \| "invalid_transcript_offset" \| "invalid_deadline" \| "invalid_range" \| "invalid_bundle_name" \| "too_many_steps" \| "step_order" \| "no_work" \| "path_outside_input_root" \| "duplicate_operation_id" \| "workspace_not_durable" \| "invalid_recorded_at" or null | yes |  |
+| `rejection` | "request_too_large" \| "request_too_deep" \| "malformed_request" \| "unsupported_schema_version" \| "invalid_operation_id" \| "invalid_session_id" \| "invalid_path" \| "invalid_transcript_offset" \| "invalid_deadline" \| "invalid_range" \| "invalid_bundle_name" \| "too_many_steps" \| "step_order" \| "no_work" \| "path_outside_input_root" \| "duplicate_operation_id" \| "workspace_not_durable" \| "invalid_recorded_at" \| "invalid_terms" or null | yes |  |
 | `progress_dropped` | integer or null | yes | at least 0 |
 | `readiness` | object or null | yes |  |
 | `readiness.publication` | "process_crash_consistent" \| "os_crash_durable" | yes |  |
@@ -3187,6 +3190,7 @@ Identity, alignment and outcome of one immutable transcript revision. Warnings a
 | `local_asr.rejected_segments[].chunk_ordinal` | integer | yes | 1 to 1024 |
 | `local_asr.rejected_segments[].kind` | "empty_range" \| "starts_after_audio" \| "end_past_bound" \| "outside_source" | yes |  |
 | `local_asr.rejected_segments[].count` | integer | yes | at least 1 |
+| `local_asr.prompt_terms` | array of string | no | Since the release after 0.4.1 (ADR 0040): the person's terms this run's recogniser was prompted with (--terms), in the order given, trimmed, and with terms that are the same words joined without spaces counted once. Absent for a run without terms, so such a run is presented exactly as before. A segment of the run that holds a term, or reads like the list, carries prompt_flags. The prompt is a hint: it is dropped in a fallback pass and can be pushed out late in a chunk (L-303).; 1 to 32 items; each: 1 to 64 characters |
 | `supersedes` | string or null | no | The revision this one superseded (the session's newest when the run started), or null when the session had no transcript.; pattern `^trv_[a-z0-9]{16,64}$` |
 | `replaced_range` | object or null | no | The range of the superseded revision this one replaced: the requested range widened to whole segments of that revision, or the whole source. Null without a superseded revision. Segments of the superseded revision inside it are replaced by the run's own, except (since 0.2.1) those that reach into a part of it that the run could not read (a chunk with the outcome unusable that no neighbouring chunk covers) and that none of the run's own text overlaps, which are carried whole as they were. |
 | `replaced_range.from_us` | integer | yes | at least 0 |
@@ -3236,6 +3240,7 @@ One transcript segment as the brief view of transcript.get and search gives it (
 | `speaker_label.label` | string or null | yes | pattern `^S[1-9][0-9]?$` |
 | `speaker_label.display` | string | yes | 1 to 1024 characters |
 | `repetition_suspected` | constant true | no | As in the full segment (0.4.0, #678): true when the recogniser may have invented the words by looping; listen before quoting. Absent otherwise. |
+| `prompt_flags` | array of "holds_prompted_term" \| "prompt_echo" | no | As in the full segment (the release after 0.4.1, ADR 0040): the reading rules that apply to a segment of a run prompted with the person's terms; listen before quoting. Absent when none applies.; 1 to 2 items; items are unique |
 
 ### transcript-segment.schema.json
 
@@ -3312,6 +3317,7 @@ One citable, timestamped transcript segment. Each record names its own revision,
 | `speaker_label.dominant_share_basis_points` | integer or null | yes | 0 to 10000 |
 | `speaker_label.speech_share_basis_points` | integer or null | yes | 0 to 10000 |
 | `repetition_suspected` | constant true | no | Since 0.4.0 (#678, added to v1 on 2026-12-05): true on a locally recognised segment that is one of three or more consecutive segments with the same words, or that loops on its own words. On noisy audio a recogniser that loops writes words that were never said, so listen to the segment (vsift audio) before quoting it. It is not a gap and the words are not changed. Decided when the transcript is read, never stored; absent on every other segment, and never present on a supplied cue. |
+| `prompt_flags` | array of "holds_prompted_term" \| "prompt_echo" | no | Since the release after 0.4.1 (ADR 0040): on a locally recognised segment of a run prompted with the person's terms (the run's local_asr.prompt_terms), the reading rules that apply, in this order: holds_prompted_term when the segment's words hold one of the terms (words compared as search compares them, and a term matches consecutive words joined without spaces, so "watch list" holds "watchlist"), and prompt_echo when it has at least 2 words and at least 80 percent of them are words of the terms. The prompt helps the recogniser spell the terms and can also make it write a term nobody said, most of all over noise or silence, so listen to the segment (vsift audio) before quoting it. The text is not changed and nothing is hidden. Decided when the transcript is read, never stored; absent when no rule applies, so always absent on a segment of an unprompted run and on a supplied cue.; 1 to 2 items; items are unique |
 
 This schema also holds 1 conditional rule (a member that is required, or fixed, when another has a given value); read [the schema](../../../schemas/v1/transcript-segment.schema.json) for it.
 

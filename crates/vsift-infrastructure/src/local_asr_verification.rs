@@ -575,6 +575,7 @@ mod tests {
             model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(DIGEST)?),
             decoding: AsrDecodingProfile::R0V1,
             threads: NonZeroU16::new(4).ok_or("zero")?,
+            prompt_terms: None,
         };
         let media = MediaToolFingerprint::from_digest([7; 32]);
         let fingerprint = |identity: &RecognizerIdentity, authority| {

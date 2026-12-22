@@ -18,9 +18,9 @@ use vsift_domain::{
     AdmissionBudget, AdmissionWait, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
     AsrProviderBuild, ChunkCheckpoint, ChunkPlan, ChunkTime, CueText, FailureCode, Jitter, JobId,
     JobState, LanguageTag, MediaTime, OperationId, PlannedChunk, ProgressStage, ProgressUpdate,
-    ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind, SessionId, Sha256Hex,
-    SourceId, SourceSegment, SourceSegmentId, StorageGeneration, TimeRange, TranscriptRevision,
-    TranscriptRevisionId,
+    PromptTerms, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind, SessionId,
+    Sha256Hex, SourceId, SourceSegment, SourceSegmentId, StorageGeneration, TimeRange,
+    TranscriptRevision, TranscriptRevisionId,
 };
 
 use super::{
@@ -62,6 +62,7 @@ fn identity() -> Built<RecognizerIdentity> {
         model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(DIGEST)?),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::new(4).ok_or("zero")?,
+        prompt_terms: None,
     })
 }
 
@@ -89,16 +90,19 @@ fn operation(text: &str) -> Built<OperationId> {
 fn keys_are_deterministic_and_separate_what_they_should() -> TestResult {
     let session = session()?;
     let other_session = SessionId::parse("ses_fedcba9876543210")?;
-    let whole = retranscribe_request_digest(&session, None)?;
-    assert_eq!(whole, retranscribe_request_digest(&session, None)?);
+    let whole = retranscribe_request_digest(&session, None, None)?;
+    assert_eq!(whole, retranscribe_request_digest(&session, None, None)?);
     assert_ne!(
         whole,
-        retranscribe_request_digest(&session, Some(range(0, SECOND)?))?
+        retranscribe_request_digest(&session, Some(range(0, SECOND)?), None)?
     );
-    assert_ne!(whole, retranscribe_request_digest(&other_session, None)?);
     assert_ne!(
-        retranscribe_request_digest(&session, Some(range(0, SECOND)?))?,
-        retranscribe_request_digest(&session, Some(range(0, 2 * SECOND)?))?
+        whole,
+        retranscribe_request_digest(&other_session, None, None)?
+    );
+    assert_ne!(
+        retranscribe_request_digest(&session, Some(range(0, SECOND)?), None)?,
+        retranscribe_request_digest(&session, Some(range(0, 2 * SECOND)?), None)?
     );
 
     let source = source_id()?;
@@ -157,6 +161,81 @@ fn keys_are_deterministic_and_separate_what_they_should() -> TestResult {
     assert_ne!(first, commit_operation_id(&job, 0, 2)?);
     assert_ne!(first, commit_operation_id(&job, 1, 1)?);
     assert_eq!(first.as_str().len(), "op_".len() + 32);
+    Ok(())
+}
+
+/// ADR 0040 section 4: the person's terms add one line to the request digest
+/// and to the recognition and seed keys, and only when given. A request without
+/// terms keeps the digest it had before terms existed (pinned here); the same
+/// terms give the same keys, and other terms, or none, give other keys.
+#[test]
+fn terms_bind_the_keys_only_when_given() -> TestResult {
+    let session = session()?;
+    let terms = PromptTerms::parse_list("Lexeme Forms, SQL")?;
+    let other_terms = PromptTerms::parse_list("Lexeme Forms")?;
+    let plain = retranscribe_request_digest(&session, None, None)?;
+    assert_eq!(
+        plain.as_str(),
+        "59baa6f19d4e24c8ea8cd1b14ab65ffedff3bbb8835f9d1026c44efaabc6c292"
+    );
+    let prompted = retranscribe_request_digest(&session, None, Some(&terms))?;
+    assert_eq!(
+        prompted.as_str(),
+        "fd9c9cdfb1c8c71c5ee6f23770655197761803cac52d892b99df18a98133daf2"
+    );
+    assert_ne!(
+        retranscribe_request_digest(&session, None, Some(&other_terms))?,
+        prompted
+    );
+
+    let source = source_id()?;
+    let plain_recognizer = identity()?;
+    let prompted_recognizer = RecognizerIdentity {
+        prompt_terms: Some(terms.clone()),
+        ..identity()?
+    };
+    let other_recognizer = RecognizerIdentity {
+        prompt_terms: Some(other_terms),
+        ..identity()?
+    };
+    let scope = |recognizer| -> Built<RecognitionScope<'_>> {
+        Ok(RecognitionScope {
+            session_id: &session,
+            source_id: &source,
+            audio_stream: 1,
+            replaced_range: range(0, 70 * SECOND)?,
+            plan: ChunkPlan::R0,
+            recognizer,
+            verification: None,
+        })
+    };
+    let plain_scope = scope(&plain_recognizer)?;
+    let prompted_scope = scope(&prompted_recognizer)?;
+    let other_scope = scope(&other_recognizer)?;
+    let same_terms = RecognizerIdentity {
+        prompt_terms: Some(terms),
+        ..identity()?
+    };
+    assert_eq!(
+        recognition_key(&scope(&same_terms)?)?,
+        recognition_key(&prompted_scope)?
+    );
+    assert_ne!(
+        recognition_key(&prompted_scope)?,
+        recognition_key(&plain_scope)?
+    );
+    assert_ne!(
+        recognition_key(&prompted_scope)?,
+        recognition_key(&other_scope)?
+    );
+    assert_ne!(
+        crate::seed_key(&prompted_scope)?,
+        crate::seed_key(&plain_scope)?
+    );
+    assert_ne!(
+        crate::seed_key(&prompted_scope)?,
+        crate::seed_key(&other_scope)?
+    );
     Ok(())
 }
 
@@ -1076,12 +1155,13 @@ impl Harness {
             spec: JobSpec {
                 job_id: job_id(&session, &operation_key)?,
                 session_id: session.clone(),
-                request_digest: retranscribe_request_digest(&session, requested)?,
+                request_digest: retranscribe_request_digest(&session, requested, None)?,
                 operation_key,
                 recognition_key: key,
                 request: JobRequest::Retranscribe {
                     range: requested,
                     share: vsift_domain::RecognitionShare::Whole,
+                    terms: None,
                 },
                 planned_chunks: None,
             },

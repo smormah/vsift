@@ -74,11 +74,12 @@ fn sealed(
     commit: &JobCommit,
     landed: bool,
 ) -> TestResult {
-    let mut spec = prepare_spec(&session()?, JobMode::Quick, range, None)?;
+    let mut spec = prepare_spec(&session()?, JobMode::Quick, range, None, None)?;
     spec.job_id = job.clone();
     spec.request = JobRequest::Retranscribe {
         range,
         share: RecognitionShare::Whole,
+        terms: None,
     };
     let (mut owner, created) = store.open_or_create(&spec, NOW)?;
     assert!(created);
@@ -238,7 +239,7 @@ impl PrepareStreams for Scripted {
 
 /// A queued `prepare` job in the store, as `job start` leaves it.
 fn queued(store: &MemoryStore, mode: JobMode) -> Built<JobId> {
-    let spec = prepare_spec(&session()?, mode, None, None)?;
+    let spec = prepare_spec(&session()?, mode, None, None, None)?;
     let (owner, created) = store.open_or_create(&spec, NOW)?;
     assert!(created);
     drop(owner);
@@ -257,16 +258,16 @@ fn state(store: &MemoryStore, job: &JobId) -> Built<JobState> {
 fn a_prepare_job_derives_from_its_session_mode_and_base() -> TestResult {
     let session = session()?;
     let base = vsift_domain::TranscriptRevisionId::parse("trv_0123456789abcdef0123456789abcdef")?;
-    let watched = prepare_spec(&session, JobMode::Watched, None, None)?;
+    let watched = prepare_spec(&session, JobMode::Watched, None, None, None)?;
     assert_eq!(
         watched,
-        prepare_spec(&session, JobMode::Watched, None, None)?
+        prepare_spec(&session, JobMode::Watched, None, None, None)?
     );
     assert_eq!(watched.request.kind(), vsift_domain::JobKind::Prepare);
     assert_eq!(watched.request.mode(), Some(JobMode::Watched));
     assert_eq!(watched.planned_chunks, None);
-    let quick = prepare_spec(&session, JobMode::Quick, None, None)?;
-    let later = prepare_spec(&session, JobMode::Watched, None, Some(&base))?;
+    let quick = prepare_spec(&session, JobMode::Quick, None, None, None)?;
+    let later = prepare_spec(&session, JobMode::Watched, None, Some(&base), None)?;
     assert_ne!(watched.job_id, quick.job_id);
     assert_ne!(watched.request_digest, quick.request_digest);
     assert_ne!(watched.job_id, later.job_id);
@@ -275,7 +276,7 @@ fn a_prepare_job_derives_from_its_session_mode_and_base() -> TestResult {
     // Never the digest of a retranscription of the same session.
     assert_ne!(
         watched.request_digest,
-        retranscribe_request_digest(&session, None)?
+        retranscribe_request_digest(&session, None, None)?
     );
     Ok(())
 }
@@ -402,11 +403,11 @@ async fn a_prepare_job_another_process_runs_is_busy() -> TestResult {
 async fn a_first_window_runs_first_and_the_whole_transcript_is_recorded() -> TestResult {
     let store = MemoryStore::default();
     let window = window()?;
-    let spec = prepare_spec(&session()?, JobMode::Watched, Some(window), None)?;
+    let spec = prepare_spec(&session()?, JobMode::Watched, Some(window), None, None)?;
     assert_eq!(spec.request.first(), Some(window));
     assert_ne!(
         spec.job_id,
-        prepare_spec(&session()?, JobMode::Watched, None, None)?.job_id
+        prepare_spec(&session()?, JobMode::Watched, None, None, None)?.job_id
     );
     drop(store.open_or_create(&spec, NOW)?);
     let streams = Scripted::ending(Ok(commit()?));
@@ -557,7 +558,7 @@ async fn a_resume_without_proof_of_a_sealed_transcript_runs_it_again() -> TestRe
 async fn a_resume_adopts_a_sealed_first_window_and_without_a_record_runs_it_again() -> TestResult {
     for named in [true, false] {
         let store = MemoryStore::default();
-        let spec = prepare_spec(&session()?, JobMode::Watched, Some(window()?), None)?;
+        let spec = prepare_spec(&session()?, JobMode::Watched, Some(window()?), None, None)?;
         drop(store.open_or_create(&spec, NOW)?);
         let interrupted = Scripted::ending(Err(StreamStop::Interrupted {
             job: Some(stream_job()?),

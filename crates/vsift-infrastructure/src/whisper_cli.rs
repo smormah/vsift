@@ -28,6 +28,14 @@
 //! and a beam size of one or less selects greedy decoding. v1.9.5 adds exit status 3 (model file missing) and 11 (an input or
 //! output file failed), which the adapter reads like any other non-zero exit.
 //! Translation (`-tr`) is never requested: evidence stays in the spoken language.
+//!
+//! `--prompt`, passed only when the person gave terms (ADR 0040), was checked
+//! in the v1.9.5 source on 2026-12-16: `examples/cli/cli.cpp` takes the next
+//! argument as its value whatever it starts with (`ARGV_NEXT`), and
+//! `src/whisper.cpp` keeps at most 223 prompt tokens. The prompt conditions a
+//! chunk's first pass; it is replaced by the chunk's own decoded text in later
+//! passes, and dropped at a fallback temperature of 0.5 or more, so it is a
+//! hint rather than a constraint (L-303).
 
 use std::{
     error::Error,
@@ -47,8 +55,8 @@ use vsift_application::{
 };
 use vsift_domain::{
     AsrDecodingProfile, AsrModel, AsrProvider, AsrProviderBuild, ChunkTime, CueText, LanguageTag,
-    PlannedChunk, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind,
-    ReviewedAsrModel, SPEECH_SAMPLE_RATE, Sha256Hex, TranscriptRejection,
+    PlannedChunk, PromptTerms, ProviderChunkOutput, ProviderSegment, ProviderToken,
+    ProviderTokenKind, ReviewedAsrModel, SPEECH_SAMPLE_RATE, Sha256Hex, TranscriptRejection,
 };
 
 use crate::{
@@ -363,6 +371,7 @@ pub struct WhisperCli {
     host_isolation: HostIsolation,
     output_limits: WhisperOutputLimits,
     chunk_deadline: Duration,
+    prompt_terms: Option<PromptTerms>,
 }
 
 impl WhisperCli {
@@ -396,6 +405,7 @@ impl WhisperCli {
             host_isolation,
             output_limits: WhisperOutputLimits::R0,
             chunk_deadline,
+            prompt_terms: None,
         })
     }
 
@@ -416,6 +426,25 @@ impl WhisperCli {
         self
     }
 
+    /// The same recognizer prompted with the person's terms (ADR 0040), or
+    /// without a prompt when `terms` is `None`, as [`WhisperCli::new`] is.
+    ///
+    /// Every decoding of every chunk is given the same prompt: the terms
+    /// joined by [`vsift_domain::PROMPT_SEPARATOR`], at most
+    /// [`vsift_domain::MAX_PROMPT_BYTES`] bytes, so it always fits the 223
+    /// tokens whisper.cpp keeps for a prompt.
+    #[must_use]
+    pub fn with_prompt_terms(mut self, terms: Option<PromptTerms>) -> Self {
+        self.prompt_terms = terms;
+        self
+    }
+
+    /// The terms every decoding is prompted with, if any.
+    #[must_use]
+    pub const fn prompt_terms(&self) -> Option<&PromptTerms> {
+        self.prompt_terms.as_ref()
+    }
+
     /// The closed argument list for one decoding of a chunk (decoding profile
     /// `r0-v2`, [`AsrDecodingProfile::CURRENT`]).
     ///
@@ -427,6 +456,13 @@ impl WhisperCli {
     /// 5 and best-of 5; `-sns` suppresses non-speech tokens; `-ng` keeps
     /// recognition on the CPU so results do not depend on a GPU driver.
     ///
+    /// With the person's terms ([`WhisperCli::with_prompt_terms`]) the list
+    /// ends with `--prompt` and the prompt as one argument, on both decodings
+    /// (ADR 0040). The command line reads the argument after `--prompt` as its
+    /// value whatever it starts with, so a term that starts with `-` is not
+    /// taken for a flag (`examples/cli/cli.cpp` of v1.9.5, `ARGV_NEXT`).
+    /// `--carry-initial-prompt` is never passed: the prompt conditions a
+    /// chunk's first pass and is then replaced by the chunk's own text.
     ///
     /// The second decoding, [`WhisperDecoding::AfterALoop`], adds
     /// [`SECOND_DECODING_ARGUMENTS`]; the enum says when it runs.
@@ -450,6 +486,10 @@ impl WhisperCli {
         arguments.push(self.threads.get().to_string().into());
         for flag in ["-p", "1", "-bs", "5", "-bo", "5", "-sns", "-ng"] {
             arguments.push(flag.into());
+        }
+        if let Some(terms) = &self.prompt_terms {
+            arguments.push(WHISPER_PROMPT_FLAG.into());
+            arguments.push(terms.prompt().into());
         }
         if decoding == WhisperDecoding::AfterALoop {
             for flag in SECOND_DECODING_ARGUMENTS {
@@ -607,6 +647,7 @@ impl WhisperCli {
             ),
             decoding: AsrDecodingProfile::CURRENT,
             threads: self.threads,
+            prompt_terms: self.prompt_terms.clone(),
         })
     }
 }
@@ -706,6 +747,10 @@ pub enum WhisperDecoding {
 /// each chunk is its own process, so the same chunk gives the same answer on
 /// the same system (every candidate gave the same answer twice in that run).
 pub const SECOND_DECODING_ARGUMENTS: [&str; 4] = ["-et", "2.80", "-bs", "1"];
+
+/// The flag that gives whisper.cpp the person's terms as its initial prompt
+/// (ADR 0040); the prompt follows it as one argument.
+pub const WHISPER_PROMPT_FLAG: &str = "--prompt";
 
 /// The [`SpeechRecognizer`] port over one whisper.cpp CLI and work directory.
 #[derive(Clone, Debug)]

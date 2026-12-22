@@ -41,7 +41,7 @@ use vsift_application::{
 };
 use vsift_domain::{
     AdmissionWait, AsrModelProfile, CheckpointOutcome, ChunkPlan, JobId, MediaSelection, MediaTime,
-    OperationId, PlannedChunk, ProviderChunkOutput, RecognitionKey, ReviewedAsrModel,
+    OperationId, PlannedChunk, PromptTerms, ProviderChunkOutput, RecognitionKey, ReviewedAsrModel,
     RuntimeDependency, SessionId, SessionPhase, TimeRange, TranscriptRevision, plan_chunks,
 };
 use vsift_infrastructure::{
@@ -99,6 +99,12 @@ pub struct RetranscribeRequest {
     /// 0033, D5): the run keeps its own in it and takes those of a chunk with
     /// the same window instead of recognising it again. `None` shares nothing.
     pub seed: Option<RecognitionSeed>,
+    /// The person's terms every decoding is prompted with (`--terms`, ADR
+    /// 0040); `None` for none. They bind the request digest and the job, so
+    /// the same operation id with other terms is
+    /// [`EngineError::IdempotencyConflict`]. Only whisper.cpp takes them: a
+    /// host's recognizer is refused ([`EngineError::TermsNeedWhisper`]).
+    pub terms: Option<PromptTerms>,
 }
 
 /// Most chunk answers a [`RecognitionSeed`] keeps: a first window of at most
@@ -414,8 +420,9 @@ impl Engine {
             })
             .transpose()?;
         let cancellation = request.cancellation.0.clone();
-        let digest = retranscribe_request_digest(&request.session, requested)
-            .map_err(|_| EngineError::JobInvariant)?;
+        let digest =
+            retranscribe_request_digest(&request.session, requested, request.terms.as_ref())
+                .map_err(|_| EngineError::JobInvariant)?;
 
         // 1. A retry with an operation id is answered first. A committed one
         // is replayed from its commit before any tool is resolved, checked or
@@ -442,6 +449,12 @@ impl Engine {
         let tools = self.local_asr_media_tools()?;
         let allotment = self.recognizer_allotment(request.share);
         let recognizer = self.select_recognizer(allotment.threads())?;
+        // Only whisper.cpp is prompted with the person's terms (ADR 0040
+        // section 3): a host's recognizer has no prompt, and running it as if
+        // it had one would record terms that never reached it.
+        if request.terms.is_some() && matches!(recognizer, SelectedRecognizer::Host(_)) {
+            return Err(EngineError::TermsNeedWhisper);
+        }
         let identity = match &recognizer {
             SelectedRecognizer::Whisper(cli) => cli.recognizer_identity().await,
             SelectedRecognizer::Host(host) => host.recognizer.identity_boxed().await,
@@ -493,6 +506,19 @@ impl Engine {
         let verification = self
             .ensure_local_asr_verified(&tools, &recognizer, &identity, &cancellation)
             .await?;
+        // The fixture check above runs without the terms: it proves the engine
+        // and model, not a person's words, so its fingerprint holds no terms
+        // (ADR 0040 section 4). Everything after it recognises prompted.
+        let (recognizer, identity) = match recognizer {
+            SelectedRecognizer::Whisper(cli) => (
+                SelectedRecognizer::Whisper(cli.with_prompt_terms(request.terms.clone())),
+                RecognizerIdentity {
+                    prompt_terms: request.terms.clone(),
+                    ..identity
+                },
+            ),
+            host @ SelectedRecognizer::Host(_) => (host, identity),
+        };
 
         // 5. Hold the session's committed source and a private work directory.
         // The copy is hashed once here, compared by identity before each
@@ -560,6 +586,7 @@ impl Engine {
             request: JobRequest::Retranscribe {
                 range: requested,
                 share: request.share,
+                terms: request.terms.clone(),
             },
             planned_chunks,
         };

@@ -28,8 +28,8 @@ use std::{
 use sha2::{Digest as _, Sha256};
 use vsift_application::{
     ClaimedOutputs, FinalisedOutputs, IdentifierSource, Repetition, ScreenChangeEntry,
-    ScreenChangeSummary, SessionFrame, SnapshotState, TranscriptEntry, WatchDocuments, WatchFile,
-    WatchOutputError, WatchOutputKind, WatchOutputs, WatchProvenance, WatchSnapshot,
+    ScreenChangeSummary, SessionFrame, SnapshotState, TermsPrompt, TranscriptEntry, WatchDocuments,
+    WatchFile, WatchOutputError, WatchOutputKind, WatchOutputs, WatchProvenance, WatchSnapshot,
 };
 use vsift_domain::{
     CandidateReason, WatchOutputNames, one_line_text, readable_time, subrip_cue_text, subrip_time,
@@ -933,6 +933,13 @@ fn transcript_text(
     );
     let _ = writeln!(text, "Video SHA-256    {}", provenance.video_sha256);
     let _ = writeln!(text, "{revision_line}");
+    if provenance.prompt_term_count > 0 {
+        let _ = writeln!(
+            text,
+            "Terms prompt     {} of your terms were given to the speech tool as a hint; a line that may come from them is marked",
+            provenance.prompt_term_count
+        );
+    }
     text.push('\n');
     for entry in entries {
         match entry {
@@ -940,14 +947,16 @@ fn transcript_text(
                 start,
                 text: line,
                 repetition,
+                terms_prompt,
                 ..
             } => {
                 let _ = writeln!(
                     text,
-                    "[{}] {}{}",
+                    "[{}] {}{}{}",
                     readable_time(*start),
                     one_line_text(line),
-                    repetition_mark(*repetition)
+                    repetition_mark(*repetition),
+                    terms_prompt_mark(*terms_prompt)
                 );
             }
             TranscriptEntry::Gap { start, end, reason } => {
@@ -973,6 +982,18 @@ const fn repetition_mark(repetition: Repetition) -> &'static str {
         Repetition::NotSuspected => "",
         Repetition::Suspected => {
             "   (repeated again and again: the speech tool may have invented this; listen before quoting it)"
+        }
+    }
+}
+
+/// What `<stem>.txt` adds to a line that may come from the person's terms
+/// prompt (ADR 0040 section 7): like a loop, a term the prompt made the speech
+/// tool write is not heard in a subtitle, so only the transcript marks it.
+const fn terms_prompt_mark(terms_prompt: TermsPrompt) -> &'static str {
+    match terms_prompt {
+        TermsPrompt::NotMarked => "",
+        TermsPrompt::MayComeFromTerms => {
+            "   (may come from your terms prompt: it holds one of your terms or reads like the list; listen before quoting it)"
         }
     }
 }

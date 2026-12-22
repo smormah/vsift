@@ -120,6 +120,7 @@ fn identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         model: AsrModel::new(AsrModelProfile::Base, digest),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
+        prompt_terms: None,
     })
 }
 
@@ -272,6 +273,7 @@ fn published_as_it_goes(session: &SessionId) -> RetranscribeRequest {
         },
         share: vsift::RecognitionShare::Whole,
         seed: None,
+        terms: None,
     }
 }
 
@@ -440,6 +442,7 @@ async fn a_watched_job_reports_its_progress_while_it_publishes() -> TestResult {
         session: session_id.clone(),
         mode: Some(JobMode::Watched),
         first: None,
+        terms: None,
     };
     let plan = runner.job_start(&request)?;
     assert_eq!(plan.start(), JobStartState::Created);
@@ -591,6 +594,10 @@ fn wait_off_the_runtime(wait: impl FnOnce()) {
 /// is still not indexed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires FFmpeg and FFprobe on PATH"]
+#[allow(
+    clippy::too_many_lines,
+    reason = "One scenario: the read before, during and after the first publication reads best in one place"
+)]
 async fn an_early_read_names_the_job_until_the_transcript_publishes() -> TestResult {
     let root = OwnedRoot::new()?;
     let recogniser = HeldRecogniser::default();
@@ -601,6 +608,7 @@ async fn an_early_read_names_the_job_until_the_transcript_publishes() -> TestRes
         session: session_id.clone(),
         mode: Some(JobMode::Watched),
         first: None,
+        terms: None,
     })?;
     let job = plan.job_id().clone();
     let hold = ReportHold::default();
@@ -717,6 +725,7 @@ async fn session_close_stops_a_running_prepare_job() -> TestResult {
         session: session_id.clone(),
         mode: Some(JobMode::Watched),
         first: None,
+        terms: None,
     })?;
     let job = plan.job_id().clone();
     let running = {
@@ -796,6 +805,7 @@ async fn a_job_stopped_while_it_indexes_resumes_without_transcribing_again() -> 
         session: session_id.clone(),
         mode: Some(JobMode::Watched),
         first: None,
+        terms: None,
     })?;
     let job = plan.job_id().clone();
     let hold = ReportHold::at(ProgressStage::AnalysingVideo);
@@ -867,6 +877,7 @@ async fn a_first_window_is_transcribed_first_and_heard_once() -> TestResult {
             from_micros: 60_000_000,
             to_micros: 70_000_000,
         }),
+        terms: None,
     })?;
     let job = plan.job_id().clone();
     let running = {
@@ -937,6 +948,7 @@ async fn a_source_without_video_skips_the_visual_stream() -> TestResult {
         session: session_id,
         mode: Some(JobMode::Quick),
         first: None,
+        terms: None,
     })?;
     let report = runner.job_resume(resumed(plan.job_id())).await?;
     assert_eq!(report.status().state(), JobState::Succeeded);
@@ -975,6 +987,7 @@ async fn a_queued_job_gives_way_to_a_frame_at_its_next_chunk() -> TestResult {
         session: session_id.clone(),
         mode: Some(JobMode::Queued),
         first: None,
+        terms: None,
     })?;
     assert_eq!(plan.mode(), JobMode::Queued);
     let job = plan.job_id().clone();
@@ -1061,6 +1074,7 @@ async fn interrupted_queued_job(
         session: session_id.clone(),
         mode: Some(JobMode::Queued),
         first: None,
+        terms: None,
     })?;
     let job = plan.job_id().clone();
     let stop = Cancellation::new();

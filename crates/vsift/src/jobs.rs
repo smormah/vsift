@@ -560,26 +560,29 @@ impl Engine {
                 job: request.job,
             });
         }
-        if let JobRequest::Prepare { mode, .. } = record.request {
+        if let JobRequest::Prepare { mode, terms, .. } = &record.request {
             // Boxed: the prepare path nests a whole retranscription, and an
             // unboxed future that size overflows a host's main-thread stack.
             return Box::pin(self.resume_prepare(
                 store,
                 session,
                 request.job.clone(),
-                mode,
+                *mode,
+                terms.clone(),
                 request,
             ))
             .await;
         }
         drop(store);
         let job = request.job.clone();
-        let outcome = self
-            .retranscribe_resuming(
-                resumed_retranscription(session, &record, request),
-                Some(&job),
-            )
-            .await?;
+        // Boxed for the same reason: the retranscription's state, with the
+        // request's prompt terms (ADR 0040), is most of this future, which
+        // every host awaits inside its own (clippy's `large_futures`).
+        let outcome = Box::pin(self.retranscribe_resuming(
+            resumed_retranscription(session, &record, request),
+            Some(&job),
+        ))
+        .await?;
         let status = self.job_status(outcome.job().job_id())?;
         Ok(JobResumeReport { outcome, status })
     }
@@ -945,6 +948,7 @@ fn resumed_retranscription(
         publication: request.publication,
         share: record.request.share().unwrap_or_default(),
         seed: None,
+        terms: record.request.terms().cloned(),
     }
 }
 
@@ -973,7 +977,11 @@ mod tests {
                 request_digest: RequestDigest::new(Sha256Hex::parse(DIGEST)?),
                 operation_key,
                 recognition_key: key,
-                request: JobRequest::Retranscribe { range: None, share },
+                request: JobRequest::Retranscribe {
+                    range: None,
+                    share,
+                    terms: None,
+                },
                 planned_chunks: None,
             },
             1_000,

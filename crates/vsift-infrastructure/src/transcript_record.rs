@@ -18,6 +18,10 @@
 //! carries, and each carried segment stores the revision and segment it came
 //! from and its original origin. Both are omitted when empty, so a revision
 //! that carries nothing is written exactly as increment 3a wrote it.
+//!
+//! A version-2 run prompted with the person's terms (ADR 0040) stores them as
+//! `prompt_terms`, in the order given; a run without terms omits the field, so
+//! its record is unchanged.
 
 use std::num::{NonZeroU16, NonZeroU32};
 
@@ -27,7 +31,7 @@ use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
     AsrProviderBuild, AsrRun, AsrRunParts, CarriedFrom, ChunkPlan, ChunkTime, Confidence,
     ConfidenceOrigin, CueSource, CueText, CueTiming, InheritedRevision, LanguageTag,
-    LanguageTagError, MediaTime, PlannedChunk, ProviderEndTrim, SegmentOrigin,
+    LanguageTagError, MediaTime, PlannedChunk, PromptTerms, ProviderEndTrim, SegmentOrigin,
     SegmentRejectionCount, SegmentRejectionKind, Sha256Hex, SidecarIdentity, SourceId,
     SourceSegment, SourceSegmentId, SourceSegmentState, SpeakerLabel, TimeRange, TranscriptFormat,
     TranscriptOffset, TranscriptProvenance, TranscriptRevision, TranscriptRevisionId,
@@ -560,6 +564,10 @@ struct StoredAsrRun {
     threads: u16,
     audio_stream: u32,
     chunks: Vec<StoredChunk>,
+    /// The person's terms the run was prompted with (ADR 0040); omitted when
+    /// there were none, so a run without terms is written as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prompt_terms: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -841,10 +849,24 @@ impl StoredAsrRun {
                     }
                 })
                 .collect(),
+            prompt_terms: run.prompt_terms().map(|terms| terms.terms().to_vec()),
         }
     }
 
     fn into_domain(self, source_segment: &SourceSegmentId) -> Option<AsrRun> {
+        // Stored terms are held to the rules they were accepted under: a list
+        // that would be refused, trimmed or merged today is not one a run
+        // wrote, so the record is refused.
+        let prompt_terms = match self.prompt_terms {
+            Some(stored) => {
+                let terms = PromptTerms::from_terms(stored.iter().map(String::as_str)).ok()?;
+                if terms.terms() != stored.as_slice() {
+                    return None;
+                }
+                Some(terms)
+            }
+            None => None,
+        };
         let mut chunks = Vec::with_capacity(self.chunks.len());
         for chunk in self.chunks {
             let audio = match chunk.audio {
@@ -898,6 +920,7 @@ impl StoredAsrRun {
             chunks,
         })
         .ok()
+        .map(|run| run.with_prompt_terms(prompt_terms))
     }
 }
 

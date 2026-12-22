@@ -219,6 +219,7 @@ fn identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         model: AsrModel::new(AsrModelProfile::Base, digest),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
+        prompt_terms: None,
     })
 }
 
@@ -351,12 +352,13 @@ fn resolve(
         spec: JobSpec {
             session_id: session.clone(),
             job_id: job_id(session, &operation_key)?,
-            request_digest: retranscribe_request_digest(session, requested)?,
+            request_digest: retranscribe_request_digest(session, requested, None)?,
             operation_key,
             recognition_key: key,
             request: JobRequest::Retranscribe {
                 range: requested,
                 share: vsift_domain::RecognitionShare::Whole,
+                terms: None,
             },
             planned_chunks: Some(u32::try_from(planned.len())?),
         },
@@ -579,6 +581,49 @@ fn job_grammar_is_validated_before_any_io() -> TestResult {
         assert_eq!(value["status"], "failed");
     }
     // Nothing was created by a rejected command.
+    assert!(!root.sessions().exists());
+    Ok(())
+}
+
+/// `--terms` (ADR 0040) is checked before anything is read: a list past a
+/// bound or with a bad term is this command's `INVALID_ARGUMENT`, whose
+/// remediation names the rule and never a term, and nothing is created.
+#[test]
+fn a_refused_list_of_terms_names_no_term() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let many: Vec<String> = (0..33).map(|index| format!("Zorblat{index}")).collect();
+    let many = many.join(", ");
+    let long = format!("Zorblat{}", "q".repeat(64));
+    for (list, reason) in [
+        (many.as_str(), "too_many_terms"),
+        (long.as_str(), "term_too_long"),
+        ("Zorblat, ---", "term_without_letter_or_digit"),
+        (" , ", "no_terms"),
+    ] {
+        for (command, arguments) in [
+            (
+                "transcript.retranscribe",
+                vec![
+                    "transcript",
+                    "retranscribe",
+                    SESSION,
+                    "--terms",
+                    list,
+                    "--json",
+                ],
+            ),
+            (
+                "job.start",
+                vec!["job", "start", SESSION, "--terms", list, "--json"],
+            ),
+        ] {
+            let output = vsift(&root, &arguments)?;
+            let value = assert_failure(&output, command, "INVALID_ARGUMENT", 2)?;
+            let text = value.to_string();
+            assert!(!text.contains("Zorblat"), "a term leaked: {text}");
+            assert!(text.contains(reason), "{reason}: {text}");
+        }
+    }
     assert!(!root.sessions().exists());
     Ok(())
 }
@@ -1345,7 +1390,7 @@ fn started_prepare(
     session: &SessionId,
 ) -> Built<(vsift_infrastructure::FilesystemJobOwner, JobId)> {
     let spec =
-        vsift_application::prepare_spec(session, vsift_domain::JobMode::Watched, None, None)?;
+        vsift_application::prepare_spec(session, vsift_domain::JobMode::Watched, None, None, None)?;
     let job = spec.job_id.clone();
     let (mut owner, created) = store(root)?.open_or_create(&spec, now()?)?;
     assert!(created);
@@ -1432,6 +1477,7 @@ fn a_dead_head_of_the_queue_does_not_hold_up_a_live_job() -> TestResult {
         &session,
         vsift_domain::JobMode::Queued,
         Some(range(0, 30 * SECOND)?),
+        None,
         None,
     )?;
     drop(store.open_or_create(&dead, now()?)?);
@@ -1652,6 +1698,7 @@ fn a_captured_queued_job_start_answers_while_its_runner_waits() -> TestResult {
         &session,
         vsift_domain::JobMode::Queued,
         Some(range(0, 30 * SECOND)?),
+        None,
         None,
     )?;
     let (owner, created) = store.open_or_create(&ahead, now()?)?;

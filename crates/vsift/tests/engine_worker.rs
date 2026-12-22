@@ -482,6 +482,7 @@ fn base_identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         model: AsrModel::new(AsrModelProfile::Base, digest),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
+        prompt_terms: None,
     })
 }
 
@@ -776,6 +777,7 @@ async fn a_retranscribe_step_with_an_unusable_chunk_is_partial_with_the_direct_c
             publication: vsift::RetranscribePublication::AtTheSeal,
             share: vsift::RecognitionShare::Whole,
             seed: None,
+            terms: None,
         })
         .await?;
     let direct = stated(direct.revision())?;
