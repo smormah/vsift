@@ -96,22 +96,20 @@ jobs:
           archive.unlink()
           PY
 
-      - name: Run the FFmpeg-backed recipe tests with the pinned build
-        env:
-          VSIFT_P07_FFMPEG: ${{ runner.temp }}/p07-ffmpeg/bin/ffmpeg
-          VSIFT_P07_FFPROBE: ${{ runner.temp }}/p07-ffmpeg/bin/ffprobe
-        run: python -m unittest discover -s tools -p test_p07_speech.py -v
+      # An old build, which encodes the noisy-speech set and nothing else; the pinned P06
+      # build decodes and verifies it. The pin and the reasons are in
+      # tools/generate_p07_noisy_speech.py (`ENCODER_FFMPEG`).
+      - name: Download the FFmpeg build that encodes the noisy-speech set
+        run: python tools/generate_p07_noisy_speech.py fetch-ffmpeg --dest "$RUNNER_TEMP/p07-noisy-ffmpeg"
 
-      # Skipped for `corpus` only because of #727: under the FFmpeg 9.1 pin, one AAC
-      # encode in these tests does not finish within its 120 s limit. The corpus set does
-      # not use the noisy-speech recipe; the two noisy-speech sets still run these tests
-      # and still fail. Remove the condition once #727 is resolved.
-      - name: Run the FFmpeg-backed noisy-speech tests with the pinned build
-        if: inputs.fixture_set != 'corpus'
+      - name: Run the FFmpeg-backed recipe tests with the pinned builds
         env:
+          VSIFT_P07_NOISY_FFMPEG: ${{ runner.temp }}/p07-noisy-ffmpeg/bin/ffmpeg
           VSIFT_P07_FFMPEG: ${{ runner.temp }}/p07-ffmpeg/bin/ffmpeg
           VSIFT_P07_FFPROBE: ${{ runner.temp }}/p07-ffmpeg/bin/ffprobe
-        run: python -m unittest discover -s tools -p test_p07_noisy_speech.py -v
+        run: |
+          python -m unittest discover -s tools -p test_p07_speech.py -v
+          python -m unittest discover -s tools -p test_p07_noisy_speech.py -v
 
       - name: Fetch the pinned Kokoro revision, voices and spaCy English pipeline
         if: inputs.fixture_set != 'noisy-speech-check'
@@ -193,7 +191,7 @@ jobs:
         run: >-
           python tools/generate_p07_noisy_speech.py assemble
           --output-dir "$RUNNER_TEMP/p07-noisy-speech"
-          --ffmpeg "$RUNNER_TEMP/p07-ffmpeg/bin/ffmpeg"
+          --ffmpeg "$RUNNER_TEMP/p07-noisy-ffmpeg/bin/ffmpeg"
 
       - name: Verify the noisy-speech clips independently
         if: inputs.fixture_set == 'noisy-speech'
@@ -239,7 +237,7 @@ jobs:
           python tools/generate_p07_noisy_speech.py rebuild
           --utterances-dir "$RUNNER_TEMP/p07-noisy-utterances"
           --output-dir "$RUNNER_TEMP/p07-noisy-rebuild"
-          --ffmpeg "$RUNNER_TEMP/p07-ffmpeg/bin/ffmpeg"
+          --ffmpeg "$RUNNER_TEMP/p07-noisy-ffmpeg/bin/ffmpeg"
 
       - name: Upload the resolved generation environment
         if: inputs.fixture_set != 'noisy-speech-check'
@@ -278,5 +276,5 @@ jobs:
           TRANSFORMERS_OFFLINE: "1"
         run: |
           "$RUNNER_TEMP/p07-venv/bin/python" tools/generate_p07_noisy_speech.py synthesize             --assets "$RUNNER_TEMP/p07-assets"             --output-dir "$RUNNER_TEMP/p07-noisy-speech-repeat"             --pip-report "$RUNNER_TEMP/p07-environment/pip-report-torch.json"             --pip-report "$RUNNER_TEMP/p07-environment/pip-report-requirements.json"
-          python tools/generate_p07_noisy_speech.py assemble             --output-dir "$RUNNER_TEMP/p07-noisy-speech-repeat"             --ffmpeg "$RUNNER_TEMP/p07-ffmpeg/bin/ffmpeg"
+          python tools/generate_p07_noisy_speech.py assemble             --output-dir "$RUNNER_TEMP/p07-noisy-speech-repeat"             --ffmpeg "$RUNNER_TEMP/p07-noisy-ffmpeg/bin/ffmpeg"
           python tools/verify_p07_noisy_speech.py             --ffmpeg "$RUNNER_TEMP/p07-ffmpeg/bin/ffmpeg"             --ffprobe "$RUNNER_TEMP/p07-ffmpeg/bin/ffprobe"             --generated-dir "$RUNNER_TEMP/p07-noisy-speech-repeat"             --provenance "$RUNNER_TEMP/p07-noisy-speech/noisy-speech-provenance.json"             --report "$RUNNER_TEMP/p07-noisy-repeat-verification.json"
