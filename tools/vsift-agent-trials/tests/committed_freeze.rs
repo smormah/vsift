@@ -60,7 +60,15 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// visible: changing this constant is the decision to cut another candidate and write a new freeze
 /// (`docs/operations/release.md` section 6.8), and it shows in the diff of a test, not only of a data file.
 ///
-/// **Q24's freeze (the answers before a transcription's first part, development freeze for the release after `0.4.1`, written on story Q24's
+/// **The skill batch's freeze (the new options and marks, development freeze for the release after `0.4.1`,
+/// written on its pull request, 2026-12-22):** the skill says when to give `--terms`, `--language` and
+/// `ocr --reading quick`, and gains "Marks on a segment or a hit" (`references/commands.md`, `SKILL.md` and two
+/// workflows). Only the `skill` component moved, `cb5a43c8...` to `739b2735...`, and this digest `58209aa5...`
+/// (Q24's) to the value below; the other six components are unchanged. `freeze write` with `--commit`
+/// `17917df515475e004a50df467febf3f5c3863a0a`, the pull request's commit on `main` at `280d6292`. It binds the
+/// batches of the release after `0.4.1` (`docs/agents/trials.md`, "The skill batch's change and freeze").
+///
+/// The freeze before it, **Q24's freeze (the answers before a transcription's first part, written on story Q24's
 /// pull request, 2026-12-18):** the skill's `references/commands.md` gains the carve-out for `BUSY` (a read before the
 /// transcript's first part answers `BUSY`, so the agent follows `job status` and reads again, with no "retry once,
 /// then report"). Only the `skill` component moved, `8cea996e...` to `cb5a43c8...`, and this digest `207fd212...`
@@ -261,7 +269,7 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// in `batch-2-rc.3/` and `batch-3-rc.3/`); the first two candidates' was
 /// `1e89b5cc488e7245d1a6d63ec8809c1f8a5c137ee87f5ed05f9b692c2af6e392` (copies in `batch-2-rc.1/` and
 /// `batch-2-rc.2/`).
-const CUT_FREEZE_SHA256: &str = "58209aa56417782523a86c962f4d6d75b9da24381355d4182979550f9fee788f";
+const CUT_FREEZE_SHA256: &str = "0d068c81f98d92e87b5cdc9abb5bc1b09e56de62c51a978ef4441f51e2edb32b";
 
 #[test]
 fn the_committed_freezes_are_the_ones_written_at_the_cut() -> TestResult {
