@@ -1075,6 +1075,70 @@ fn a_cancel_that_cannot_seal_its_revision_says_so_and_names_the_cancel() -> Test
     Ok(())
 }
 
+/// What a person finds when an assistant left its session open and its client
+/// took the background runner with it (L-220): the job is interrupted and can
+/// be resumed, the session is still listed as `open`, and the part of the
+/// transcript published before the interruption is still read, the rest named
+/// as pending (ADR 0039, the amendment of 2026-12-22).
+#[test]
+fn an_open_session_whose_job_was_interrupted_still_reads_what_was_published() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let session = seed_session(&root)?;
+    let store = store(&root)?;
+    let resolved = resolve(&store, &session, None)?;
+    let job = resolved.spec.job_id.clone();
+    let publication = vsift_application::Publication::AsItGoes {
+        interval: Duration::ZERO,
+    };
+    assert!(!run_publishing(
+        &store,
+        &resolved,
+        None,
+        Some(1),
+        publication
+    )?);
+    drop(store);
+
+    let status = job_result(
+        &vsift(&root, &["job", "status", job.as_str(), "--json"])?,
+        "job.status",
+    )?;
+    assert_eq!(status["data"]["state"], "interrupted");
+    assert_eq!(status["data"]["resumable"], true);
+    let listed = json(&vsift(&root, &["session", "list", "--json"])?)?;
+    assert_eq!(listed["data"]["items"][0]["session_id"], SESSION);
+    assert_eq!(listed["data"]["items"][0]["state"], "open", "{listed}");
+
+    let to = SOURCE_MICROS.to_string();
+    let read = json(&vsift(
+        &root,
+        &[
+            "transcript",
+            "get",
+            SESSION,
+            "--from",
+            "0",
+            "--to",
+            &to,
+            "--json",
+        ],
+    )?)?;
+    assert_eq!(read["status"], "partial", "{read}");
+    assert!(
+        read["data"]["items"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty()),
+        "{read}"
+    );
+    assert!(
+        read["data"]["transcript_coverage"]["pending_ranges"]
+            .as_array()
+            .is_some_and(|ranges| !ranges.is_empty()),
+        "{read}"
+    );
+    Ok(())
+}
+
 /// A job whose session was closed cannot continue: `job resume` fails before
 /// anything runs with the session and job named and the renew-or-reopen
 /// remediation; `job status` says why it is not resumable.
