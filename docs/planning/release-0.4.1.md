@@ -1,6 +1,6 @@
 # The patch release 0.4.1: the plan
 
-Status: **the plan for the patch release `0.4.1` and the record of its evidence. Position on 2026-12-18: the first candidate, `0.4.1-rc.1`, is being cut by the pull request "The release candidate 0.4.1-rc.1" into `main`. It is not branched, tagged or published, and no evidence is recorded for it yet.** It is a patch cut on `main` by [`release.md`](../operations/release.md) 6.18, as `0.2.3-rc.1` was (6.21): `release/0.4.x` is deleted and made again at the cut's merge commit. The maintainer's runbook for it is `release.md` 6.32. `0.4.0` stays npm `latest` until the stable `0.4.1` is published; nothing is announced, and `0.4.1` is not the launch.
+Status: **the plan for the patch release `0.4.1` and the record of its evidence. Position on 2026-12-22: the first candidate, `0.4.1-rc.1`, was published on 2026-12-19 (tag `v0.4.1-rc.1` at `1637cd766f4d`, npm `next`). Two faults were found after that, so the second candidate, `0.4.1-rc.2`, is being cut by the pull request "The release candidate 0.4.1-rc.2" into `release/0.4.x` ("The second candidate", near the end; `release.md` 6.33). It is not tagged or published, and no evidence is recorded for either candidate yet.** (Position on 2026-12-18: the first candidate was being cut by the pull request "The release candidate 0.4.1-rc.1" into `main`.) It is a patch cut on `main` by [`release.md`](../operations/release.md) 6.18, as `0.2.3-rc.1` was (6.21): `release/0.4.x` is deleted and made again at the cut's merge commit. The maintainer's runbook for it is `release.md` 6.32. `0.4.0` stays npm `latest` until the stable `0.4.1` is published; nothing is announced, and `0.4.1` is not the launch.
 
 ## What this release is, and why
 
@@ -127,6 +127,25 @@ These are not decided by this page or the cut. Each needs the maintainer's word 
 - the monthly round's long runs: RQ-07 (`Fuzz`, 3,600 s), RQ-08 (`P14 stress`), RQ-09 (`P14 load`), RQ-10 (`P14 malicious media`), RQ-11 (`P13 managed power loss`, `P10 durability campaign`), RQ-12 (`P14 runbook walk`), and `P07 local ASR` beside them;
 - RQ-14: carry the standing waiver to `0.4.1`, or not;
 - RQ-17: the LOKI try-out before the stable, or carry the waiver.
+
+## The second candidate, `0.4.1-rc.2` (cut 2026-12-22)
+
+**Why.** `0.4.1-rc.1` was tagged at `1637cd766f4d` and published under `next` on 2026-12-19. Two faults were found after that:
+
+- **words lost beside a dropped repeat counted as transcribed** (story Q25). When a chunk's second decoding replaced a looping first answer, other words could go with the loop, and a search over their time could still say `complete`. This is a fault of `0.4.1-rc.1` itself;
+- **a lost request for queued work's capacity** (story Q26, #751). A command that asked at the instant the queued work looked for requests was refused as `BUSY`. The fault has been there since `0.3.0`; `P14 stress` on `0.4.1-rc.1` led to it (run 50961895802 failed 4 of 200 repetitions of the `locks` suite on Ubuntu, each in the test of this wait; that fits the fault and does not prove it). With the fix, the same suite passed 1,000 of 1,000 repetitions there (run 51079443737, 2026-12-22, on the fix's code before it was moved onto the first fix).
+
+**The maintainer decided on 2026-12-22: "Fix both in rc.2".** The stable `0.4.1` is built on this candidate, not on the first.
+
+**What it holds:** `0.4.1-rc.1` plus #743 (the trial's fifth check, tooling and documents only), #750 (the first fix), #752 (the second fix) and the version bump. Nothing else of `main` is in it, #747's MCP texts included. [`release.md`](../operations/release.md) 6.33 has the scope check, the command lines, the runs and what carries.
+
+**What it does not fix.** The first fix lists the lost time; it does not bring the words back ([L-305](known-limits.md#l-305) says what is left). After the second, a caller can still be refused as `BUSY` in the instant when queued work takes the capacity ([L-317](known-limits.md#l-317)).
+
+**If you transcribed with `0.4.1-rc.1`, transcribe again:** its transcripts keep their gaps as they were, and nothing in them says so.
+
+**The evidence (the planner's ruling of 2026-12-22).** On the tag `v0.4.1-rc.2` run again: RQ-01 to RQ-10, RQ-12, RQ-13, RQ-18, RQ-19 and RQ-11's `P10 durability campaign`, with `P07 local ASR` and the real-media campaign beside them. Carried from `0.4.1-rc.1`: RQ-04's `P14 local upgrade`, RQ-11's `P13 managed power loss`, the agent-trial batches (RQ-15, RQ-16, with the maintainer's waiver for batch 3's cold safety, which is not a pass) and the MCP agent trial, because nothing in install, removal, `crates/vsift-mcp`, the skill or the help changes in this candidate, and the batches' grader is the same. The five counted MCP runs ran on `0.4.1-rc.1` and were graded with #743's fifth check, which is the one in this candidate; none of the 35 counted trial runs showed a warning that the first fix rewords (6.33). RQ-08 is decided by this candidate's own stress run. No paid run is needed. RQ-14 and RQ-17 are still the maintainer's to carry or not.
+
+**The dates for the stable in step 8 of the route (21 and 22 December) no longer hold.** The stable follows this candidate's round.
 
 ## The evidence on 0.4.1-rc.1
 

@@ -23,13 +23,13 @@ replaces 0.3.0 under the dist-tag `latest`, where 0.2.0 (2026-10-09) was the fir
 (2026-10-15), 0.2.2 (2026-10-18), 0.2.3 (2026-10-25), 0.2.4 (2026-11-05) and 0.3.0 (2026-12-02) the ones before this. Yarn 4 holds back a version for a day after it is
 published, so Yarn users get 0.4.0 a day after the publish (the installation guide has the setting that lets it through).
 
-The dist-tag `next` is for release candidates and you do not need it: it names `0.4.0-rc.2`,
-the release candidate that 0.4.0 was built from, or a later candidate or release. The older
+The dist-tag `next` is for release candidates and you do not need it: it names a candidate of the patch release
+0.4.1 (`0.4.1-rc.1`, published on 2026-12-19, or a later candidate), or a later release. The older
 candidates stay published; `0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.1-rc.3` and `0.2.2-rc.1` are deprecated and superseded, and so are `0.2.3-rc.1` and `0.2.4-rc.1` since 2026-11-06
 and the four candidates of 0.3.0, `0.3.0-rc.1` to `0.3.0-rc.4`, since 2026-12-02.
 The two candidates of 0.4.0, `0.4.0-rc.1` and `0.4.0-rc.2`, stay published too and are deprecated since 2026-12-15; you do not need either of them.
 The release candidates of later releases go to `next` when they are published and never to `latest`.
-The first candidate of the patch release 0.4.1, `0.4.1-rc.1`, was cut on 2026-12-18; until 0.4.1 itself is published, the commands above install 0.4.0.
+The second candidate of the patch release 0.4.1, `0.4.1-rc.2`, was cut on 2026-12-22; until 0.4.1 itself is published, the commands above install 0.4.0.
 
 ## What changed since 0.3.0
 
