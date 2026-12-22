@@ -223,7 +223,8 @@ of the noise.
 
 1. Dispatch **P07 speech fixtures** (`.github/workflows/p07-speech-fixtures.yml`) on
    `main`. It runs the model-free tests. It downloads the P06-pinned FFmpeg and reruns
-   the tests with FFmpeg against it. It fetches and pins the model, installs the pinned
+   the corpus recipe's tests with FFmpeg against it (the noisy-speech ones are skipped
+   for `corpus`: 2026-12-22 note). It fetches and pins the model, installs the pinned
    environment (PyTorch from the CPU index), then synthesizes, assembles and verifies.
    It uploads two artifacts: `p07-speech-fixtures` and `p07-speech-environment` (pip
    reports, `pip freeze`, fetch record). As a last step it regenerates and requires
@@ -302,6 +303,20 @@ requirements file and in `PINNED_DISTRIBUTIONS`, and the test that compares them
 in the manual workflow, so a pull request that changed one of them was green. The
 workflow now also runs both recipe test files, without the model, on every pull request
 that changes the recipe, its pins or the corpus.
+
+**A `corpus` run skips the FFmpeg-backed noisy-speech tests, because of #727.** Under the
+FFmpeg 9.1 pin, one AAC encode in those tests does not finish within its 120-second limit.
+That stopped all three runs that started them, one of them on `main`, before anything was
+installed; the last was this change's first `corpus` run
+(https://github.com/smormah/vsift/actions/runs/51024544717). The corpus set does not use
+the noisy-speech recipe, and its own FFmpeg-backed tests still run. The two noisy-speech
+sets still run the skipped tests and still fail, so neither can be regenerated or checked
+until #727 is resolved. The condition is then removed.
+
+**Hosted runs.** P16 speakers end to end passed with these versions
+(https://github.com/smormah/vsift/actions/runs/51024544740): they install together, and
+the speaker labels follow the voices they make. Against a P16 run ten days earlier on the
+old pins, the only new packages are the five named above.
 
 ## 2026-09-24 note: F09 speaking rate
 
