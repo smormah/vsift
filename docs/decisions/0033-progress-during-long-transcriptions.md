@@ -883,6 +883,8 @@ This corrects how section 6's demand is recorded (the implementation notes of th
   A coordination directory that cannot be opened is a storage failure: the caller's next attempt reports it.
 - **What it costs.** The queued work that made the colliding look has already concluded that nobody waits, so the caller
   waits for the boundary after it: one chunk longer than a caller that did not collide.
+- **What it does not fix.** Queued work takes the slots before the marker, so a caller that looks between the two can
+  still be refused as busy ([L-317](../planning/known-limits.md#l-317)).
 - **Rejected:** a shared lock that blocks until it is granted (a suspended queued process would hold the caller past the
   120 s, and an async caller's thread with it), and one longer attempt at the start (it makes the collision rarer, not
   impossible, and still has to say what a failure means).
