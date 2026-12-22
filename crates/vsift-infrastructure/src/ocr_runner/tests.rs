@@ -282,8 +282,13 @@ fn stream_two(records: &[&str]) -> Vec<u8> {
 }
 
 fn line_two(image: usize, text: &str, digest: char, reused_from: &str) -> String {
+    let reuse = if reused_from == "null" {
+        "null"
+    } else {
+        r#""identical""#
+    };
     format!(
-        r#"{{"record":"line","image":{image},"x":4,"y":5,"width":60,"height":12,"text":"{text}","text_cut":false,"confidence":0.9877,"crop_sha256":"{}","reused_from":{reused_from}}}"#,
+        r#"{{"record":"line","image":{image},"x":4,"y":5,"width":60,"height":12,"text":"{text}","text_cut":false,"confidence":0.9877,"crop_sha256":"{}","reused_from":{reused_from},"reuse":{reuse}}}"#,
         digest.to_string().repeat(64)
     )
 }
@@ -415,6 +420,54 @@ fn a_reuse_must_name_an_earlier_image_or_a_carried_line() {
         parse_runner_output_carried(&other_size, &[SIZE, (640, 360)], 0).map(|run| run.readings),
         Err(RunnerOutputError::Inconsistent)
     );
+}
+
+/// `VSift` asks only for identical reuse, so a similar one is refused, and the
+/// rule and the source come together or not at all.
+#[test]
+fn a_reuse_names_its_rule_and_only_identical_is_taken() {
+    let cases: Vec<(Vec<u8>, usize, RunnerOutputError)> = vec![
+        (
+            stream_two(&[
+                &image_two(0, 0, "null"),
+                &line_two(1, "x", 'a', r#"{"image":0}"#).replace(r#""identical""#, r#""similar""#),
+                &image_two(1, 1, "null"),
+            ]),
+            2,
+            RunnerOutputError::Inconsistent,
+        ),
+        (
+            stream_two(&[
+                &line_two(0, "x", 'a', "null").replace(r#""reuse":null"#, r#""reuse":"identical""#),
+                &image_two(0, 1, "null"),
+            ]),
+            1,
+            RunnerOutputError::Inconsistent,
+        ),
+        (
+            stream_two(&[
+                &image_two(0, 0, "null"),
+                &line_two(1, "x", 'a', r#"{"image":0}"#).replace(r#","reuse":"identical""#, ""),
+                &image_two(1, 1, "null"),
+            ]),
+            2,
+            RunnerOutputError::Inconsistent,
+        ),
+        (
+            stream_two(&[
+                &line_two(0, "x", 'a', "null").replace(r#""reuse":null"#, r#""reuse":"close""#),
+                &image_two(0, 1, "null"),
+            ]),
+            1,
+            RunnerOutputError::Malformed,
+        ),
+    ];
+    for (bytes, images, expected) in cases {
+        assert_eq!(
+            parse_runner_output_carried(&bytes, &vec![SIZE; images], 2).map(|run| run.readings),
+            Err(expected)
+        );
+    }
 }
 
 #[test]

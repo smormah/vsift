@@ -504,6 +504,7 @@ flagged), and SEC-T02 is re-run over all of it (verification section 7).
   lines VSift handed over; the lines handed over (`--carry`) are the runner's own checked output
   of the batch before, written to the private work folder and removed with the frames, and the
   runner bounds them again (256 lines, 1 MiB, each field's form) and reads nothing on a bad file.
+  A `reuse` other than `identical` is refused while VSift does not ask for `similar`.
 - **SEC-25 and SEC-20 (subprocess environment and oversubscription).** The runner is started
   like every provider: an explicit executable and argument list, an empty environment, its own
   folder as its directory with the frames handed over in a private work folder, no shell, the

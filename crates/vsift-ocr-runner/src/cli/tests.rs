@@ -565,6 +565,24 @@ fn read_takes_a_reuse_mode_and_a_carry_file_in_that_order() {
             ..
         })
     ));
+    let similar = Command::parse(&arguments(&[
+        "read",
+        "--threads",
+        "2",
+        "--max-lines",
+        "8",
+        "--reuse",
+        "similar",
+        "a.png",
+    ]));
+    assert!(matches!(
+        similar,
+        Ok(Command::Read {
+            reuse: LineReuse::Similar,
+            carry: None,
+            ..
+        })
+    ));
     for refused in [
         vec![
             "read",
@@ -573,7 +591,7 @@ fn read_takes_a_reuse_mode_and_a_carry_file_in_that_order() {
             "--max-lines",
             "8",
             "--reuse",
-            "similar",
+            "unchanged",
             "a.png",
         ],
         vec!["read", "--threads", "2", "--max-lines", "8", "--reuse"],
