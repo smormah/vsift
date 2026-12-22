@@ -313,7 +313,9 @@ the noisy-speech recipe, and its own FFmpeg-backed tests still run. The two nois
 sets still run the skipped tests and still fail, so neither can be regenerated or checked
 until #727 is resolved. The condition is then removed.
 
-**Hosted runs.** Both workflows that install this environment passed with the new versions.
+**Hosted runs.** Three workflows install this environment. Two passed with the new
+versions, below; P16 speakers eval, the third, installs the same requirements file and has
+not been run on them.
 
 - **P07 speech fixtures, `corpus`**
   (https://github.com/smormah/vsift/actions/runs/51028733150): **0 of the 10 utterances
