@@ -32,14 +32,15 @@ use std::{
 use vsift::{
     AsrChunkOutcome, AsrDecodingProfile, AsrFailure, AsrFailureReason, AsrModel, AsrModelProfile,
     AsrProvider, AsrProviderBuild, AsrStage, Cancellation, ChunkTime, CueText, Engine,
-    EngineConfig, EngineError, EnginePorts, FailureCode, HostIsolation, IngestRequest, LanguageTag,
-    LocalAsrVerification, LocalAsrVerificationFailure, LocalAsrVerifier, ManagedRootLocation,
-    MediaToolVerification, MediaToolVerifier, OperationId, PlannedChunk, ProgressObserver,
-    PromptTerms, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind,
-    RecognizerIdentity, RetranscribeRange, RetranscribeRequest, RuntimeDependency,
-    SegmentRejectionCount, SegmentRejectionKind, SessionId, SessionRootLocation, Sha256Hex,
-    SpeechPcm, SpeechRecognitionError, SpeechRecognizer, TranscriptProvenance, TranscriptQuery,
-    TranscriptWarningKind, TranscriptWarnings, UserConfigurationLocation,
+    EngineConfig, EngineError, EnginePorts, FailureCode, HostIsolation, IngestRequest,
+    LanguageChoice, LanguageTag, LocalAsrVerification, LocalAsrVerificationFailure,
+    LocalAsrVerifier, ManagedRootLocation, MediaToolVerification, MediaToolVerifier, OperationId,
+    PlannedChunk, ProgressObserver, PromptTerms, ProviderChunkOutput, ProviderSegment,
+    ProviderToken, ProviderTokenKind, RecognizerIdentity, RetranscribeRange, RetranscribeRequest,
+    RuntimeDependency, SegmentRejectionCount, SegmentRejectionKind, SessionId, SessionRootLocation,
+    Sha256Hex, SpeechPcm, SpeechRecognitionError, SpeechRecognizer, SpokenLanguage,
+    TranscriptProvenance, TranscriptQuery, TranscriptWarningKind, TranscriptWarnings,
+    UserConfigurationLocation,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -150,6 +151,7 @@ impl CountingRecognizer {
             decoding: AsrDecodingProfile::R0V1,
             threads: NonZeroU16::MIN,
             prompt_terms: None,
+            given_language: None,
         })
     }
 
@@ -314,6 +316,7 @@ fn request(session: &SessionId, range: Option<(u64, u64)>) -> RetranscribeReques
         share: vsift::RecognitionShare::Whole,
         seed: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     }
 }
 
@@ -455,6 +458,61 @@ async fn terms_with_a_hosts_recognizer_are_refused_before_any_work() -> TestResu
     assert_eq!(harness.recognizer.calls().1, 0);
     assert_eq!(harness.verifier.calls(), 0);
     assert!(!harness.root.path("sessions").exists());
+    Ok(())
+}
+
+/// Story Q23: only whisper.cpp can be asked for a language, so one given with a
+/// host's recognizer is refused before any work.
+#[tokio::test]
+async fn a_language_with_a_hosts_recognizer_is_refused_before_any_work() -> TestResult {
+    let harness = Harness::passing(AsrModelProfile::Base, Speech::Words)?;
+    let engine = harness.engine();
+    harness.stand_in_tools(&engine)?;
+    let session = SessionId::parse("ses_0123456789abcdef")?;
+    let error = engine
+        .retranscribe(RetranscribeRequest {
+            language: LanguageChoice::Given(SpokenLanguage::ENGLISH),
+            ..request(&session, None)
+        })
+        .await
+        .err()
+        .ok_or("a host's recognizer ran with a language")?;
+    assert!(matches!(error, EngineError::LanguageNeedsWhisper));
+    assert_eq!(error.failure_code(), FailureCode::InvalidArgument);
+    assert_eq!(harness.recognizer.calls().1, 0);
+    assert_eq!(harness.verifier.calls(), 0);
+    assert!(!harness.root.path("sessions").exists());
+    Ok(())
+}
+
+/// Story Q23: a language binds the request digest as the terms do.
+#[tokio::test]
+#[ignore = "requires FFmpeg and FFprobe on PATH"]
+async fn the_same_operation_id_with_a_language_is_a_conflict() -> TestResult {
+    let harness = Harness::passing(AsrModelProfile::Base, Speech::Words)?;
+    let engine = harness.engine();
+    let session = harness
+        .plain_session(&engine, fixture("F05-speech.mp4"))
+        .await?;
+    let operation = OperationId::parse("op_8888888888888888")?;
+    engine
+        .retranscribe(RetranscribeRequest {
+            operation_id: Some(operation.clone()),
+            ..request(&session, None)
+        })
+        .await?;
+    let calls = harness.recognizer.calls();
+    let conflict = engine
+        .retranscribe(RetranscribeRequest {
+            operation_id: Some(operation),
+            language: LanguageChoice::Given(SpokenLanguage::ENGLISH),
+            ..request(&session, None)
+        })
+        .await
+        .err()
+        .ok_or("the same operation id ran in another language")?;
+    assert!(matches!(conflict, EngineError::IdempotencyConflict { .. }));
+    assert_eq!(harness.recognizer.calls(), calls, "nothing ran again");
     Ok(())
 }
 

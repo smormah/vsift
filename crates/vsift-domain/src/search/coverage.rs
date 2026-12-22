@@ -96,13 +96,21 @@
 //! [`crate::PromptFlags`] apply. Like the repetition flag it is computed here,
 //! when the transcript is read, so `transcript get`, `search` and the
 //! library's read cannot disagree, and nothing is stored.
+//!
+//! **Text that may be in the wrong language (story Q23).** Coverage also
+//! carries the segments of the chunks whose language their run doubted, and
+//! their time. This verdict is not worked out here: the run made it once and
+//! recorded it with the chunk ([`ChunkLanguage`]), so every read of a
+//! revision looks up the same answer. Like suspected repetition it is not a
+//! gap.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::repetition::suspected_repetition;
 use crate::{
-    AsrChunkOutcome, AsrRun, InheritedRevision, PromptFlags, RevisionState, SegmentOrigin,
-    TimeRange, TranscriptProvenance, TranscriptRevision, TranscriptSegment, TranscriptSegmentId,
+    AsrChunkOutcome, AsrRun, ChunkLanguage, InheritedRevision, LanguageDoubt, PromptFlags,
+    RevisionState, SegmentOrigin, TimeRange, TranscriptProvenance, TranscriptRevision,
+    TranscriptSegment, TranscriptSegmentId,
     spans::{Span, join_nearest, merged, span, subtract, to_range, to_ranges},
 };
 
@@ -153,6 +161,8 @@ pub struct SearchCoverage {
     repetition_suspected: Vec<TimeRange>,
     repeated_segments: BTreeSet<TranscriptSegmentId>,
     prompt_flagged: BTreeMap<TranscriptSegmentId, PromptFlags>,
+    language_suspected: Vec<TimeRange>,
+    language_segments: BTreeMap<TranscriptSegmentId, LanguageDoubt>,
 }
 
 impl SearchCoverage {
@@ -181,6 +191,8 @@ impl SearchCoverage {
                 repetition_suspected: Vec::new(),
                 repeated_segments: BTreeSet::new(),
                 prompt_flagged: BTreeMap::new(),
+                language_suspected: Vec::new(),
+                language_segments: BTreeMap::new(),
             };
         };
         // An open or stopped revision's own run counts only before the time it
@@ -234,6 +246,7 @@ impl SearchCoverage {
             Vec::new()
         };
         let repetition = suspected_repetition(revision);
+        let language = language_suspected(revision);
         Self {
             basis,
             searched: to_range(searched_span),
@@ -245,6 +258,8 @@ impl SearchCoverage {
             repetition_suspected: to_ranges(&clip(&repetition.spans, searched_span)),
             repeated_segments: repetition.segments,
             prompt_flagged: prompt_flagged(revision),
+            language_suspected: to_ranges(&clip(&language.spans, searched_span)),
+            language_segments: language.segments,
         }
     }
 
@@ -346,6 +361,25 @@ impl SearchCoverage {
             .unwrap_or(PromptFlags::NONE)
     }
 
+    /// Parts of the searched range whose words may be in the wrong language
+    /// (story Q23): the run heard them in another language than the
+    /// recording's, or wrote them in one, so they may be a translation or
+    /// invented. One range for each unbroken run of such segments, in start
+    /// order, merged and clipped to the searched range; empty for a supplied
+    /// transcript. The time is still transcribed and the words are still
+    /// found.
+    #[must_use]
+    pub fn language_suspected(&self) -> &[TimeRange] {
+        &self.language_suspected
+    }
+
+    /// The doubt of the run that wrote `segment`, of the revision this coverage
+    /// was computed for, about its language, if it had one.
+    #[must_use]
+    pub fn language_doubt(&self, segment: &TranscriptSegment) -> Option<LanguageDoubt> {
+        self.language_segments.get(segment.id()).copied()
+    }
+
     /// Whether any segment of the revision carries a flag of ADR 0040.
     #[must_use]
     pub fn any_prompt_flags(&self) -> bool {
@@ -385,6 +419,54 @@ pub fn prompt_flags_of(revision: &TranscriptRevision, segment: &TranscriptSegmen
         }
         TranscriptProvenance::Imported { .. } => PromptFlags::NONE,
     }
+}
+
+/// The segments whose language their run doubted, and the time they span.
+#[derive(Default)]
+struct SuspectedLanguage {
+    segments: BTreeMap<TranscriptSegmentId, LanguageDoubt>,
+    spans: Vec<Span>,
+}
+
+fn language_suspected(revision: &TranscriptRevision) -> SuspectedLanguage {
+    let mut suspected = SuspectedLanguage::default();
+    let mut stretch: Option<Span> = None;
+    for segment in revision.segments() {
+        match language_doubt_of(revision, segment) {
+            Some(doubt) => {
+                suspected.segments.insert(segment.id().clone(), doubt);
+                let (start, end) = span(segment.range());
+                stretch =
+                    Some(stretch.map_or((start, end), |(from, to)| (from.min(start), to.max(end))));
+            }
+            None => suspected.spans.extend(stretch.take()),
+        }
+    }
+    suspected.spans.extend(stretch);
+    suspected.spans = merged(suspected.spans);
+    suspected
+}
+
+/// The doubt of the run that wrote `segment` of `revision` about its language
+/// (story Q23), read from the run's own chunk record (a carried segment's from
+/// its own run's). `None` for a supplied cue, and for a run recorded before the
+/// verdict existed: neither was checked.
+#[must_use]
+pub fn language_doubt_of(
+    revision: &TranscriptRevision,
+    segment: &TranscriptSegment,
+) -> Option<LanguageDoubt> {
+    let SegmentOrigin::Asr { chunk, .. } = segment.origin() else {
+        return None;
+    };
+    let TranscriptProvenance::LocalAsr(run) = revision.segment_provenance(segment) else {
+        return None;
+    };
+    usize::try_from(chunk)
+        .ok()
+        .and_then(|chunk| run.chunks().get(chunk))
+        .and_then(|record| record.language())
+        .and_then(ChunkLanguage::doubt)
 }
 
 fn intersection((start, end): Span, (other_start, other_end): Span) -> Option<Span> {

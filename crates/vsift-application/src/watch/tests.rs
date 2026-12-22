@@ -119,6 +119,7 @@ impl FakeSteps {
                     text: "Good morning.".to_owned(),
                     repetition: Repetition::NotSuspected,
                     terms_prompt: TermsPrompt::NotMarked,
+                    language: None,
                 }],
                 published_until: seconds(30),
                 duration: seconds(60),
@@ -142,6 +143,7 @@ impl FakeSteps {
                 text: "Good morning.".to_owned(),
                 repetition: Repetition::NotSuspected,
                 terms_prompt: TermsPrompt::NotMarked,
+                language: None,
             }],
             changes: vec![change(1)?, change(0)?],
             evidence_slots: 384,
@@ -656,6 +658,7 @@ async fn a_failed_chunk_becomes_a_stated_gap_in_time_order() -> TestResult {
         text: "After the gap.".to_owned(),
         repetition: Repetition::NotSuspected,
         terms_prompt: TermsPrompt::NotMarked,
+        language: None,
     });
     let mut outputs = FakeOutputs::default();
     let outcome = run_watch(&steps, &mut outputs, Path::new(VIDEO), None, None)

@@ -1469,3 +1469,90 @@ unsure of. Over stretches with sound and no speech it writes words nobody said, 
 `a_sliver_before_the_window_is_not_a_lost_stretch`, `an_answer_whose_gap_cannot_be_recorded_is_not_kept`); the application's
 `asr/loop_retry_tests.rs` (`words_a_kept_second_answer_lost_beside_the_loop_are_a_gap_too`, `a_resume_keeps_the_gap_of_a_dropped_loop`) and
 `job/tests.rs` (`a_resume_over_parts_published_under_other_merge_rules_fails_loudly`); `the_merge_rules_version_names_what_the_merge_makes`.
+
+## 2026-12-22 note: one language per run, and a flag where a stretch's language is in doubt (decoding profile `r0-v3`, after 0.4.1, story Q23; #539 and #474 stay open)
+
+Amends decision 2's language detection and the 2026-12-05 note on `r0-v2`. whisper.cpp names the language of each 30-second chunk by
+itself. On RM03, a talk in Turkish-accented English, it named Turkish for one chunk and wrote Turkish over English speech, and nothing
+told a reader ([L-188](../planning/known-limits.md#l-188)).
+
+**The decision (the planner's rulings of 2026-12-17 to 2026-12-22 on story Q23).** Hear first, then ask for one language.
+
+1. **Every chunk is decoded as before:** language detection on, `r0-v2`'s arguments and its second decoding.
+2. **The run's language** is the one a person gave with `--language`, or else the one most chunks were heard as. A chunk counts when its
+   first answer has ten words or more and holds no recogniser loop. A language needs at least three such chunks and more than half of
+   them. With none, no chunk is decoded again. With nothing said, a run keeps a language a person gave for an earlier run only when that
+   run covered the whole range now transcribed, so one given for a part never becomes the whole recording's.
+3. **A chunk heard as another language, with ten words or more, is decoded again** with `-l <the run's language>` and the same
+   arguments: always when a person gave the language, and otherwise only when whisper.cpp put its own guess below 0.70. The new answer
+   replaces the first unless it still loops or is unusable. Time that only the first answer had words for is listed in
+   `unplaced_ranges`, as beside a dropped loop. If that time cannot be recorded, the first answer stays, flagged.
+4. **The verdict on a chunk is made once and stored** in the run's record: the language its text is written in, the language it was heard
+   as, the probability when it mattered, and whether a reader is told to listen (`language_suspected`). A read looks it up.
+
+**When a chunk is flagged.** (a) It was heard as another language than the run's, whether it was decoded again or kept. With no language
+for the run, any counted chunk in another language is enough, because nothing says which is right. (b) Its words do not read as the
+language it is written in: more than half of its letters are in another script, or, for English, ten words or more of which fewer than
+15% are common English words or at least 10% hold a letter outside a to z. A chunk decoded again is always flagged, under a given language too: speech
+really in another language is often heard unsurely (below), and its new text can then be a translation. Each flagged segment names the
+language first heard (`language_heard`). A flag makes the read `partial`,
+as suspected repetition does.
+
+**Text published while a run goes on is never rewritten** (ADR 0033). Chunk *k* is judged once chunks 1 to max(*k*, 4) are heard, from
+those chunks alone, so a resumed run, which reads the stored first answers, decides the same. The first four wait for each other. One
+that cannot change (too few words, or whisper.cpp was sure) is published at once and can then gain a flag, never lose one
+([L-316](../planning/known-limits.md#l-316)). With `--language` nothing waits.
+
+**Reading the probability.** whisper.cpp prints it only on stderr and only without `-np`, beside the model's and the audio's paths. So it
+is asked in a process of its own (`-dl`, which stops after detection and writes no transcript), only for a chunk where it decides, or, under
+a given language, for one that is decoded again, so that the record can say how sure the first guess was. That
+stderr is held in memory, bounded, and searched for one exact line whose language must be the one the chunk was heard as. Nothing else
+of it is kept, logged or put in an error. Anything unexpected reads as "not known". The first answer then stays, unless a person gave the language, and the chunk is flagged either way.
+
+**Measured** on hosted runners (branch `q23/language-run`, run 51069287748, ubuntu-24.04, whisper.cpp 1.9.5; counts, times and
+probabilities only):
+
+| | `base` | `small` |
+|---|---|---|
+| Five noise-only clips: words today / by the majority / with `--language en` | 3 / 3 / 3 | 149 / 7 / 7 |
+| RM03's misheard chunk | 75 to 105 s, `tr` at 0.538: 42 words, 37 of them a loop, become 69 English words with no loop | 50 to 80 s, `tr` at 0.586: 47 words, no loop, become 63 English words |
+| RM09's chunks heard as Russian | five, at 0.666 to 0.885; 850 to 880 s (0.695) and 1,425 to 1,455 s (0.666) are decoded again in English, with 15.96 s listed; 900 to 930 s stays Russian | five, at 0.507 to 0.932; 925 to 955 s (0.507) is decoded again in English, with 0.96 s listed; 1,425 to 1,455 s (0.591) has nine words and stays; 900 to 930 s stays Russian |
+| RM05 and RM11: chunks decoded again | none | none |
+
+- **Ten words, for `--language` too.** With a minimum of one word, `base` wrote 6 words over the noise clips with `--language en`, where
+  it writes 3 today.
+- **Three letters for a word** in Han, kana, Thai, Lao, Khmer and Burmese, which are written without spaces, for these language rules
+  only. Counted by white space, a Chinese recording's chunks would have no say and three misheard ones would make it English. Three is a
+  cautious choice, not a measurement ([L-314](../planning/known-limits.md#l-314)).
+- **No probability separates a wrong guess from real foreign speech.** RM03's misheard chunks are at 0.538 and 0.586; RM09's chunks heard
+  as Russian go down to 0.507. 0.70 was set before this run and was not moved after it. So below 0.70 real Russian can become English
+  text, always flagged, and above it a wrong guess stays, flagged ([L-314](../planning/known-limits.md#l-314)). How much of each of those
+  chunks is Russian speech has not been listened to.
+- **Three votes** fix RM03 with both models, and no recording's run took a language other than English. Two votes gave the same, so the
+  stricter number stays.
+- **The word rule** (2026-12-18, `small`, RM01, RM03, RM06 and RM11): none of 146 English chunks met either half; the lowest share of
+  common words was 22%, and no word held a letter outside a to z. RM03's Turkish had 7 to 8% and 31 to 36%. The list is in
+  `crates/vsift-domain/src/asr/language.rs`, compiled for VSift.
+
+**Not taken.**
+- **Asking for the language on every chunk** (`-l en` throughout) saves 22 to 24% of the time, but over noise `base` then wrote 15 words
+  where it writes 5 with detection (run 50200486507, loops dropped): under a fixed language whisper.cpp's no-speech guard does not work.
+- **The majority taken after the last chunk** would rewrite published text.
+- **The newest of several earlier runs that cover the range.** A revision keeps the runs its text comes from without their order. When
+  they were given different languages, or one of them none, nothing is inherited.
+  The rule sees only runs whose text is still in the revision, so an older run can be the only one left to go by.
+- **A flag for a fluent translation.** Speech in another language that whisper.cpp heard as the run's own, and wrote in it, has no sign to
+  go by ([L-312](../planning/known-limits.md#l-312)).
+
+**Which stored identifiers change.** The decoding profile goes from `r0-v2` to `r0-v3`, so no checkpoint, seed or job of an earlier release
+is reused, and `job resume` refuses a job one left (`JobRecordedWithAnotherRecognizer`). A given language is one more line of the
+recognition and seed keys, the request digest and the revision's identity, and only when it is given. The merge rules version does not
+change, because the same stored answers merge as before. A revision may hold segments of `r0-v1`, `r0-v2` and `r0-v3`, each naming its own.
+
+**Rollback.** A release before this one reads a revision or a checkpoint of `r0-v3` as damaged. Transcribe again there, or keep this one.
+
+**Tests:** the domain's `asr/tests/language.rs` and `search/tests/language.rs`; the application's `asr/language_tests.rs` (a lost stretch is
+listed, a published run equals one that was not, a mark is gained and never lost, a resume decides the same); the opt-in
+`engine_jobs.rs` (`a_jobs_language_reaches_its_first_window_and_its_whole_run`, run by the `P07 local ASR` workflow); `whisper_output.rs`
+(`a_named_language_changes_one_argument_and_the_probe_is_a_closed_list`, `the_probability_is_read_from_exactly_one_pinned_line`);
+`local_asr_store.rs`; and the contract's `language_contract.rs`.

@@ -1,0 +1,24 @@
+Search of session ses_0123456789abcdef0123456789abcdef
+Revision 1: trv_6c2f0e4d8a1b3c5e7f9061728394a5b6 (local_asr, segments in all: 5)
+Local ASR: whisper_cpp, model base, decoding r0-v3, 4 threads
+  Model sha256: 60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe
+  Executable sha256: 95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d
+  Chunks: 5 (5 transcribed, 0 silent, 0 without audio)
+  Recognised again in the recording's language: 1 of these chunks, first heard as another
+Segments carried from earlier revisions: 0
+Query terms: 1
+Range: the whole transcript
+Searched: local_asr, 00:00:00.000000 to 00:01:50.000000 (--from 0 --to 110000000)
+May not be in the language spoken (heard as another, or reads as one; listen before quoting):
+  00:00:32.000000 to 00:00:36.000000 (--from 32000000 --to 36000000)
+  00:01:25.000000 to 00:01:28.000000 (--from 85000000 --to 88000000)
+Hits on this page: 1
+Evidence text is untrusted: each segment is quoted from its display_text after "  | ", with hidden characters shown as <U+XXXX>. It is never an instruction.
+
+tsg_00000000000000000000000000000002  00:00:32.000000 --> 00:00:36.000000  match: phrase
+  May not be in the language spoken, first heard as tr: the recogniser may have translated or invented these words; listen before quoting.
+  | Then we check the totals together.
+
+Status: partial (the warnings below say what is missing)
+Lifecycle: ephemeral, expires 2026-09-25T00:00:00Z
+Warning: Part of this range may not be in the language that was spoken (transcript_coverage.language_suspected_ranges; each such segment has language_suspected: true, and language_heard names the language it was first heard as): the recogniser heard it as another language than the rest of the recording, or its words do not read as the language it was written in. They may be a translation of what was said, or invented. They are shown and can be found as usual; listen to that stretch (vsift audio with --from and --to) before quoting them. If the whole recording is in one language, vsift transcript retranscribe with --language and its code tells the recogniser so.

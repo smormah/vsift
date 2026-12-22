@@ -16,12 +16,14 @@ use vsift_application::{
     StreamProgress, job_id as derive_job_id,
 };
 use vsift_domain::{
-    AttemptFailure, CheckpointOutcome, ChunkCheckpoint, ChunkTime, CueText, FailureCode, JobId,
-    JobKind, JobMode, JobState, LanguageTag, MAX_JOB_ATTEMPTS, MAX_PLANNED_CHUNKS,
+    AttemptFailure, CheckpointOutcome, ChunkCheckpoint, ChunkTime, CueText, DecodedAgain,
+    DetectionProbability, DetectionReading, FailureCode, JobId, JobKind, JobMode, JobState,
+    LanguageCheck, LanguageChoice, LanguageTag, MAX_JOB_ATTEMPTS, MAX_PLANNED_CHUNKS,
     MAX_PROVIDER_SEGMENTS, MAX_PROVIDER_TOKENS, MediaProgress, MediaTime, OperationId,
     OperationKey, PrepareStream, ProgressStage, ProgressUpdate, PromptTerms, ProviderChunkOutput,
     ProviderOutputError, ProviderSegment, ProviderToken, ProviderTokenKind, RecognitionKey,
-    RecognitionShare, SessionId, Sha256Hex, StorageGeneration, TimeRange, TranscriptRevisionId,
+    RecognitionShare, ReplacingAnswer, SessionId, Sha256Hex, SpokenLanguage, StorageGeneration,
+    TimeRange, TranscriptRevisionId,
 };
 
 use super::{MetadataVersion, STORAGE_SCHEMA_VERSION, sha256_hex, stored::parse_versioned_json};
@@ -77,6 +79,12 @@ struct StoredJobRequest {
     /// written as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     terms: Option<Vec<String>>,
+    /// What the person said of the recording's language (story Q23): one of
+    /// the recogniser's codes, or `auto` when they asked for it to be found
+    /// afresh; absent when they said nothing, so every other record is written
+    /// as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -153,6 +161,7 @@ pub(super) fn encode_job(record: &JobRecord) -> Result<Vec<u8>, SessionStorageEr
                 .map(|share| share.identifier().to_owned()),
             first: record.request.first().map(StoredRange::of),
             terms: record.request.terms().map(|terms| terms.terms().to_vec()),
+            language: record.request.language().code().map(str::to_owned),
         },
         planned_chunks: record.planned_chunks,
         operation_ids: record
@@ -211,40 +220,45 @@ fn stored_prompt_terms(stored: &[String]) -> Option<PromptTerms> {
     (terms.terms() == stored).then_some(terms)
 }
 
-fn validate_job(stored: StoredJob, job_id: &JobId, session_id: &SessionId) -> Option<JobRecord> {
-    if stored.job_id != job_id.as_str() || stored.session_id != session_id.as_str() {
-        return None;
-    }
-    let kind = JobKind::parse(&stored.kind)?;
-    let terms = match &stored.request.terms {
+/// What a stored job was asked for; `None` when a member does not belong to
+/// its kind or does not parse.
+fn validate_request(
+    kind: JobKind,
+    stored: StoredJobRequest,
+    planned_chunks: Option<u32>,
+) -> Option<JobRequest> {
+    let terms = match &stored.terms {
         Some(stored_terms) => Some(stored_prompt_terms(stored_terms)?),
         None => None,
     };
-    let request = match (kind, stored.request.mode) {
-        (JobKind::Retranscribe, None) if stored.request.first.is_none() => {
+    let language = match stored.language.as_deref() {
+        Some(code) => LanguageChoice::parse(code)?,
+        None => LanguageChoice::Unsaid,
+    };
+    Some(match (kind, stored.mode) {
+        (JobKind::Retranscribe, None) if stored.first.is_none() => {
             JobRequest::Retranscribe {
-                range: match stored.request.range {
+                range: match stored.range {
                     Some(range) => Some(range.range()?),
                     None => None,
                 },
                 // Only a share other than the whole is written.
-                share: match stored.request.share.as_deref() {
+                share: match stored.share.as_deref() {
                     None => RecognitionShare::Whole,
                     Some(identifier) => RecognitionShare::parse(identifier)
                         .filter(|share| *share != RecognitionShare::Whole)?,
                 },
                 terms,
+                language,
             }
         }
         // A `prepare` job prepares the whole session and plans no chunks.
         (JobKind::Prepare, Some(mode))
-            if stored.request.range.is_none()
-                && stored.request.share.is_none()
-                && stored.planned_chunks.is_none() =>
+            if stored.range.is_none() && stored.share.is_none() && planned_chunks.is_none() =>
         {
             JobRequest::Prepare {
                 mode: JobMode::parse(&mode)?,
-                first: match stored.request.first {
+                first: match stored.first {
                     // A first window longer than the bound is damage, not a
                     // window to drop.
                     Some(first) => Some(Some(first.range()?).filter(|first| {
@@ -253,10 +267,19 @@ fn validate_job(stored: StoredJob, job_id: &JobId, session_id: &SessionId) -> Op
                     None => None,
                 },
                 terms,
+                language,
             }
         }
         _ => return None,
-    };
+    })
+}
+
+fn validate_job(stored: StoredJob, job_id: &JobId, session_id: &SessionId) -> Option<JobRecord> {
+    if stored.job_id != job_id.as_str() || stored.session_id != session_id.as_str() {
+        return None;
+    }
+    let kind = JobKind::parse(&stored.kind)?;
+    let request = validate_request(kind, stored.request, stored.planned_chunks)?;
     let operation_key = OperationKey::parse(stored.operation_key).ok()?;
     // The identity must derive from the record's own keys.
     if derive_job_id(session_id, &operation_key).ok()? != *job_id {
@@ -423,6 +446,29 @@ struct StoredOutput {
     /// damage too and recognises the chunk again. Inside the payload, so its
     /// digest guards it.
     audible_tail: Vec<StoredRange>,
+    /// What was asked about the chunk's language after this answer (decoding
+    /// profile `r0-v3`, story Q23); absent when nothing was. Inside the
+    /// payload, so its digest guards it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language_check: Option<StoredLanguageCheck>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct StoredLanguageCheck {
+    /// Millionths; `null` when the recognizer could not tell.
+    probability_millionths: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    again: Option<StoredDecodedAgain>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct StoredDecodedAgain {
+    language: String,
+    /// `null` when no answer in that language could replace the first one. It
+    /// is an output like the first, and holds no language check of its own.
+    answer: Option<Box<StoredOutput>>,
 }
 
 /// `chunks/<ordinal>.json` v1.
@@ -462,6 +508,92 @@ fn token_kind(kind: ProviderTokenKind) -> &'static str {
     }
 }
 
+impl StoredOutput {
+    fn of(
+        output: &ProviderChunkOutput,
+        dropped_loop: &[TimeRange],
+        audible_tail: &[TimeRange],
+    ) -> Self {
+        Self {
+            dropped_loop: dropped_loop.iter().copied().map(StoredRange::of).collect(),
+            audible_tail: audible_tail.iter().copied().map(StoredRange::of).collect(),
+            language_check: None,
+            language: output.language.as_ref().map(|tag| tag.as_str().to_owned()),
+            segments: output
+                .segments
+                .iter()
+                .map(|segment| StoredSegment {
+                    start_us: segment.start.as_micros(),
+                    end_us: segment.end.as_micros(),
+                    text: segment.text.as_ref().map(|text| text.text().to_owned()),
+                    original: segment
+                        .text
+                        .as_ref()
+                        .and_then(|text| text.original().map(str::to_owned)),
+                    tokens: segment
+                        .tokens
+                        .iter()
+                        .map(|token| StoredToken {
+                            kind: token_kind(token.kind).to_owned(),
+                            probability_bits: token.probability.to_bits(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl StoredLanguageCheck {
+    fn of(check: &LanguageCheck) -> Self {
+        Self {
+            probability_millionths: match check.reading {
+                DetectionReading::Read(value) => Some(value.millionths()),
+                DetectionReading::Unreadable => None,
+            },
+            again: check.again.as_ref().map(|again| StoredDecodedAgain {
+                language: again.language.code().to_owned(),
+                answer: again.answer.as_ref().map(|answer| {
+                    Box::new(StoredOutput::of(
+                        &answer.output,
+                        &answer.dropped_loop,
+                        &answer.audible_tail,
+                    ))
+                }),
+            }),
+        }
+    }
+
+    /// The check, or `None` for one no run writes: a value above one, a
+    /// language the recogniser does not have, or an answer with a check of its
+    /// own.
+    fn check(self) -> Option<LanguageCheck> {
+        let reading = match self.probability_millionths {
+            Some(value) => DetectionReading::Read(DetectionProbability::from_millionths(value)?),
+            None => DetectionReading::Unreadable,
+        };
+        let again = match self.again {
+            Some(again) => Some(DecodedAgain {
+                language: SpokenLanguage::parse(&again.language)?,
+                answer: match again.answer {
+                    Some(stored) if stored.language_check.is_none() => {
+                        let (output, dropped_loop, audible_tail) = stored.output()?;
+                        Some(ReplacingAnswer {
+                            output,
+                            dropped_loop,
+                            audible_tail,
+                        })
+                    }
+                    Some(_) => return None,
+                    None => None,
+                },
+            }),
+            None => None,
+        };
+        Some(LanguageCheck { reading, again })
+    }
+}
+
 /// Encodes a checkpoint; `None` only if serialisation failed.
 pub(super) fn encode_checkpoint(checkpoint: &ChunkCheckpoint) -> Option<Vec<u8>> {
     let (outcome, audio, payload) = match checkpoint.outcome() {
@@ -480,32 +612,8 @@ pub(super) fn encode_checkpoint(checkpoint: &ChunkCheckpoint) -> Option<Vec<u8>>
             dropped_loop,
             audible_tail,
         } => {
-            let stored = StoredOutput {
-                dropped_loop: dropped_loop.iter().copied().map(StoredRange::of).collect(),
-                audible_tail: audible_tail.iter().copied().map(StoredRange::of).collect(),
-                language: output.language.as_ref().map(|tag| tag.as_str().to_owned()),
-                segments: output
-                    .segments
-                    .iter()
-                    .map(|segment| StoredSegment {
-                        start_us: segment.start.as_micros(),
-                        end_us: segment.end.as_micros(),
-                        text: segment.text.as_ref().map(|text| text.text().to_owned()),
-                        original: segment
-                            .text
-                            .as_ref()
-                            .and_then(|text| text.original().map(str::to_owned)),
-                        tokens: segment
-                            .tokens
-                            .iter()
-                            .map(|token| StoredToken {
-                                kind: token_kind(token.kind).to_owned(),
-                                probability_bits: token.probability.to_bits(),
-                            })
-                            .collect(),
-                    })
-                    .collect(),
-            };
+            let mut stored = StoredOutput::of(output, dropped_loop, audible_tail);
+            stored.language_check = checkpoint.language_check().map(StoredLanguageCheck::of);
             let payload = serde_json::to_string(&stored).ok()?;
             ("recognised", Some(StoredRange::of(*audio)), Some(payload))
         }
@@ -533,6 +641,7 @@ pub(super) fn decode_checkpoint(bytes: &[u8], ordinal: u32) -> Option<ChunkCheck
     }
     let key = RecognitionKey::new(Sha256Hex::parse(stored.recognition_key).ok()?);
     let window = stored.planned_range.range()?;
+    let mut language_check = None;
     let outcome = match (stored.outcome.as_str(), stored.audio, stored.payload) {
         ("no_audio", None, None) if stored.payload_sha256.is_none() => CheckpointOutcome::NoAudio,
         ("silent", Some(audio), None) if stored.payload_sha256.is_none() => {
@@ -544,7 +653,12 @@ pub(super) fn decode_checkpoint(bytes: &[u8], ordinal: u32) -> Option<ChunkCheck
             if stored.payload_sha256.as_deref() != Some(sha256_hex(payload.as_bytes()).as_str()) {
                 return None;
             }
-            let (output, dropped_loop, audible_tail) = decode_output(&payload)?;
+            let mut stored: StoredOutput = serde_json::from_str(&payload).ok()?;
+            language_check = match stored.language_check.take() {
+                Some(check) => Some(check.check()?),
+                None => None,
+            };
+            let (output, dropped_loop, audible_tail) = stored.output()?;
             CheckpointOutcome::Recognised {
                 audio: audio.range()?,
                 output,
@@ -563,78 +677,78 @@ pub(super) fn decode_checkpoint(bytes: &[u8], ordinal: u32) -> Option<ChunkCheck
         }
         _ => return None,
     };
-    Some(ChunkCheckpoint::from_parts(
-        key,
-        ordinal - 1,
-        window,
-        outcome,
-    ))
+    Some(
+        ChunkCheckpoint::from_parts(key, ordinal - 1, window, outcome)
+            .with_language_check(language_check),
+    )
 }
 
-/// The raw output, the dropped loop's stretches and the audible tail of a
-/// `recognised` payload, or `None` for one that is not valid. The gap of a
-/// dropped loop is cut from the first answer's segments, at most once more for
-/// each segment of the answer that replaced it, so more stretches than twice
-/// [`MAX_PROVIDER_SEGMENTS`] is damage, and an audible tail has at most two
-/// parts.
-fn decode_output(payload: &str) -> Option<(ProviderChunkOutput, Vec<TimeRange>, Vec<TimeRange>)> {
-    let stored: StoredOutput = serde_json::from_str(payload).ok()?;
-    if stored.segments.len() > MAX_PROVIDER_SEGMENTS
-        || stored.dropped_loop.len() > 2 * MAX_PROVIDER_SEGMENTS
-        || stored.audible_tail.len() > 2
-    {
-        return None;
-    }
-    let audible_tail = stored
-        .audible_tail
-        .into_iter()
-        .map(StoredRange::range)
-        .collect::<Option<Vec<TimeRange>>>()?;
-    let dropped_loop = stored
-        .dropped_loop
-        .into_iter()
-        .map(StoredRange::range)
-        .collect::<Option<Vec<TimeRange>>>()?;
-    let language = match stored.language {
-        Some(tag) => Some(LanguageTag::parse(tag).ok()?),
-        None => None,
-    };
-    let mut segments = Vec::with_capacity(stored.segments.len());
-    for segment in stored.segments {
-        if segment.tokens.len() > MAX_PROVIDER_TOKENS {
+impl StoredOutput {
+    /// The raw output, the dropped loop's stretches and the audible tail of a
+    /// `recognised` payload, or `None` for one that is not valid. The gap of a
+    /// dropped loop is cut from the first answer's segments, at most once more for
+    /// each segment of the answer that replaced it, so more stretches than twice
+    /// [`MAX_PROVIDER_SEGMENTS`] is damage, and an audible tail has at most two
+    /// parts.
+    fn output(self) -> Option<(ProviderChunkOutput, Vec<TimeRange>, Vec<TimeRange>)> {
+        let stored = self;
+        if stored.segments.len() > MAX_PROVIDER_SEGMENTS
+            || stored.dropped_loop.len() > 2 * MAX_PROVIDER_SEGMENTS
+            || stored.audible_tail.len() > 2
+        {
             return None;
         }
-        let text = match (segment.text, segment.original) {
-            (Some(text), original) => {
-                let original = original.unwrap_or_else(|| text.clone());
-                Some(CueText::new(text, original).ok()?)
-            }
-            (None, None) => None,
-            (None, Some(_)) => return None,
+        let audible_tail = stored
+            .audible_tail
+            .into_iter()
+            .map(StoredRange::range)
+            .collect::<Option<Vec<TimeRange>>>()?;
+        let dropped_loop = stored
+            .dropped_loop
+            .into_iter()
+            .map(StoredRange::range)
+            .collect::<Option<Vec<TimeRange>>>()?;
+        let language = match stored.language {
+            Some(tag) => Some(LanguageTag::parse(tag).ok()?),
+            None => None,
         };
-        let mut tokens = Vec::with_capacity(segment.tokens.len());
-        for token in segment.tokens {
-            tokens.push(ProviderToken {
-                kind: match token.kind.as_str() {
-                    "text" => ProviderTokenKind::Text,
-                    "special" => ProviderTokenKind::Special,
-                    _ => return None,
-                },
-                probability: f64::from_bits(token.probability_bits),
+        let mut segments = Vec::with_capacity(stored.segments.len());
+        for segment in stored.segments {
+            if segment.tokens.len() > MAX_PROVIDER_TOKENS {
+                return None;
+            }
+            let text = match (segment.text, segment.original) {
+                (Some(text), original) => {
+                    let original = original.unwrap_or_else(|| text.clone());
+                    Some(CueText::new(text, original).ok()?)
+                }
+                (None, None) => None,
+                (None, Some(_)) => return None,
+            };
+            let mut tokens = Vec::with_capacity(segment.tokens.len());
+            for token in segment.tokens {
+                tokens.push(ProviderToken {
+                    kind: match token.kind.as_str() {
+                        "text" => ProviderTokenKind::Text,
+                        "special" => ProviderTokenKind::Special,
+                        _ => return None,
+                    },
+                    probability: f64::from_bits(token.probability_bits),
+                });
+            }
+            segments.push(ProviderSegment {
+                start: ChunkTime::from_micros(segment.start_us),
+                end: ChunkTime::from_micros(segment.end_us),
+                text,
+                tokens,
             });
         }
-        segments.push(ProviderSegment {
-            start: ChunkTime::from_micros(segment.start_us),
-            end: ChunkTime::from_micros(segment.end_us),
-            text,
-            tokens,
-        });
+        Some((
+            ProviderChunkOutput { language, segments },
+            dropped_loop,
+            audible_tail,
+        ))
     }
-    Some((
-        ProviderChunkOutput { language, segments },
-        dropped_loop,
-        audible_tail,
-    ))
 }
 
 /// Decodes a job record (`job.json` v1) of `job_id` in `session_id`, exactly
@@ -686,12 +800,13 @@ pub fn encode_chunk_checkpoint(checkpoint: &ChunkCheckpoint) -> Option<Vec<u8>> 
 #[cfg(test)]
 mod tests {
     use vsift_domain::{
-        CheckpointOutcome, ChunkCheckpoint, ChunkTime, CueText, LanguageTag, MediaTime,
-        PlannedChunk, ProviderChunkOutput, ProviderOutputError, ProviderSegment, ProviderToken,
-        ProviderTokenKind, RecognitionKey, Sha256Hex, SourceSegmentId, TimeRange,
+        CheckpointOutcome, ChunkCheckpoint, ChunkTime, CueText, DecodedAgain, DetectionProbability,
+        DetectionReading, LanguageCheck, LanguageTag, MediaTime, PlannedChunk, ProviderChunkOutput,
+        ProviderOutputError, ProviderSegment, ProviderToken, ProviderTokenKind, RecognitionKey,
+        ReplacingAnswer, Sha256Hex, SourceSegmentId, SpokenLanguage, TimeRange,
     };
 
-    use super::{decode_checkpoint, encode_checkpoint};
+    use super::{StoredDecodedAgain, StoredLanguageCheck, decode_checkpoint, encode_checkpoint};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -794,6 +909,73 @@ mod tests {
         let forged = text.replacen("12000000", "13000000", 1);
         assert_ne!(forged, text);
         assert_eq!(decode_checkpoint(forged.as_bytes(), 1), None);
+        Ok(())
+    }
+
+    /// Story Q23: what was asked about a chunk's language round-trips with the
+    /// second answer, under the payload's digest; a chunk nothing was asked
+    /// about is stored as before; and a check no run writes is damage.
+    #[test]
+    fn a_language_check_round_trips_under_the_payload_digest() -> TestResult {
+        let plain = recognised()?;
+        let plain_bytes = encode_checkpoint(&plain).ok_or("not encoded")?;
+        assert!(!String::from_utf8(plain_bytes)?.contains("language_check"));
+        let CheckpointOutcome::Recognised { output, .. } = plain.outcome().clone() else {
+            return Err("not recognised".into());
+        };
+        let lost = TimeRange::new(
+            MediaTime::from_micros(4_000_000),
+            MediaTime::from_micros(9_000_000),
+        )?;
+        let sure = DetectionProbability::from_millionths(539_012).ok_or("above one")?;
+        let again = |answer| {
+            Some(DecodedAgain {
+                language: SpokenLanguage::ENGLISH,
+                answer,
+            })
+        };
+        for check in [
+            LanguageCheck {
+                reading: DetectionReading::Unreadable,
+                again: None,
+            },
+            LanguageCheck {
+                reading: DetectionReading::Read(sure),
+                again: again(None),
+            },
+            LanguageCheck {
+                reading: DetectionReading::Read(sure),
+                again: again(Some(ReplacingAnswer {
+                    output,
+                    dropped_loop: vec![lost],
+                    audible_tail: vec![lost],
+                })),
+            },
+        ] {
+            let checkpoint = plain.clone().with_language_check(Some(check));
+            let bytes = encode_checkpoint(&checkpoint).ok_or("not encoded")?;
+            assert_eq!(decode_checkpoint(&bytes, 1), Some(checkpoint));
+            let text = String::from_utf8(bytes)?;
+            if text.contains("539012") {
+                let forged = text.replacen("539012", "939012", 1);
+                assert_eq!(decode_checkpoint(forged.as_bytes(), 1), None);
+            }
+        }
+        for damaged in [
+            StoredLanguageCheck {
+                probability_millionths: Some(1_000_001),
+                again: None,
+            },
+            StoredLanguageCheck {
+                probability_millionths: None,
+                again: Some(StoredDecodedAgain {
+                    language: "xx".to_owned(),
+                    answer: None,
+                }),
+            },
+        ] {
+            assert_eq!(damaged.check(), None);
+        }
         Ok(())
     }
 

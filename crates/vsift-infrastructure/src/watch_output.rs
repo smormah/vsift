@@ -32,7 +32,8 @@ use vsift_application::{
     WatchFile, WatchOutputError, WatchOutputKind, WatchOutputs, WatchProvenance, WatchSnapshot,
 };
 use vsift_domain::{
-    CandidateReason, WatchOutputNames, one_line_text, readable_time, subrip_cue_text, subrip_time,
+    CandidateReason, LanguageDoubt, WatchOutputNames, one_line_text, readable_time,
+    subrip_cue_text, subrip_time,
 };
 
 use crate::{BundleDestinationRefusal, FilesystemSessionStore, RandomIdentifierSource};
@@ -948,15 +949,17 @@ fn transcript_text(
                 text: line,
                 repetition,
                 terms_prompt,
+                language,
                 ..
             } => {
                 let _ = writeln!(
                     text,
-                    "[{}] {}{}{}",
+                    "[{}] {}{}{}{}",
                     readable_time(*start),
                     one_line_text(line),
                     repetition_mark(*repetition),
-                    terms_prompt_mark(*terms_prompt)
+                    terms_prompt_mark(*terms_prompt),
+                    language_mark(*language)
                 );
             }
             TranscriptEntry::Gap { start, end, reason } => {
@@ -984,6 +987,17 @@ const fn repetition_mark(repetition: Repetition) -> &'static str {
             "   (repeated again and again: the speech tool may have invented this; listen before quoting it)"
         }
     }
+}
+
+/// What `<stem>.txt` adds to a line that may be in the wrong language (story
+/// Q23), for the same reason: the words may be a translation, or nobody's.
+fn language_mark(language: Option<LanguageDoubt>) -> String {
+    language.map_or_else(String::new, |doubt| {
+        format!(
+            "   (may not be in the language spoken, first heard as {}: the speech tool may have translated or invented this; listen before quoting it)",
+            doubt.heard.code()
+        )
+    })
 }
 
 /// What `<stem>.txt` adds to a line that may come from the person's terms

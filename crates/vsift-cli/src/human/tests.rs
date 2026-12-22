@@ -197,6 +197,32 @@ fn prompted_examples_render_the_count_and_the_marks() -> TestResult {
     Ok(())
 }
 
+/// Story Q23: a read and a search of a run in which two chunks were heard as
+/// another language mark each segment of theirs and name that language.
+#[test]
+fn language_examples_render_the_marks() -> TestResult {
+    for (command, file, snapshot) in [
+        (
+            CommandName::Search,
+            "search.language.json",
+            "search-language",
+        ),
+        (
+            CommandName::TranscriptGet,
+            "transcript-get.language.json",
+            "transcript-get-language",
+        ),
+    ] {
+        let text = render(command, &example(file)?)?;
+        assert!(
+            text.contains("May not be in the language spoken, first heard as"),
+            "{text}"
+        );
+        check_snapshot(snapshot, &text)?;
+    }
+    Ok(())
+}
+
 /// Every frozen example of a PR 2a command renders; its snapshot is the
 /// text a person reads.
 #[test]

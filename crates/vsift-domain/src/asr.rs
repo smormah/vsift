@@ -34,10 +34,17 @@ use crate::{
     spans::{Span, SpanSet, join_nearest, merged, overlaps_any, span, subtract, to_ranges},
 };
 
+mod language;
 mod loop_retry;
 mod settled;
 mod wordless_tail;
 
+pub use language::{
+    ChunkLanguage, DetectionProbability, DetectionReading, FirstHearing, GivenLanguage,
+    LANGUAGE_JUDGED_AFTER_CHUNKS, LANGUAGE_MIN_VOTES, LANGUAGE_MIN_WORDS, LANGUAGE_UNSURE_BELOW,
+    LanguageChoice, LanguageDoubt, LanguageReading, LanguageSource, LanguageStep, RunLanguage,
+    SpokenLanguage,
+};
 pub use loop_retry::{ChunkLoops, LoopRetryVerdict};
 pub use settled::{MAX_EARLY_AUDIO_MICROS, MERGE_RULES_VERSION, SettledTranscript, settled_merge};
 pub use wordless_tail::{WORDLESS_TAIL_MIN_MICROS, audible_tail};
@@ -550,13 +557,23 @@ pub enum AsrDecodingProfile {
     /// otherwise the first answer stands, flagged when read. A loop becomes a
     /// gap or stays flagged, never unflagged text. A chunk that is not flagged decodes
     /// exactly as under [`Self::R0V1`] (ADR 0017, 2026-12-05 note on `0.4.1`).
-    /// Since `0.4.1`.
+    /// Written by `0.4.1` candidates and releases.
     R0V2,
+    /// [`Self::R0V2`], plus one language for the run (story Q23, #539): a chunk
+    /// heard as another language than the run's is decoded again in the run's
+    /// when a person gave it, or when the recogniser was unsure of the language
+    /// it named ([`RunLanguage`]). The new answer is kept unless it loops, with
+    /// what only the first answer had recorded as an unplaced gap
+    /// ([`ValidatedChunk::in_place_of`]), and what was made of the chunk's
+    /// language is recorded with it ([`ChunkLanguage`]). A chunk heard as the
+    /// run's language decodes exactly as under [`Self::R0V2`] (ADR 0017,
+    /// 2026-12-22 note).
+    R0V3,
 }
 
 impl AsrDecodingProfile {
     /// The profile every new local recognition uses.
-    pub const CURRENT: Self = Self::R0V2;
+    pub const CURRENT: Self = Self::R0V3;
 
     /// Stable machine-readable identifier.
     #[must_use]
@@ -564,6 +581,7 @@ impl AsrDecodingProfile {
         match self {
             Self::R0V1 => "r0-v1",
             Self::R0V2 => "r0-v2",
+            Self::R0V3 => "r0-v3",
         }
     }
 }
@@ -914,13 +932,38 @@ impl AsrChunkOutcome {
 pub struct AsrChunkRecord {
     chunk: PlannedChunk,
     outcome: AsrChunkOutcome,
+    language: Option<ChunkLanguage>,
 }
 
 impl AsrChunkRecord {
     /// Records a chunk outcome.
     #[must_use]
     pub const fn new(chunk: PlannedChunk, outcome: AsrChunkOutcome) -> Self {
-        Self { chunk, outcome }
+        Self {
+            chunk,
+            outcome,
+            language: None,
+        }
+    }
+
+    /// The record with what the run made of the chunk's language (decoding
+    /// profile `r0-v3`). Only a transcribed chunk has one: for any other
+    /// outcome there is no text whose language could be in doubt, and it is
+    /// dropped.
+    #[must_use]
+    pub const fn with_language(mut self, language: Option<ChunkLanguage>) -> Self {
+        if matches!(self.outcome, AsrChunkOutcome::Transcribed { .. }) {
+            self.language = language;
+        }
+        self
+    }
+
+    /// What the run made of the chunk's language; `None` for a chunk with no
+    /// words, one the recogniser named no language for, and every chunk of a
+    /// run before decoding profile `r0-v3`.
+    #[must_use]
+    pub const fn language(&self) -> Option<&ChunkLanguage> {
+        self.language.as_ref()
     }
 
     /// The planned chunk.
@@ -966,6 +1009,7 @@ pub struct AsrRun {
     audio_stream: u32,
     chunks: Vec<AsrChunkRecord>,
     prompt_terms: Option<PromptTerms>,
+    given_language: Option<GivenLanguage>,
 }
 
 impl AsrRun {
@@ -1002,6 +1046,7 @@ impl AsrRun {
             audio_stream: parts.audio_stream,
             chunks: parts.chunks,
             prompt_terms: None,
+            given_language: None,
         })
     }
 
@@ -1012,6 +1057,20 @@ impl AsrRun {
     pub fn with_prompt_terms(mut self, terms: Option<PromptTerms>) -> Self {
         self.prompt_terms = terms;
         self
+    }
+
+    /// The run with the language a person gave for it (`--language`), or with
+    /// none, when the run's language is the one its chunks were heard as.
+    #[must_use]
+    pub const fn with_given_language(mut self, language: Option<GivenLanguage>) -> Self {
+        self.given_language = language;
+        self
+    }
+
+    /// The language a person gave for the run, if any.
+    #[must_use]
+    pub const fn given_language(&self) -> Option<GivenLanguage> {
+        self.given_language
     }
 
     /// The person's terms the run was prompted with, if any (ADR 0040).

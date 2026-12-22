@@ -683,6 +683,10 @@ fn workload_range(
 struct Cuts(std::sync::Mutex<Vec<Result<(AsrTranscription, MediaTime), AsrFailure>>>);
 
 impl RunObserver for Cuts {
+    fn publishes_as_it_goes(&self) -> bool {
+        true
+    }
+
     fn chunk_finished(&self, run: &RunSoFar<'_>) {
         if let Ok(mut cuts) = self.0.lock() {
             cuts.push(run.open(MAX_EARLY_AUDIO_MICROS));

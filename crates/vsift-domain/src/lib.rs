@@ -51,20 +51,27 @@ pub use agent_skill::{
 };
 pub use asr::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
-    AsrProviderBuild, AsrRun, AsrRunParts, AsrSegmentDraft, ChunkLoops, ChunkPlan, ChunkPlanError,
-    ChunkSegments, ChunkTime, DigestError, EarlierTextRule, LoopRetryVerdict,
-    MAX_CHUNK_WINDOW_MICROS, MAX_EARLY_AUDIO_MICROS, MAX_PLANNED_CHUNKS, MAX_PROVIDER_SEGMENTS,
-    MAX_PROVIDER_TOKENS, MERGE_RULES_VERSION, MIN_RECOGNITION_MICROS, MIN_RECOGNITION_SAMPLES,
+    AsrProviderBuild, AsrRun, AsrRunParts, AsrSegmentDraft, ChunkLanguage, ChunkLoops, ChunkPlan,
+    ChunkPlanError, ChunkSegments, ChunkTime, DetectionProbability, DetectionReading, DigestError,
+    EarlierTextRule, FirstHearing, GivenLanguage, LANGUAGE_JUDGED_AFTER_CHUNKS, LANGUAGE_MIN_VOTES,
+    LANGUAGE_MIN_WORDS, LANGUAGE_UNSURE_BELOW, LanguageChoice, LanguageDoubt, LanguageReading,
+    LanguageSource, LanguageStep, LoopRetryVerdict, MAX_CHUNK_WINDOW_MICROS,
+    MAX_EARLY_AUDIO_MICROS, MAX_PLANNED_CHUNKS, MAX_PROVIDER_SEGMENTS, MAX_PROVIDER_TOKENS,
+    MERGE_RULES_VERSION, MIN_RECOGNITION_MICROS, MIN_RECOGNITION_SAMPLES,
     MIN_SEGMENTS_FOR_REJECTION_RATIO, MergedSegment, MergedTranscript,
     PROVIDER_END_TOLERANCE_MICROS, PROVIDER_RUN_ON_ALLOWANCE_MICROS, PlannedChunk,
     ProviderChunkOutput, ProviderOutputError, ProviderSegment, ProviderToken, ProviderTokenKind,
-    RecognitionPace, ReviewedAsrModel, SEAM_COVERAGE_TOLERANCE_MICROS, SPEECH_SAMPLE_RATE,
-    SettledTranscript, Sha256Hex, UNUSABLE_CHUNK_SHARE_DENOMINATOR, ValidatedChunk,
-    WORDLESS_TAIL_MIN_MICROS, align_to_chunk_grid, audible_tail, decoded_audio_range,
-    is_below_recognition_floor, is_silent_pcm, merge_chunks, plan_chunks, rounds_to_no_pcm_sample,
-    settled_merge, unusable_chunks_end_the_run, validate_chunk_output,
+    RecognitionPace, ReviewedAsrModel, RunLanguage, SEAM_COVERAGE_TOLERANCE_MICROS,
+    SPEECH_SAMPLE_RATE, SettledTranscript, Sha256Hex, SpokenLanguage,
+    UNUSABLE_CHUNK_SHARE_DENOMINATOR, ValidatedChunk, WORDLESS_TAIL_MIN_MICROS,
+    align_to_chunk_grid, audible_tail, decoded_audio_range, is_below_recognition_floor,
+    is_silent_pcm, merge_chunks, plan_chunks, rounds_to_no_pcm_sample, settled_merge,
+    unusable_chunks_end_the_run, validate_chunk_output,
 };
-pub use checkpoint::{CheckpointOutcome, ChunkCheckpoint, RecognitionKey};
+pub use checkpoint::{
+    CheckpointOutcome, ChunkCheckpoint, DecodedAgain, LanguageCheck, RecognitionKey,
+    ReplacingAnswer,
+};
 pub use clock_face::{
     ClockFace, ClockFaceRefusal, ClockFormat, ClockUnit, MAX_CLOCK_LINE_BYTES,
     MIN_CLOCK_LINE_BASIS_POINTS, read_clock_face,
@@ -141,9 +148,10 @@ pub use search::{
     BundleHitKey, BundleHitKind, BundleHitPosition, CoverageBasis, MAX_SEARCH_QUERY_BYTES,
     MAX_SEARCH_TERMS, MIN_PART_WORD_CHARS, ScreenTextOccurrence, ScreenTextSlice, SearchCoverage,
     SearchHit, SearchMatch, SearchMatchCounts, SearchPosition, SearchQuery, SearchQueryRejection,
-    SearchSlice, normalise_search_parts, normalise_search_text, normalise_search_written,
-    normalise_search_written_parts, prompt_flags_of, rank_bundle_hits, screen_text_occurrences,
-    search_hits, search_revision, search_revision_among, search_screen_text,
+    SearchSlice, language_doubt_of, normalise_search_parts, normalise_search_text,
+    normalise_search_written, normalise_search_written_parts, prompt_flags_of, rank_bundle_hits,
+    screen_text_occurrences, search_hits, search_revision, search_revision_among,
+    search_screen_text,
 };
 pub use session::{
     MAX_TRANSCRIPT_PARTS, SessionArtifactKind, SessionLifetime, SessionLifetimePolicy,

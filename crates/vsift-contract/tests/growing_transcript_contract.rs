@@ -94,6 +94,7 @@ fn identity() -> Built<RecognizerIdentity> {
         decoding: AsrDecodingProfile::CURRENT,
         threads: NonZeroU16::new(4).ok_or("zero")?,
         prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -170,6 +171,10 @@ impl AsrCancellation for NotCancelled {
 struct Cuts(Mutex<Vec<Result<(AsrTranscription, MediaTime), AsrFailure>>>);
 
 impl RunObserver for Cuts {
+    fn publishes_as_it_goes(&self) -> bool {
+        true
+    }
+
     fn chunk_finished(&self, run: &RunSoFar<'_>) {
         if run.next().is_some()
             && let Ok(mut cuts) = self.0.lock()

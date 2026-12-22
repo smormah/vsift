@@ -121,6 +121,7 @@ fn identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
         prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -274,6 +275,7 @@ fn published_as_it_goes(session: &SessionId) -> RetranscribeRequest {
         share: vsift::RecognitionShare::Whole,
         seed: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     }
 }
 
@@ -443,6 +445,7 @@ async fn a_watched_job_reports_its_progress_while_it_publishes() -> TestResult {
         mode: Some(JobMode::Watched),
         first: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     };
     let plan = runner.job_start(&request)?;
     assert_eq!(plan.start(), JobStartState::Created);
@@ -609,6 +612,7 @@ async fn an_early_read_names_the_job_until_the_transcript_publishes() -> TestRes
         mode: Some(JobMode::Watched),
         first: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     })?;
     let job = plan.job_id().clone();
     let hold = ReportHold::default();
@@ -726,6 +730,7 @@ async fn session_close_stops_a_running_prepare_job() -> TestResult {
         mode: Some(JobMode::Watched),
         first: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     })?;
     let job = plan.job_id().clone();
     let running = {
@@ -806,6 +811,7 @@ async fn a_job_stopped_while_it_indexes_resumes_without_transcribing_again() -> 
         mode: Some(JobMode::Watched),
         first: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     })?;
     let job = plan.job_id().clone();
     let hold = ReportHold::at(ProgressStage::AnalysingVideo);
@@ -878,6 +884,7 @@ async fn a_first_window_is_transcribed_first_and_heard_once() -> TestResult {
             to_micros: 70_000_000,
         }),
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     })?;
     let job = plan.job_id().clone();
     let running = {
@@ -949,6 +956,7 @@ async fn a_source_without_video_skips_the_visual_stream() -> TestResult {
         mode: Some(JobMode::Quick),
         first: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     })?;
     let report = runner.job_resume(resumed(plan.job_id())).await?;
     assert_eq!(report.status().state(), JobState::Succeeded);
@@ -988,6 +996,7 @@ async fn a_queued_job_gives_way_to_a_frame_at_its_next_chunk() -> TestResult {
         mode: Some(JobMode::Queued),
         first: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     })?;
     assert_eq!(plan.mode(), JobMode::Queued);
     let job = plan.job_id().clone();
@@ -1075,6 +1084,7 @@ async fn interrupted_queued_job(
         mode: Some(JobMode::Queued),
         first: None,
         terms: None,
+        language: vsift::LanguageChoice::Unsaid,
     })?;
     let job = plan.job_id().clone();
     let stop = Cancellation::new();

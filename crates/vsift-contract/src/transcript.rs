@@ -22,11 +22,11 @@
 
 use serde::Serialize;
 use vsift_domain::{
-    AlignmentOrigin, AsrChunkOutcome, AsrRun, JobId, MAX_CUE_TEXT_BYTES, MAX_PROMPT_TERM_BYTES,
-    PromptFlags, ProviderEndTrim, SearchCoverage, SegmentOrigin, SegmentRejectionCount, SessionId,
-    SourceSegment, SpeakerRecord, TimeRange, TranscriptImportError, TranscriptOffset,
-    TranscriptProvenance, TranscriptRejection, TranscriptRevision, TranscriptSegment,
-    TranscriptWarningKind,
+    AlignmentOrigin, AsrChunkOutcome, AsrRun, ChunkLanguage, GivenLanguage, JobId, LanguageDoubt,
+    MAX_CUE_TEXT_BYTES, MAX_PROMPT_TERM_BYTES, PromptFlags, ProviderEndTrim, SearchCoverage,
+    SegmentOrigin, SegmentRejectionCount, SessionId, SourceSegment, SpeakerRecord, TimeRange,
+    TranscriptImportError, TranscriptOffset, TranscriptProvenance, TranscriptRejection,
+    TranscriptRevision, TranscriptSegment, TranscriptWarningKind,
 };
 use vsift_domain::{MediaTime, TimeAnchors};
 
@@ -218,6 +218,18 @@ struct LocalAsrRunData {
     /// presented exactly as before.
     #[serde(skip_serializing_if = "Option::is_none")]
     prompt_terms: Option<Vec<String>>,
+    /// The language a person gave for the recording (story Q23), and whether
+    /// for this run (`given`) or for the one it supersedes (`inherited`). Both present only then, so a run that found its own language
+    /// is presented exactly as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    given_language: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language_source: Option<&'static str>,
+    /// Chunks whose text is from a second recognition, in the recording's
+    /// language, after they were first heard in another (story Q23). Present
+    /// only when not zero.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language_decoded_again_chunks: Option<usize>,
 }
 
 /// One chunk's count of rejected segments of one kind.
@@ -285,6 +297,19 @@ impl LocalAsrRunData {
                     .map(|term| presented_term(term))
                     .collect()
             }),
+            given_language: run.given_language().map(GivenLanguage::code),
+            language_source: run.given_language().map(|given| given.source.identifier()),
+            language_decoded_again_chunks: Some(
+                run.chunks()
+                    .iter()
+                    .filter(|record| {
+                        record
+                            .language()
+                            .is_some_and(ChunkLanguage::was_decoded_again)
+                    })
+                    .count(),
+            )
+            .filter(|again| *again > 0),
         }
     }
 }
@@ -382,9 +407,29 @@ pub struct TranscriptSegmentData {
     /// order. Absent when none apply, which is always for an unprompted run.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     prompt_flags: Vec<&'static str>,
+    /// `true` on a segment that may be in the wrong language (story Q23): its
+    /// chunk was heard as another language than the recording's, or written in
+    /// one. Absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    language_suspected: bool,
+    /// The language the segment's chunk was first heard as; present exactly
+    /// with `language_suspected`. The text may be in another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language_heard: Option<&'static str>,
 }
 
 impl TranscriptSegmentData {
+    /// Marks the segment `language_suspected`, and names the language it was
+    /// first heard as, when the run that wrote it doubted its language
+    /// ([`SearchCoverage::language_doubt`] of the revision it belongs to, or
+    /// [`vsift_domain::language_doubt_of`] for a single segment).
+    #[must_use]
+    pub fn with_language_doubt(mut self, doubt: Option<LanguageDoubt>) -> Self {
+        self.language_suspected = doubt.is_some();
+        self.language_heard = doubt.map(|doubt| doubt.heard.code());
+        self
+    }
+
     /// Adds the flags of ADR 0040 the segment carries
     /// ([`SearchCoverage::prompt_flags`] of the revision it belongs to, or
     /// [`vsift_domain::prompt_flags_of`] for a single segment): it holds one of
@@ -540,6 +585,8 @@ impl TranscriptSegmentData {
             speaker_label: None,
             repetition_suspected: false,
             prompt_flags: Vec::new(),
+            language_suspected: false,
+            language_heard: None,
         }
     }
 }
@@ -587,6 +634,12 @@ pub(crate) struct BriefTranscriptSegmentData {
     /// As in the full item, kept for the same reason (ADR 0040).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     prompt_flags: Vec<&'static str>,
+    /// As in the full item, kept for the same reason (story Q23).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    language_suspected: bool,
+    /// As in the full item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language_heard: Option<&'static str>,
 }
 
 /// A speaker without its raw label: the label to quote and where it came from.
@@ -622,6 +675,8 @@ impl From<&TranscriptSegmentData> for BriefTranscriptSegmentData {
                 .map(SegmentSpeakerLabelData::brief),
             repetition_suspected: full.repetition_suspected,
             prompt_flags: full.prompt_flags.clone(),
+            language_suspected: full.language_suspected,
+            language_heard: full.language_heard,
         }
     }
 }
@@ -900,6 +955,7 @@ impl TranscriptPageData {
                     TranscriptSegmentData::labelled(page.revision, segment, speakers)
                         .with_clock_time(page.time_anchors)
                         .with_repetition(page.coverage, segment)
+                        .with_language_doubt(page.coverage.language_doubt(segment))
                         .with_prompt_flags(page.coverage.prompt_flags(segment))
                 })
                 .collect(),
@@ -1074,8 +1130,8 @@ pub fn transcript_get_response_with_speakers(
 
 /// Completes a `transcript.get` response whose requested range is not fully
 /// transcribed with its `partial` status, envelope coverage and warning (#373),
-/// and one whose range holds a stretch of suspected repetition with its reason
-/// and warning after them (#678); returns every other response unchanged.
+/// and one whose range holds a stretch of suspected repetition (#678), or text
+/// that may be in the wrong language, with its reason and warning after them; returns every other response unchanged.
 ///
 /// `coverage` is [`SearchCoverage::of`] for the revision and range that were
 /// read, which is what `search` reports for the same revision and range: one
@@ -1086,11 +1142,12 @@ pub(crate) fn finish_transcript_read(
     response: OperationResponse<serde_json::Value>,
     coverage: &SearchCoverage,
 ) -> OperationResponse<serde_json::Value> {
-    crate::search::with_repetition_suspected(gap_read(response, coverage), coverage)
+    let response = crate::search::with_repetition_suspected(gap_read(response, coverage), coverage);
+    crate::search::with_language_suspected(response, coverage)
 }
 
 /// [`finish_transcript_read`] for the gaps alone: what a read says before
-/// any stretch of suspected repetition is added.
+/// any stretch of suspected repetition or language is added.
 fn gap_read(
     response: OperationResponse<serde_json::Value>,
     coverage: &SearchCoverage,

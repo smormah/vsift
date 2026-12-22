@@ -87,6 +87,9 @@ pub enum EngineError {
     /// The person's terms (ADR 0040) were given, and the recognizer is a
     /// host's, which takes no prompt: only whisper.cpp is prompted.
     TermsNeedWhisper,
+    /// The recording's language was given (story Q23), and the recognizer is a
+    /// host's, which cannot be told one: only whisper.cpp can.
+    LanguageNeedsWhisper,
     /// A requested page size is outside 1 to 100.
     InvalidPageLimit,
     /// A transcript page request, usually its cursor, was rejected.
@@ -543,6 +546,7 @@ impl EngineError {
             | Self::TranscriptPending { .. }
             | Self::InvalidTimeRange
             | Self::TermsNeedWhisper
+            | Self::LanguageNeedsWhisper
             | Self::InvalidPageLimit
             | Self::BundleSearch(_)
             | Self::TranscriptQuery(_)
@@ -899,6 +903,9 @@ impl fmt::Display for EngineError {
             Self::TermsNeedWhisper => formatter.write_str(
                 "terms prompt only whisper.cpp; the host's speech recognizer takes no terms",
             ),
+            Self::LanguageNeedsWhisper => formatter.write_str(
+                "only whisper.cpp can be told a recording's language; the host's speech recognizer finds its own",
+            ),
             Self::InvalidPageLimit => formatter.write_str("page limit must be 1 to 100"),
             Self::TranscriptQuery(error) => error.fmt(formatter),
             Self::UnrestrictedCleanRejected => {
@@ -1179,6 +1186,7 @@ impl Error for EngineError {
             | Self::TranscriptPending { .. }
             | Self::InvalidTimeRange
             | Self::TermsNeedWhisper
+            | Self::LanguageNeedsWhisper
             | Self::InvalidPageLimit
             | Self::UnrestrictedCleanRejected
             | Self::SessionIndexInconsistent

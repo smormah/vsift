@@ -12,6 +12,17 @@
     }
   ],
   "$defs": {
+    "spoken_language": {
+      "description": "One of whisper.cpp v1.9.5's language codes.",
+      "enum": [
+        "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it", "id",
+        "hi", "fi", "vi", "he", "uk", "el", "ms", "cs", "ro", "da", "hu", "ta", "no", "th", "ur", "hr", "bg",
+        "lt", "la", "mi", "ml", "cy", "sk", "te", "fa", "lv", "bn", "sr", "az", "sl", "kn", "et", "mk", "br",
+        "eu", "is", "hy", "ne", "mn", "bs", "kk", "sq", "sw", "gl", "mr", "pa", "si", "km", "sn", "yo", "so",
+        "af", "oc", "ka", "be", "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo", "ht", "ps", "tk", "nn", "mt",
+        "sa", "lb", "my", "bo", "tl", "mg", "as", "tt", "haw", "ln", "ha", "ba", "jw", "su", "yue"
+      ]
+    },
     "v1": {
       "description": "Version 1: an imported revision. Each segment range is its cue timing plus offset_us; original_text is the payload as written and is present only when it differs from text.",
       "type": "object",
@@ -857,7 +868,8 @@
         "decoding_profile": {
           "enum": [
             "r0-v1",
-            "r0-v2"
+            "r0-v2",
+            "r0-v3"
           ]
         },
         "window_us": {
@@ -926,8 +938,44 @@
                     "$ref": "#/$defs/range"
                   }
                 ]
+              },
+              "language": {
+                "description": "Since the release after 0.4.1 (story Q23, decoding profile r0-v3): what the run made of the language of a transcribed chunk with words, judged once and never worked out again. Omitted for every other chunk, and in every earlier record; 0.4.1 and earlier releases read it as damage.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["written", "heard", "suspected"],
+                "properties": {
+                  "written": {
+                    "description": "The language the chunk's text is written in: heard, or the run's language when the chunk was decoded again.",
+                    "allOf": [{ "$ref": "#/$defs/spoken_language" }]
+                  },
+                  "heard": {
+                    "description": "The language the chunk was first heard as.",
+                    "allOf": [{ "$ref": "#/$defs/spoken_language" }]
+                  },
+                  "probability_millionths": {
+                    "description": "How sure the recogniser was of heard, in millionths. Only for a chunk heard as another language than the run's, when it could be read.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "suspected": {
+                    "description": "Whether a reader is told that the chunk's text may be in the wrong language (language_suspected).",
+                    "type": "boolean"
+                  }
+                }
               }
             }
+          }
+        },
+        "given_language": {
+          "description": "Since the release after 0.4.1 (story Q23): the language a person gave (--language), and whether for this run (given) or for an earlier run that covered all of this one's range (inherited). Omitted when the run found its own; 0.4.1 and earlier releases read this member as damage.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["language", "source"],
+          "properties": {
+            "language": { "$ref": "#/$defs/spoken_language" },
+            "source": { "enum": ["given", "inherited"] }
           }
         },
         "prompt_terms": {

@@ -176,6 +176,7 @@ fn identity() -> Built<RecognizerIdentity> {
         decoding: AsrDecodingProfile::CURRENT,
         threads: NonZeroU16::new(4).ok_or("zero")?,
         prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -388,7 +389,9 @@ impl ChunkCheckpoints for Checkpoints {
             .lock()
             .ok()
             .and_then(|stored| stored.get(&index).cloned())
-            .map_or(CheckpointRead::Absent, CheckpointRead::Found)
+            .map_or(CheckpointRead::Absent, |checkpoint| {
+                CheckpointRead::Found(Box::new(checkpoint))
+            })
     }
 
     fn store(&self, checkpoint: &ChunkCheckpoint) -> Result<(), CheckpointStoreError> {

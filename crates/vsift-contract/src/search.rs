@@ -87,6 +87,39 @@ pub(crate) fn with_repetition_suspected(
     }
 }
 
+/// Envelope coverage reason of a read or search over text that may be in the
+/// wrong language (story Q23, `transcript_coverage.language_suspected_ranges`).
+/// It is not a gap: `truncated` and `gaps` do not change for it.
+pub const LANGUAGE_SUSPECTED_REASON: &str = "language_suspected";
+
+/// Fixed warning of a `search` or `transcript get` whose range holds text that
+/// may not be in the language that was spoken (story Q23).
+///
+/// Why these words. It says what happened (the speech was heard as another
+/// language than the recording's, or its words read as another), what the words then
+/// often are (a fluent translation, or invented, which reads as well as real
+/// speech), where the marks are, that nothing was hidden, and the two things
+/// to do: listen before quoting, and name the language when the recording has
+/// only one. It names no language, because it is one text: each segment names
+/// the one it was first heard as. A recording that really changes language is
+/// marked too.
+pub const LANGUAGE_SUSPECTED_WARNING: &str = "Part of this range may not be in the language that was spoken (transcript_coverage.language_suspected_ranges; each such segment has language_suspected: true, and language_heard names the language it was first heard as): the recogniser heard it as another language than the rest of the recording, or its words do not read as the language it was written in. They may be a translation of what was said, or invented. They are shown and can be found as usual; listen to that stretch (vsift audio with --from and --to) before quoting them. If the whole recording is in one language, vsift transcript retranscribe with --language and its code tells the recogniser so.";
+
+/// Makes a read or search over text that may be in the wrong language
+/// `partial`, with [`LANGUAGE_SUSPECTED_REASON`] and
+/// [`LANGUAGE_SUSPECTED_WARNING`] after any other; returns every other response
+/// unchanged.
+pub(crate) fn with_language_suspected(
+    response: OperationResponse<serde_json::Value>,
+    coverage: &SearchCoverage,
+) -> OperationResponse<serde_json::Value> {
+    if coverage.language_suspected().is_empty() {
+        response
+    } else {
+        response.with_uncertain_reason(LANGUAGE_SUSPECTED_REASON, LANGUAGE_SUSPECTED_WARNING)
+    }
+}
+
 /// Fixed warning `PROMPTED_TERMS_IN_RESULT` of a read or search that holds a
 /// segment flagged under ADR 0040: a segment of a run prompted with the
 /// person's terms that holds one of them, or reads like the list itself.
@@ -273,6 +306,10 @@ pub(crate) struct TranscriptCoverageData {
     /// presented as before.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     repetition_suspected_ranges: Vec<RangeData>,
+    /// Where the words may be in the wrong language (story Q23); absent when
+    /// there is no such stretch, so every other answer is presented as before.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    language_suspected_ranges: Vec<RangeData>,
 }
 
 impl TranscriptCoverageData {
@@ -291,6 +328,7 @@ impl TranscriptCoverageData {
             coverage.no_speech(),
             coverage.wordless(),
             coverage.repetition_suspected(),
+            coverage.language_suspected(),
         ];
         let ranges_truncated = lists.iter().any(|list| list.len() > MAX_COVERAGE_RANGES);
         Self {
@@ -305,6 +343,7 @@ impl TranscriptCoverageData {
             pending_ranges: Vec::new(),
             pending_covered_by: None,
             repetition_suspected_ranges: bounded(coverage.repetition_suspected()),
+            language_suspected_ranges: bounded(coverage.language_suspected()),
         }
     }
 }
@@ -366,6 +405,7 @@ impl SearchData {
                     TranscriptSegmentData::labelled(page.revision, segment, speakers)
                         .with_clock_time(page.time_anchors)
                         .with_repetition(page.coverage, segment)
+                        .with_language_doubt(page.coverage.language_doubt(segment))
                         .with_prompt_flags(page.coverage.prompt_flags(segment))
                 })
                 .collect(),
@@ -543,7 +583,7 @@ fn finish(
     // A search follows its coverage, not its hits (#678): a range that holds
     // a stretch of suspected repetition is `partial` even when no hit lies in
     // it, as it is for a gap.
-    with_repetition_suspected(response, coverage)
+    with_language_suspected(with_repetition_suspected(response, coverage), coverage)
 }
 
 /// The complete `search` result for one page, in the full view.

@@ -37,10 +37,10 @@ pub use agent_skill::{
 };
 pub use asr::{
     AsrCancellation, AsrFailure, AsrFailureReason, AsrRevisionRequest, AsrRunFailure, AsrStage,
-    AsrTranscription, CheckpointScope, CheckpointUse, ChunkGate, ChunkSeed, NoObserver, NoProgress,
-    ProgressSink, RecognizerIdentity, RevisionSplice, RunObserver, RunSoFar, SeedPort,
-    SpeechAudioError, SpeechAudioSource, SpeechPcm, SpeechRecognitionError, SpeechRecognizer,
-    TranscribeRangeRequest, UnusableChunk, UnusableChunks, build_asr_revision,
+    AsrTranscription, CheckpointScope, CheckpointUse, ChunkGate, ChunkSeed, DecodingPass,
+    NoObserver, NoProgress, ProgressSink, RecognizerIdentity, RevisionSplice, RunObserver,
+    RunSoFar, SeedPort, SpeechAudioError, SpeechAudioSource, SpeechPcm, SpeechRecognitionError,
+    SpeechRecognizer, TranscribeRangeRequest, UnusableChunk, UnusableChunks, build_asr_revision,
     build_open_asr_revision, build_stopped_asr_revision, retranscription_range, transcribe_range,
     transcribe_range_checkpointed,
 };

@@ -64,8 +64,8 @@ use vsift_contract::{
 };
 use vsift_domain::{
     ADMISSION_RETRY_AFTER, AdmissionWait, CoverageGapReason, DurabilityRequirement, FailureCode,
-    JobId, ProgressStage, ProgressUpdate, RecordedRequest, RequestAdmission, SessionId,
-    SessionPhase, Sha256Hex, StepRetry, TimeRange, VisualCoverageGap, WorkspacePolicy,
+    JobId, LanguageChoice, ProgressStage, ProgressUpdate, RecordedRequest, RequestAdmission,
+    SessionId, SessionPhase, Sha256Hex, StepRetry, TimeRange, VisualCoverageGap, WorkspacePolicy,
     admit_request, ends_request, step_may_start, step_retry,
 };
 use vsift_infrastructure::{
@@ -739,6 +739,9 @@ impl Engine {
                             share: crate::RecognitionShare::Whole,
                             seed: None,
                             terms: terms.clone(),
+                            // A request line cannot name a language (known
+                            // limit L-311).
+                            language: LanguageChoice::Unsaid,
                         })
                         .await
                         .map_err(|error| StepError {

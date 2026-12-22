@@ -13,7 +13,10 @@
 
 use std::fmt;
 
-use crate::{PlannedChunk, ProviderChunkOutput, ProviderOutputError, Sha256Hex, TimeRange};
+use crate::{
+    DetectionReading, PlannedChunk, ProviderChunkOutput, ProviderOutputError, Sha256Hex,
+    SpokenLanguage, TimeRange,
+};
 
 /// Longest decoded audio a checkpoint may claim beyond its chunk's window.
 ///
@@ -122,6 +125,45 @@ impl CheckpointOutcome {
     }
 }
 
+/// What the run asked the recognizer about a recognised chunk's language after
+/// its first answer (decoding profile `r0-v3`, story Q23).
+///
+/// The outcome beside it is always the **first** answer, because the run's
+/// language is judged from first answers only: a resumed run reads them back
+/// and reaches the same verdicts, and what is here saves it asking again. That
+/// matters for more than time: a chunk asked again might be answered
+/// differently than the text already published.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LanguageCheck {
+    /// How sure the recognizer was of the language it named.
+    pub reading: DetectionReading,
+    /// The chunk decoded again in the run's language, if it was.
+    pub again: Option<DecodedAgain>,
+}
+
+/// A chunk decoded again in the run's language.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecodedAgain {
+    /// The language it was decoded in.
+    pub language: SpokenLanguage,
+    /// The answer that replaced the first one; `None` when there was none that
+    /// could, and the first one stood.
+    pub answer: Option<ReplacingAnswer>,
+}
+
+/// An answer that replaced a chunk's first one, as
+/// [`CheckpointOutcome::Recognised`] holds the first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReplacingAnswer {
+    /// The recognizer's raw, unvalidated output.
+    pub output: ProviderChunkOutput,
+    /// The stretches of a loop that this answer's own second decoding dropped.
+    /// What only the first answer had is worked out again from the two.
+    pub dropped_loop: Vec<TimeRange>,
+    /// The audible parts of the stretch after this answer's last words.
+    pub audible_tail: Vec<TimeRange>,
+}
+
 /// One chunk's stored result, bound to the run it belongs to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChunkCheckpoint {
@@ -129,6 +171,7 @@ pub struct ChunkCheckpoint {
     index: u32,
     window: TimeRange,
     outcome: CheckpointOutcome,
+    language_check: Option<LanguageCheck>,
 }
 
 impl ChunkCheckpoint {
@@ -140,7 +183,23 @@ impl ChunkCheckpoint {
             index: chunk.index(),
             window: chunk.window(),
             outcome,
+            language_check: None,
         }
+    }
+
+    /// The checkpoint with what was asked about the chunk's language. It is
+    /// kept only beside a recognised outcome: no other has a language.
+    #[must_use]
+    pub fn with_language_check(mut self, check: Option<LanguageCheck>) -> Self {
+        self.language_check =
+            check.filter(|_| matches!(self.outcome, CheckpointOutcome::Recognised { .. }));
+        self
+    }
+
+    /// What was asked about the chunk's language, if anything was.
+    #[must_use]
+    pub const fn language_check(&self) -> Option<&LanguageCheck> {
+        self.language_check.as_ref()
     }
 
     /// Rebuilds a checkpoint read from storage; [`Self::belongs_to`] decides
@@ -157,6 +216,7 @@ impl ChunkCheckpoint {
             index,
             window,
             outcome,
+            language_check: None,
         }
     }
 
@@ -184,10 +244,11 @@ impl ChunkCheckpoint {
         &self.outcome
     }
 
-    /// Consumes the checkpoint, returning its outcome.
+    /// Consumes the checkpoint, returning its outcome and what was asked about
+    /// the chunk's language.
     #[must_use]
-    pub fn into_outcome(self) -> CheckpointOutcome {
-        self.outcome
+    pub fn into_parts(self) -> (CheckpointOutcome, Option<LanguageCheck>) {
+        (self.outcome, self.language_check)
     }
 
     /// Whether this checkpoint was written for exactly `chunk` of the run

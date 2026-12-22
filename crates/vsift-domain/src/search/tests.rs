@@ -22,6 +22,7 @@ use crate::{
     TranscriptSegmentParts, TranscriptWarnings, plan_chunks,
 };
 
+mod language;
 mod part_word;
 mod prompt_flags;
 mod repetition;

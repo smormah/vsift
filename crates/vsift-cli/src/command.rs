@@ -957,6 +957,15 @@ pub(crate) struct TranscriptRetranscribeArguments {
     /// each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
+    /// The language spoken in the recording, as its code: --language de. Give it
+    /// when the recording is in one language: the recognizer names a language
+    /// for each half minute by itself, and a wrong guess turns speech into
+    /// another language's words. A part heard as another language is then
+    /// transcribed again in this one. Without it, a language given for an
+    /// earlier transcription still holds if that one covered all of the range
+    /// asked for now, so one given for a part stays with the part; auto drops it.
+    #[arg(long, value_name = "CODE")]
+    pub language: Option<String>,
 }
 
 /// Speaker labels for a transcript revision (ADR 0031).
@@ -1819,6 +1828,13 @@ pub(crate) struct JobStartArguments {
     /// each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
+    /// The language spoken in the recording, as its code: --language de. Give it
+    /// when the recording is in one language: the recognizer names a language
+    /// for each half minute by itself, and a wrong guess turns speech into
+    /// another language's words. A part heard as another language is then
+    /// transcribed again in this one.
+    #[arg(long, value_name = "CODE")]
+    pub language: Option<String>,
 }
 
 /// A first window given as `<from_us>:<to_us>`.

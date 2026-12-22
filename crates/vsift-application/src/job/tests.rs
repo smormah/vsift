@@ -63,6 +63,7 @@ fn identity() -> Built<RecognizerIdentity> {
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::new(4).ok_or("zero")?,
         prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -90,19 +91,43 @@ fn operation(text: &str) -> Built<OperationId> {
 fn keys_are_deterministic_and_separate_what_they_should() -> TestResult {
     let session = session()?;
     let other_session = SessionId::parse("ses_fedcba9876543210")?;
-    let whole = retranscribe_request_digest(&session, None, None)?;
-    assert_eq!(whole, retranscribe_request_digest(&session, None, None)?);
-    assert_ne!(
+    let whole =
+        retranscribe_request_digest(&session, None, None, vsift_domain::LanguageChoice::Unsaid)?;
+    assert_eq!(
         whole,
-        retranscribe_request_digest(&session, Some(range(0, SECOND)?), None)?
+        retranscribe_request_digest(&session, None, None, vsift_domain::LanguageChoice::Unsaid)?
     );
     assert_ne!(
         whole,
-        retranscribe_request_digest(&other_session, None, None)?
+        retranscribe_request_digest(
+            &session,
+            Some(range(0, SECOND)?),
+            None,
+            vsift_domain::LanguageChoice::Unsaid
+        )?
     );
     assert_ne!(
-        retranscribe_request_digest(&session, Some(range(0, SECOND)?), None)?,
-        retranscribe_request_digest(&session, Some(range(0, 2 * SECOND)?), None)?
+        whole,
+        retranscribe_request_digest(
+            &other_session,
+            None,
+            None,
+            vsift_domain::LanguageChoice::Unsaid
+        )?
+    );
+    assert_ne!(
+        retranscribe_request_digest(
+            &session,
+            Some(range(0, SECOND)?),
+            None,
+            vsift_domain::LanguageChoice::Unsaid
+        )?,
+        retranscribe_request_digest(
+            &session,
+            Some(range(0, 2 * SECOND)?),
+            None,
+            vsift_domain::LanguageChoice::Unsaid
+        )?
     );
 
     let source = source_id()?;
@@ -173,18 +198,29 @@ fn terms_bind_the_keys_only_when_given() -> TestResult {
     let session = session()?;
     let terms = PromptTerms::parse_list("Lexeme Forms, SQL")?;
     let other_terms = PromptTerms::parse_list("Lexeme Forms")?;
-    let plain = retranscribe_request_digest(&session, None, None)?;
+    let plain =
+        retranscribe_request_digest(&session, None, None, vsift_domain::LanguageChoice::Unsaid)?;
     assert_eq!(
         plain.as_str(),
         "59baa6f19d4e24c8ea8cd1b14ab65ffedff3bbb8835f9d1026c44efaabc6c292"
     );
-    let prompted = retranscribe_request_digest(&session, None, Some(&terms))?;
+    let prompted = retranscribe_request_digest(
+        &session,
+        None,
+        Some(&terms),
+        vsift_domain::LanguageChoice::Unsaid,
+    )?;
     assert_eq!(
         prompted.as_str(),
         "fd9c9cdfb1c8c71c5ee6f23770655197761803cac52d892b99df18a98133daf2"
     );
     assert_ne!(
-        retranscribe_request_digest(&session, None, Some(&other_terms))?,
+        retranscribe_request_digest(
+            &session,
+            None,
+            Some(&other_terms),
+            vsift_domain::LanguageChoice::Unsaid
+        )?,
         prompted
     );
 
@@ -192,10 +228,12 @@ fn terms_bind_the_keys_only_when_given() -> TestResult {
     let plain_recognizer = identity()?;
     let prompted_recognizer = RecognizerIdentity {
         prompt_terms: Some(terms.clone()),
+        given_language: None,
         ..identity()?
     };
     let other_recognizer = RecognizerIdentity {
         prompt_terms: Some(other_terms),
+        given_language: None,
         ..identity()?
     };
     let scope = |recognizer| -> Built<RecognitionScope<'_>> {
@@ -214,6 +252,7 @@ fn terms_bind_the_keys_only_when_given() -> TestResult {
     let other_scope = scope(&other_recognizer)?;
     let same_terms = RecognizerIdentity {
         prompt_terms: Some(terms),
+        given_language: None,
         ..identity()?
     };
     assert_eq!(
@@ -236,6 +275,92 @@ fn terms_bind_the_keys_only_when_given() -> TestResult {
         crate::seed_key(&prompted_scope)?,
         crate::seed_key(&other_scope)?
     );
+    Ok(())
+}
+
+/// Story Q23: a language binds the request digests as it was asked for, and the
+/// recognition and seed keys as it is used: where it comes from (given for this
+/// run, or inherited) changes nothing that is recognised. A term that reads
+/// like a language never makes the same key.
+#[test]
+fn a_language_binds_the_keys_only_when_given() -> TestResult {
+    use vsift_domain::{GivenLanguage, LanguageChoice, LanguageSource, SpokenLanguage};
+
+    let session = session()?;
+    let english = LanguageChoice::Given(SpokenLanguage::ENGLISH);
+    let turkish = LanguageChoice::Given(SpokenLanguage::parse("tr").ok_or("no language")?);
+    let choices = [
+        LanguageChoice::Unsaid,
+        LanguageChoice::Detected,
+        english,
+        turkish,
+    ];
+    let mut digests = std::collections::BTreeSet::new();
+    for choice in choices {
+        digests.insert(
+            retranscribe_request_digest(&session, None, None, choice)?
+                .as_str()
+                .to_owned(),
+        );
+        digests.insert(
+            crate::prepare_spec(
+                &session,
+                vsift_domain::JobMode::Watched,
+                None,
+                None,
+                None,
+                choice,
+            )?
+            .request_digest
+            .as_str()
+            .to_owned(),
+        );
+    }
+    for term in ["en", "language=en"] {
+        digests.insert(
+            retranscribe_request_digest(
+                &session,
+                None,
+                Some(&PromptTerms::parse_list(term)?),
+                LanguageChoice::Unsaid,
+            )?
+            .as_str()
+            .to_owned(),
+        );
+    }
+    assert_eq!(digests.len(), 2 * choices.len() + 2);
+
+    let source = source_id()?;
+    let keys = |given: Option<GivenLanguage>| -> Built<(String, String)> {
+        let recognizer = RecognizerIdentity {
+            given_language: given,
+            ..identity()?
+        };
+        let scope = RecognitionScope {
+            session_id: &session,
+            source_id: &source,
+            audio_stream: 1,
+            replaced_range: range(0, 70 * SECOND)?,
+            plan: ChunkPlan::R0,
+            recognizer: &recognizer,
+            verification: None,
+        };
+        Ok((
+            recognition_key(&scope)?.as_str().to_owned(),
+            crate::seed_key(&scope)?.as_str().to_owned(),
+        ))
+    };
+    let of = |language, source| Some(GivenLanguage { language, source });
+    let given = keys(of(SpokenLanguage::ENGLISH, LanguageSource::Given))?;
+    assert_eq!(
+        given,
+        keys(of(SpokenLanguage::ENGLISH, LanguageSource::Inherited))?
+    );
+    for other in [None, turkish.over(None, range(0, 70 * SECOND)?)] {
+        let other = keys(other)?;
+        assert_ne!(given.0, other.0);
+        assert_ne!(given.1, other.1);
+    }
     Ok(())
 }
 
@@ -629,7 +754,9 @@ impl ChunkCheckpoints for MemoryOwner {
                 .checkpoints
                 .get(&(self.job(), index))
                 .cloned()
-                .map_or(CheckpointRead::Absent, CheckpointRead::Found),
+                .map_or(CheckpointRead::Absent, |checkpoint| {
+                    CheckpointRead::Found(Box::new(checkpoint))
+                }),
             Err(_) => CheckpointRead::Absent,
         }
     }
@@ -1163,13 +1290,19 @@ impl Harness {
             spec: JobSpec {
                 job_id: job_id(&session, &operation_key)?,
                 session_id: session.clone(),
-                request_digest: retranscribe_request_digest(&session, requested, None)?,
+                request_digest: retranscribe_request_digest(
+                    &session,
+                    requested,
+                    None,
+                    vsift_domain::LanguageChoice::Unsaid,
+                )?,
                 operation_key,
                 recognition_key: key,
                 request: JobRequest::Retranscribe {
                     range: requested,
                     share: vsift_domain::RecognitionShare::Whole,
                     terms: None,
+                    language: vsift_domain::LanguageChoice::Unsaid,
                 },
                 planned_chunks: None,
             },
@@ -1993,7 +2126,7 @@ async fn a_checkpoint_stored_for_a_window_under_the_floor_is_not_reused_as_speec
         };
         assert_eq!(replacement.key(), &resolved.spec.recognition_key);
         assert!(matches!(
-            replacement.into_outcome(),
+            replacement.outcome().clone(),
             vsift_domain::CheckpointOutcome::NoAudio
         ));
     }

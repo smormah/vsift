@@ -560,15 +560,24 @@ impl Engine {
                 job: request.job,
             });
         }
-        if let JobRequest::Prepare { mode, terms, .. } = &record.request {
+        if let JobRequest::Prepare {
+            mode,
+            terms,
+            language,
+            ..
+        } = &record.request
+        {
             // Boxed: the prepare path nests a whole retranscription, and an
             // unboxed future that size overflows a host's main-thread stack.
             return Box::pin(self.resume_prepare(
                 store,
                 session,
                 request.job.clone(),
-                *mode,
-                terms.clone(),
+                crate::prepare::PreparedAs {
+                    mode: *mode,
+                    terms: terms.clone(),
+                    language: *language,
+                },
                 request,
             ))
             .await;
@@ -949,6 +958,7 @@ fn resumed_retranscription(
         share: record.request.share().unwrap_or_default(),
         seed: None,
         terms: record.request.terms().cloned(),
+        language: record.request.language(),
     }
 }
 
@@ -957,7 +967,9 @@ mod tests {
     use vsift_application::{
         JobRecord, JobRequest, JobSpec, RequestDigest, job_id, retranscribe_operation_key,
     };
-    use vsift_domain::{AdmissionWait, RecognitionKey, RecognitionShare, SessionId, Sha256Hex};
+    use vsift_domain::{
+        AdmissionWait, LanguageChoice, RecognitionKey, RecognitionShare, SessionId, Sha256Hex,
+    };
 
     use super::{JobResumeRequest, resumed_retranscription};
     use crate::{ProgressObserver, RetranscribePublication, verification::Cancellation};
@@ -981,6 +993,7 @@ mod tests {
                     range: None,
                     share,
                     terms: None,
+                    language: LanguageChoice::Unsaid,
                 },
                 planned_chunks: None,
             },

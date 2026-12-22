@@ -71,20 +71,18 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   `alignment.provider_start_us` is 0. The words are inside the segment; to place them, listen to the segment's clip
   (`vsift audio`) or read the frames around it. Such a segment also counts as transcribed over the time it claims.
   `0.2.3` says so and changes nothing in the times; word-level times are to be evaluated in R1.
-- **A chunk heard as another language can lose speech, or show it in the wrong language, on a recording in two languages
-  and on one in one language spoken with an accent ([L-188](../planning/known-limits.md#l-188)).** The recogniser decides the
-  language of each 30-second chunk on its own. On an English briefing with answers in Russian, one chunk heard as Russian
-  wrote nothing for about 18 seconds of English, and another wrote a 25-second Russian segment over an English question. On
-  a talk in English with a Turkish accent, one chunk heard as Turkish wrote a single 30-second segment, mostly one Turkish
-  word repeated, so about 20 seconds of English has no English text (until `0.3.0` about 25: it also hid 15 words the chunk
-  before it had heard, which are now kept beside it). Where
-  the chunks are cut decides which stretches are affected, and `transcript get` and `search` call them transcribed: VSift
-  does not yet flag such a chunk for its language (the revision's `language` is empty when its chunks disagree); since
-  `0.4.0` a piece that is one word said over and over is flagged as suspected repetition (below), and a wrong-language piece
-  that does not repeat is not. If a recording mixes
-  languages or is spoken with an accent, check stretches where the text is in another language or repeats one word, listen
-  there (`vsift audio`) before relying on "not found", or supply a transcript (`ingest --transcript`). A fix is planned for
-  1.0; it is a plan, not a promise.
+- **Speech can be written in the wrong language, on a recording in two languages and on one in one language spoken with an
+  accent ([L-188](../planning/known-limits.md#l-188)).** The recogniser guesses a language for each 30-second chunk. On a talk in
+  English with a Turkish accent it took one chunk for Turkish and wrote Turkish words nobody said. **Since the release after
+  `0.4.1`** a chunk taken for another language than most of the recording is transcribed again in the recording's when the guess
+  was unsure, and is marked `May not be in the language spoken` either way; the answer is then `partial`. Each marked piece names the language it was first taken for.
+  If that language really was spoken there, the text may be a translation. Listen to a marked piece (`vsift audio`) before quoting it. A recording that really changes language is marked where it does.
+  - **If the whole recording is in one language, say so:** `vsift transcript retranscribe <session> --language en`. It is not an
+    option of `vsift <video>` ([L-311](../planning/known-limits.md#l-311)).
+  - **What the mark cannot see:** speech in another language that the recogniser turned into a fluent translation
+    ([L-312](../planning/known-limits.md#l-312)), and any transcript made by an earlier version. A piece of fewer than ten words is
+    never transcribed again ([L-313](../planning/known-limits.md#l-313)), and neither is any
+    part of a recording under 80 seconds, unless you name the language.
 - **Where two chunks meet, a word or two can still be missing or repeated (0.2.1 and later, [L-155](../planning/known-limits.md#l-155) and [L-156](../planning/known-limits.md#l-156)).** The
   recogniser works on 30-second chunks that overlap by five seconds, and VSift joins them. Before this version it could
   drop the end of a sentence at a join, with no sign (found on two real recordings; it is in `0.2.0` and `0.2.1-rc.1`).

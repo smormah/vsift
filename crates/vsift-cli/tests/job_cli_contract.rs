@@ -220,6 +220,7 @@ fn identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
         prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -352,13 +353,19 @@ fn resolve(
         spec: JobSpec {
             session_id: session.clone(),
             job_id: job_id(session, &operation_key)?,
-            request_digest: retranscribe_request_digest(session, requested, None)?,
+            request_digest: retranscribe_request_digest(
+                session,
+                requested,
+                None,
+                vsift_domain::LanguageChoice::Unsaid,
+            )?,
             operation_key,
             recognition_key: key,
             request: JobRequest::Retranscribe {
                 range: requested,
                 share: vsift_domain::RecognitionShare::Whole,
                 terms: None,
+                language: vsift::LanguageChoice::Unsaid,
             },
             planned_chunks: Some(u32::try_from(planned.len())?),
         },
@@ -622,6 +629,31 @@ fn a_refused_list_of_terms_names_no_term() -> TestResult {
             let text = value.to_string();
             assert!(!text.contains("Zorblat"), "a term leaked: {text}");
             assert!(text.contains(reason), "{reason}: {text}");
+        }
+    }
+    assert!(!root.sessions().exists());
+    Ok(())
+}
+
+/// `--language` (story Q23) is checked before anything is read: a word that is
+/// not one of the recogniser's codes is this command's `INVALID_ARGUMENT`,
+/// which never repeats it, and nothing is created.
+#[test]
+fn a_refused_language_is_not_repeated() -> TestResult {
+    let root = OwnedRoot::new()?;
+    for (command, start) in [
+        ("transcript.retranscribe", ["transcript", "retranscribe"]),
+        ("job.start", ["job", "start"]),
+    ] {
+        for wrong in ["zorblat", "EN", ""] {
+            let output = vsift(
+                &root,
+                &[start[0], start[1], SESSION, "--language", wrong, "--json"],
+            )?;
+            let value = assert_failure(&output, command, "INVALID_ARGUMENT", 2)?;
+            let text = value.to_string();
+            assert!(!text.contains("zorblat"), "{text}");
+            assert!(text.contains("--language en"), "{text}");
         }
     }
     assert!(!root.sessions().exists());
@@ -1389,8 +1421,14 @@ fn started_prepare(
     root: &OwnedRoot,
     session: &SessionId,
 ) -> Built<(vsift_infrastructure::FilesystemJobOwner, JobId)> {
-    let spec =
-        vsift_application::prepare_spec(session, vsift_domain::JobMode::Watched, None, None, None)?;
+    let spec = vsift_application::prepare_spec(
+        session,
+        vsift_domain::JobMode::Watched,
+        None,
+        None,
+        None,
+        vsift_domain::LanguageChoice::Unsaid,
+    )?;
     let job = spec.job_id.clone();
     let (mut owner, created) = store(root)?.open_or_create(&spec, now()?)?;
     assert!(created);
@@ -1479,6 +1517,7 @@ fn a_dead_head_of_the_queue_does_not_hold_up_a_live_job() -> TestResult {
         Some(range(0, 30 * SECOND)?),
         None,
         None,
+        vsift_domain::LanguageChoice::Unsaid,
     )?;
     drop(store.open_or_create(&dead, now()?)?);
     store.enqueue_job(&session, &dead.job_id, now()?.saturating_sub(3_600))?;
@@ -1700,6 +1739,7 @@ fn a_captured_queued_job_start_answers_while_its_runner_waits() -> TestResult {
         Some(range(0, 30 * SECOND)?),
         None,
         None,
+        vsift_domain::LanguageChoice::Unsaid,
     )?;
     let (owner, created) = store.open_or_create(&ahead, now()?)?;
     assert!(created);

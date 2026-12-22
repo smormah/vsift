@@ -42,6 +42,7 @@ fn line(start_s: u64, end_s: u64, text: &str) -> TranscriptEntry {
         text: text.to_owned(),
         repetition: Repetition::NotSuspected,
         terms_prompt: TermsPrompt::NotMarked,
+        language: None,
     }
 }
 
@@ -450,6 +451,7 @@ fn a_line_suspected_of_repetition_says_so_in_the_transcript_and_not_in_the_subti
         text: "I don't know if it's true.".to_owned(),
         repetition: Repetition::Suspected,
         terms_prompt: TermsPrompt::NotMarked,
+        language: None,
     };
     let entries = [
         line(1, 2, "Thank you all."),

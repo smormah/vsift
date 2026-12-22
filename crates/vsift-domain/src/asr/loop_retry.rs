@@ -147,24 +147,32 @@ impl ChunkLoops {
     /// recorded, and would bring a dropped loop back.
     #[must_use]
     pub fn stretches_lost_to(&self, retry: &ValidatedChunk) -> Vec<TimeRange> {
-        let (words, _) = judged(retry);
-        let written = merged(
-            retry
-                .segments()
-                .iter()
-                .zip(&words)
-                .filter(|(_, segment_words)| !segment_words.is_empty())
-                .map(|(segment, _)| span(segment.range()))
-                .collect(),
-        );
-        let (from, until) = span(retry.chunk.window());
-        let mut lost: Vec<Span> = subtract(&self.unflagged, &written)
-            .into_iter()
-            .map(|(start, end)| (start.max(from), end.min(until)))
-            .collect();
+        let mut lost = only_in_the_first(&self.unflagged, retry);
         lost.extend(self.flagged.iter().copied());
         to_ranges(&merged(lost))
     }
+}
+
+/// Where `answer` has words, merged.
+pub(super) fn spoken_spans(answer: &ValidatedChunk) -> Vec<Span> {
+    merged(
+        answer
+            .segments()
+            .iter()
+            .filter(|segment| !normalized_words(segment.text().text()).is_empty())
+            .map(|segment| span(segment.range()))
+            .collect(),
+    )
+}
+
+/// The parts of `first`, a first answer's words, where `second` has none, cut
+/// to the chunk's window ([`ChunkLoops::stretches_lost_to`] says why).
+pub(super) fn only_in_the_first(first: &[Span], second: &ValidatedChunk) -> Vec<Span> {
+    let (from, until) = span(second.chunk.window());
+    subtract(first, &spoken_spans(second))
+        .into_iter()
+        .map(|(start, end)| (start.max(from), end.min(until)))
+        .collect()
 }
 
 /// Each segment's normalised words and whether the reading rule flags it.
