@@ -45,7 +45,7 @@
     {
       "id": "BAN-01",
       "phrases": ["production ready", "production grade", "ready for production", "enterprise ready"],
-      "reason": "Production readiness on real recordings is never claimed: every accuracy number is measured on a synthetic corpus (ADR 0024 decision G).",
+      "reason": "Production readiness on real recordings is never claimed: accuracy is measured almost entirely on a synthetic corpus (ADR 0024 decision G).",
       "lifted_by": []
     },
     {
