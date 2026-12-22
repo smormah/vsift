@@ -1277,9 +1277,9 @@ the freeze written again.
 `--terms`, `--language` and `ocr --reading quick`, and has a new section on the marks of doubtful text
 ([`skill.md`](skill.md), "The change for the release after 0.4.1"). The two MCP arguments and the descriptions that
 came with it change `schemas/mcp-v1/tools.json`, which is not part of the P14 freeze; the MCP trial's own freeze is
-written for the candidate. Only the `skill` component moves: `cb5a43c8...` to `739b2735...`, and the whole-freeze
-digest `58209aa5...` to `0d068c81...` (written on `main` at `280d6292`, after Q22's #759, with
-`freeze write --commit 17917df5`; both batch files the same bytes, `CUT_FREEZE_SHA256` in `committed_freeze` with
+written for the candidate. Only the `skill` component moves: `cb5a43c8...` to `b051154c...`, and the whole-freeze
+digest `58209aa5...` to `f4f3ca31...` (written on `main` at `280d6292`, after Q22's #759, with
+`freeze write --commit 5cec22ca`; both batch files the same bytes, `CUT_FREEZE_SHA256` in `committed_freeze` with
 them). No scenario covers the new text ([L-319](../planning/known-limits.md#l-319)). **This freeze is for the release
 after `0.4.1`;** the `0.4.1` candidate's batches ran against Q16's `207fd212...`.
 
