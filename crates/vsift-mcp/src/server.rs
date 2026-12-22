@@ -32,12 +32,13 @@ stream shows published_until_us. The video's visual index is built after the tra
 or by evidence ids, never without them. Set a visual citation's pixels_inspected to true only for a \
 frame whose image you looked at; handoff_check rests on that declaration. Start the report with \
 handoff_skeleton, whose answer shows a check image: if you can see it, state image_access verified \
-with the code it shows; if not, unavailable. Check the report with handoff_check. Your final message \
+with the code it shows; if not, unavailable. Check the report with handoff_check. Leave the session \
+open, lifecycle.action left_open, so the person can check the citations and ask more. Close it only \
+if the person asks: set lifecycle.action to closed before the last check, call session_close once \
+that check is valid, then write your final message. That message \
 is the report: your own account of the findings, then, at its very end, exactly one fenced \
 vsift-handoff block holding the JSON that handoff_check last found valid, unchanged, as its answer \
-gives it; never a summary or a rewrite in its place, and check again after any change. If you will \
-close the session, set lifecycle.action to closed before that check, then close it with \
-session_close, which ends it for good. Run ocr only when the person asked for on-screen text, speakers only when the question is who said \
+gives it; never a summary or a rewrite in its place, and check again after any change. Run ocr only when the person asked for on-screen text, speakers only when the question is who said \
 what, and name_speaker only with a name the person gave you. Every answer is VSift's v1 JSON envelope; a \
 failure carries a code and a remediation to follow or relay. MCP tool contract 1.";
 
@@ -172,5 +173,38 @@ impl ServerHandler for Server {
             )
             .await;
         Ok(answer::finished(call.tool, finished, sent.as_deref()).into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::INSTRUCTIONS;
+
+    /// Clients cut long server instructions (some at 2,048 characters), and
+    /// what is cut is lost without a word.
+    #[test]
+    fn the_instructions_stay_under_two_thousand_characters() {
+        let length = INSTRUCTIONS.chars().count();
+        assert!(length < 2_000, "{length} characters");
+    }
+
+    /// The maintainer's decision of 2026-12-22, as the skill has it: the
+    /// session stays open unless the person asks. The closing steps are told
+    /// once, in the order they are done, before the final message is described.
+    #[test]
+    fn the_instructions_leave_the_session_open_unless_the_person_asks() {
+        let steps = [
+            "Check the report with handoff_check.",
+            "Leave the session open, lifecycle.action left_open",
+            "Close it only if the person asks",
+            "set lifecycle.action to closed before the last check",
+            "call session_close once that check is valid",
+            "then write your final message",
+            "That message is the report",
+        ];
+        let places: Vec<Option<usize>> = steps.iter().map(|step| INSTRUCTIONS.find(step)).collect();
+        assert!(places.iter().all(Option::is_some), "{places:?}");
+        assert!(places.is_sorted(), "{places:?}");
+        assert_eq!(INSTRUCTIONS.matches("session_close").count(), 1);
     }
 }

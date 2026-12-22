@@ -345,9 +345,10 @@ impl ToolName {
                  write around the block is not checked, so keep local paths, links and hidden characters \
                  out of it too. image_check_code is the code shown in the check image that \
                  handoff_skeleton attaches. Fix what it reports and check again. When the draft is \
-                 valid, the answer gives the exact block it checked: end your final message with that \
-                 block, unchanged, after your own account of the findings, never a summary or a \
-                 rewrite in its place; check again after any change. Read-only."
+                 valid, the answer gives the exact block it checked. If the draft says the session is \
+                 closed, call session_close next. Then end your final message with that block, \
+                 unchanged, after your own account of the findings, never a summary or a rewrite in \
+                 its place; check again after any change. Read-only."
             }
             Self::SessionStatus => {
                 "The session's state, its source, its transcript revisions and its jobs. Call it first \
