@@ -206,6 +206,20 @@ fn read_through_limits_and_its_page_count_are_the_profiles_own() -> TestResult {
     Ok(())
 }
 
+/// The skill's "Marks on a segment or a hit" ends a report `partial` when
+/// the question turns on marked text that cannot be confirmed, with no gap,
+/// because a mark is not one, and so with no resume card either.
+#[test]
+fn a_partial_report_needs_no_gap_and_no_resume_card() -> TestResult {
+    let mut partial = handoff();
+    partial["status"] = json!("partial");
+    partial["claims"][0]["certainty"] = json!("medium");
+    let check = HandoffChecker::new()?.check_report(&report(&partial));
+    assert!(check.is_valid(), "{:?}", check.errors());
+    assert_eq!(check.warnings().len(), 0, "{:?}", check.warnings());
+    Ok(())
+}
+
 #[test]
 fn a_valid_report_passes_and_notes_nothing() -> TestResult {
     let checker = HandoffChecker::new()?;

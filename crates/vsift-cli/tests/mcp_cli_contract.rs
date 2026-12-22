@@ -236,6 +236,20 @@ fn failures_are_tool_errors_and_only_an_unknown_tool_is_a_protocol_error() -> Te
         );
     }
 
+    // A language code the recognizer does not have gets the command's own
+    // refusal: the server adds no rule of its own.
+    let result = client.call(
+        "start_transcription",
+        json!({"session": SESSION, "language": "english"}),
+    )?;
+    assert_eq!(result["isError"], true, "{result}");
+    let envelope = &result["structuredContent"];
+    assert_eq!(envelope["error"]["code"], "INVALID_ARGUMENT", "{envelope}");
+    assert_eq!(
+        *envelope,
+        root.cli(&["job", "start", SESSION, "--language=english"])?
+    );
+
     let before = fs::read_dir(root.sessions())?.count();
     let result = client.call("open_recording", json!({"path": "placeholder.mp4"}))?;
     assert_eq!(result["isError"], true);
