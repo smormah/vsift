@@ -427,7 +427,8 @@ pixels equal the image before it in the same run takes that image's whole readin
   images a run. `--reuse` takes a closed set of modes; `identical` is the default, and `similar` is the next note's.
 - Each `line` record adds `crop_sha256`, the line image's key, and `reused_from`: `null`, `{"image": <i>}` for an
   earlier image of the run, or `{"carry": <k>}` for the k-th line of the carry file.
-- Each `image` record adds `reused_from`: `null` or the earlier image whose whole reading it took.
+- Each `image` record adds `reused_from`: `null` or the earlier image whose whole reading it took, and `lines_similar`
+  (the next note's; added on 2026-12-22, before `0.2.0` was released).
 - The carry file is JSON lines of `crop_sha256`, `text`, `text_cut` and `confidence`, exactly as a run wrote them; at
   most 256 lines and 1 MiB. Any departure (an unknown field, a digest that is not 64 lowercase hex digits, a blank or
   over-long text, a confidence outside 0.5 to 1) is a usage error and the run reads nothing.
@@ -475,8 +476,15 @@ development dependency only, and the built runner still links no VSift crate.
   `reused_from` is, and `reused_from` always names an earlier image of the run or a carried line. Property tests check
   that identical reuse is unchanged in either mode, that similar reuse never applies under `identical`, and that every
   source is earlier.
+- **Every similar line is counted, also one that is not written (added on 2026-12-22).** A held line keeps its reading
+  even when that reading is then dropped, for low confidence or for having no text, or because it is past
+  `--max-lines`. A later line that looks unchanged takes it and is dropped too, so no `line` record would tell that the
+  frame was not wholly read. Each `image` record therefore adds `lines_similar`: how many of its lines took a reading by
+  `similar`, written or not. An image that takes an earlier image's whole reading takes its count too. Which lines are
+  reused did not change, so the measured times and losses still hold.
 - **VSift does not ask for it yet.** Until the quick reading, the adapter refuses a run that answers with a `similar`
-  line, as it refuses a reuse with no source.
+  line or a `lines_similar` above 0, as it refuses a reuse with no source. It also refuses a protocol 2 `image` record
+  without the count and a protocol 1 one with it.
 
 ## Note of 2026-12-22: every line says on which frame its text was recognised (story Q22 PR 1b)
 

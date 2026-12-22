@@ -396,7 +396,8 @@ def parse_read(stdout: str, count: int) -> list[list[Line] | None]:
         if kind == "line" and record.get("image") == len(readings):
             current.append(Line(str(record["text"]), (int(record["x"]), int(record["y"]), int(record["width"]),
                                                       int(record["height"])), float(record["confidence"])))
-        elif kind == "image" and record.get("image") == len(readings) and record.get("lines") == len(current):
+        elif (kind == "image" and record.get("image") == len(readings) and record.get("lines") == len(current)
+              and record.get("lines_similar") == 0):  # every read here asks for identical reuse alone
             readings.append(current)
             current = []
         elif kind == "error" and record.get("image") == len(readings) and not current:

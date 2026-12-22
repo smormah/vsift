@@ -14,7 +14,10 @@ use super::{
 };
 use crate::{
     RunnerFailure,
-    pipeline::{Inference, InferenceError, Model},
+    pipeline::{
+        Inference, InferenceError, Model,
+        tests::{BLOCKS, Scripted as Answering, painted},
+    },
     png::tests::encode,
     recognition::Dictionary,
     tensor::Tensor,
@@ -718,5 +721,100 @@ fn an_image_of_the_same_pixels_as_the_one_before_takes_its_reading() -> TestResu
         run(&values, &layout, &backend, &mut stdout),
         RunnerFailure::Usage.exit_status()
     );
+    Ok(())
+}
+
+/// A backend whose detector finds [`BLOCKS`] and whose recogniser answers the
+/// first line unsurely, so that it is dropped, and the others surely.
+struct Unsure;
+
+impl Backend for Unsure {
+    type Session = Answering;
+
+    fn runtime_version(
+        &self,
+        _layout: &Layout,
+        _library_sha256: &str,
+    ) -> Result<String, RunnerFailure> {
+        Ok(String::from("1.31.0"))
+    }
+
+    fn open(
+        &self,
+        _layout: &Layout,
+        _threads: NonZeroU16,
+    ) -> Result<(Answering, Dictionary), RunnerFailure> {
+        let dictionary =
+            Dictionary::from_lines("a\nb\nc").map_err(|_| RunnerFailure::ModelUnavailable)?;
+        Ok((
+            Answering {
+                blocks: BLOCKS.to_vec(),
+                lines: vec![(vec![1], 0.3), (vec![2], 0.9), (vec![3], 0.9)],
+                next: 0,
+                fail: None,
+            },
+            dictionary,
+        ))
+    }
+}
+
+#[test]
+fn a_repeated_image_carries_its_count_of_similar_lines_over() -> TestResult {
+    let folder = Folder::new()?;
+    let layout = installed(&folder)?;
+    let mut values = arguments(&[
+        "read",
+        "--threads",
+        "2",
+        "--max-lines",
+        "8",
+        "--reuse",
+        "similar",
+    ]);
+    // The dropped line changes a little in the second image; the third is the
+    // second's pixels.
+    for (name, fills) in [
+        ("first.png", [40, 41, 90]),
+        ("second.png", [50, 41, 90]),
+        ("third.png", [50, 41, 90]),
+    ] {
+        let frame = painted(fills)?;
+        let path = folder.0.join(name);
+        let (width, height) = (
+            u32::try_from(frame.width())?,
+            u32::try_from(frame.height())?,
+        );
+        fs::write(
+            &path,
+            encode(width, height, frame.pixels(), 0, [8, 2, 0, 0, 0]),
+        )?;
+        values.push(path.into_os_string());
+    }
+    let mut stdout = Vec::new();
+    assert_eq!(run(&values, &layout, &Unsure, &mut stdout), 0);
+    let records = lines(&stdout)?;
+    let images: Vec<(&serde_json::Value, &serde_json::Value, &serde_json::Value)> = records
+        .iter()
+        .filter(|record| record["record"] == "image")
+        .map(|record| {
+            (
+                &record["lines"],
+                &record["reused_from"],
+                &record["lines_similar"],
+            )
+        })
+        .collect();
+    let (two, null) = (serde_json::json!(2), serde_json::Value::Null);
+    let (zero, one) = (serde_json::json!(0), serde_json::json!(1));
+    assert_eq!(
+        images,
+        vec![
+            (&two, &null, &zero),
+            (&two, &null, &one),
+            (&two, &one, &one)
+        ]
+    );
+    // No written line says so: only the count does.
+    assert!(records.iter().all(|record| record["reuse"] != "similar"));
     Ok(())
 }

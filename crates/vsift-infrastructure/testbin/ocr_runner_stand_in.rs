@@ -155,7 +155,7 @@ fn read_carrying(arguments: &[String], stdout: &mut impl Write) -> io::Result<Ex
         )?;
         writeln!(
             stdout,
-            r#"{{"record":"image","image":{index},"width":{width},"height":{height},"lines":1,"truncated":false,"reused_from":null}}"#
+            r#"{{"record":"image","image":{index},"width":{width},"height":{height},"lines":1,"truncated":false,"reused_from":null,"lines_similar":0}}"#
         )?;
     }
     Ok(ExitCode::SUCCESS)

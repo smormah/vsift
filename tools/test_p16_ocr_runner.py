@@ -242,7 +242,8 @@ class ProtocolTests(unittest.TestCase):
             self.greeting(),
             '{"record":"line","image":0,"x":1,"y":2,"width":30,"height":10,"text":"Total","text_cut":false,'
             '"confidence":0.98,"crop_sha256":"' + "a" * 64 + '","reused_from":null,"reuse":null}',
-            '{"record":"image","image":0,"width":64,"height":32,"lines":1,"truncated":false,"reused_from":null}',
+            '{"record":"image","image":0,"width":64,"height":32,"lines":1,"truncated":false,"reused_from":null,'
+            '"lines_similar":0}',
             '{"record":"error","image":1,"code":"image_invalid"}',
         ]) + "\n"
         readings = runner.parse_read(stdout, 2)
@@ -252,6 +253,9 @@ class ProtocolTests(unittest.TestCase):
             runner.parse_read(stdout, 3)
         with self.assertRaises(RunnerCheckError):
             runner.parse_read(stdout.split("\n", 1)[1], 2)
+        for count in ('"lines_similar":1', '"lines_differ":0'):
+            with self.assertRaises(RunnerCheckError):
+                runner.parse_read(stdout.replace('"lines_similar":0', count), 2)
         misnumbered = stdout.replace('"image":1,"code"', '"image":5,"code"')
         with self.assertRaises(RunnerCheckError):
             runner.parse_read(misnumbered, 2)
