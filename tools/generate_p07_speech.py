@@ -18,6 +18,9 @@ The work is split so that only one stage needs the model:
                 documented deterministic noise to noisy fixtures, and mux the result with
                 the untouched P04 video stream into a new ``<id>-speech`` variant.
                 Standard library plus an explicitly selected FFmpeg.
+``compare``     Print how a new synthesis differs from the committed record: each
+                utterance's digest and the resolved distributions. Standard library
+                only. It reports and never fails on a difference.
 
 ``manifest.json`` stays the only truth source. Scripts, modes, offsets and speech
 windows are read from it; nothing here derives an expected timestamp by listening to
@@ -182,16 +185,16 @@ FETCHED_FILES = MODEL_FILES + (SPACY_MODEL_WHEEL,)
 PINNED_DISTRIBUTIONS = {
     "espeakng-loader": "0.2.4",
     "en-core-web-sm": "3.8.0",
-    "huggingface-hub": "1.33.0",
+    "huggingface-hub": "2.4.0",
     "kokoro": "0.9.4",
     "misaki": "0.9.4",
     "num2words": "0.5.14",
     "numpy": "2.2.6",
     "phonemizer-fork": "3.3.2",
     "spacy": "3.8.7",
-    "tokenizers": "0.23.2",
+    "tokenizers": "0.23.3",
     "torch": "2.14.0+cpu",
-    "transformers": "5.17.0",
+    "transformers": "5.25.0",
 }
 
 SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
@@ -598,6 +601,33 @@ def synthesize(output: Path, synthesizer: Synthesizer, synthesis_facts: dict) ->
     return record
 
 
+def compare_syntheses(committed: dict, regenerated: dict) -> list[str]:
+    """Describe how a new synthesis record differs from the committed one.
+
+    Information for a reviewer, not a gate: the committed clips stay valid evidence of
+    the versions that made them, and synthesis is bit-identical only on the same hardware.
+    """
+    before, after = committed["synthesis"], regenerated["synthesis"]
+    old_digests = {entry["fixture"]: entry["sha256"] for entry in before["utterances"]}
+    new_digests = {entry["fixture"]: entry["sha256"] for entry in after["utterances"]}
+    lines = [f"CPU: committed {before['environment']['cpu']}; this run {after['environment']['cpu']}"]
+    differing = 0
+    for fixture in sorted(old_digests.keys() | new_digests.keys()):
+        old, new = old_digests.get(fixture, "absent"), new_digests.get(fixture, "absent")
+        differing += old != new
+        lines.append(f"utterance {fixture}: identical {new}" if old == new
+                     else f"utterance {fixture}: differs, committed {old}, this run {new}")
+    lines.append(f"Utterances that differ from the committed set: {differing} of "
+                 f"{len(old_digests.keys() | new_digests.keys())}")
+    old_versions = {entry["name"]: entry["version"] for entry in before["resolved_distributions"]}
+    new_versions = {entry["name"]: entry["version"] for entry in after["resolved_distributions"]}
+    for name in sorted(old_versions.keys() | new_versions.keys()):
+        old, new = old_versions.get(name, "absent"), new_versions.get(name, "absent")
+        if old != new:
+            lines.append(f"distribution {name}: committed {old}, this run {new}")
+    return lines
+
+
 def base_fixtures(base_provenance: dict) -> dict[str, tuple[str, str, int, int]]:
     """Map fixture id to (file name, SHA-256, bytes, origin us) from the P04 record."""
     fixtures = {}
@@ -950,6 +980,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     assemble_command.add_argument("--output-dir", required=True, type=Path)
     assemble_command.add_argument("--ffmpeg", required=True, help="explicit trusted FFmpeg executable path")
     assemble_command.add_argument("--base-dir", type=Path, default=GENERATED)
+    compare_command = commands.add_parser("compare", help="report differences from the committed synthesis")
+    compare_command.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args(argv)
     if args.command == "fetch":
         fetch(args.assets.resolve())
@@ -959,6 +991,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         facts = synthesis_facts(assets, args.pip_report)  # Checks the pinned environment first.
         record = synthesize(args.output_dir.resolve(), KokoroSynthesizer(assets), facts)
         print(f"Synthesized {len(record['synthesis']['utterances'])} utterances")
+    elif args.command == "compare":
+        regenerated = load_json(args.output_dir.resolve(strict=True) / PROVENANCE_NAME)
+        for line in compare_syntheses(load_json(GENERATED / PROVENANCE_NAME), regenerated):
+            print(line)
     else:
         ffmpeg = str(Path(args.ffmpeg).resolve(strict=True))
         record = assemble(args.output_dir.resolve(strict=True), ffmpeg, args.base_dir.resolve(strict=True))

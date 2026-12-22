@@ -330,6 +330,35 @@ class SynthesisAndArgvTests(unittest.TestCase):
                 {"name": "kokoro", "version": "0.9.4", "url": "https://files.example/kokoro.whl", "sha256": "aa"},
             ])
 
+    def test_a_comparison_names_changed_utterances_and_distributions_only(self) -> None:
+        committed = {"synthesis": {
+            "environment": {"cpu": "CPU A"},
+            "utterances": [{"fixture": "F01", "sha256": "aa"}, {"fixture": "F02", "sha256": "bb"}],
+            "resolved_distributions": [{"name": "kokoro", "version": "1"}, {"name": "old", "version": "2"},
+                                       {"name": "torch", "version": "3"}],
+        }}
+        regenerated = {"synthesis": {
+            "environment": {"cpu": "CPU B"},
+            "utterances": [{"fixture": "F01", "sha256": "aa"}, {"fixture": "F02", "sha256": "cc"}],
+            "resolved_distributions": [{"name": "kokoro", "version": "1"}, {"name": "new", "version": "5"},
+                                       {"name": "torch", "version": "4"}],
+        }}
+        self.assertEqual(generator.compare_syntheses(committed, regenerated), [
+            "CPU: committed CPU A; this run CPU B",
+            "utterance F01: identical aa",
+            "utterance F02: differs, committed bb, this run cc",
+            "Utterances that differ from the committed set: 1 of 2",
+            "distribution new: committed absent, this run 5",
+            "distribution old: committed 2, this run absent",
+            "distribution torch: committed 3, this run 4",
+        ])
+
+    def test_the_committed_record_compares_as_identical_to_itself(self) -> None:
+        committed = generator.load_json(generator.GENERATED / generator.PROVENANCE_NAME)
+        lines = generator.compare_syntheses(committed, committed)
+        utterances = len(committed["synthesis"]["utterances"])
+        self.assertEqual(lines[-1], f"Utterances that differ from the committed set: 0 of {utterances}")
+
     def test_pins_are_checked_by_size_and_published_digest(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
