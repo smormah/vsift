@@ -1403,24 +1403,25 @@ Changes no decision of the 2026-10-17 note; it changes when its read runs. The r
 
 Tests: `the_next_chunk_is_recognised_while_the_last_answer_waits_for_its_identity_read`, `a_swap_found_beside_the_next_chunk_keeps_no_answer` and `an_answer_is_kept_before_the_failure_of_the_chunk_beside_its_read` (`crates/vsift-application/src/asr/identity_read_tests.rs`). The tests of 2026-10-17 pass unchanged.
 
-## 2026-12-22 note: the time of words lost beside a dropped loop is listed; two guards against loops over noise tried and not taken (after 0.4.1, story Q25)
+## 2026-12-22 note: the time of words lost beside a dropped loop is listed; two guards against loops over noise tried and not taken (0.4.1, story Q25)
 
 Amends the 2026-12-05 note on `r0-v2`. The decoding does not change: the arguments and the choice between the two answers are the
 same, and so is every word, with one exception. Where part of the gap cannot be recorded, the first answer now stays, flagged, and
-`0.4.1` kept the second. That takes a flagged stretch that lies wholly outside the chunk's window. VSift's own decoder cuts the
+`0.4.1-rc.1` kept the second. That takes a flagged stretch that lies wholly outside the chunk's window. VSift's own decoder cuts the
 start of the audio to the sample, so before the window it is not expected; after the window's end it is not ruled out when a
 recording's audio starts late, because the length is counted from the first sample decoded (from reading the code; never seen).
 
 **The fault.** When a chunk's second answer replaced a looping first one, only the loop's stretch was listed. Words the first
-answer had written beside the loop, which the second did not have, were gone, and their time counted as transcribed. Under
-`0.4.1`'s rule (hosted `P14 real media` run 51036551043, ubuntu-24.04):
+answer had written beside the loop, which the second did not have, were gone, and their time counted as transcribed. The candidate
+`0.4.1-rc.1` has the fault; `0.4.0` decodes nothing twice. Under rc.1's rule (hosted `P14 real media` run 51036551043,
+ubuntu-24.04, a build of `main`):
 
 | Model and recordings | Chunks that kept a second answer | Lost beside the loop | Listed |
 |---|---|---|---|
 | `base`, RM03, RM05, RM09 and RM11, about 81 minutes | 4 | 14.50 s, 60 words | none |
 | `small`, RM05 and RM09 | 3, all on RM05 | 46.04 s, 64 words | 3.00 s |
 
-Whether those words were spoken is not known.
+Whether those words were spoken is not known. **The change lists their time; it does not bring the words back.**
 
 **The decision (the planner's rulings of 2026-12-22 on story Q25).** The gap holds the loop's stretch and every stretch where the first
 answer had unflagged words and the kept answer has none (`ChunkLoops::stretches_lost_to`). It is judged by time: a second answer
@@ -1437,10 +1438,12 @@ nothing there.
 **Which stored identifier changes.** `MERGE_RULES_VERSION` goes from 5 to 6, and the decoding profile stays `r0-v2`.
 - The profile names how the text was decoded, and no word differs. The rules version names what a run makes of its chunks'
   answers. Version 5 (story Q19) was the same kind of change: time counted as transcribed that later rules list.
-- An open revision published under version 5 is sealed as stopped with what it published, never extended under other rules.
-- A job interrupted under `0.4.1` is refused by `job resume`, because the VSift version is part of its recognition key; that does not
-  depend on this change.
-- A finished revision does not record the rules version, so one made by `0.4.1` cannot be told from a later one
+- `0.4.1` carries this change without story Q19's, from `0.4.1-rc.2` on (#750), and calls its rules 3 where `0.4.1-rc.1` and every
+  version since `0.3.0` have 2. The number is compared for equality only, and `main`'s own 3 to 5 are in no published version.
+- An open revision published under another version is sealed as stopped with what it published, never extended under other rules.
+- A job interrupted under an earlier VSift version is refused by `job resume`, because that version is part of its recognition key;
+  that does not depend on this change.
+- A finished revision does not record the rules version, so one made by `0.4.1-rc.1` cannot be told from a later one
   ([L-310](../planning/known-limits.md#l-310)).
 - Builds of `main` between #731 and #741 have the same version string and different gaps; none was released.
 

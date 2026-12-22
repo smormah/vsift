@@ -289,8 +289,8 @@ async fn a_second_answer_that_only_drops_the_loop_is_kept_with_the_loop_as_a_gap
 /// Words the first answer wrote beside its loop, which the kept second answer
 /// does not have, are lost as much as the loop's: the stretch is a gap too,
 /// whether the second answer is empty or has words only after the loop. In
-/// `0.4.1` only 10 to 14 s was listed, and 0 to 4 s counted as transcribed with
-/// nothing there (story Q25).
+/// `0.4.1-rc.1` only 10 to 14 s was listed, and 0 to 4 s counted as transcribed
+/// with nothing there (story Q25).
 #[tokio::test]
 async fn words_a_kept_second_answer_lost_beside_the_loop_are_a_gap_too() -> TestResult {
     let cases: [(Shape, &[&str]); 2] = [
