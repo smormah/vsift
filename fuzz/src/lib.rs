@@ -48,10 +48,10 @@ use vsift_infrastructure::{
     BatchLines, CgroupLimit, CgroupMembership, FrameListingWindow, MAX_ARCHIVE_ENTRIES,
     MAX_ARCHIVE_EXPANDED_BYTES, MAX_BZIP2_ARCHIVE_BYTES, MAX_CGROUP_DEPTH, MAX_DIAGNOSTIC_BYTES,
     MAX_GZIP_ARCHIVE_BYTES, MAX_LISTING_DIAGNOSTIC_BYTES, MAX_NET_DEV_BYTES, MAX_OS_RELEASE_BYTES,
-    MAX_TAR_STREAM_BYTES, MAX_XZ_ARCHIVE_BYTES, MountDevice, NetworkInterfaces, RunnerImage, SourceContainer,
-    VisualSamplingWindow, WhisperOutputLimits, classify_mountinfo, classify_os_release,
-    classify_root_mount, decode_chunk_checkpoint, decode_evidence_record, decode_job_record,
-    decode_png_pixels, decode_request_record, decode_screen_text_index_record,
+    MAX_TAR_STREAM_BYTES, MAX_XZ_ARCHIVE_BYTES, MountDevice, NetworkInterfaces, RunnerImage,
+    SourceContainer, VisualSamplingWindow, WhisperOutputLimits, classify_mountinfo,
+    classify_os_release, classify_root_mount, decode_chunk_checkpoint, decode_evidence_record,
+    decode_job_record, decode_png_pixels, decode_request_record, decode_screen_text_index_record,
     decode_transcript_parts, decode_transcript_record, decode_visual_index_record,
     encode_chunk_checkpoint, encode_evidence_record, encode_job_record, encode_request_record,
     encode_screen_text_index_record, encode_transcript_part, encode_transcript_record,
@@ -963,14 +963,18 @@ fn check_ocr_runner_output(data: &[u8]) -> Result<(), Violation> {
         // or the frame of a carried line.
         let known = |origin: i64| {
             OCR_FUZZ_CARRIED.contains(&origin)
-                || OCR_FUZZ_IMAGES.iter().take(at).any(|image| image.pts == origin)
+                || OCR_FUZZ_IMAGES
+                    .iter()
+                    .take(at)
+                    .any(|image| image.pts == origin)
         };
         if let EngineReading::Lines { lines, .. } = reading
             && (lines.len() > MAX_SCREEN_TEXT_LINES_PER_FRAME
                 || lines.iter().any(|line| {
-                    line.origin.other_frame().is_some_and(|origin| !known(origin))
-                        ||
-                    line.confidence_basis_points > 10_000
+                    line.origin
+                        .other_frame()
+                        .is_some_and(|origin| !known(origin))
+                        || line.confidence_basis_points > 10_000
                         || line.text.len() > MAX_SCREEN_TEXT_CHARS.saturating_mul(4)
                 }))
         {
