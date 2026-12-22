@@ -184,7 +184,7 @@ function compare(id, before, after, chunks) {
   const changed = differences(one.before, one.after);
   // A dropped loop is judged in its chunk, where the reading rule sees every copy.
   const dropped = chunks.filter((chunk) => chunk.r0v3 === 'loop-dropped');
-  const isLoop = (segment) => segment.flagged || dropped.some((chunk) => chunk.chunk === segment.chunk && overlap({ from_us: segment.from_us, to_us: segment.to_us }, { from_us: chunk.loop[0].from_us, to_us: chunk.loop[chunk.loop.length - 1].to_us }) > 0);
+  const isLoop = (segment) => segment.flagged || dropped.some((chunk) => chunk.chunk === segment.chunk && chunk.loop.some((range) => overlap(segment, range) > 0));
   const speech = changed.gone.filter((segment) => !segment.flagged);
   out.push(`words before=${count(one.before)} after=${count(one.after)}; flagged before=${count(one.before.filter((segment) => segment.flagged))} after=${count(one.after.filter((segment) => segment.flagged))}`);
   out.push(`GONE flagged-words=${count(changed.gone.filter((segment) => segment.flagged))} at=${times(checks.mergeRanges(changed.gone.filter((segment) => segment.flagged)))}`);

@@ -55,6 +55,23 @@ test('only a flagged segment may go, nothing may come, and no word is printed', 
   assert.equal(compare('RM11', run(speech), run(speech), []).rules['the transcript is identical'], true);
 });
 
+test('speech between two dropped loops of one chunk is not part of a loop', () => {
+  const again = [part(26, 27, 'quagga'), part(27, 28, 'quagga'), part(28, 29, 'quagga')];
+  const chunk = judgeChunk({ chunk: 0, first: [...FIRST, ...again], second: LOOP, guarded: [] });
+  assert.equal(chunk.r0v3, 'loop-dropped');
+  assert.deepEqual(chunk.loop, [{ from_us: 10 * SECOND, to_us: 13 * SECOND }, { from_us: 26 * SECOND, to_us: 29 * SECOND }]);
+  const run = (segments) => ({ segments, coverage: none });
+  const gone = [seg(11, 12, 'zebra crossing', 0), seg(20, 24, 'five six', 0), seg(27, 28, 'quagga', 0), seg(27, 28, 'quagga', 1)];
+  const told = compare('RM09', run(gone), run([]), [chunk]);
+  assert.deepEqual(told.out.filter((line) => line.startsWith('GONE-NOT-FLAGGED')).map((line) => line.replace(/words=\d+ part-of-a-dropped-loop-in-its-chunk=/, '')), [
+    'GONE-NOT-FLAGGED chunk=0 11.00-12.00 true',
+    'GONE-NOT-FLAGGED chunk=0 20.00-24.00 false',
+    'GONE-NOT-FLAGGED chunk=0 27.00-28.00 true',
+    'GONE-NOT-FLAGGED chunk=1 27.00-28.00 false',
+  ]);
+  assert.equal(told.rules['only flagged words differ'], false, 'the harness stays strict');
+});
+
 test('the stand-in keeps each decoding\'s answer and ends as the real recogniser did', { skip: process.platform === 'win32' && !process.env.Q25_SH }, () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'q25-'));
   const at = (name) => path.join(folder, name);
