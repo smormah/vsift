@@ -1,33 +1,42 @@
 name: Lock stress
 
-# Manually dispatched stress for OS file-lock release (issue #66). It repeats the
-# whole infrastructure library and P05 lifecycle test binaries at their default
-# parallelism, so lock tests run while other tests spawn child processes. The
-# earlier version repeated one test in isolation and therefore removed the
-# concurrent fork/exec activity that kept released locks held.
+# DIAGNOSTIC BRANCH, never merged: the locks suite (the infrastructure library
+# and the P05 lifecycle tests) repeated 1,000 times on Ubuntu, as five jobs of
+# 200, over the code of the branch's parent commit. Every repetition prints the
+# result line of the test it is about; a failed one prints its whole output,
+# and the job goes on and fails at its end.
 
 on:
   workflow_dispatch:
     inputs:
       runs:
-        description: Number of repetitions per operating system
+        description: Number of repetitions per job (five jobs)
         required: false
-        default: "40"
+        default: "200"
 
 permissions:
   contents: read
 
 jobs:
   repeat:
+    name: locks (ubuntu-24.04, part ${{ matrix.part }} of 5)
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+        part: [1, 2, 3, 4, 5]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Show what is tested
+        run: |
+          git log --format='%H %s' -2
+          git diff --stat HEAD~1 HEAD
 
       - name: Build test binaries once
         run: cargo test --locked -p vsift-infrastructure --lib --test p05_lifecycle --no-run
@@ -36,10 +45,29 @@ jobs:
         shell: bash
         env:
           RUNS: ${{ inputs.runs }}
+          WATCHED: filesystem_session_store::queue::tests::a_wait_for_queued_work_leaves_the_runtime_to_the_queued_work
         run: |
-          set -euo pipefail
+          # GitHub starts this shell with -e; a failed repetition must not end the job.
+          set +e
+          set -uo pipefail
           case "$RUNS" in ''|*[!0-9]*) echo "runs must be a positive integer"; exit 1;; esac
+          passed=0; failed=0; watched=0
+          log="${RUNNER_TEMP}/repetition.log"
           for run in $(seq 1 "$RUNS"); do
-            cargo test --locked --quiet -p vsift-infrastructure --lib --test p05_lifecycle
+            timeout --kill-after=30s 25m cargo test --locked --no-fail-fast -p vsift-infrastructure --lib --test p05_lifecycle > "$log" 2>&1
+            status=$?
+            line=$(grep -F "test ${WATCHED} ... " "$log" || echo "test ${WATCHED} DID NOT RUN")
+            case "$line" in *" ... ok") watched=$((watched + 1));; esac
+            if [ "$status" -eq 0 ] && [ "${line% ... ok}" != "$line" ]; then
+              passed=$((passed + 1))
+              echo "repetition ${run}: passed; ${line}"
+            else
+              failed=$((failed + 1))
+              echo "repetition ${run}: FAILED (exit ${status}); ${line}"
+              cat "$log"
+            fi
           done
-          echo "$RUNS parallel lock/lifecycle repetitions passed"
+          summary="${RUNS} repetitions: ${passed} passed, ${failed} failed; the watched test passed in ${watched}"
+          echo "$summary"
+          echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+          [ "$failed" -eq 0 ] && [ "$passed" -eq "$RUNS" ]
