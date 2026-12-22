@@ -385,9 +385,9 @@ struct StoredSegment {
 struct StoredOutput {
     language: Option<String>,
     segments: Vec<StoredSegment>,
-    /// The stretches a first decoding's suspected loop took, which this
-    /// output, the chunk's second decoding, left with no words (decoding
-    /// profile `r0-v2`, #678). Written only when there is one, so every other
+    /// The stretches where the chunk's first decoding wrote a suspected loop, or
+    /// since story Q25 other words beside it, which this output, the second
+    /// decoding, left with no words (decoding profile `r0-v2`, #678). Written only when there is one, so every other
     /// checkpoint is written as before; inside the payload, so its digest
     /// guards it like the output. A release before `0.4.1` reads a checkpoint
     /// that has it as damaged and recognises the chunk again, which it would
@@ -553,14 +553,15 @@ pub(super) fn decode_checkpoint(bytes: &[u8], ordinal: u32) -> Option<ChunkCheck
 }
 
 /// The raw output, the dropped loop's stretches and the audible tail of a
-/// `recognised` payload, or `None` for one that is not valid. A chunk has at
-/// most as many flagged stretches as segments, so more stretches than
+/// `recognised` payload, or `None` for one that is not valid. The gap of a
+/// dropped loop is cut from the first answer's segments, at most once more for
+/// each segment of the answer that replaced it, so more stretches than twice
 /// [`MAX_PROVIDER_SEGMENTS`] is damage, and an audible tail has at most two
 /// parts.
 fn decode_output(payload: &str) -> Option<(ProviderChunkOutput, Vec<TimeRange>, Vec<TimeRange>)> {
     let stored: StoredOutput = serde_json::from_str(payload).ok()?;
     if stored.segments.len() > MAX_PROVIDER_SEGMENTS
-        || stored.dropped_loop.len() > MAX_PROVIDER_SEGMENTS
+        || stored.dropped_loop.len() > 2 * MAX_PROVIDER_SEGMENTS
         || stored.audible_tail.len() > 2
     {
         return None;
