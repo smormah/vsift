@@ -303,17 +303,21 @@ fn a_profile_run_round_trips(
     Ok(())
 }
 
-/// `0.4.1` (#678, Q7): a run decoded with either profile is stored under its
+/// `0.4.1` (#678, Q7): a run decoded with any profile is stored under its
 /// own identifier, conforms to the published record schema and decodes to
 /// the same revision. A profile the reader does not know is damage
 /// (`INTEGRITY_FAILURE`), which is how a release before `0.4.1` reads an
-/// `r0-v2` record (L-044).
+/// `r0-v2` record and `0.4.1` an `r0-v3` one (L-044).
 #[test]
 fn each_decoding_profile_round_trips_and_an_unknown_one_is_damage() -> TestResult {
     let session = SessionId::parse(EXAMPLE_SESSION)?;
     let source_id = SourceId::parse(F01_SPEECH_SOURCE)?;
     let source = whole_file_source_segment(&source_id, MediaTime::from_micros(30 * SECOND))?;
-    for decoding in [AsrDecodingProfile::R0V1, AsrDecodingProfile::R0V2] {
+    for decoding in [
+        AsrDecodingProfile::R0V1,
+        AsrDecodingProfile::R0V2,
+        AsrDecodingProfile::R0V3,
+    ] {
         let planned = plan_chunks(source.id(), source.range(), ChunkPlan::R0)?;
         let run = AsrRun::new(AsrRunParts {
             provider: AsrProviderBuild::new(
@@ -361,7 +365,7 @@ fn each_decoding_profile_round_trips_and_an_unknown_one_is_damage() -> TestResul
         assert_eq!(decode_transcript_record(&encoded)?, revision);
 
         let mut unknown = value.clone();
-        unknown["run"]["decoding_profile"] = serde_json::Value::from("r0-v3");
+        unknown["run"]["decoding_profile"] = serde_json::Value::from("r0-v4");
         assert_eq!(
             decode_transcript_record(&serde_json::to_vec(&unknown)?),
             Err(SessionStorageError::IntegrityFailure)

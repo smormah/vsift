@@ -16,8 +16,8 @@
 //! For the re-pin to v1.9.5 the command line's source (`examples/cli/cli.cpp`)
 //! was compared with v1.9.2's: no flag the adapter passes, no default and no
 //! line of the `-ojf` writer changed, so the v1.9.2 fixtures still describe the
-//! output. `-et` (`--entropy-thold`), passed only on the second decoding of
-//! decoding profile `r0-v2` ([`WhisperDecoding::AfterALoop`]), is not in that
+//! output. `-et` (`--entropy-thold`), passed only on the second decoding
+//! ([`WhisperDecoding::AfterALoop`], since decoding profile `r0-v2`), is not in that
 //! recorded help: it was checked in the source of both tags on 2026-12-05
 //! (`examples/cli/cli.cpp` parses it with `std::stof` into `entropy_thold`,
 //! default 2.40; `src/whisper.cpp` fails a pass longer than 32 tokens whose last
@@ -25,7 +25,11 @@
 //! temperature). The same decoding passes `-bs 1` after the first list's
 //! `-bs 5`: the command line parses its arguments in order into one set of
 //! parameters, so the later value is the one used (checked in the same source),
-//! and a beam size of one or less selects greedy decoding. v1.9.5 adds exit status 3 (model file missing) and 11 (an input or
+//! and a beam size of one or less selects greedy decoding. `-nth`
+//! (`--no-speech-thold`, default 0.60) and `-lpt` (`--logprob-thold`, default
+//! -1.00), passed on both decodings since decoding profile `r0-v3`, are not in
+//! that recorded help either: they were checked in v1.9.5's source on 2026-12-18
+//! ([`NO_SPEECH_ARGUMENTS`] says what they do). v1.9.5 adds exit status 3 (model file missing) and 11 (an input or
 //! output file failed), which the adapter reads like any other non-zero exit.
 //! Translation (`-tr`) is never requested: evidence stays in the spoken language.
 
@@ -417,16 +421,15 @@ impl WhisperCli {
     }
 
     /// The closed argument list for one decoding of a chunk (decoding profile
-    /// `r0-v2`, [`AsrDecodingProfile::CURRENT`]).
+    /// `r0-v3`, [`AsrDecodingProfile::CURRENT`]).
     ///
-    /// The first decoding's list is `r0-v1`'s, unchanged.
+    /// The first decoding's list is `r0-v1`'s, then [`NO_SPEECH_ARGUMENTS`].
     ///
     /// `-ojf` writes `<output_base>.json` with token probabilities; `-np`
     /// suppresses progress output; `-l auto` detects the spoken language and
     /// never translates; `-p 1 -bs 5 -bo 5` is one processor with beam search
     /// 5 and best-of 5; `-sns` suppresses non-speech tokens; `-ng` keeps
     /// recognition on the CPU so results do not depend on a GPU driver.
-    ///
     ///
     /// The second decoding, [`WhisperDecoding::AfterALoop`], adds
     /// [`SECOND_DECODING_ARGUMENTS`]; the enum says when it runs.
@@ -437,7 +440,7 @@ impl WhisperCli {
         chunk_wav: &Path,
         output_base: &Path,
     ) -> Vec<OsString> {
-        let mut arguments: Vec<OsString> = Vec::with_capacity(22);
+        let mut arguments: Vec<OsString> = Vec::with_capacity(28);
         arguments.push("-m".into());
         arguments.push(self.model.clone().into_os_string());
         arguments.push("-f".into());
@@ -449,6 +452,9 @@ impl WhisperCli {
         }
         arguments.push(self.threads.get().to_string().into());
         for flag in ["-p", "1", "-bs", "5", "-bo", "5", "-sns", "-ng"] {
+            arguments.push(flag.into());
+        }
+        for flag in NO_SPEECH_ARGUMENTS {
             arguments.push(flag.into());
         }
         if decoding == WhisperDecoding::AfterALoop {
@@ -674,17 +680,41 @@ fn read_bounded_output(
     Ok(bytes)
 }
 
-/// Which decoding of a chunk whisper.cpp is asked for (decoding profile
+/// Which decoding of a chunk whisper.cpp is asked for (since decoding profile
 /// `r0-v2`, #678).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WhisperDecoding {
-    /// The chunk's first decoding, with `r0-v1`'s argument list.
+    /// The chunk's first decoding.
     First,
     /// The one further decoding of a chunk whose first answer the reading rule
     /// flags as a loop ([`vsift_domain::ChunkLoops`]); the application keeps
     /// whichever answer that rule prefers.
     AfterALoop,
 }
+
+/// What both decodings pass so that a pass over noise writes nothing:
+/// `-nth 0 -lpt -1.0` (decoding profile `r0-v3`, story Q25).
+///
+/// whisper.cpp writes no text for a pass when its no-speech probability is over
+/// `-nth` **and** its average log-probability is under `-lpt`. In v1.9.5 the
+/// first of the two cannot be relied on: it is read from the first row of the
+/// logits after the prompt is decoded, but only the prompt's last row is
+/// written, so after a retry at a higher temperature it holds an earlier step's
+/// row and is close to zero. Over noise the first pass usually loops, is
+/// retried, and the text of the last retry was then kept: words nobody said.
+/// `-nth 0` makes the first test always hold, so the average log-probability
+/// alone decides; `-lpt -1.0` is whisper.cpp's own default, passed so that the
+/// value the decision rests on is in the argument list. `-nth 0` also ends the
+/// retry on a low log-probability alone (it asks for a no-speech probability
+/// under `-nth`); the retry of a pass that loops stays.
+///
+/// Measured hosted (`P14 real media` runs 50200486507 and 50211218675): over
+/// noise alone `small` wrote 1 word where it wrote 149, and every word over
+/// speech was the same. The cost is that a stretch of real speech the model is
+/// very unsure of is left out whole; ADR 0017's `r0-v3` note and L-305 say so.
+/// The arguments do not help enough where the language is fixed (`-l en`)
+/// instead of detected.
+pub const NO_SPEECH_ARGUMENTS: [&str; 4] = ["-nth", "0", "-lpt", "-1.0"];
 
 /// What the second decoding adds to the first's arguments: `-et 2.80 -bs 1`.
 ///

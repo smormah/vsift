@@ -605,12 +605,14 @@ mod tests {
         );
         // A pass recorded for one decoding profile never stands in for
         // another (`0.4.1`, #678): the argument list differs.
-        let mut decoding = identity.clone();
-        decoding.decoding = AsrDecodingProfile::R0V2;
-        assert_ne!(
-            Some(base),
-            fingerprint(&decoding, MediaToolVerificationAuthority::HostSupplied)
-        );
+        let mut prints = vec![Some(base)];
+        for profile in [AsrDecodingProfile::R0V2, AsrDecodingProfile::R0V3] {
+            let mut decoding = identity.clone();
+            decoding.decoding = profile;
+            let print = fingerprint(&decoding, MediaToolVerificationAuthority::HostSupplied);
+            assert!(!prints.contains(&print), "{}", profile.identifier());
+            prints.push(print);
+        }
         let missing = std::env::temp_dir().join("vsift-no-such-whisper-cli");
         assert_eq!(
             local_asr_fingerprint(

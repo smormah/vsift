@@ -113,6 +113,13 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   misses loops of other shapes: a sentence repeated with another piece between the copies, copies that differ in more than
   one word, or a sentence written just twice. A real chant is flagged too. Bundle search, `handoff` citations and job
   results do not carry the flag; the `.srt` of `vsift <video>` does not mark it (its `.txt` does).
+- **Over noise, the recogniser no longer fills in words, but it is not perfect (after `0.4.1`, [L-305](../planning/known-limits.md#l-305)).**
+  Over a stretch with noise and no speech, the recogniser could write words nobody said, sometimes a sentence again and
+  again. After `0.4.1` it writes nothing where it is very unsure of its own words (decoding profile `r0-v3`). On the five
+  noise-only test clips the larger model went from 149 invented words to 1, and `base` from 5 to 1, with no spoken word changed on
+  the recordings tried. Two things remain. A single invented word can still appear over noise, so check a lone word
+  before you quote it. And a stretch of real speech that is very hard to hear can now be left out, where earlier versions
+  wrote doubtful words. Most such stretches are listed as `wordless_ranges` (below): listen to one if it matters.
 - **Words the recogniser wrote that VSift could not place are listed, not found (0.2.1 and later, [L-158](../planning/known-limits.md#l-158) and [L-159](../planning/known-limits.md#l-159)).** When
   the recogniser writes words whose times do not fit its audio (an empty or backwards range, or one that runs past the
   chunk), VSift drops them and counts them (`provider_segments_rejected`). If such a segment has a word in it, the revision

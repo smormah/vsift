@@ -29,9 +29,9 @@ use vsift_domain::{
     TimeRange, TranscriptRejection, merge_chunks, plan_chunks, validate_chunk_output,
 };
 use vsift_infrastructure::{
-    HostIsolation, SECOND_DECODING_ARGUMENTS, TrustedExecutable, WhisperCli, WhisperDecoding,
-    WhisperOutputError, WhisperOutputLimits, decode_transcript_record, encode_speech_wav,
-    encode_transcript_record, parse_whisper_full_json,
+    HostIsolation, NO_SPEECH_ARGUMENTS, SECOND_DECODING_ARGUMENTS, TrustedExecutable, WhisperCli,
+    WhisperDecoding, WhisperOutputError, WhisperOutputLimits, decode_transcript_record,
+    encode_speech_wav, encode_transcript_record, parse_whisper_full_json,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -381,8 +381,8 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
         .collect()
     };
     let argv = argv_of(WhisperDecoding::First);
-    // The first decoding is `r0-v1`'s list, unchanged (decoding profile
-    // `r0-v2`, #678): a chunk that is not flagged decodes as before.
+    // The first decoding is `r0-v1`'s list and, since decoding profile `r0-v3`
+    // (story Q25), the arguments that keep a pass over noise from writing words.
     let expected = [
         "-m".to_owned(),
         canonical_model.to_string_lossy().into_owned(),
@@ -395,12 +395,13 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
     .chain(
         [
             "-ojf", "-np", "-l", "auto", "-t", "4", "-p", "1", "-bs", "5", "-bo", "5", "-sns",
-            "-ng",
+            "-ng", "-nth", "0", "-lpt", "-1.0",
         ]
         .map(str::to_owned),
     )
     .collect::<Vec<_>>();
     assert_eq!(argv, expected);
+    assert_eq!(NO_SPEECH_ARGUMENTS, ["-nth", "0", "-lpt", "-1.0"]);
     // The second decoding of a flagged chunk adds only the reviewed arguments.
     let second = argv_of(WhisperDecoding::AfterALoop);
     let expected_second = expected

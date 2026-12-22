@@ -550,13 +550,21 @@ pub enum AsrDecodingProfile {
     /// otherwise the first answer stands, flagged when read. A loop becomes a
     /// gap or stays flagged, never unflagged text. A chunk that is not flagged decodes
     /// exactly as under [`Self::R0V1`] (ADR 0017, 2026-12-05 note on `0.4.1`).
-    /// Since `0.4.1`.
+    /// Written by `0.4.1`.
     R0V2,
+    /// [`Self::R0V2`], with both decodings also told to write nothing for a pass
+    /// whose average log-probability is under -1.0, whatever no-speech
+    /// probability the recogniser read for it: over noise that probability is
+    /// often wrong, and words nobody said were kept (story Q25). The recogniser
+    /// does not say when it does this, so such a stretch is reported as any
+    /// other it wrote nothing for: wordless when the merge finds it over
+    /// sound (ADR 0017, 2026-12-22 note). Since the release after `0.4.1`.
+    R0V3,
 }
 
 impl AsrDecodingProfile {
     /// The profile every new local recognition uses.
-    pub const CURRENT: Self = Self::R0V2;
+    pub const CURRENT: Self = Self::R0V3;
 
     /// Stable machine-readable identifier.
     #[must_use]
@@ -564,6 +572,7 @@ impl AsrDecodingProfile {
         match self {
             Self::R0V1 => "r0-v1",
             Self::R0V2 => "r0-v2",
+            Self::R0V3 => "r0-v3",
         }
     }
 }

@@ -941,6 +941,56 @@ async fn a_run_without_speech_is_recorded_without_segments() -> TestResult {
     Ok(())
 }
 
+/// The usual segment in every chunk but the second, which writes nothing.
+fn nothing_in_chunk_one(
+    chunk: &PlannedChunk,
+) -> Result<ProviderChunkOutput, SpeechRecognitionError> {
+    let mut answer = one_segment(chunk)?;
+    if chunk.index() == 1 {
+        answer.segments.clear();
+    }
+    Ok(answer)
+}
+
+/// Decoding profile `r0-v3` (story Q25): the recogniser writes nothing for a
+/// pass it judges to be noise, and does not say so. A chunk that comes back
+/// empty over audible audio is therefore listed as wordless, all of the part
+/// only it hears: never as "no speech", which would hide a wrong judgement as
+/// silence, and never as transcribed.
+#[tokio::test]
+async fn a_chunk_answered_with_nothing_over_sound_is_wordless_not_no_speech() -> TestResult {
+    let audio = FakeAudio::new(Vec::new());
+    let mut recognizer = FakeRecognizer::new(identity(DIGEST)?);
+    recognizer.output = nothing_in_chunk_one;
+    let transcription = run(&audio, &recognizer, &Flag(&NEVER)).await??;
+    let source = source()?;
+    let revision = build_asr_revision(AsrRevisionRequest {
+        session_id: &SessionId::parse("ses_0123456789abcdef")?,
+        source_id: &SourceId::from_sha256(DIGEST)?,
+        source_segment: &source,
+        number: NonZeroU32::MIN,
+        transcription,
+        splice: None,
+    })?;
+    // The first chunk's own tail (12 to 25 s) runs into the second's part, 25 s
+    // to where the third chunk's window starts.
+    let coverage = SearchCoverage::of(&revision, None);
+    assert_eq!(
+        coverage.wordless(),
+        [
+            range(12 * SECOND, 50 * SECOND)?,
+            range(58 * SECOND, 70 * SECOND)?,
+        ]
+    );
+    assert_eq!(
+        coverage.transcribed(),
+        [range(0, 12 * SECOND)?, range(50 * SECOND, 58 * SECOND)?]
+    );
+    assert_eq!(coverage.no_speech(), []);
+    assert_eq!(coverage.untranscribed(), []);
+    Ok(())
+}
+
 /// #322, L-137: decoded audio under 100 ms (1,600 samples) is recorded as a
 /// gap, with its decoded range, and is never given to the recognizer, however
 /// loud it is; audio of exactly 100 ms is given to it. Before the floor the

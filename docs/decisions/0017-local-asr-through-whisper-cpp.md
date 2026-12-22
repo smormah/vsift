@@ -1182,6 +1182,7 @@ chunk stays as it was, flagged.
   the audio it keeps, which meets the provider-time rules of the 2026-10-08 note in new ways. It is recorded for `1.0`
   beside L-188 (L-276's dated note).
 - **A lower no-speech threshold.** It drops a whole pass, and nothing records the dropped pass as text or as a gap.
+  (Taken after `0.4.1`, once such a stretch is listed as wordless: the 2026-12-22 note.)
 - **A higher entropy threshold for every chunk.** It would change chunks that hold no loop; on a flagged chunk alone it
   is the second setting.
 - **`-mc 0`.** Measured above: no gain, and one critical term lost.
@@ -1390,3 +1391,75 @@ subtraction, a stored tail cut to the chunk, and one judged answer giving each r
 `a_range_run_keeps_the_earlier_text_of_a_chunk_it_could_not_read` and
 `a_chain_without_an_unread_part_records_nothing_and_covers_the_source`; and the contract tests
 `the_coverage_lists_split_the_searched_range_exactly` and `a_search_whose_only_uncovered_part_is_wordless_is_complete`.
+
+## 2026-12-22 note: decoding profile `r0-v3`, a pass over noise writes nothing (after 0.4.1, story Q25)
+
+Amends section 2 and the 2026-12-05 note on `r0-v2`. Over a stretch with sound and no speech, whisper.cpp wrote words
+nobody said, and VSift kept them as transcript (L-199). Over the noisy-speech set's and the term set's five noise-only
+clips (28 s each), `small` wrote 149 words, 146 of them two loops.
+
+**The decision (the planner's ruling of 2026-12-18 on story Q25's design note):** both decodings of a chunk also pass
+`-nth 0 -lpt -1.0` (`NO_SPEECH_ARGUMENTS`), and the decoding profile becomes `r0-v3`. Everything else about `r0-v2`, the
+second decoding of a flagged chunk included, is unchanged.
+
+**Why the words were kept (read in whisper.cpp v1.9.5's `src/whisper.cpp` and `examples/cli/cli.cpp` on 2026-12-18; the
+effect on these clips is inferred from the source and the counts, not traced).**
+- whisper.cpp has a guard, on by default: a pass writes nothing when its no-speech probability is over 0.6 **and** its
+  average log-probability is under -1.0.
+- The no-speech probability is read from the first row of the logits after the prompt is decoded, but only the prompt's
+  last row is written. The first row is right only after language detection, for the first pass of a window. After a retry
+  at a higher temperature it is left over from an earlier step, and close to zero.
+- Over noise the first pass usually loops, fails the entropy test and is retried. The guard then never holds, and the
+  last retry's text is kept.
+- `-nth 0` makes the first test always hold, so the average log-probability alone decides. `-lpt -1.0` is whisper.cpp's
+  default, passed so that the value is in VSift's own argument list. `-nth 0` also ends the retry on a low
+  log-probability alone; the retry of a pass that loops stays.
+
+**Measured** (hosted `P14 real media`, ubuntu-24.04, whisper.cpp `b5454`, on a throwaway branch, counts only: runs
+50200486507, 50211218675 and 50214740427; `r0-v2` against `r0-v3` on the same runner):
+
+| Words over the noise-only clips | term set (2 clips) | noisy-speech set (3 clips) |
+| --- | --- | --- |
+| `small` | 74 to 1 | 75 to 0 |
+| `base` | 1 to 0 | 4 to 1 |
+
+- **Speech is unchanged, word for word,** for both models on the term set (clean, 10 and 5 dB), the speech corpus, and
+  the noisy-speech set (clean, 20, 10 and 5 dB, and the clean passages 20 dB quieter); and for `small` on RM01, RM06 and
+  RM07 whole and RM11 from 550 to 700 s.
+- **Time:** the same on speech, 19 to 47% less on the noise-only clips.
+- `-lpt -1.5` gave the same counts over noise. Turning the retry off (`-nf`) wrote more words over noise (147 with `small` on the
+  noisy-speech set). Dropping segments by their mean token probability (under 30 to 60%) left every loop of `small` in:
+  the loops' own mean is about 92%.
+
+**What is reported.** whisper.cpp does not say that it dropped a pass, so VSift cannot count one, and there is no
+new warning. The stretch is one the recogniser wrote nothing for, over sound: it is listed as `wordless_ranges` (the
+2026-12-16 note), never as `no_speech_ranges`, which would hide a wrong judgement as silence, and never as transcribed.
+`r0-v3` in the revision's provenance says that the guard was in force. The limits of that list are L-301's: a pass
+dropped between two that wrote words is not listed. The 2026-12-05 note rejected a lower no-speech threshold because
+nothing recorded a dropped pass; the wordless list now does.
+
+**What it costs** ([L-305](../planning/known-limits.md#l-305)).
+- A pass over real speech that the model is very unsure of (average log-probability under -1.0 on its last try) is now
+  left out whole, where `r0-v2` kept doubtful words. No measured recording had one.
+- A single word can still be written over noise: one with each model above, both also written under `r0-v2`, with
+  a confidence of 80% and 91%. No rule is aimed at it: it would take a real "yes" as well.
+- **With the language fixed (`-l en`) instead of detected, this is not enough:** no row is right then, and `base` still
+  wrote 83 words, a flagged loop, over the term set's noise. VSift always detects the language. A change that fixes it
+  has to deal with this.
+
+**Not taken here:** a corrected no-speech probability in VSift's own whisper.cpp builds (its own story: Ubuntu uses
+upstream's build), and dropping flagged segments (it belongs with a fixed language).
+
+**What the change means for earlier revisions** is what the `r0-v2` note says, one step on:
+- The profile is part of the recognition key, the seed key, the revision identity and the local-ASR verification
+  fingerprint. An `r0-v3` run never reuses an earlier profile's chunk answer, a passed setup check is run again, and
+  `job resume` refuses a job interrupted under an earlier profile.
+- Recorded revisions keep their profile, read or carried, and one revision can hold several.
+- `0.4.1` and earlier read a session holding an `r0-v3` revision as damaged (`INTEGRITY_FAILURE`; L-044).
+
+**Tests:** `whisper_arguments_are_the_reviewed_closed_list` (both lists, and the two arguments' values);
+`a_chunk_answered_with_nothing_over_sound_is_wordless_not_no_speech` (`vsift-application`);
+`each_decoding_profile_round_trips_and_an_unknown_one_is_damage` (`local_asr_store`);
+`every_decoding_profile_is_published_and_no_other` (`local_asr_contract`, `r0-v4` refused; it was
+`both_decoding_profiles_are_published_and_no_other`); and the fingerprint test of `local_asr_verification`, now with the
+three profiles.
