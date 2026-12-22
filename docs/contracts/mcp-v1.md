@@ -152,6 +152,13 @@ on one line, the closing fence). The assistant ends its final message with that 
 instructions and the description say so. An invalid draft, and a failed check, add nothing. The verdict
 is the command's: the server only hands back what it sent.
 
+The sentence depends on what the draft says about the session. When its `lifecycle.action` is `closed`
+(in any letter case, as `handoff check` reads it) and the answer reports no `data.session.gap`, it tells
+the assistant to call `session_close` now, before its final message, and then to end that message with
+the block. For any other action, and for a session that is already closed, expired or not found, it asks
+only for the block at the end of the final message. So the closing order is: set `lifecycle.action` to
+`closed`, check, `session_close`, final message.
+
 ### Reading while it transcribes
 
 `start_transcription` never runs the `quick` mode, so it answers once the background runner holds the

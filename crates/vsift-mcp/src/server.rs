@@ -32,12 +32,12 @@ stream shows published_until_us. The video's visual index is built after the tra
 or by evidence ids, never without them. Set a visual citation's pixels_inspected to true only for a \
 frame whose image you looked at; handoff_check rests on that declaration. Start the report with \
 handoff_skeleton, whose answer shows a check image: if you can see it, state image_access verified \
-with the code it shows; if not, unavailable. Check the report with handoff_check. Your final message \
+with the code it shows; if not, unavailable. Check the report with handoff_check. When you will \
+close the session, set lifecycle.action to closed before the last check, call session_close once that \
+check is valid, and only then write your final message; closing ends the session for good. Your final message \
 is the report: your own account of the findings, then, at its very end, exactly one fenced \
 vsift-handoff block holding the JSON that handoff_check last found valid, unchanged, as its answer \
-gives it; never a summary or a rewrite in its place, and check again after any change. If you will \
-close the session, set lifecycle.action to closed before that check, then close it with \
-session_close, which ends it for good. Run ocr only when the person asked for on-screen text, speakers only when the question is who said \
+gives it; never a summary or a rewrite in its place, and check again after any change. Run ocr only when the person asked for on-screen text, speakers only when the question is who said \
 what, and name_speaker only with a name the person gave you. Every answer is VSift's v1 JSON envelope; a \
 failure carries a code and a remediation to follow or relay. MCP tool contract 1.";
 
@@ -172,5 +172,27 @@ impl ServerHandler for Server {
             )
             .await;
         Ok(answer::finished(call.tool, finished, sent.as_deref()).into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::INSTRUCTIONS;
+
+    /// G5 of the MCP trial on `0.4.1-rc.1`: the closing steps are told once,
+    /// in the order they are done, before the final message is described.
+    #[test]
+    fn the_instructions_close_the_session_before_the_final_message() {
+        let steps = [
+            "Check the report with handoff_check.",
+            "set lifecycle.action to closed before the last check",
+            "call session_close once that check is valid",
+            "only then write your final message",
+            "Your final message is the report",
+        ];
+        let places: Vec<Option<usize>> = steps.iter().map(|step| INSTRUCTIONS.find(step)).collect();
+        assert!(places.iter().all(Option::is_some), "{places:?}");
+        assert!(places.is_sorted(), "{places:?}");
+        assert_eq!(INSTRUCTIONS.matches("session_close").count(), 1);
     }
 }

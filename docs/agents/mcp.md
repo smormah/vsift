@@ -134,7 +134,8 @@ The server also gives the assistant a short method when it connects: open the re
 transcription, read and search while it runs, look at the frames it cites, start the report from
 `handoff_skeleton`, check it with `handoff_check`, close the session, and answer you with the checked
 report: its own account, ending with the `vsift-handoff` block that passed the check, unchanged. Since
-`0.4.1` a valid `handoff_check` hands that block back to the assistant for this.
+`0.4.1` a valid `handoff_check` hands that block back to the assistant for this, and when the report says
+the session is closed, it first tells the assistant to close it.
 
 **The check image.** `handoff_skeleton`'s answer also shows VSift's check image, a short code drawn as a
 picture. An assistant that can see it writes that code in its report, which says the frames it cites
