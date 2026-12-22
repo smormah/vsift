@@ -63,6 +63,9 @@ pub struct LineRecord<'a> {
     pub crop_sha256: String,
     /// Where the reading came from when the recogniser did not run on this line.
     pub reused_from: Option<ReusedFrom>,
+    /// The rule that took that reading, `identical` or `similar`; `null`
+    /// exactly when `reused_from` is.
+    pub reuse: Option<&'static str>,
 }
 
 /// The reading a line took instead of being recognised again.
@@ -153,7 +156,8 @@ fn line_record(image: usize, line: &FrameLine) -> String {
         text_cut: line.cut,
         confidence: rounded_confidence(line.line.confidence),
         crop_sha256: hex(&line.digest),
-        reused_from: line.reused_from.map(ReusedFrom::from),
+        reused_from: line.reused_from.map(|reused| ReusedFrom::from(reused.from)),
+        reuse: line.reused_from.map(|reused| reused.rule.name()),
     })
 }
 
@@ -189,7 +193,7 @@ mod tests {
     use super::{ErrorRecord, Hello, reading_records, to_line};
     use crate::{
         image::Rect,
-        pipeline::{FrameLine, FrameReading, Origin},
+        pipeline::{FrameLine, FrameReading, LineReuse, Origin, Reused},
         recognition::ReadLine,
     };
 
@@ -218,7 +222,7 @@ mod tests {
         assert_eq!(
             records,
             vec![
-                format!(r#"{{"record":"line","image":2,"x":4,"y":5,"width":60,"height":12,"text":"Total \"4,731\"","text_cut":false,"confidence":0.9877,"crop_sha256":"{digest}","reused_from":null}}"#),
+                format!(r#"{{"record":"line","image":2,"x":4,"y":5,"width":60,"height":12,"text":"Total \"4,731\"","text_cut":false,"confidence":0.9877,"crop_sha256":"{digest}","reused_from":null,"reuse":null}}"#),
                 r#"{"record":"image","image":2,"width":1280,"height":720,"lines":1,"truncated":true,"reused_from":null}"#.to_owned(),
             ]
         );
@@ -242,20 +246,25 @@ mod tests {
             reused_from,
         };
         let reading = FrameReading {
-            lines: vec![line(Some(Origin::Image(0))), line(Some(Origin::Carry(3)))],
+            lines: vec![
+                line(Some(Reused {
+                    from: Origin::Image(0),
+                    rule: LineReuse::Identical,
+                })),
+                line(Some(Reused {
+                    from: Origin::Carry(3),
+                    rule: LineReuse::Similar,
+                })),
+            ],
             truncated: false,
         };
         let records = reading_records(1, 8, 8, &reading, Some(0));
-        assert!(
-            records
-                .first()
-                .is_some_and(|record| record.ends_with(r#""reused_from":{"image":0}}"#))
-        );
-        assert!(
-            records
-                .get(1)
-                .is_some_and(|record| record.ends_with(r#""reused_from":{"carry":3}}"#))
-        );
+        assert!(records.first().is_some_and(|record| {
+            record.ends_with(r#""reused_from":{"image":0},"reuse":"identical"}"#)
+        }));
+        assert!(records.get(1).is_some_and(|record| {
+            record.ends_with(r#""reused_from":{"carry":3},"reuse":"similar"}"#)
+        }));
         assert!(
             records
                 .get(2)

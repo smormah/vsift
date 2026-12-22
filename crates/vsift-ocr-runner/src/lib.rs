@@ -23,6 +23,7 @@ pub mod output;
 pub mod pipeline;
 pub mod png;
 pub mod recognition;
+pub mod similarity;
 pub mod tensor;
 
 /// The fixed failure codes of the runner's `error` records and exit statuses.

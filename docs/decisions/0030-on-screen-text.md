@@ -411,7 +411,8 @@ measured on hosted runners (`P16 OCR runner` runs 50198201994 and 50206239746, f
 plans them) that reusing the reading of a line image byte-identical to one already read takes 92.7% of the reading
 time over RM01, RM04, RM10 and RM03 (69.6 to 97.7% a recording), and loses no word. Q8's count above looked only within
 a batch of eight; carrying lines from one batch to the next is what finds the repeats. Options that skip frames or
-reuse a line that merely looks unchanged were faster but lost words, so they are not part of this note.
+reuse a line that merely looks unchanged were faster but lost words, so they are not part of this note (the next note
+adds the second on request).
 
 **What runner 0.2.0 does.** One recognition takes one line (`BATCH_SIZE` is 1, checked when compiled), so a line's
 reading depends only on the line image's size and pixels. The runner keys each line image by SHA-256 over its width
@@ -422,9 +423,8 @@ pixels equal the image before it in the same run takes that image's whole readin
 
 **Protocol 2.**
 
-- `read --threads <n> --max-lines <n> [--reuse identical] [--carry <file>] <png>...`, still at most eight images a
-  run. `--reuse` takes a closed set of modes; `identical`, the default, is the only one, and the set is ready for one
-  more.
+- `read --threads <n> --max-lines <n> [--reuse identical|similar] [--carry <file>] <png>...`, still at most eight
+  images a run. `--reuse` takes a closed set of modes; `identical` is the default, and `similar` is the next note's.
 - Each `line` record adds `crop_sha256`, the line image's key, and `reused_from`: `null`, `{"image": <i>}` for an
   earlier image of the run, or `{"carry": <k>}` for the k-th line of the carry file.
 - Each `image` record adds `reused_from`: `null` or the earlier image whose whole reading it took.
@@ -445,6 +445,38 @@ one-build-per-index (decision 7) its readings go to a new index and the frames a
 **Release.** The runner is released as `0.2.0` (recipe `0.2.0-r1`, tag `ocr-runner-v0.2.0-r1`, ADR 0032), and VSift
 pins it on every system in a later change (Q22 PR 1b). That change also reports reuse in the `ocr` result and records
 the timing. Until then the managed runner is `0.1.0` and nothing a user runs changes.
+
+## Note of 2026-12-18: the runner can also reuse a line that looks unchanged, on request (story Q22 PR 1a-2)
+
+Why: the maintainer chose an honest quick reading (18 Dec 2026, answer "Honest one (Q2)"): every planned frame is read,
+and a line that looks unchanged takes the reading it had a frame earlier. Measured in `P16 OCR runner` run 50206239746,
+that takes 60, 78 and 45% of today's reading time on RM01, RM04 and RM10 and loses 0.6, 0.5 and 1.4% of their distinct
+words; on RM03, a talk filmed with a moving camera, 74% and 9.4%. VSift asks for it only in the opt-in quick reading
+(Q22 PR 2); the runner gains it now so that `0.2.0` is its one release.
+
+**The rule (`--reuse similar`; the runner's `similarity` module).** A line image that is not identical to one already
+read may take the reading of a line of the image read last in the same run. That line must have a box of the same size
+at most 4 pixels away along either axis, the nearest such line, and the crop its reading was recognised on must look
+unchanged from the new crop: no 16-pixel tile with 4 or more pixels whose colour channels differ by 32 levels or more.
+That is the no-change test of ADR 0034's comparison (`RegionsV1`), applied to the two crops. The runner depends on no
+VSift crate, so it holds its own copy of the test with the same bounds. A test feeds the copy and
+`vsift_domain::compare_frames` the same crops at every bound (3 and 4 pixels a tile, 31 and 32 levels, a split across
+tiles, a clipped edge tile) and requires the same answer, so the two cannot drift; `vsift-domain` is the runner's
+development dependency only, and the built runner still links no VSift crate.
+
+- **It can be wrong, so it is kept apart from identical reuse.** A similar reading is never stored under the new line
+  image's key, so `identical` stays exact whether or not `similar` was asked for. A held line keeps the crop its reading
+  was recognised on, so small changes cannot add up from frame to frame.
+- **Within a run only.** The carry file holds readings, not pixels, so `similar` starts again at each run of eight
+  images; across runs only identical readings are carried. Step 1 measured that restart: it gives up 3 to 6 points of
+  the saving and loses fewer words (RM03 7.2% rather than 9.4%). Carrying crops would make the carry file several
+  megabytes a batch.
+- **Every reuse says what it is.** Each `line` record adds `reuse`: `null`, `identical` or `similar`, set exactly when
+  `reused_from` is, and `reused_from` always names an earlier image of the run or a carried line. Property tests check
+  that identical reuse is unchanged in either mode, that similar reuse never applies under `identical`, and that every
+  source is earlier.
+- **VSift does not ask for it yet.** Until the quick reading, the adapter refuses a run that answers with a `similar`
+  line, as it refuses a reuse with no source.
 
 ## Consequences
 

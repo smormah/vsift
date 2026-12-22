@@ -11,6 +11,13 @@
 //! the recogniser again. The key is the SHA-256 of the size and the bytes,
 //! never a weaker hash, so the reading is the one a fresh recognition would
 //! give (ADR 0030, note of 2026-12-18).
+//!
+//! Asked for `--reuse similar`, a line image that is not identical to any read
+//! may also take the reading of the previous image's line of the same box size
+//! at most [`LINE_SHIFT`] pixels away, when the crop that reading was
+//! recognised on looks unchanged ([`crate::similarity`]). That reading can be
+//! wrong, so it is never kept under the new line image's key: identical reuse
+//! stays exact in either mode.
 
 use std::{collections::HashMap, fmt};
 
@@ -18,11 +25,12 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     detection::{DetectionError, DetectionSettings, detected_boxes, detection_input},
-    image::RgbImage,
+    image::{Rect, RgbImage},
     recognition::{
         BATCH_SIZE, Dictionary, ReadLine, RecognitionError, decode_batch, line_image,
         recognition_input,
     },
+    similarity::{LINE_SHIFT, shift, unchanged},
     tensor::Tensor,
 };
 
@@ -98,6 +106,50 @@ impl fmt::Display for ReadError {
 
 impl std::error::Error for ReadError {}
 
+/// Which earlier readings a line image may take instead of being recognised.
+///
+/// A closed set: a further rule is a new protocol value, never a flag.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LineReuse {
+    /// Only a line image of the same size and bytes, so the reading is the one
+    /// a fresh recognition would give.
+    Identical,
+    /// Also the previous image's line that looks unchanged
+    /// ([`crate::similarity`]); the reading may then be wrong.
+    Similar,
+}
+
+impl LineReuse {
+    /// The rule a protocol name stands for.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "identical" => Some(Self::Identical),
+            "similar" => Some(Self::Similar),
+            _ => None,
+        }
+    }
+
+    /// The protocol name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Identical => "identical",
+            Self::Similar => "similar",
+        }
+    }
+}
+
+/// Where a line's reading came from when the recogniser did not run on it,
+/// and by which rule.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Reused {
+    /// The image or carried line the reading was recognised for.
+    pub from: Origin,
+    /// The rule that took it.
+    pub rule: LineReuse,
+}
+
 /// Which reading a line took when its line image was not recognised again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Origin {
@@ -148,18 +200,36 @@ struct Cached {
     origin: Origin,
 }
 
+/// A line of the image read last, held for `similar` reuse: its box, the crop
+/// its reading was recognised on, and that reading.
+#[derive(Clone, Debug)]
+struct Held {
+    rect: Rect,
+    source_crop: RgbImage,
+    reading: Cached,
+}
+
 /// The readings of one run, by line image: every line recognised so far, and
-/// the lines `VSift` carried over. Never shared between runs.
-#[derive(Debug, Default)]
+/// the lines `VSift` carried over; under [`LineReuse::Similar`] also the lines
+/// of the image read last. Never shared between runs.
+#[derive(Debug)]
 pub struct LineCache {
+    reuse: LineReuse,
     readings: HashMap<[u8; 32], Cached>,
+    held: Vec<Held>,
+}
+
+impl Default for LineCache {
+    fn default() -> Self {
+        Self::new(LineReuse::Identical, &[])
+    }
 }
 
 impl LineCache {
-    /// A cache holding `carried`, each under its digest; a later duplicate
-    /// digest keeps the first.
+    /// A cache for `reuse` holding `carried`, each under its digest; a later
+    /// duplicate digest keeps the first.
     #[must_use]
-    pub fn with_carried(carried: &[Carried]) -> Self {
+    pub fn new(reuse: LineReuse, carried: &[Carried]) -> Self {
         let mut readings = HashMap::with_capacity(carried.len());
         for (index, line) in carried.iter().enumerate() {
             readings.entry(line.digest).or_insert_with(|| Cached {
@@ -169,7 +239,28 @@ impl LineCache {
                 origin: Origin::Carry(index),
             });
         }
-        Self { readings }
+        Self {
+            reuse,
+            readings,
+            held: Vec::new(),
+        }
+    }
+
+    /// The held line nearest `rect` of its size, at most [`LINE_SHIFT`] away,
+    /// when `crop` looks unchanged from the crop it was recognised on; the
+    /// first of equally near lines. Only the nearest is compared.
+    fn similar(&self, rect: Rect, crop: &RgbImage) -> Option<&Held> {
+        if self.reuse != LineReuse::Similar {
+            return None;
+        }
+        self.held
+            .iter()
+            .filter(|held| held.rect.width == rect.width && held.rect.height == rect.height)
+            .map(|held| (shift(held.rect, rect), held))
+            .filter(|(distance, _)| *distance <= LINE_SHIFT)
+            .min_by_key(|(distance, _)| *distance)
+            .map(|(_, held)| held)
+            .filter(|held| unchanged(&held.source_crop, crop))
     }
 }
 
@@ -182,8 +273,9 @@ pub struct FrameLine {
     pub cut: bool,
     /// [`line_digest`] of its line image.
     pub digest: [u8; 32],
-    /// Where its reading came from when the recogniser did not run on it.
-    pub reused_from: Option<Origin>,
+    /// Where its reading came from, and by which rule, when it was taken
+    /// from an earlier image or a carried line instead of being recognised.
+    pub reused_from: Option<Reused>,
 }
 
 /// What one frame gave: its lines in reading order, and whether more were found than kept.
@@ -220,8 +312,10 @@ pub fn read_frame(
 }
 
 /// Reads `frame`, image `image` of its run, as [`read_frame`] does, except that
-/// a line image already in `cache` takes that reading; each line the recogniser
-/// reads is added to `cache` under this image.
+/// a line image already in `cache` takes that reading, and under
+/// [`LineReuse::Similar`] a line that looks unchanged from the image read last
+/// takes that line's reading; each line the recogniser reads is added to
+/// `cache` under this image, and the frame's lines are held for the next.
 ///
 /// # Errors
 ///
@@ -244,11 +338,33 @@ pub fn read_frame_reusing(
     let boxes = detected_boxes(&map, &scale, settings).map_err(ReadError::Detection)?;
     let mut lines = Vec::new();
     let mut found = 0_usize;
+    let mut held = Vec::new();
     for detected in &boxes {
         let line = line_image(frame, detected).map_err(ReadError::Recognition)?;
         let digest = line_digest(&line);
-        let reading = if let Some(cached) = cache.readings.get(&digest) {
-            cached.clone()
+        // The upright crop, compared as the measurement compared it; only
+        // `similar` needs it.
+        let crop = if cache.reuse == LineReuse::Similar {
+            Some(
+                frame
+                    .cropped(detected.rect)
+                    .map_err(|_| ReadError::Recognition(RecognitionError::InvalidBox))?,
+            )
+        } else {
+            None
+        };
+        let identical = cache.readings.get(&digest).cloned();
+        // Compared only when no identical reading exists.
+        let similar = match (&identical, &crop) {
+            (None, Some(crop)) => cache.similar(detected.rect, crop).cloned(),
+            _ => None,
+        };
+        let (reading, rule) = if let Some(cached) = identical {
+            (cached, LineReuse::Identical)
+        } else if let Some(source) = &similar {
+            // Not kept under `digest`: a similar reading is not this line
+            // image's own, and identical reuse must stay exact.
+            (source.reading.clone(), LineReuse::Similar)
         } else {
             let tensor = recognition_input(&[&line]).map_err(ReadError::Recognition)?;
             let output = inference
@@ -266,12 +382,25 @@ pub fn read_frame_reusing(
                 origin: Origin::Image(image),
             };
             cache.readings.insert(digest, fresh.clone());
-            fresh
+            (fresh, LineReuse::Identical)
         };
         let reused_from = match reading.origin {
             Origin::Image(origin) if origin == image => None,
-            origin => Some(origin),
+            from => Some(Reused { from, rule }),
         };
+        if let Some(crop) = crop {
+            // A line held for the next image keeps the crop its reading was
+            // recognised on, so small changes cannot add up frame by frame.
+            let source_crop = match (rule, similar) {
+                (LineReuse::Similar, Some(source)) => source.source_crop,
+                _ => crop,
+            };
+            held.push(Held {
+                rect: detected.rect,
+                source_crop,
+                reading: reading.clone(),
+            });
+        }
         if reading.confidence < MIN_CONFIDENCE || reading.text.trim().is_empty() {
             continue;
         }
@@ -296,6 +425,9 @@ pub fn read_frame_reusing(
             reused_from,
         });
     }
+    if cache.reuse == LineReuse::Similar {
+        cache.held = held;
+    }
     Ok(FrameReading {
         truncated: found > lines.len(),
         lines,
@@ -307,8 +439,8 @@ pub(crate) mod tests {
     use proptest::prelude::{ProptestConfig, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Carried, FrameReading, Inference, InferenceError, LineCache, Model, Origin, read_frame,
-        read_frame_reusing,
+        Carried, FrameReading, Inference, InferenceError, LineCache, LineReuse, Model, Origin,
+        Reused, read_frame, read_frame_reusing,
     };
     use crate::{
         detection::DetectionSettings, image::RgbImage, recognition::Dictionary, tensor::Tensor,
@@ -495,7 +627,8 @@ pub(crate) mod tests {
             prop_assert_eq!(texts(&first), texts(&fresh));
             prop_assert_eq!(texts(&again), texts(&fresh));
             prop_assert_eq!(runtime.recognised, recognised);
-            prop_assert!(again.lines.iter().all(|line| line.reused_from == Some(Origin::Image(0))));
+            let from_first = Some(Reused { from: Origin::Image(0), rule: LineReuse::Identical });
+            prop_assert!(again.lines.iter().all(|line| line.reused_from == from_first));
 
             let carried: Vec<Carried> = first.lines.iter().map(|line| Carried {
                 digest: line.digest,
@@ -504,11 +637,221 @@ pub(crate) mod tests {
                 confidence: line.line.confidence,
             }).collect();
             let mut next_run = Deterministic { blocks: BLOCKS.to_vec(), recognised: 0 };
-            let carried_reading = reading_with(&mut next_run, &frame, &mut LineCache::with_carried(&carried), 0).map_err(fail)?;
+            let carried_reading = reading_with(&mut next_run, &frame, &mut LineCache::new(LineReuse::Identical, &carried), 0).map_err(fail)?;
             prop_assert_eq!(texts(&carried_reading), texts(&fresh));
             prop_assert_eq!(next_run.recognised, 0);
-            prop_assert!(carried_reading.lines.iter().all(|line| matches!(line.reused_from, Some(Origin::Carry(_)))));
+            let from_carry = |reused: Option<Reused>| reused.is_some_and(|reused| matches!(reused.from, Origin::Carry(_)) && reused.rule == LineReuse::Identical);
+            prop_assert!(carried_reading.lines.iter().all(|line| from_carry(line.reused_from)));
         }
+    }
+
+    proptest! {
+        // Each case reads up to four frames twice or three times; a few cases
+        // keep the gate quick, and the frames step by under and over the
+        // 32-level bound so that both rules are taken.
+        #![proptest_config(ProptestConfig::with_cases(8))]
+
+        /// Identical reuse is unchanged by asking for similar reuse: every line
+        /// that was recognised or taken by `identical` reads as a fresh
+        /// recognition of its own line image does, over any run of frames.
+        #[test]
+        fn identical_reuse_is_exact_in_either_mode(base in proptest::array::uniform3(0_u8..=255), steps in proptest::collection::vec(proptest::array::uniform3(0_u8..48), 1..4)) {
+            let fail = |error: Box<dyn std::error::Error>| proptest::test_runner::TestCaseError::fail(error.to_string());
+            let frames = stepped(base, &steps);
+            for reuse in [LineReuse::Identical, LineReuse::Similar] {
+                let readings = run_of(reuse, &[], &frames).map_err(fail)?;
+                for (fills, reading) in frames.iter().zip(&readings) {
+                    let fresh = fresh_texts(*fills).map_err(fail)?;
+                    for (line, own) in reading.lines.iter().zip(&fresh) {
+                        if line.reused_from.is_none_or(|reused| reused.rule == LineReuse::Identical) {
+                            prop_assert_eq!(&line.line.text, own);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// Similar reuse never applies under `identical`: no line names it, and
+        /// every line reads as a fresh recognition does.
+        #[test]
+        fn similar_reuse_never_applies_under_identical(base in proptest::array::uniform3(0_u8..=255), steps in proptest::collection::vec(proptest::array::uniform3(0_u8..48), 1..4)) {
+            let fail = |error: Box<dyn std::error::Error>| proptest::test_runner::TestCaseError::fail(error.to_string());
+            let frames = stepped(base, &steps);
+            let readings = run_of(LineReuse::Identical, &[], &frames).map_err(fail)?;
+            for (fills, reading) in frames.iter().zip(&readings) {
+                let fresh = fresh_texts(*fills).map_err(fail)?;
+                let texts: Vec<String> = reading.lines.iter().map(|line| line.line.text.clone()).collect();
+                prop_assert_eq!(texts, fresh);
+                prop_assert!(reading.lines.iter().all(|line| line.reused_from.is_none_or(|reused| reused.rule == LineReuse::Identical)));
+            }
+        }
+
+        /// A reused reading always names an earlier image of the run or a
+        /// carried line as its source, never its own image or a later one.
+        #[test]
+        fn a_reuse_names_an_earlier_image_or_a_carried_line(
+            carried_fills in proptest::array::uniform3(0_u8..=255),
+            base in proptest::array::uniform3(0_u8..=255),
+            steps in proptest::collection::vec(proptest::array::uniform3(0_u8..48), 1..4),
+        ) {
+            let fail = |error: Box<dyn std::error::Error>| proptest::test_runner::TestCaseError::fail(error.to_string());
+            let frames = stepped(base, &steps);
+            let carried = carried_from(carried_fills).map_err(fail)?;
+            for reuse in [LineReuse::Identical, LineReuse::Similar] {
+                let readings = run_of(reuse, &carried, &frames).map_err(fail)?;
+                for (image, reading) in readings.iter().enumerate() {
+                    for line in &reading.lines {
+                        match line.reused_from.map(|reused| reused.from) {
+                            None => {}
+                            Some(Origin::Image(earlier)) => prop_assert!(earlier < image),
+                            Some(Origin::Carry(place)) => prop_assert!(place < carried.len()),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The fills of a run of frames: `base`, then each frame `steps` levels on
+    /// from the one before (wrapping), so neighbours differ by less or more
+    /// than the 32 levels that change a pixel.
+    fn stepped(base: [u8; 3], steps: &[[u8; 3]]) -> Vec<[u8; 3]> {
+        let mut frames = vec![base];
+        let mut fills = base;
+        for step in steps {
+            for (fill, by) in fills.iter_mut().zip(step) {
+                *fill = fill.wrapping_add(*by);
+            }
+            frames.push(fills);
+        }
+        frames
+    }
+
+    /// `frames` (each [`painted`] with its fills) read in order as one run.
+    fn run_of(
+        reuse: LineReuse,
+        carried: &[Carried],
+        frames: &[[u8; 3]],
+    ) -> Result<Vec<FrameReading>, Box<dyn std::error::Error>> {
+        let mut runtime = Deterministic {
+            blocks: BLOCKS.to_vec(),
+            recognised: 0,
+        };
+        let mut cache = LineCache::new(reuse, carried);
+        let mut readings = Vec::with_capacity(frames.len());
+        for (image, fills) in frames.iter().enumerate() {
+            readings.push(reading_with(
+                &mut runtime,
+                &painted(*fills)?,
+                &mut cache,
+                image,
+            )?);
+        }
+        Ok(readings)
+    }
+
+    /// The texts a fresh recognition gives each line of the frame painted with `fills`.
+    fn fresh_texts(fills: [u8; 3]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        let mut runtime = Deterministic {
+            blocks: BLOCKS.to_vec(),
+            recognised: 0,
+        };
+        let reading = reading_with(&mut runtime, &painted(fills)?, &mut LineCache::default(), 0)?;
+        Ok(reading
+            .lines
+            .into_iter()
+            .map(|line| line.line.text)
+            .collect())
+    }
+
+    /// The lines of the frame painted with `fills`, as `VSift` would carry them.
+    fn carried_from(fills: [u8; 3]) -> Result<Vec<Carried>, Box<dyn std::error::Error>> {
+        let mut runtime = Deterministic {
+            blocks: BLOCKS.to_vec(),
+            recognised: 0,
+        };
+        let reading = reading_with(&mut runtime, &painted(fills)?, &mut LineCache::default(), 0)?;
+        Ok(reading
+            .lines
+            .into_iter()
+            .map(|line| Carried {
+                digest: line.digest,
+                text: line.line.text,
+                cut: line.cut,
+                confidence: line.line.confidence,
+            })
+            .collect())
+    }
+
+    #[test]
+    fn a_line_that_looks_unchanged_takes_the_reading_only_when_asked() -> TestResult {
+        // The first block moves 10 levels, under the 32 that change a pixel.
+        let frames = [[40, 41, 90], [50, 41, 90]];
+        let similar = run_of(LineReuse::Similar, &[], &frames)?;
+        let rules: Vec<Option<Reused>> = similar
+            .get(1)
+            .map(|reading| reading.lines.iter().map(|line| line.reused_from).collect())
+            .unwrap_or_default();
+        let taken = Some(Reused {
+            from: Origin::Image(0),
+            rule: LineReuse::Similar,
+        });
+        let identical = Some(Reused {
+            from: Origin::Image(0),
+            rule: LineReuse::Identical,
+        });
+        assert_eq!(rules, vec![taken, identical, identical]);
+        assert_eq!(
+            similar
+                .get(1)
+                .and_then(|reading| reading.lines.first())
+                .map(|line| &line.line.text),
+            similar
+                .first()
+                .and_then(|reading| reading.lines.first())
+                .map(|line| &line.line.text)
+        );
+        let exact = run_of(LineReuse::Identical, &[], &frames)?;
+        assert_eq!(
+            exact
+                .get(1)
+                .and_then(|reading| reading.lines.first())
+                .map(|line| line.reused_from),
+            Some(None),
+            "under identical the changed line is recognised again"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn small_changes_do_not_add_up_and_a_similar_reading_is_never_kept_as_identical() -> TestResult
+    {
+        // 40 to 60 to 80: each step is under 32 levels, the whole is not.
+        let frames = [[40, 41, 90], [60, 41, 90], [80, 41, 90], [60, 41, 90]];
+        let readings = run_of(LineReuse::Similar, &[], &frames)?;
+        let first_line: Vec<Option<Reused>> = readings
+            .iter()
+            .map(|reading| reading.lines.first().and_then(|line| line.reused_from))
+            .collect();
+        assert_eq!(
+            first_line,
+            vec![
+                None,
+                Some(Reused {
+                    from: Origin::Image(0),
+                    rule: LineReuse::Similar
+                }),
+                None,
+                // The second frame's line image again: its similar reading was
+                // not kept under its key, so it is compared again, now with the
+                // crop recognised on the third frame (20 levels away).
+                Some(Reused {
+                    from: Origin::Image(2),
+                    rule: LineReuse::Similar
+                }),
+            ]
+        );
+        Ok(())
     }
 
     #[test]
@@ -540,8 +883,11 @@ pub(crate) mod tests {
         let before = runtime.recognised;
         let reading = reading_with(&mut runtime, &painted([40, 42, 90])?, &mut cache, 1)?;
         assert_eq!(runtime.recognised, before + 1);
-        let origins: Vec<Option<Origin>> =
-            reading.lines.iter().map(|line| line.reused_from).collect();
+        let origins: Vec<Option<Origin>> = reading
+            .lines
+            .iter()
+            .map(|line| line.reused_from.map(|reused| reused.from))
+            .collect();
         assert_eq!(
             origins,
             vec![Some(Origin::Image(0)), None, Some(Origin::Image(0))]

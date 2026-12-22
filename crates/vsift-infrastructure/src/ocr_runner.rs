@@ -129,6 +129,9 @@ enum Record {
         /// Protocol 2 only.
         #[serde(default)]
         reused_from: Option<ReusedFrom>,
+        /// Protocol 2 only.
+        #[serde(default)]
+        reuse: Option<ReuseRule>,
     },
     Image {
         image: usize,
@@ -154,6 +157,17 @@ enum ReusedFrom {
     Image(usize),
     /// A line of the carry file.
     Carry(usize),
+}
+
+/// The rule by which a protocol 2 line took an earlier reading.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum ReuseRule {
+    /// A line image of the same size and bytes: the reading is exact.
+    Identical,
+    /// A line that looked unchanged; the reading may be wrong. `VSift` does
+    /// not ask for it yet, so a run that answers with it is refused.
+    Similar,
 }
 
 /// A line one run read, handed to the next run so that a line image of the same
@@ -356,11 +370,12 @@ impl Readings<'_> {
                 confidence,
                 crop_sha256,
                 reused_from,
+                reuse,
             } => {
                 if image != current {
                     return Err(RunnerOutputError::Inconsistent);
                 }
-                let crop_sha256 = self.reuse_fields(current, crop_sha256, reused_from)?;
+                let crop_sha256 = self.reuse_fields(current, crop_sha256, reused_from, reuse)?;
                 let outside = [x, y, width, height]
                     .iter()
                     .any(|value| *value > MAX_REGION_SIDE);
@@ -443,16 +458,18 @@ impl Readings<'_> {
     }
 
     /// Checks protocol 2's fields of a line of image `current`: present, a
-    /// digest, and a reuse that names an earlier image or a carried line; absent
-    /// under protocol 1.
+    /// digest, and a reuse that names an earlier image or a carried line and
+    /// the rule `identical`, the only one `VSift` asks for; absent under
+    /// protocol 1.
     fn reuse_fields(
         &self,
         current: usize,
         crop_sha256: Option<String>,
         reused_from: Option<ReusedFrom>,
+        reuse: Option<ReuseRule>,
     ) -> Result<Option<Sha256Hex>, RunnerOutputError> {
         if self.protocol < 2 {
-            return if crop_sha256.is_none() && reused_from.is_none() {
+            return if crop_sha256.is_none() && reused_from.is_none() && reuse.is_none() {
                 Ok(None)
             } else {
                 Err(RunnerOutputError::Inconsistent)
@@ -461,11 +478,12 @@ impl Readings<'_> {
         let digest = crop_sha256
             .and_then(|digest| Sha256Hex::parse(digest).ok())
             .ok_or(RunnerOutputError::Malformed)?;
-        match reused_from {
-            None => {}
-            Some(ReusedFrom::Image(earlier)) if earlier < current => {}
-            Some(ReusedFrom::Carry(line)) if line < self.carried => {}
-            Some(_) => return Err(RunnerOutputError::Inconsistent),
+        match (reused_from, reuse) {
+            (None, None) => {}
+            (Some(ReusedFrom::Image(earlier)), Some(ReuseRule::Identical)) if earlier < current => {
+            }
+            (Some(ReusedFrom::Carry(line)), Some(ReuseRule::Identical)) if line < self.carried => {}
+            _ => return Err(RunnerOutputError::Inconsistent),
         }
         Ok(Some(digest))
     }

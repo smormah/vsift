@@ -241,7 +241,7 @@ class ProtocolTests(unittest.TestCase):
         stdout = "\n".join([
             self.greeting(),
             '{"record":"line","image":0,"x":1,"y":2,"width":30,"height":10,"text":"Total","text_cut":false,'
-            '"confidence":0.98,"crop_sha256":"' + "a" * 64 + '","reused_from":null}',
+            '"confidence":0.98,"crop_sha256":"' + "a" * 64 + '","reused_from":null,"reuse":null}',
             '{"record":"image","image":0,"width":64,"height":32,"lines":1,"truncated":false,"reused_from":null}',
             '{"record":"error","image":1,"code":"image_invalid"}',
         ]) + "\n"
