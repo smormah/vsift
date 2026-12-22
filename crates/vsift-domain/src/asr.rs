@@ -1448,23 +1448,30 @@ impl ValidatedChunk {
     /// Each stretch is cut to the chunk's window and `source`, by the same
     /// limits a stored revision accepts (the one definition the record check
     /// uses), because a stretch may come from a stored checkpoint; one with
-    /// nothing left is dropped.
+    /// nothing left is dropped. When none is left there is no gap to record, so
+    /// the answer is returned as it is: a loop becomes a gap or stays flagged,
+    /// and never goes unreported.
     #[must_use]
     pub fn with_dropped_loop(mut self, stretches: &[TimeRange], source: TimeRange) -> Self {
-        if stretches.is_empty() {
-            return self;
-        }
-        self.segments = loop_retry::without_flagged(self.segments);
         let Some(limits) = unplaced_limits(self.chunk.window(), source) else {
             return self;
         };
-        self.unplaced.extend(stretches.iter().filter_map(|stretch| {
-            TimeRange::new(
-                stretch.start().max(limits.start()),
-                stretch.end().min(limits.end()),
-            )
-            .ok()
-        }));
+        let gap: Vec<TimeRange> = stretches
+            .iter()
+            .filter_map(|stretch| {
+                TimeRange::new(
+                    stretch.start().max(limits.start()),
+                    stretch.end().min(limits.end()),
+                )
+                .ok()
+            })
+            .collect();
+        // Before any segment goes: a loop becomes a gap or stays flagged.
+        if gap.is_empty() {
+            return self;
+        }
+        self.segments = loop_retry::without_flagged(self.segments);
+        self.unplaced.extend(gap);
         self
     }
 

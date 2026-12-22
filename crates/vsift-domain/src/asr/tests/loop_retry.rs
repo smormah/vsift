@@ -305,3 +305,21 @@ fn dropping_a_loop_takes_its_segments_and_leaves_the_others() -> TestResult {
     assert_eq!(first.clone().with_dropped_loop(&[], source), first);
     Ok(())
 }
+
+#[test]
+fn a_loop_whose_gap_cannot_be_recorded_stays() -> TestResult {
+    let first = looped_first_answer()?;
+    let stretches = ChunkLoops::of(&first).flagged_stretches();
+    // The source and the chunk's window (0 to 30 s) share no time, so there is
+    // nowhere a gap may lie.
+    let elsewhere = range(40 * SECOND, 60 * SECOND)?;
+    assert_eq!(
+        first.clone().with_dropped_loop(&stretches, elsewhere),
+        first
+    );
+    // A stored stretch with nothing left inside the window is no gap either.
+    let outside = [range(45 * SECOND, 50 * SECOND)?];
+    let source = range(0, 60 * SECOND)?;
+    assert_eq!(first.clone().with_dropped_loop(&outside, source), first);
+    Ok(())
+}
