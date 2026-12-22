@@ -474,8 +474,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/q25/work" "$RUNNER_TEMP/real-media"
           cargo build --release --locked -p vsift-cli
           cp target/release/vsift "$RUNNER_TEMP/q25/after"
-          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release --locked -p vsift-cli --manifest-path q25-control/Cargo.toml
-          cp target/release/vsift "$RUNNER_TEMP/q25/before"
+          # A target folder of its own: in a shared one cargo took the control's crates
+          # (same names, versions and relative paths, older files) as already built.
+          CARGO_TARGET_DIR="$RUNNER_TEMP/q25/control-target" cargo build --release --locked -p vsift-cli --manifest-path q25-control/Cargo.toml
+          cp "$RUNNER_TEMP/q25/control-target/release/vsift" "$RUNNER_TEMP/q25/before"
           if cmp -s "$RUNNER_TEMP/q25/before" "$RUNNER_TEMP/q25/after"; then echo "both binaries are the same"; exit 1; fi
           model="$VSIFT_TEST_WHISPER_MODEL"
           if [ "$PROFILE" = small ]; then model="$VSIFT_TEST_WHISPER_MODEL_SMALL"; fi
