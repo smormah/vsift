@@ -99,6 +99,7 @@ on:
           - changes
           - progress
           - speakers
+          - q25-base
         default: campaign
       control_version:
         description: Mode speakers only, a published release to run as a control on the same cases (for example "0.3.0"); its rows never fail the job; empty runs none
@@ -152,7 +153,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: tooling-tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 330
+    # THROWAWAY (Q25): 330 on main; the run and the tooling tests together stay under 120 job-minutes.
+    timeout-minutes: 112
     permissions:
       contents: read
     steps:
@@ -166,6 +168,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
+
+      - name: Note the start (Q25, throwaway)
+        run: echo "Q25_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Choose the items
         env:
@@ -227,6 +232,32 @@ jobs:
       - name: Build the commit's vsift
         if: inputs.mode != 'visual' && inputs.mode != 'changes'
         run: cargo build --release --locked -p vsift-cli
+
+      - name: Check out the control, main before the change (Q25, throwaway)
+        if: inputs.mode == 'q25-base'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: 4765766c098aa68953d5f54b6a9458a8702125c7
+          path: q25-control
+
+      - name: Build the control and compare (Q25, throwaway)
+        if: inputs.mode == 'q25-base'
+        run: |
+          set -euo pipefail
+          node --test tools/q25-base/compare.test.cjs
+          mkdir -p "$RUNNER_TEMP/q25/work"
+          cp target/release/vsift "$RUNNER_TEMP/q25/after"
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release --locked -p vsift-cli --manifest-path q25-control/Cargo.toml
+          cp target/release/vsift "$RUNNER_TEMP/q25/before"
+          if cmp -s "$RUNNER_TEMP/q25/before" "$RUNNER_TEMP/q25/after"; then echo "both binaries are the same"; exit 1; fi
+          budget=$((106 - ($(date +%s) - Q25_STARTED) / 60))
+          echo "Q25 budget: $budget min"
+          node tools/q25-base/run.cjs --before "$RUNNER_TEMP/q25/before" --after "$RUNNER_TEMP/q25/after" \
+            --media "$RUNNER_TEMP/real-media" --work "$RUNNER_TEMP/q25/work" \
+            --ffmpeg "$(command -v ffmpeg)" --ffprobe "$(command -v ffprobe)" \
+            --whisper "$VSIFT_TEST_WHISPER_CLI" --model "$VSIFT_TEST_WHISPER_MODEL" \
+            --budget-minutes "$budget" --items RM05,RM11,RM03,RM09
 
       - name: Run the campaign
         if: inputs.mode == 'campaign' || inputs.mode == 'both'
