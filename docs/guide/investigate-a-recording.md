@@ -156,6 +156,7 @@ doubtful half minute again in the recording's language, and marks it `May not be
 know that the whole recording is in one language, say so: `vsift transcript retranscribe <session> --language en`, or
 `vsift job start <session> --language en`. For a part spoken in another language, name that part:
 `vsift transcript retranscribe <session> --from 900000000 --to 930000000 --language ru` ([limits](limits.md)).
+A language you name also holds the next time you transcribe the same stretch or a piece of it, never beyond it; `--language auto` drops it.
 
 **Expect mistakes.** Recognition is a machine's best guess, tested here on a synthetic voice only. It can
 mishear names and numbers and does worse with noise ([limits](limits.md)). Search for a number

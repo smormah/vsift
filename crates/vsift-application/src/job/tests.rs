@@ -356,7 +356,7 @@ fn a_language_binds_the_keys_only_when_given() -> TestResult {
         given,
         keys(of(SpokenLanguage::ENGLISH, LanguageSource::Inherited))?
     );
-    for other in [None, turkish.over(None)] {
+    for other in [None, turkish.over(None, range(0, 70 * SECOND)?)] {
         let other = keys(other)?;
         assert_ne!(given.0, other.0);
         assert_ne!(given.1, other.1);

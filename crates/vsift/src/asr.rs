@@ -108,8 +108,9 @@ pub struct RetranscribeRequest {
     /// host's recognizer is refused ([`EngineError::TermsNeedWhisper`]).
     pub terms: Option<PromptTerms>,
     /// What the person said of the recording's language (`--language`, story
-    /// Q23). [`LanguageChoice::Unsaid`] keeps a language a person gave for the
-    /// revision this one supersedes. Like the terms it binds the request digest
+    /// Q23). [`LanguageChoice::Unsaid`] keeps a language a person gave for an
+    /// earlier run that covered all of this one's range
+    /// ([`LanguageChoice::over`]). Like the terms it binds the request digest
     /// and the job, and only whisper.cpp takes it: a host's recognizer is
     /// refused ([`EngineError::LanguageNeedsWhisper`]).
     pub language: LanguageChoice,
@@ -525,25 +526,6 @@ impl Engine {
         let verification = self
             .ensure_local_asr_verified(&tools, &recognizer, &identity, &cancellation)
             .await?;
-        // The fixture check above runs without the terms: it proves the engine
-        // and model, not a person's words, so its fingerprint holds no terms
-        // (ADR 0040 section 4). Everything after it recognises prompted. The
-        // same holds for a language: the fixture is in its own.
-        let given = request.language.over(base.as_ref());
-        let (recognizer, identity) = match recognizer {
-            SelectedRecognizer::Whisper(cli) => (
-                SelectedRecognizer::Whisper(
-                    cli.with_prompt_terms(request.terms.clone())
-                        .with_given_language(given),
-                ),
-                RecognizerIdentity {
-                    prompt_terms: request.terms.clone(),
-                    given_language: given,
-                    ..identity
-                },
-            ),
-            host @ SelectedRecognizer::Host(_) => (host, identity),
-        };
 
         // 5. Hold the session's committed source and a private work directory.
         // The copy is hashed once here, compared by identity before each
@@ -571,6 +553,27 @@ impl Engine {
             return Err(EngineError::RangeOutsideSource);
         }
         let replaced = retranscription_range(base.as_ref(), requested, source.range());
+        // The fixture check of step 4 ran without the terms: it proves the
+        // engine and model, not a person's words, so its fingerprint holds no
+        // terms (ADR 0040 section 4). Everything from here on recognises
+        // prompted. The same holds for a language: the fixture is in its own.
+        // One given for an earlier run holds only inside what that run covered,
+        // so it needs the range this one rewrites.
+        let given = request.language.over(base.as_ref(), replaced);
+        let (recognizer, identity) = match recognizer {
+            SelectedRecognizer::Whisper(cli) => (
+                SelectedRecognizer::Whisper(
+                    cli.with_prompt_terms(request.terms.clone())
+                        .with_given_language(given),
+                ),
+                RecognizerIdentity {
+                    prompt_terms: request.terms.clone(),
+                    given_language: given,
+                    ..identity
+                },
+            ),
+            host @ SelectedRecognizer::Host(_) => (host, identity),
+        };
         // Reported by `job status` as progress; a plan that cannot be made
         // fails the run itself at planning.
         let planned_chunks = plan_chunks(source.id(), replaced, ChunkPlan::R0)

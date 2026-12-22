@@ -160,7 +160,7 @@ pub(crate) struct LocalAsrRun {
     /// found its own.
     #[serde(default)]
     pub(crate) given_language: Option<String>,
-    /// `inherited` when it was given for the transcript this one replaces.
+    /// `inherited` when it was given for an earlier transcription.
     #[serde(default)]
     pub(crate) language_source: Option<String>,
     /// Chunks recognised again in the recording's language; absent when none.

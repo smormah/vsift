@@ -1396,19 +1396,25 @@ chunk's language stays in doubt, its segments are flagged ("A stretch whose lang
 above). Without `--language`, nothing is recognised again in a run of three chunks or fewer (up to 80 s), or
 while no language has a majority.
 
+In these rules Chinese, Japanese, Thai, Lao, Khmer and Burmese, written without spaces, count as one word for
+every three letters.
+
 **`--language <CODE>`** is an option of `job start` and `transcript retranscribe`: one of whisper.cpp's
 language codes in lower case (mostly the two letters of ISO 639-1), or `auto`. Give it when the recording,
 or the part, is in one language. Any other value is `INVALID_ARGUMENT` (exit 2) before any work, and the
 refusal does not repeat it. With a host's own recogniser (the embeddable engine) the option is refused the
-same way. Without the option, `transcript retranscribe` keeps a language a person **gave** for the revision
-it replaces, never one that was only heard, and `auto` drops it. `vsift <video>`, a `job run` request and
-the MCP tools have no such option ([L-311](../planning/known-limits.md#l-311)). A given language is part of
+same way. Without the option, `transcript retranscribe` keeps a language a person **gave** for an earlier run,
+never one that was only heard, and only when that run covered the whole range now transcribed: a language
+given for a part holds inside the part and never becomes the whole recording's. The revision's own run
+decides when it covers the range, otherwise the runs its kept text comes from; where those were given
+different languages, or one of them none, nothing is kept. `auto` drops it. `vsift <video>`, a `job run`
+request and the MCP tools have no such option ([L-311](../planning/known-limits.md#l-311)). A given language is part of
 the recognition, seed and operation keys, the request digests and the revision id, and is stored with the
 job, so a resume uses it and the same `--operation-id` with another language is `IDEMPOTENCY_CONFLICT`;
 without one every key and id is computed as if the option did not exist.
 
 **What the result says.** `local_asr.given_language` and `local_asr.language_source`, both only when a person
-gave the language: `given` for this run, or `inherited` from the revision it replaces (the terms of
+gave the language: `given` for this run, or `inherited` from an earlier run (the terms of
 `--terms` are never inherited, so the result says so), and
 `local_asr.language_decoded_again_chunks`, the number of chunks whose text is from the second
 recognition, only when it is not zero. The revision's `language` is the one every

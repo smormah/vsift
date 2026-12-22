@@ -1095,7 +1095,7 @@ Options:
           Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
 
       --language <CODE>
-          The language spoken in the recording, as its code: --language de. Give it when the recording is in one language: the recognizer names a language for each half minute by itself, and a wrong guess turns speech into another language's words. A part heard as another language is then transcribed again in this one. Without it, a language given for the transcript being replaced still holds; auto drops it
+          The language spoken in the recording, as its code: --language de. Give it when the recording is in one language: the recognizer names a language for each half minute by itself, and a wrong guess turns speech into another language's words. A part heard as another language is then transcribed again in this one. Without it, a language given for an earlier transcription still holds if that one covered all of the range asked for now, so one given for a part stays with the part; auto drops it
 
   -h, --help
           Print help (see a summary with '-h')

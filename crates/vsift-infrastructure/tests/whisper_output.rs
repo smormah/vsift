@@ -528,7 +528,9 @@ fn a_named_language_changes_one_argument_and_the_probe_is_a_closed_list() -> Tes
         // heard first.
         assert_eq!(
             cli.clone()
-                .with_given_language(LanguageChoice::Given(turkish).over(None))
+                .with_given_language(
+                    LanguageChoice::Given(turkish).over(None, range(0, 6_000_000)?)
+                )
                 .argv(decoding, &wav, &base),
             found
         );

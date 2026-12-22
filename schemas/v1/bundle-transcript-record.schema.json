@@ -969,7 +969,7 @@
           }
         },
         "given_language": {
-          "description": "Since the release after 0.4.1 (story Q23): the language a person gave (--language), and whether for this run (given) or for the one whose revision this one supersedes (inherited). Omitted when the run found its own; 0.4.1 and earlier releases read this member as damage.",
+          "description": "Since the release after 0.4.1 (story Q23): the language a person gave (--language), and whether for this run (given) or for an earlier run that covered all of this one's range (inherited). Omitted when the run found its own; 0.4.1 and earlier releases read this member as damage.",
           "type": "object",
           "additionalProperties": false,
           "required": ["language", "source"],

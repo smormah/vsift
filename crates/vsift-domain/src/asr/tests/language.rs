@@ -3,13 +3,11 @@
 
 use std::collections::BTreeSet;
 
-use super::{Built, SECOND, TestResult, asr_revision, chunk, provider_segment, range};
+use super::{Built, SECOND, TestResult, chunk, provider_segment, range};
 use crate::{
-    AsrChunkOutcome, AsrRun, AsrRunParts, ChunkLanguage, DetectionProbability, DetectionReading,
-    FirstHearing, GivenLanguage, LANGUAGE_MIN_WORDS, LANGUAGE_UNSURE_BELOW, LanguageChoice,
-    LanguageDoubt, LanguageReading, LanguageSource, LanguageStep, LanguageTag, ProviderChunkOutput,
-    RunLanguage, SpokenLanguage, TranscriptProvenance, TranscriptRevision, ValidatedChunk,
-    validate_chunk_output,
+    ChunkLanguage, DetectionProbability, DetectionReading, FirstHearing, LANGUAGE_MIN_WORDS,
+    LANGUAGE_UNSURE_BELOW, LanguageDoubt, LanguageReading, LanguageStep, LanguageTag,
+    ProviderChunkOutput, RunLanguage, SpokenLanguage, ValidatedChunk, validate_chunk_output,
 };
 
 const ENGLISH: &str =
@@ -19,6 +17,9 @@ const TURKISH: &str =
     "bugün size yeni raporu göstermek istiyorum çünkü geçen hafta çok şey değişti arkadaşlar";
 const RUSSIAN: &str =
     "сегодня мы посмотрим новый отчёт потому что на прошлой неделе всё изменилось";
+/// Two "words" between white space, and 43 letters.
+const CHINESE: &str =
+    "今天我们来看一下上个星期开会的时候大家提出来的几个问题，然后再决定下一步应该怎么做比较好";
 const LOOPED: &str = "we are going to win this";
 
 fn language(code: &str) -> Built<SpokenLanguage> {
@@ -144,6 +145,87 @@ fn a_run_has_the_language_of_most_of_at_least_three_chunks() -> TestResult {
         let run = run_of(None, heard.len(), heard)?;
         assert_eq!(run.language_at(heard.len() - 1), wanted, "{heard:?}");
     }
+    Ok(())
+}
+
+/// Speech written without spaces has its say by its letters: a Chinese
+/// recording is Chinese, and chunks misheard as English do not make it English.
+#[test]
+fn a_recording_written_without_spaces_has_its_language() -> TestResult {
+    let chinese = language("zh")?;
+    let one_misheard = run_of(
+        None,
+        5,
+        &[
+            ("zh", CHINESE),
+            ("zh", CHINESE),
+            ("en", ENGLISH),
+            ("zh", CHINESE),
+            ("zh", CHINESE),
+        ],
+    )?;
+    let unsure = Some(read(539_012)?);
+    for position in 0..5 {
+        assert_eq!(one_misheard.language_at(position), Some(chinese));
+        let wanted = if position == 2 {
+            LanguageStep::DecodeAgain(chinese)
+        } else {
+            LanguageStep::Stands
+        };
+        assert_eq!(one_misheard.step(position, unsure), wanted, "{position}");
+    }
+
+    let three_misheard = [
+        ("zh", CHINESE),
+        ("en", ENGLISH),
+        ("zh", CHINESE),
+        ("en", ENGLISH),
+        ("zh", CHINESE),
+        ("en", ENGLISH),
+        ("zh", CHINESE),
+    ];
+    let run = run_of(None, three_misheard.len(), &three_misheard)?;
+    for position in 0..three_misheard.len() {
+        assert_ne!(
+            run.language_at(position),
+            Some(SpokenLanguage::ENGLISH),
+            "{position}"
+        );
+    }
+    assert_eq!(run.language_at(6), Some(chinese));
+    Ok(())
+}
+
+/// Ten words is thirty letters there: what the recogniser makes up over noise
+/// is shorter, and has no more say than one or two words of English.
+#[test]
+fn a_short_phrase_written_without_spaces_has_no_say() -> TestResult {
+    let worth = |code: &str, words: &str| -> Built<bool> {
+        Ok(FirstHearing::of(&said(code, words)?)
+            .worth_asking_early()
+            .is_some())
+    };
+    assert!(!worth("zh", "谢谢大家观看，我们下次再见")?);
+    assert!(!worth("ja", "ご視聴ありがとうございました")?);
+    // At the edge, in the scripts the count is for, and beside other words.
+    for (code, letter) in [
+        ("zh", "你"),
+        ("ja", "あ"),
+        ("ja", "カ"),
+        ("th", "ก"),
+        ("lo", "ກ"),
+        ("km", "ក"),
+        ("my", "က"),
+    ] {
+        assert!(!worth(code, &letter.repeat(29))?, "{letter}");
+        assert!(worth(code, &letter.repeat(30))?, "{letter}");
+        assert!(
+            worth(code, &format!("OK {}", letter.repeat(27)))?,
+            "{letter}"
+        );
+    }
+    // Korean is written with spaces and counts as before.
+    assert!(!worth("ko", &"가".repeat(60))?);
     Ok(())
 }
 
@@ -397,70 +479,5 @@ fn an_answer_that_loops_never_takes_the_first_ones_place() -> TestResult {
     )?;
     let first = said("tr", TURKISH)?;
     assert_eq!(looped.in_place_of(&first, range(0, 60 * SECOND)?), None);
-    Ok(())
-}
-
-/// A revision whose run, given `given`, heard its one chunk with words as
-/// Turkish.
-fn heard_as_turkish(given: Option<GivenLanguage>) -> Built<TranscriptRevision> {
-    let turkish = language("tr")?;
-    let mut parts = asr_revision(Vec::new())?;
-    let TranscriptProvenance::LocalAsr(run) = parts.provenance else {
-        return Err("not a run".into());
-    };
-    let chunks = run
-        .chunks()
-        .iter()
-        .map(|record| match record.outcome() {
-            AsrChunkOutcome::Transcribed { .. } => record.clone().with_language(Some(
-                ChunkLanguage::new(turkish, turkish, None, LanguageReading::AsWritten),
-            )),
-            _ => record.clone(),
-        })
-        .collect();
-    let run = AsrRun::new(AsrRunParts {
-        provider: run.provider().clone(),
-        model: run.model().clone(),
-        decoding: run.decoding(),
-        plan: run.plan(),
-        threads: run.threads(),
-        audio_stream: run.audio_stream(),
-        chunks,
-    })?;
-    parts.provenance = TranscriptProvenance::LocalAsr(run.with_given_language(given));
-    Ok(TranscriptRevision::new(parts)?)
-}
-
-/// `job start --first` transcribes a window and then the whole recording on
-/// top of it, both with what the person said. Given a language, both runs are
-/// given it; given none, the whole run finds its own, whatever the window was
-/// heard as. A later run that says nothing inherits a given language and says
-/// that it did, and `auto` drops it.
-#[test]
-fn only_a_given_language_carries_over_and_says_so() -> TestResult {
-    let over = |choice: LanguageChoice, base: Option<&TranscriptRevision>| {
-        choice.over(base).map(|given| (given.code(), given.source))
-    };
-    let on = |choice: LanguageChoice, base: Option<&TranscriptRevision>| {
-        heard_as_turkish(choice.over(base))
-    };
-    let english = LanguageChoice::Given(SpokenLanguage::ENGLISH);
-    let given = on(english, None)?;
-    assert_eq!(
-        over(english, Some(&given)),
-        Some(("en", LanguageSource::Given))
-    );
-
-    let unsaid = on(LanguageChoice::Unsaid, None)?;
-    assert_eq!(over(LanguageChoice::Unsaid, Some(&unsaid)), None);
-
-    let inherited = on(LanguageChoice::Unsaid, Some(&given))?;
-    for base in [&given, &inherited] {
-        assert_eq!(
-            over(LanguageChoice::Unsaid, Some(base)),
-            Some(("en", LanguageSource::Inherited))
-        );
-        assert_eq!(over(LanguageChoice::Detected, Some(base)), None);
-    }
     Ok(())
 }

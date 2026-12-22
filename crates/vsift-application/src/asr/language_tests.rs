@@ -9,7 +9,7 @@
 use std::{
     collections::BTreeMap,
     future::Future,
-    num::NonZeroU16,
+    num::{NonZeroU16, NonZeroU32},
     sync::{
         Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -19,15 +19,17 @@ use std::{
 use vsift_domain::{
     AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider, AsrProviderBuild,
     ChunkCheckpoint, ChunkPlan, ChunkTime, CueText, DetectionProbability, DetectionReading,
-    LanguageChoice, LanguageReading, LanguageTag, MediaTime, PlannedChunk, ProviderChunkOutput,
-    ProviderSegment, ProviderToken, ProviderTokenKind, RecognitionKey, Sha256Hex, SourceSegment,
-    SourceSegmentId, SpokenLanguage, TimeRange,
+    GivenLanguage, LanguageChoice, LanguageReading, LanguageSource, LanguageTag, MediaTime,
+    PlannedChunk, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind,
+    RecognitionKey, SessionId, Sha256Hex, SourceId, SourceSegment, SourceSegmentId, SpokenLanguage,
+    TimeRange, TranscriptProvenance, TranscriptRevision,
 };
 
 use super::{
-    AsrCancellation, AsrFailureReason, AsrRunFailure, AsrTranscription, CheckpointScope,
-    CheckpointUse, DecodingPass, RecognizerIdentity, RunObserver, RunSoFar, SpeechAudioError,
-    SpeechAudioSource, SpeechPcm, SpeechRecognitionError, SpeechRecognizer, TranscribeRangeRequest,
+    AsrCancellation, AsrFailureReason, AsrRevisionRequest, AsrRunFailure, AsrTranscription,
+    CheckpointScope, CheckpointUse, DecodingPass, RecognizerIdentity, RevisionSplice, RunObserver,
+    RunSoFar, SpeechAudioError, SpeechAudioSource, SpeechPcm, SpeechRecognitionError,
+    SpeechRecognizer, TranscribeRangeRequest, build_asr_revision, retranscription_range,
     transcribe_range_checkpointed,
 };
 use crate::job::{CheckpointRead, CheckpointStoreError, ChunkCheckpoints};
@@ -52,7 +54,8 @@ enum Told {
     Fails(SpeechRecognitionError),
 }
 
-/// One scripted chunk. Its first answer has words over both halves.
+/// One scripted chunk. Its first answer has words over both halves, or, for
+/// [`UNPLACEABLE`], starts after the audio ends, so that the chunk is unusable.
 #[derive(Clone, Debug)]
 struct Said {
     heard: &'static str,
@@ -79,6 +82,8 @@ fn turkish(sure: Option<u32>, told: Told) -> Said {
         told,
     }
 }
+
+const UNPLACEABLE: &str = "words after the end";
 
 const MISHEARD: &str =
     "and today we will show you the new report because everything changed last week";
@@ -144,10 +149,13 @@ impl SpeechRecognizer for Recogniser {
         _pcm: &SpeechPcm,
     ) -> impl Future<Output = Result<ProviderChunkOutput, SpeechRecognitionError>> + Send {
         self.firsts.fetch_add(1, Ordering::SeqCst);
-        std::future::ready(
-            self.said(chunk)
-                .and_then(|said| answer(said.heard, &halves(said.words))),
-        )
+        std::future::ready(self.said(chunk).and_then(|said| {
+            if said.words == UNPLACEABLE {
+                let end = chunk.window().duration_micros() / 1_000;
+                return answer(said.heard, &[(end + 1_000, end + 3_000, said.words)]);
+            }
+            answer(said.heard, &halves(said.words))
+        }))
     }
 
     fn language_reading(
@@ -236,10 +244,10 @@ fn identity(given: Option<SpokenLanguage>) -> Built<RecognizerIdentity> {
         decoding: AsrDecodingProfile::CURRENT,
         threads: NonZeroU16::new(4).ok_or("zero")?,
         prompt_terms: None,
-        given_language: LanguageChoice::over(
-            given.map_or(LanguageChoice::Unsaid, LanguageChoice::Given),
-            None,
-        ),
+        given_language: given.map(|language| GivenLanguage {
+            language,
+            source: LanguageSource::Given,
+        }),
     })
 }
 
@@ -355,12 +363,23 @@ async fn run(
         SourceSegmentId::parse("sgm_0123456789abcdef")?,
         MediaTime::from_micros((chunks * STRIDE_SECONDS + 5) * SECOND),
     )?;
+    run_over(&source, source.range(), recogniser, checkpoints, watcher).await
+}
+
+/// [`run`] over `range` alone; the recording's script is the range's chunks.
+async fn run_over(
+    source: &SourceSegment,
+    range: TimeRange,
+    recogniser: &Recogniser,
+    checkpoints: &Checkpoints,
+    watcher: &Watcher,
+) -> Built<Result<(AsrTranscription, CheckpointUse), AsrRunFailure>> {
     let expected = identity(recogniser.given)?;
     let key = RecognitionKey::new(Sha256Hex::parse(DIGEST)?);
     Ok(transcribe_range_checkpointed(
         TranscribeRangeRequest {
-            source_segment: &source,
-            range: source.range(),
+            source_segment: source,
+            range,
             plan: ChunkPlan::R0,
             audio_stream: 1,
             expected: &expected,
@@ -504,7 +523,10 @@ async fn a_given_language_is_used_for_every_chunk_heard_as_another() -> TestResu
         assert_eq!(marked(kept.run.chunks()), [2], "{sure:?}");
         assert_eq!(
             kept.run.given_language(),
-            LanguageChoice::Given(SpokenLanguage::ENGLISH).over(None)
+            Some(GivenLanguage {
+                language: SpokenLanguage::ENGLISH,
+                source: LanguageSource::Given,
+            })
         );
         assert_eq!(kept.language.as_ref().map(LanguageTag::as_str), Some("en"));
     }
@@ -603,5 +625,235 @@ async fn a_resume_reaches_the_same_transcript_and_asks_nothing_again() -> TestRe
     assert_eq!(used.reused, 4);
     assert_eq!(rest.asked(), (2, 0, 0));
     assert_eq!(third_run, first_run);
+    Ok(())
+}
+
+/// The six-chunk recording in English, transcribed over and over: each run says
+/// what a person says of the language, over the whole or over a part.
+struct Session {
+    source: SourceSegment,
+    newest: Option<TranscriptRevision>,
+    runs: u32,
+}
+
+impl Session {
+    fn new() -> Built<Self> {
+        Ok(Self {
+            source: SourceSegment::whole_file(
+                SourceSegmentId::parse("sgm_0123456789abcdef")?,
+                MediaTime::from_micros(155 * SECOND),
+            )?,
+            newest: None,
+            runs: 0,
+        })
+    }
+
+    /// The language a run over `asked` (seconds; `None` for the whole) has when
+    /// the person says `choice`, and where it comes from.
+    fn given(
+        &self,
+        asked: Option<(u64, u64)>,
+        choice: LanguageChoice,
+    ) -> Built<Option<GivenLanguage>> {
+        Ok(choice.over(self.newest.as_ref(), self.range(asked)?))
+    }
+
+    fn range(&self, asked: Option<(u64, u64)>) -> Built<TimeRange> {
+        let asked = asked.map(|(from, to)| stretch(from, to)).transpose()?;
+        Ok(retranscription_range(
+            self.newest.as_ref(),
+            asked,
+            self.source.range(),
+        ))
+    }
+
+    /// Runs over `asked` and makes the result the newest revision.
+    async fn transcribe(
+        &mut self,
+        asked: Option<(u64, u64)>,
+        choice: LanguageChoice,
+    ) -> Built<Option<GivenLanguage>> {
+        self.transcribe_as(asked, choice, vec![Self::said(); 6])
+            .await
+    }
+
+    fn said() -> Said {
+        Said {
+            heard: "en",
+            words: "so we go on with the part that they had asked about",
+            sure: Some(980_000),
+            told: Told::Whole(
+                "и мы продолжаем ту часть о которой нас спрашивали на прошлой неделе",
+            ),
+        }
+    }
+
+    /// [`Self::transcribe`] with what each chunk of the run answers.
+    async fn transcribe_as(
+        &mut self,
+        asked: Option<(u64, u64)>,
+        choice: LanguageChoice,
+        chunks: Vec<Said>,
+    ) -> Built<Option<GivenLanguage>> {
+        let given = self.given(asked, choice)?;
+        let range = self.range(asked)?;
+        let recogniser = Recogniser::new(chunks, given.map(|given| given.language));
+        let (transcription, _) = run_over(
+            &self.source,
+            range,
+            &recogniser,
+            &Checkpoints::default(),
+            &Watcher::default(),
+        )
+        .await??;
+        self.runs += 1;
+        let revision = build_asr_revision(AsrRevisionRequest {
+            session_id: &SessionId::parse("ses_0123456789abcdef")?,
+            source_id: &SourceId::from_sha256(DIGEST)?,
+            source_segment: &self.source,
+            number: NonZeroU32::new(self.runs).ok_or("zero")?,
+            transcription,
+            splice: self.newest.as_ref().map(|base| RevisionSplice {
+                base,
+                replaced_range: range,
+            }),
+        })?;
+        self.newest = Some(revision);
+        Ok(given)
+    }
+}
+
+/// `job start --first` transcribes a window and then the whole recording on top
+/// of it. Given a language, both runs are given it; given none, the whole run
+/// finds its own. A later run that says nothing keeps a given language and says
+/// that it did, and `auto` drops it.
+#[tokio::test]
+async fn a_given_language_carries_over_and_says_so_and_auto_drops_it() -> TestResult {
+    let english = LanguageChoice::Given(SpokenLanguage::ENGLISH);
+    let code = |given: Option<GivenLanguage>| given.map(|given| (given.code(), given.source));
+    let mut session = Session::new()?;
+    session
+        .transcribe(Some((50, 80)), LanguageChoice::Unsaid)
+        .await?;
+    assert_eq!(session.given(None, LanguageChoice::Unsaid)?, None);
+
+    for _ in 0..2 {
+        let first = session.transcribe(None, english).await?;
+        assert_eq!(code(first), Some(("en", LanguageSource::Given)));
+    }
+    let kept = session.transcribe(None, LanguageChoice::Unsaid).await?;
+    assert_eq!(code(kept), Some(("en", LanguageSource::Inherited)));
+    let again = session.given(None, LanguageChoice::Unsaid)?;
+    assert_eq!(code(again), Some(("en", LanguageSource::Inherited)));
+
+    assert_eq!(
+        session.transcribe(None, LanguageChoice::Detected).await?,
+        None
+    );
+    assert_eq!(session.given(None, LanguageChoice::Unsaid)?, None);
+    Ok(())
+}
+
+/// A language given for a part holds for that part and no further: one answer
+/// named as Russian must not make Russian of the recording.
+#[tokio::test]
+async fn a_language_given_for_a_part_stays_with_the_part() -> TestResult {
+    let unsaid = LanguageChoice::Unsaid;
+    let english = LanguageChoice::Given(SpokenLanguage::ENGLISH);
+    let russian = LanguageChoice::parse("ru").ok_or("not a language")?;
+    let part = Some((50, 80));
+    let code = |given: Option<GivenLanguage>| given.map(GivenLanguage::code);
+
+    let mut session = Session::new()?;
+    session.transcribe(None, english).await?;
+    assert_eq!(code(session.given(part, unsaid)?), Some("en"));
+    session.transcribe(part, russian).await?;
+    assert_eq!(code(session.given(None, unsaid)?), Some("en"), "the whole");
+    assert_eq!(code(session.given(part, unsaid)?), Some("ru"), "the part");
+    assert_eq!(code(session.given(Some((65, 70)), unsaid)?), Some("ru"));
+    assert_eq!(code(session.given(Some((100, 140)), unsaid)?), Some("en"));
+
+    // The same part again, where the first request was widened to whole
+    // segments: the simplest repeat keeps the language.
+    let mut session = Session::new()?;
+    session.transcribe(None, english).await?;
+    let widened = Some((60, 80));
+    assert_eq!(session.range(widened)?, stretch(56, 80)?);
+    session.transcribe(widened, russian).await?;
+    assert_eq!(code(session.given(widened, unsaid)?), Some("ru"));
+
+    let mut session = Session::new()?;
+    session.transcribe(None, unsaid).await?;
+    session.transcribe(part, russian).await?;
+    assert_eq!(
+        session.given(None, unsaid)?,
+        None,
+        "the whole was given none"
+    );
+
+    let mut session = Session::new()?;
+    session.transcribe(part, russian).await?;
+    assert_eq!(
+        session.given(None, unsaid)?,
+        None,
+        "nothing covers the whole"
+    );
+    Ok(())
+}
+
+/// A revision does not say which of the runs it carries text of is newer, so
+/// where two that cover the range were given different languages, none is
+/// inherited and the run finds its own.
+#[tokio::test]
+async fn earlier_runs_that_disagree_give_nothing() -> TestResult {
+    let unsaid = LanguageChoice::Unsaid;
+    let english = LanguageChoice::Given(SpokenLanguage::ENGLISH);
+    let russian = LanguageChoice::parse("ru").ok_or("not a language")?;
+    for (second, wanted) in [(russian, None), (english, Some("en")), (unsaid, None)] {
+        let mut session = Session::new()?;
+        session.transcribe(Some((0, 100)), english).await?;
+        session.transcribe(Some((50, 155)), second).await?;
+        session
+            .transcribe(Some((125, 155)), LanguageChoice::Detected)
+            .await?;
+        assert_eq!(
+            session
+                .given(Some((66, 72)), unsaid)?
+                .map(GivenLanguage::code),
+            wanted,
+            "{second:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The case the agreement is for: a run with `auto` could not read a stretch,
+/// so the first run's text is still there, and listed first. Following it would
+/// bring back a language the person has dropped.
+#[tokio::test]
+async fn a_dropped_language_does_not_come_back_through_text_that_was_kept() -> TestResult {
+    let mut session = Session::new()?;
+    session
+        .transcribe(None, LanguageChoice::Given(SpokenLanguage::ENGLISH))
+        .await?;
+    let mut chunks = vec![Session::said(); 6];
+    chunks[0].words = UNPLACEABLE;
+    session
+        .transcribe_as(None, LanguageChoice::Detected, chunks)
+        .await?;
+    let russian = LanguageChoice::parse("ru").ok_or("not a language")?;
+    session.transcribe(Some((50, 80)), russian).await?;
+
+    let newest = session.newest.as_ref().ok_or("no revision")?;
+    let given: Vec<_> = newest
+        .inherited()
+        .iter()
+        .map(|inherited| match inherited.provenance() {
+            TranscriptProvenance::LocalAsr(run) => run.given_language().map(GivenLanguage::code),
+            TranscriptProvenance::Imported { .. } => None,
+        })
+        .collect();
+    assert_eq!(given, [Some("en"), None], "both runs' text is still there");
+    assert_eq!(session.given(None, LanguageChoice::Unsaid)?, None);
     Ok(())
 }

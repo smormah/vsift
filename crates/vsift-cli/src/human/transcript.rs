@@ -480,7 +480,7 @@ fn push_language(text: &mut TerminalText, run: &LocalAsrRun) {
         text.push_fixed("  Language: ")
             .push_value(language)
             .push_fixed(if run.language_source.as_deref() == Some("inherited") {
-                ", as given with --language for the transcript this one replaces"
+                ", as given with --language for an earlier transcription"
             } else {
                 ", as given with --language"
             })

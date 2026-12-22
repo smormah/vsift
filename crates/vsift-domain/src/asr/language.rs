@@ -48,7 +48,19 @@ use crate::{
 /// It holds for a language a person gave too: asked for English over five
 /// clips of noise, `base` wrote 6 words where it wrote 3 by itself, and 3 again
 /// with this minimum (measured on 2026-12-22, story Q23).
+///
+/// Chinese, Japanese, Thai and other text written without spaces is counted by
+/// its letters instead, three to a word.
 pub const LANGUAGE_MIN_WORDS: usize = 10;
+
+/// Letters of a script written without spaces that count as one word, for the
+/// rules about a run's language only. White space would make half a minute of
+/// such speech a handful of words, too few to have a say.
+///
+/// Why 3. It is a cautious choice, not a measurement (known limit L-314): a
+/// chunk then needs 30 letters, a few seconds of speech, and the phrases the
+/// recogniser makes up over noise are shorter.
+const LETTERS_PER_UNSPACED_WORD: usize = 3;
 
 /// Fewest chunks heard as one language for it to be the run's; it also needs
 /// more than half of the chunks that count.
@@ -156,26 +168,56 @@ impl LanguageChoice {
         }
     }
 
-    /// The language given for a run that supersedes `base`.
+    /// The language given for a run that rewrites `range` over `base`.
+    ///
+    /// With nothing said, a language given for an earlier run still holds, but
+    /// only inside what it was given for: a part named as Russian must not make
+    /// Russian of the whole recording. So the run inherits from the base's own
+    /// run when that covers all of `range`, and otherwise from the earlier runs
+    /// whose text the base still carries and that cover all of it. A revision
+    /// does not record which of those is newer, so when they do not agree
+    /// nothing is inherited, and the run finds its own language.
     #[must_use]
-    pub fn over(self, base: Option<&TranscriptRevision>) -> Option<GivenLanguage> {
+    pub fn over(
+        self,
+        base: Option<&TranscriptRevision>,
+        range: TimeRange,
+    ) -> Option<GivenLanguage> {
         match self {
             Self::Given(language) => Some(GivenLanguage {
                 language,
                 source: LanguageSource::Given,
             }),
             Self::Detected => None,
-            Self::Unsaid => match base?.provenance() {
-                TranscriptProvenance::LocalAsr(run) => {
-                    run.given_language().map(|given| GivenLanguage {
-                        language: given.language,
-                        source: LanguageSource::Inherited,
-                    })
-                }
-                TranscriptProvenance::Imported { .. } => None,
-            },
+            Self::Unsaid => given_over(base?, range).map(|language| GivenLanguage {
+                language,
+                source: LanguageSource::Inherited,
+            }),
         }
     }
+}
+
+/// The language a person gave for what `base` holds over all of `range`
+/// ([`LanguageChoice::over`]).
+fn given_over(base: &TranscriptRevision, range: TimeRange) -> Option<SpokenLanguage> {
+    let given = |provenance: &TranscriptProvenance| match provenance {
+        TranscriptProvenance::LocalAsr(run) => run
+            .covered_range()
+            .filter(|covered| covered.start() <= range.start() && range.end() <= covered.end())
+            .map(|_| run.given_language().map(|given| given.language)),
+        TranscriptProvenance::Imported { .. } => None,
+    };
+    if let Some(own) = given(base.provenance()) {
+        return own;
+    }
+    let mut earlier = base
+        .inherited()
+        .iter()
+        .filter_map(|inherited| given(inherited.provenance()));
+    let language = earlier.next()??;
+    earlier
+        .all(|other| other == Some(language))
+        .then_some(language)
 }
 
 /// Where the language a person gave for a run comes from. The person's terms
@@ -185,8 +227,8 @@ impl LanguageChoice {
 pub enum LanguageSource {
     /// The person gave it for this run.
     Given,
-    /// The person gave it for an earlier run, whose revision this one
-    /// supersedes, and said nothing of a language for this one.
+    /// The person gave it for an earlier run that covered all of this one's
+    /// range, and said nothing of a language for this one.
     Inherited,
 }
 
@@ -297,7 +339,7 @@ impl FirstHearing {
             words: answer
                 .segments()
                 .iter()
-                .map(|segment| normalized_words(segment.text().text()).len())
+                .map(|segment| words_in_any_script(segment.text().text()))
                 .sum(),
             looped: ChunkLoops::of(answer).calls_for_a_retry(),
         }
@@ -317,6 +359,41 @@ impl FirstHearing {
         self.language
             .filter(|_| self.words >= LANGUAGE_MIN_WORDS && !self.looped)
     }
+}
+
+/// The words of `text`, for the rules about a run's language: as everywhere
+/// else, except that in a word between white space the letters of a script
+/// written without spaces count as one word for every
+/// [`LETTERS_PER_UNSPACED_WORD`], at least one, beside one for any others.
+fn words_in_any_script(text: &str) -> usize {
+    normalized_words(text)
+        .iter()
+        .map(|word| {
+            let letters = word.chars().count();
+            let unspaced = word.chars().filter(|&letter| is_unspaced(letter)).count();
+            let others = usize::from(letters > unspaced);
+            match unspaced {
+                0 => others,
+                _ => others + (unspaced / LETTERS_PER_UNSPACED_WORD).max(1),
+            }
+        })
+        .sum()
+}
+
+/// Whether `letter` is of a script written without spaces between words: Han,
+/// kana, Thai, Lao, Khmer or Burmese.
+fn is_unspaced(letter: char) -> bool {
+    Script::Japanese.holds(letter)
+        || Script::Thai.holds(letter)
+        || matches!(
+            u32::from(letter),
+            0x0E80..=0x0EFF
+                | 0x1000..=0x109F
+                | 0x1780..=0x17FF
+                | 0x31F0..=0x31FF
+                | 0xF900..=0xFAFF
+                | 0xFF66..=0xFF9F
+        )
 }
 
 /// What happens next to a chunk whose first answer is known.

@@ -1481,7 +1481,8 @@ told a reader ([L-188](../planning/known-limits.md#l-188)).
 1. **Every chunk is decoded as before:** language detection on, `r0-v2`'s arguments and its second decoding.
 2. **The run's language** is the one a person gave with `--language`, or else the one most chunks were heard as. A chunk counts when its
    first answer has ten words or more and holds no recogniser loop. A language needs at least three such chunks and more than half of
-   them. With none, no chunk is decoded again.
+   them. With none, no chunk is decoded again. With nothing said, a run keeps a language a person gave for an earlier run only when that
+   run covered the whole range now transcribed, so one given for a part never becomes the whole recording's.
 3. **A chunk heard as another language, with ten words or more, is decoded again** with `-l <the run's language>` and the same
    arguments: always when a person gave the language, and otherwise only when whisper.cpp put its own guess below 0.70. The new answer
    replaces the first unless it still loops or is unusable. Time that only the first answer had words for is listed in
@@ -1520,6 +1521,9 @@ probabilities only):
 
 - **Ten words, for `--language` too.** With a minimum of one word, `base` wrote 6 words over the noise clips with `--language en`, where
   it writes 3 today.
+- **Three letters for a word** in Han, kana, Thai, Lao, Khmer and Burmese, which are written without spaces, for these language rules
+  only. Counted by white space, a Chinese recording's chunks would have no say and three misheard ones would make it English. Three is a
+  cautious choice, not a measurement ([L-314](../planning/known-limits.md#l-314)).
 - **No probability separates a wrong guess from real foreign speech.** RM03's misheard chunks are at 0.538 and 0.586; RM09's chunks heard
   as Russian go down to 0.507. 0.70 was set before this run and was not moved after it. So below 0.70 real Russian can become English
   text, always flagged, and above it a wrong guess stays, flagged ([L-314](../planning/known-limits.md#l-314)). How much of each of those
@@ -1534,6 +1538,9 @@ probabilities only):
 - **Asking for the language on every chunk** (`-l en` throughout) saves 22 to 24% of the time, but over noise `base` then wrote 15 words
   where it writes 5 with detection (run 50200486507, loops dropped): under a fixed language whisper.cpp's no-speech guard does not work.
 - **The majority taken after the last chunk** would rewrite published text.
+- **The newest of several earlier runs that cover the range.** A revision keeps the runs its text comes from without their order. When
+  they were given different languages, or one of them none, nothing is inherited.
+  The rule sees only runs whose text is still in the revision, so an older run can be the only one left to go by.
 - **A flag for a fluent translation.** Speech in another language that whisper.cpp heard as the run's own, and wrote in it, has no sign to
   go by ([L-312](../planning/known-limits.md#l-312)).
 

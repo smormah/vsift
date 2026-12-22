@@ -961,8 +961,9 @@ pub(crate) struct TranscriptRetranscribeArguments {
     /// when the recording is in one language: the recognizer names a language
     /// for each half minute by itself, and a wrong guess turns speech into
     /// another language's words. A part heard as another language is then
-    /// transcribed again in this one. Without it, a language given for the
-    /// transcript being replaced still holds; auto drops it.
+    /// transcribed again in this one. Without it, a language given for an
+    /// earlier transcription still holds if that one covered all of the range
+    /// asked for now, so one given for a part stays with the part; auto drops it.
     #[arg(long, value_name = "CODE")]
     pub language: Option<String>,
 }

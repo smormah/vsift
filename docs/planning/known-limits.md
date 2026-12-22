@@ -6725,7 +6725,7 @@ arrived.**
 
 **A chunk of fewer than ten words heard as another language is never recognised again, with `--language` too (story Q23, 2026-12-22).**
 
-- **What:** below ten words the first answer always stays. Such a chunk does not count towards the run's language either, and the word rule of the flag does not speak.
+- **What:** below ten words (thirty letters in Chinese, Japanese and other scripts written without spaces, [L-314](#l-314)) the first answer always stays. Such a chunk does not count towards the run's language either, and the word rule of the flag does not speak.
 - **What a user sees:** a short clip, or a nearly silent half minute, can stay in another language although `--language` named the right one. It is flagged when it was heard as another language than the run's.
 - **Evidence:** hosted run 51069287748: over five noise-only clips with `--language en`, `base` wrote 6 words with a one-word minimum and 3, as without the option, with ten. The clearest case of what the minimum decides: `small` on RM09, 75 to 105 s, wrote one word as first heard and 122 when asked for English; whether those were spoken is not known (nobody has listened).
 - **Impact: low by the rubric:** few words, and flagged.
@@ -6738,13 +6738,13 @@ arrived.**
 
 **The probability below which a misheard chunk is recognised again (0.70) was set from four recordings, and real foreign speech can fall below it (story Q23, 2026-12-22).**
 
-- **What:** without `--language`, a chunk heard as another language than the run's is recognised again when whisper.cpp put its guess below 0.70 (`LANGUAGE_UNSURE_BELOW`). No value separates a wrong guess from real foreign speech: RM03's misheard English was at 0.538 and 0.586, and a chunk of RM09 heard as Russian at 0.507.
+- **What:** without `--language`, a chunk heard as another language than the run's is recognised again when whisper.cpp put its guess below 0.70 (`LANGUAGE_UNSURE_BELOW`). No value separates a wrong guess from real foreign speech: RM03's misheard English was at 0.538 and 0.586, and a chunk of RM09 heard as Russian at 0.507. Three letters for a word (`LETTERS_PER_UNSPACED_WORD`), by which chunks in Chinese, Japanese, Thai, Lao, Khmer and Burmese reach the ten words, is a cautious choice and was not measured at all.
 - **What a user sees:** a stretch really spoken in another language can be written again in the recording's, as a translation; a wrong guess above 0.70 stays. Both are flagged, and each flagged segment names the language first heard. With `--language` every such chunk of ten words or more is written again, whatever the probability, and flagged.
 - **Evidence:** hosted run 51069287748. RM03: `base` 0.538, `small` 0.586. RM09's chunks heard as Russian: `base` five, at 0.666 to 0.885, of which 850 to 880 s (0.695) and 1,425 to 1,455 s (0.666) were written again in English; `small` five, at 0.507 to 0.932, of which 925 to 955 s (0.507) was. How much of those three is Russian speech has not been listened to.
 - **Impact: medium by the rubric:** a translation in place of the words said, flagged.
 - **Why:** there is little approved speech in two languages to measure on.
 - **Mitigation:** a flagged stretch says to listen; `--language` with `--from` and `--to` writes it in its own language.
-- **Next step:** measure on more recordings in two languages before 1.0.
+- **Next step:** measure on more recordings in two languages, and on one in a script written without spaces, before 1.0.
 - **Owner:** unscheduled. **Issue:** none. **Status:** open. **Review:** pending.
 
 ### L-315

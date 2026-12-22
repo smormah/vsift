@@ -1540,7 +1540,11 @@ async fn a_jobs_language_reaches_its_first_window_and_its_whole_run() -> TestRes
             let vsift_domain::TranscriptProvenance::LocalAsr(run) = revision.provenance() else {
                 return Err("not a local recognition".into());
             };
-            assert_eq!(run.given_language(), language.over(None), "{language:?}");
+            assert_eq!(
+                run.given_language(),
+                language.over(None, revision.source_segment().range()),
+                "{language:?}"
+            );
             assert!(!revision.segments().is_empty(), "nothing was heard");
             for segment in revision.segments() {
                 let doubt = vsift_domain::language_doubt_of(revision, segment);
@@ -1553,7 +1557,7 @@ async fn a_jobs_language_reaches_its_first_window_and_its_whole_run() -> TestRes
         }
         assert_eq!(
             LanguageChoice::Unsaid
-                .over(Some(&whole))
+                .over(Some(&whole), whole.source_segment().range())
                 .map(|given| (given.code(), given.source)),
             (language == turkish).then_some(("tr", vsift::LanguageSource::Inherited))
         );

@@ -216,7 +216,7 @@
           "allOf": [{ "$ref": "#/$defs/spoken_language" }]
         },
         "language_source": {
-          "description": "Since the release after 0.4.1 (story Q23): where given_language comes from: given, when a person gave it for this run, or inherited, when they gave it for the revision this one supersedes and said nothing of a language for this run (--language auto drops it). Present exactly when given_language is.",
+          "description": "Since the release after 0.4.1 (story Q23): where given_language comes from: given, when a person gave it for this run, or inherited, when they gave it for an earlier run that covered all of this one's range and said nothing of a language for this run (--language auto drops it). Present exactly when given_language is.",
           "enum": ["given", "inherited"]
         },
         "language_decoded_again_chunks": {
