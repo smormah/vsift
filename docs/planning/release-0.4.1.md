@@ -188,7 +188,8 @@ The long checks ran on 2026-12-22 from 03:09 to 07:47 UTC, on the maintainer's "
 | RM11 | one seam, 1,095 to 1,100 s, 8 words | unchanged |
 
 - **Nothing new failed.** The seam losses are [#359](https://github.com/smormah/vsift/issues/359), which stays open. Its fixes (#728, #730, #731) merged to `main` after this cut and are in the release after `0.4.1`, whose round must be measured with them. RM09's stretches in another writing system are [#539](https://github.com/smormah/vsift/issues/539), which stays open.
-- **One planned reading was not made.** The plan asked which stretches are flagged `repetition_suspected` and which gaps the second decode left, per recording, RM05 and RM03 first. The job log does not print them; they are in the run's artifact, which nobody downloaded. So **this round does not show what the second decode did on the candidate** ([L-276](known-limits.md#l-276), [L-308](known-limits.md#l-308)).
+- **One planned reading was not made.** The plan asked which stretches are flagged `repetition_suspected` and which gaps the second decode left, per recording, RM05 and RM03 first. The job log does not print them; they are in the run's artifact, which nobody downloaded. So **this round does not show what the second decode did on the candidate** ([L-276](known-limits.md#l-276)).
+- **Another run measured the second decode's cost, on `main` and not on the candidate's bytes** (51036551043, 2026-12-22; the same rule for choosing between the two answers). With the default model, over four whole recordings (about 81 minutes), four chunks kept their second answer and all four lost words beside the loop: 14.50 s, 60 words, none of it listed as not transcribed. With the optional `small` model on two of them, two of three such chunks lost 46.04 s, 64 words, of which 3.00 s was listed. Nobody has checked whether those words were really spoken. The table and its limits are in [L-308](known-limits.md#l-308).
 
 ### Agent-trial batches 2 and 3 (RQ-15, RQ-16)
 
@@ -242,3 +243,4 @@ Both ran on 2026-12-20 on the published `0.4.1-rc.1`, under the freeze the cut k
 - **The MCP trial's records name the harness's commit, not the build's** (`vsift_commit`, above): a harness change on `main` after `0.4.1`.
 - **The MCP server's texts on closing a session, and a sentence on what happens to an unfinished transcription** (L-306): the release after `0.4.1`.
 - **The lost request behind RQ-08** (L-307): on `main`, or in `0.4.1-rc.2` if the maintainer chooses that.
+- **Words lost beside a loop** (L-308): #741 on `main`, open. **If the stable `0.4.1` ships without it, its release notes must state the limit and its figures in plain words.**

@@ -6175,7 +6175,7 @@ arrived.**
   because a pass it drops is recorded as neither text nor a gap. The hosted measurement on the real-media campaign is in
   [`real-media-set.md`](real-media-set.md).
 - **2026-12-22 (`0.4.1-rc.1`): "a loop becomes a gap or stays flagged" holds for the loop's own stretch only.** Words the
-  first answer had **beside** the loop can be missing from the second with no gap listed ([L-308](#l-308)). The real-media
+  first answer had **beside** the loop can be missing from the second with no gap listed; a hosted run measured it on RM05 and RM09 ([L-308](#l-308)). The real-media
   round on the candidate (run 50536704902) lost fewer words at RM05's seams than `0.4.0-rc.1`'s; its flags and gaps were not read.
 
 ### L-277
@@ -6506,15 +6506,23 @@ arrived.**
 
 ### L-308
 
-**When a chunk that held a recogniser loop is decoded again, words beside the loop can be missing with no gap listed (found by reading the code of `0.4.1`, recorded 2026-12-22).**
+**When a chunk that held a recogniser loop is decoded again, words beside the loop can be missing with no gap listed (found by reading the code of `0.4.1`, then measured on two real recordings; recorded 2026-12-22).**
 
 - **What:** since `0.4.1` a chunk whose first answer holds a loop is decoded once more ([L-276](#l-276)). When the second answer has no loop and no words over the loop's stretch, it replaces the whole first answer, and only the loop's stretch is recorded as a gap. The two answers are not compared outside that stretch. Words that the first answer had beside the loop, and that the second answer lacks, are therefore gone, and nothing lists them.
-- **What a user sees:** on a noisy recording, a sentence next to a listed gap may be missing, and that part of the transcript reads as complete. `0.4.0` kept such words, with the loop flagged.
-- **Evidence:** `ChunkLoops::judge` and `flagged_stretches` (`crates/vsift-domain/src/asr/loop_retry.rs`), and `retried_after_a_loop` (`crates/vsift-application/src/asr.rs`). **No measured case:** no recording is known to have lost words this way, and the real-media round on `0.4.1-rc.1` (run 50536704902) was not read for it, because the job log does not print the gaps.
-- **Impact: medium by the rubric:** a missing sentence that is not listed is what the coverage lists exist to prevent; it needs a noisy stretch with a loop, and a second answer that heard less beside it.
+- **What a user sees:** on a noisy recording, words next to a listed gap may be missing, and that part of the transcript reads as complete. It can be more than a sentence: the largest loss measured is the first 26 s of a recording, 61 words. `0.4.0` kept such words, with the loop flagged.
+- **Evidence:** `ChunkLoops::judge` and `flagged_stretches` (`crates/vsift-domain/src/asr/loop_retry.rs`), and `retried_after_a_loop` (`crates/vsift-application/src/asr.rs`). Measured by the hosted run 51036551043 (2026-12-22; its control is `main` at `53a5920f`, which has the rule `0.4.1` ships, `r0-v2`):
+
+  | Model | Recordings | Chunks that kept the second answer | Of those, lost words | Lost | Of it, listed as not transcribed |
+  | --- | --- | ---: | ---: | --- | --- |
+  | `base` (the default) | RM03, RM05, RM09 and RM11, whole, about 81 minutes | 4 (RM05 three, RM09 one) | 4 | 14.50 s, 60 words | none |
+  | `small` (optional) | RM05 and RM09, whole | 3 (all RM05) | 2 | 46.04 s, 64 words | 3.00 s |
+  | both | five noise-only clips | 0 | 0 | none | none |
+
+  **Read the figures with three things.** The run used `main`, not the candidate's bytes: `loop_retry.rs`, which chooses between the two answers, is identical in `v0.4.1-rc.1`, but other chunk rules have changed since. **Nobody has checked whether the lost words were really spoken;** they stood next to a loop. Every loss was directly beside a stretch that is listed. The real-media round on `0.4.1-rc.1` itself (run 50536704902) was not read for this, because its job log does not print the gaps.
+- **Impact: medium by the rubric:** a user meets it in normal use on a noisy recording, and this entry discloses it. It is not high, because nothing false is presented as verified. With `base`, every chunk that kept its second answer lost words.
 - **Why:** the second answer replaces the chunk as a whole, and the rule that chooses between the answers looks only at the loop's stretch.
 - **Mitigation:** listen around a listed gap, not only inside it (`vsift audio`); a supplied transcript (`ingest --transcript`).
-- **Next step:** the words lost beside a loop are listed too; #741 on `main` proposes it (open, not merged, read on 2026-12-22), and says how often it happens.
+- **Next step:** the words lost beside a loop are listed too; #741 on `main` proposes it (open, not merged, read on 2026-12-22). If the stable `0.4.1` ships with this limit, its release notes state it in plain words, figures included.
 - **Owner:** after `0.4.1`. **Issue:** [#678](https://github.com/smormah/vsift/issues/678). **Status:** open. **Review:** pending.
 
 ## Review workflow
