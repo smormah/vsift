@@ -905,7 +905,9 @@ close.
 **What the trial checks now.** G5 passes when the report agrees with the session's real state after the run:
 `left_open` and listed as `open`, or `closed` after a completed `session_close` and listed as `closed`. A session
 the report is not about must still be closed. **The gate changed after `0.4.1-rc.1` failed it;** that trial stays on
-record as a failure, and a new one decides ([`trials.md`](../agents/trials.md#g5-changed-on-2026-12-22-after-041-rc1-failed-it)).
+record as a failure. A new one on the same published bytes passed on 2026-12-22: 5 of 5 counted Claude Code runs. Three left
+their session open and two closed it, and every report said so truly; under the old gate those three would have failed, and
+the trial with them ([`trials.md`](../agents/trials.md#g5-changed-on-2026-12-22-after-041-rc1-failed-it)).
 
 **The tool texts.** `0.4.1` ships those of `0.4.1-rc.1`, and they are mixed: `session_close`'s description says
 to close the session when the investigation is done, and the server's instructions say "If you will close the
