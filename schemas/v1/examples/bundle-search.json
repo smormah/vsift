@@ -82,6 +82,15 @@
           "last_time_us": 5000000,
           "line_id": "stl_cccccccccccccccccccccccccccccccc",
           "match": "all_terms",
+          "read_on": {
+            "height": 720,
+            "pts": 5,
+            "stream_index": 0,
+            "time_base_denominator": 1,
+            "time_base_numerator": 1,
+            "time_us": 5000000,
+            "width": 1280
+          },
           "region": {
             "height": 24,
             "width": 200,

@@ -243,6 +243,17 @@ pub(super) fn screen_text(envelope: &Envelope<ScreenTextResult>) -> Result<Rende
         text.push_fixed(", stopped: ").push_value(stopped);
     }
     text.end_line();
+    if call.lines_reused > 0 || call.frames_reused > 0 {
+        text.push_fixed("Lines: ")
+            .push_unsigned(call.lines_recognised)
+            .push_fixed(" recognised, ")
+            .push_unsigned(call.lines_reused)
+            .push_fixed(
+                " with the reading of an identical line; frames identical to the one before: ",
+            )
+            .push_unsigned(call.frames_reused)
+            .end_line();
+    }
     let coverage = &call.coverage;
     text.push_fixed("Plan: ")
         .push_unsigned(coverage.planned)

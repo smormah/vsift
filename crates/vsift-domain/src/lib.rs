@@ -129,7 +129,7 @@ pub use screen_change::{
     ScreenChangeProfile, compare_frames, plan_screen_changes,
 };
 pub use screen_text::{
-    DEFAULT_READ_PERIOD_MICROS, MAX_PROVIDER_LABEL_BYTES, MAX_READ_PERIOD_MICROS,
+    DEFAULT_READ_PERIOD_MICROS, LineOrigin, MAX_PROVIDER_LABEL_BYTES, MAX_READ_PERIOD_MICROS,
     MAX_SCREEN_TEXT_CHARS, MAX_SCREEN_TEXT_FRAMES, MAX_SCREEN_TEXT_LINES,
     MAX_SCREEN_TEXT_LINES_PER_FRAME, MAX_UNRESOLVED_TARGETS, MIN_READ_PERIOD_MICROS, ProviderLabel,
     ReadTarget, ScreenText, ScreenTextCoverage, ScreenTextError, ScreenTextFailure,

@@ -48,7 +48,7 @@ use vsift_infrastructure::{
     BatchLines, CgroupLimit, CgroupMembership, FrameListingWindow, MAX_ARCHIVE_ENTRIES,
     MAX_ARCHIVE_EXPANDED_BYTES, MAX_BZIP2_ARCHIVE_BYTES, MAX_CGROUP_DEPTH, MAX_DIAGNOSTIC_BYTES,
     MAX_GZIP_ARCHIVE_BYTES, MAX_LISTING_DIAGNOSTIC_BYTES, MAX_NET_DEV_BYTES, MAX_OS_RELEASE_BYTES,
-    MAX_TAR_STREAM_BYTES, MAX_XZ_ARCHIVE_BYTES, MountDevice, NetworkInterfaces, SourceContainer,
+    MAX_TAR_STREAM_BYTES, MAX_XZ_ARCHIVE_BYTES, MountDevice, NetworkInterfaces, RunnerImage, SourceContainer,
     VisualSamplingWindow, WhisperOutputLimits, classify_mountinfo, classify_os_release,
     classify_root_mount, decode_chunk_checkpoint, decode_evidence_record, decode_job_record,
     decode_png_pixels, decode_request_record, decode_screen_text_index_record,
@@ -88,9 +88,20 @@ pub const SCREEN_TEXT_FUZZ_SESSION: &str = "ses_0123456789abcdef";
 /// The images every [`Target::OcrRunnerOutput`] run is parsed against: four
 /// 1280x720 frames, as the recorded run under
 /// `crates/vsift-infrastructure/tests/data/ocr_runner/` read them.
-pub const OCR_FUZZ_IMAGES: [(u32, u32); 4] = [(1_280, 720); 4];
-/// The carried lines a fuzzed runner run was handed (protocol 2's `--carry`).
-pub const OCR_FUZZ_CARRIED: usize = 3;
+pub const OCR_FUZZ_IMAGES: [RunnerImage; 4] =
+    [ocr_image(0), ocr_image(1), ocr_image(2), ocr_image(3)];
+/// The frames of the carried lines a fuzzed runner run was handed (protocol 2's
+/// `--carry`): none is an image of the run.
+pub const OCR_FUZZ_CARRIED: [i64; 3] = [10, 11, 12];
+
+const fn ocr_image(pts: i64) -> RunnerImage {
+    RunnerImage {
+        width: 1_280,
+        height: 720,
+        pts,
+    }
+}
+
 /// The displayed frame every [`Target::CropRect`] outer rectangle is parsed
 /// against: the 1440x900 frame of the domain's own crop tests.
 pub const CROP_FRAME_WIDTH: u32 = 1_440;
@@ -934,7 +945,7 @@ fn check_visual_samples(data: &[u8]) -> Result<(), Violation> {
 fn check_ocr_runner_output(data: &[u8]) -> Result<(), Violation> {
     // The description parser must only accept or refuse, never panic.
     let _ = parse_runner_description(data);
-    let Ok(run) = parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, OCR_FUZZ_CARRIED) else {
+    let Ok(run) = parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, &OCR_FUZZ_CARRIED) else {
         return Ok(());
     };
     // Lines to carry are those of one image, and only protocol 2 names them.
@@ -947,10 +958,18 @@ fn check_ocr_runner_output(data: &[u8]) -> Result<(), Violation> {
     if readings.len() != OCR_FUZZ_IMAGES.len() {
         return Err(Violation::OcrRunnerOutputInconsistent);
     }
-    for reading in &readings {
+    for (at, reading) in readings.iter().enumerate() {
+        // A line is recognised on its own image, or names an image before it
+        // or the frame of a carried line.
+        let known = |origin: i64| {
+            OCR_FUZZ_CARRIED.contains(&origin)
+                || OCR_FUZZ_IMAGES.iter().take(at).any(|image| image.pts == origin)
+        };
         if let EngineReading::Lines { lines, .. } = reading
             && (lines.len() > MAX_SCREEN_TEXT_LINES_PER_FRAME
                 || lines.iter().any(|line| {
+                    line.origin.other_frame().is_some_and(|origin| !known(origin))
+                        ||
                     line.confidence_basis_points > 10_000
                         || line.text.len() > MAX_SCREEN_TEXT_CHARS.saturating_mul(4)
                 }))

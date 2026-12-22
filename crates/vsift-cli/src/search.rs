@@ -69,6 +69,7 @@ pub(crate) fn screen_text_part(part: &ScreenTextSearch) -> ScreenTextSearchPrese
             .map(|hit| ScreenTextHitPresentation {
                 line: hit.line(),
                 frame: hit.frame(),
+                read_on: hit.read_on(),
                 candidates: hit.candidates(),
                 last_time: hit.last_time(),
                 frames: hit.frames(),

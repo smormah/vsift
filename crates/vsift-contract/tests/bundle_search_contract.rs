@@ -141,6 +141,14 @@ fn screen_hit(number: u32, bundle: &str, rank: u16) -> Built<BundleHit<Transcrip
         region: TextRegion::new(10, 20, 200, 24, dimensions)?,
         text: ScreenText::parse(String::from("Refund limit: 50"))?,
         confidence: Confidence::provider_score(9_000, ConfidenceOrigin::ProviderUncalibrated)?,
+        origin: vsift_domain::LineOrigin::Recognised,
+    };
+    let frame = FrameRef {
+        stream_index: 0,
+        time_base: TimeBase::new(1, 1)?,
+        pts: 5,
+        time,
+        dimensions,
     };
     Ok(BundleHit {
         position: BundleHitPosition::new(SearchMatch::AllTerms, rank, 1),
@@ -148,19 +156,14 @@ fn screen_hit(number: u32, bundle: &str, rank: u16) -> Built<BundleHit<Transcrip
         identity: identity(number)?,
         evidence_id: line.id.as_str().to_owned(),
         time,
-        evidence: BundleHitEvidence::ScreenText(BundleScreenTextHit {
+        evidence: BundleHitEvidence::ScreenText(Box::new(BundleScreenTextHit {
             line,
-            frame: FrameRef {
-                stream_index: 0,
-                time_base: TimeBase::new(1, 1)?,
-                pts: 5,
-                time,
-                dimensions,
-            },
+            frame,
+            read_on: frame,
             candidates: Vec::new(),
             last_time: time,
             frames: 1,
-        }),
+        })),
         continuation: format!("cursor-after-{bundle}"),
     })
 }

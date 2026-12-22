@@ -171,6 +171,7 @@ fn screen_text_hit<T>(hit: &BundleHit<T>, line: &BundleScreenTextHit) -> ScreenT
     ScreenTextHitData::new(&ScreenTextHitPresentation {
         line: &line.line,
         frame: &line.frame,
+        read_on: &line.read_on,
         candidates: &line.candidates,
         last_time: line.last_time,
         frames: line.frames,

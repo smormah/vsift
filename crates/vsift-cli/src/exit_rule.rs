@@ -81,6 +81,7 @@ const EXITS: &[(&str, u8)] = &[
     ("ocr-search.not-run.json", 0),
     ("ocr.json", 0),
     ("ocr.partial.json", 0),
+    ("ocr.reused.json", 0),
     ("operation-error.json", 2),
     ("parse-failure.json", 2),
     ("retranscribe-cancelled.json", 6),

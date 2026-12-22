@@ -13,14 +13,19 @@
 //! checked against the manifest's size and digest before any is read, which is
 //! what protects the text itself. The record never holds pixels, only what was
 //! read and where.
+//!
+//! A line whose reading was reused stores the timestamp of the frame it was
+//! recognised on (version 2). A revision without one is still written as version
+//! 1, which an older `VSift` reads; an older one refuses version 2 as written by
+//! a newer release, rather than as damaged.
 
 use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
 use vsift_application::{SessionStorageError, verify_screen_text_identities};
 use vsift_domain::{
-    Confidence, ConfidenceOrigin, FrameDimensions, FrameRef, MediaTime, ProviderLabel, ReadTarget,
-    ScreenText, ScreenTextFailure, ScreenTextFrame, ScreenTextIndex, ScreenTextIndexId,
+    Confidence, ConfidenceOrigin, FrameDimensions, FrameRef, LineOrigin, MediaTime, ProviderLabel,
+    ReadTarget, ScreenText, ScreenTextFailure, ScreenTextFrame, ScreenTextIndex, ScreenTextIndexId,
     ScreenTextIndexParts, ScreenTextLine, ScreenTextLineId, ScreenTextOutcome, ScreenTextProfile,
     ScreenTextProvider, ScreenTextScope, SessionId, Sha256Hex, SourceId, TextRegion, TimeBase,
     VisualCandidateId,
@@ -35,7 +40,10 @@ pub const MAX_SCREEN_TEXT_INDEX_RECORD_BYTES: usize = 48 * 1024 * 1024;
 /// Most screen-text records one session holds: each `ocr` call that reads
 /// anything commits one, and a call reads up to 200 frames.
 pub const MAX_SCREEN_TEXT_INDEX_RECORDS: usize = 64;
-const RECORD_VERSION: u16 = 1;
+/// The version of a revision in which some line's reading was reused.
+const RECORD_VERSION: u16 = 2;
+/// The version of a revision whose every line was recognised on its own frame.
+const OLDEST_RECORD_VERSION: u16 = 1;
 const RECORD_FORMAT: &str = "vsift.screen_text_index_record";
 
 /// Encodes an index revision as its bounded storage record.
@@ -76,7 +84,7 @@ pub fn decode_screen_text_index_record(
     let probe: VersionProbe =
         serde_json::from_slice(bytes).map_err(|_| SessionStorageError::IntegrityFailure)?;
     match probe.schema_version {
-        RECORD_VERSION => {}
+        OLDEST_RECORD_VERSION..=RECORD_VERSION => {}
         newer if newer > RECORD_VERSION => return Err(SessionStorageError::UnsupportedVersion),
         _ => return Err(SessionStorageError::IntegrityFailure),
     }
@@ -156,13 +164,21 @@ struct StoredLine {
     height: u32,
     text: String,
     confidence_bp: u16,
+    /// The timestamp of the frame it was recognised on, when that was another
+    /// (version 2 only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    read_on_pts: Option<i64>,
 }
 
 impl StoredIndex {
     fn from_index(index: &ScreenTextIndex) -> Self {
         let scope = index.scope();
         Self {
-            schema_version: RECORD_VERSION,
+            schema_version: if reuses(index) {
+                RECORD_VERSION
+            } else {
+                OLDEST_RECORD_VERSION
+            },
             format: RECORD_FORMAT.to_owned(),
             index_id: index.id().as_str().to_owned(),
             revision: index.revision().get(),
@@ -224,8 +240,18 @@ impl StoredIndex {
         })
         .ok()?;
         verify_screen_text_identities(&index).ok()?;
-        Some(index)
+        // The version says whether a line names another frame, and must be right.
+        ((self.schema_version == RECORD_VERSION) == reuses(&index)).then_some(index)
     }
+}
+
+/// Whether any line of `index` took another frame's reading.
+fn reuses(index: &ScreenTextIndex) -> bool {
+    index
+        .frames()
+        .iter()
+        .flat_map(ScreenTextFrame::lines)
+        .any(|line| line.origin.other_frame().is_some())
 }
 
 impl StoredFrame {
@@ -332,6 +358,7 @@ impl StoredLine {
             height: line.region.height(),
             text: line.text.as_str().to_owned(),
             confidence_bp: line.confidence.basis_points().unwrap_or(0),
+            read_on_pts: line.origin.other_frame(),
         }
     }
 
@@ -345,6 +372,9 @@ impl StoredLine {
                 ConfidenceOrigin::ProviderUncalibrated,
             )
             .ok()?,
+            origin: self
+                .read_on_pts
+                .map_or(LineOrigin::Recognised, |pts| LineOrigin::Identical { pts }),
         })
     }
 }

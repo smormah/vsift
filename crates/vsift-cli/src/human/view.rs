@@ -464,12 +464,13 @@ pub(crate) struct ScreenTextHit {
     pub(crate) tier: String,
     pub(crate) display_text: DisplayText,
     pub(crate) frame: ScreenTextFrame,
+    pub(crate) read_on: ScreenTextFrame,
     pub(crate) region: ScreenTextRegion,
     pub(crate) last_time_us: u64,
     pub(crate) frames: u64,
 }
 
-/// The frame a line was read from.
+/// The frame a line lies on, or was recognised on.
 #[derive(Debug, Deserialize)]
 pub(crate) struct ScreenTextFrame {
     pub(crate) time_us: u64,
@@ -619,6 +620,9 @@ pub(crate) struct ScreenTextResult {
     pub(crate) range: Range,
     pub(crate) index: Option<ScreenTextIndex>,
     pub(crate) read_now: u64,
+    pub(crate) frames_reused: u64,
+    pub(crate) lines_recognised: u64,
+    pub(crate) lines_reused: u64,
     pub(crate) stopped: Option<String>,
     pub(crate) coverage: ScreenTextCoverage,
     pub(crate) candidate_gaps: Vec<ScreenTextGap>,

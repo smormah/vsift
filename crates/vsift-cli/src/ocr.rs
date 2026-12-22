@@ -30,6 +30,7 @@ fn presentation(results: &ScreenTextResults) -> ScreenTextPresentation<'_> {
         coverage: results.coverage(),
         candidates_complete: results.candidates_complete(),
         read_now: results.read_now(),
+        reuse: results.reuse(),
         stop: results.stop(),
         visual_gaps: results.visual_gaps(),
     }

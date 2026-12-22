@@ -1537,6 +1537,8 @@ fn part_two_examples_render_as_readable_text() -> TestResult {
         (CommandName::Clocks, "clocks.not-run.json", "clocks-not-run"),
         (CommandName::Ocr, "ocr.json", "ocr"),
         (CommandName::Ocr, "ocr.partial.json", "ocr-partial"),
+        // Pending frames without a stop still say to run `ocr` again (story Q22).
+        (CommandName::Ocr, "ocr.reused.json", "ocr-reused"),
         (
             CommandName::BundleSearch,
             "bundle-search.json",

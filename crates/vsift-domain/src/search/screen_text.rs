@@ -8,8 +8,8 @@
 //! first appear, then by reading order on that frame.
 
 use crate::{
-    MediaTime, PageLimit, ScreenTextFrame, ScreenTextIndex, ScreenTextLine, ScreenTextOutcome,
-    TextRegion, TimeRange,
+    FrameRef, MediaTime, PageLimit, ScreenTextFrame, ScreenTextIndex, ScreenTextLine,
+    ScreenTextOutcome, TextRegion, TimeRange,
 };
 
 use super::{Matcher, SearchMatch, SearchPosition, SearchQuery, normalise_search_text};
@@ -21,6 +21,9 @@ pub struct ScreenTextOccurrence<'a> {
     pub first: &'a ScreenTextFrame,
     /// The line as read on that frame.
     pub line: &'a ScreenTextLine,
+    /// The frame whose pixels the line's text was recognised on: the first
+    /// frame, or another one when its reading was reused.
+    pub read_on: &'a FrameRef,
     /// The time of the last consecutive read frame that held the same text there.
     pub last_time: MediaTime,
     /// How many consecutive read frames held it.
@@ -171,6 +174,7 @@ pub fn screen_text_occurrences<'a>(
             ranked.push(ScreenTextOccurrence {
                 first: run.first,
                 line: run.line,
+                read_on: index.read_on(run.first, run.line),
                 last_time: run.last_time,
                 frames: run.frames,
                 tier,

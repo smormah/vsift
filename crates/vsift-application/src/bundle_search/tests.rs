@@ -117,6 +117,7 @@ fn index(texts: &[&str]) -> Built<ScreenTextIndex> {
                         9_000,
                         ConfidenceOrigin::ProviderUncalibrated,
                     )?,
+                    origin: vsift_domain::LineOrigin::Recognised,
                 }],
                 truncated: false,
             },

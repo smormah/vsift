@@ -11,11 +11,11 @@
 //! whose text is empty, too long or holds control characters is not repaired;
 //! the frame's reading is recorded as [`ScreenTextFailure::EngineFailed`].
 
-use std::{error::Error, fmt, future::Future, num::NonZeroU32};
+use std::{collections::BTreeSet, error::Error, fmt, future::Future, num::NonZeroU32};
 
 use vsift_domain::{
     Confidence, ConfidenceOrigin, FrameDimensions, FrameRef, FrameSelection, FrameSelectionError,
-    FrameTolerance, ListedFrame, MAX_SCREEN_TEXT_FRAMES, MAX_SCREEN_TEXT_LINES,
+    FrameTolerance, LineOrigin, ListedFrame, MAX_SCREEN_TEXT_FRAMES, MAX_SCREEN_TEXT_LINES,
     MAX_SCREEN_TEXT_LINES_PER_FRAME, MediaTime, ReadTarget, ScreenText, ScreenTextError,
     ScreenTextFailure, ScreenTextFrame, ScreenTextIndex, ScreenTextIndexId, ScreenTextIndexParts,
     ScreenTextLine, ScreenTextLineId, ScreenTextOutcome, ScreenTextProvider, ScreenTextScope,
@@ -42,6 +42,8 @@ pub struct ScreenTextImage<'a> {
     pub png: &'a [u8],
     /// Its displayed dimensions.
     pub dimensions: FrameDimensions,
+    /// The frame's timestamp, by which a later reading that is reused names it.
+    pub pts: i64,
 }
 
 /// One line as the engine reported it, before it is checked.
@@ -59,6 +61,9 @@ pub struct EngineLine {
     pub text: String,
     /// The engine's score in basis points (0 to 10,000).
     pub confidence_basis_points: u16,
+    /// Whether it was recognised on this image or took the reading of another
+    /// image handed over earlier in the call.
+    pub origin: LineOrigin,
 }
 
 /// What the engine reported for one image.
@@ -70,6 +75,10 @@ pub enum EngineReading {
         lines: Vec<EngineLine>,
         /// True when the image held more lines than the engine reported.
         truncated: bool,
+        /// True when the image's pixels equal those of the image before it, so
+        /// the engine took that image's whole reading. An image without text
+        /// can be reused too, which no line would show.
+        same_as_previous: bool,
     },
     /// The engine refused the image.
     Rejected,
@@ -244,6 +253,19 @@ impl fmt::Display for ScreenTextBuildError {
 
 impl Error for ScreenTextBuildError {}
 
+/// How much of what a call read was recognised, and how much was reused from
+/// another frame of the same call. It counts the lines kept; one the engine
+/// dropped for its low confidence is in neither.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ScreenTextReuse {
+    /// Frames whose pixels equal the frame's read just before, whose whole reading they took.
+    pub frames_reused: usize,
+    /// Lines recognised on their own frame.
+    pub lines_recognised: usize,
+    /// Lines that took the exact reading of another frame's same line image.
+    pub lines_reused: usize,
+}
+
 /// What one call read.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScreenTextExtension {
@@ -257,6 +279,60 @@ pub struct ScreenTextExtension {
     pub unresolved: Vec<ReadTarget>,
     /// Why the call stopped early, if it did.
     pub stop: Option<ScreenTextStop>,
+    /// The timestamps of those of [`Self::frames`] whose pixels equal the image
+    /// read just before, whose whole reading they took.
+    pub repeated: Vec<i64>,
+    /// The timestamps of frames read and left out, because a line's reading came
+    /// from a frame that gave no text, or that was itself left out. Their targets
+    /// stay pending; a later round of the call may name one as an origin.
+    pub left_out: Vec<i64>,
+}
+
+impl ScreenTextExtension {
+    /// How much of [`Self::frames`] was recognised and how much reused; a failed
+    /// frame adds nothing.
+    #[must_use]
+    pub fn reuse(&self) -> ScreenTextReuse {
+        let lines = || self.frames.iter().flat_map(ScreenTextFrame::lines);
+        let lines_reused = lines()
+            .filter(|line| line.origin.other_frame().is_some())
+            .count();
+        ScreenTextReuse {
+            frames_reused: self
+                .frames
+                .iter()
+                .filter(|frame| {
+                    matches!(frame.outcome, ScreenTextOutcome::Read { .. })
+                        && self.repeated.contains(&frame.frame.pts)
+                })
+                .count(),
+            lines_recognised: lines().count().saturating_sub(lines_reused),
+            lines_reused,
+        }
+    }
+
+    /// Leaves only the frames `committed` holds, each as it holds it.
+    ///
+    /// [`merge_screen_text`] leaves a frame out when a line's origin gave no
+    /// text, so it was not read as far as the caller can tell; and it keeps the
+    /// record another writer committed first, whose lines are the ones to count.
+    /// Where that record's reading differs from this call's, the frame no longer
+    /// counts as [`Self::repeated`] either.
+    pub fn keep_committed(&mut self, committed: Option<&ScreenTextIndex>) {
+        let committed = committed.filter(|index| *index.scope() == self.scope);
+        let repeated = &mut self.repeated;
+        self.frames.retain_mut(|frame| {
+            let held = committed.and_then(|index| index.frame_at_pts(frame.frame.pts));
+            if let Some(held) = held {
+                // Only the reading: the index may have joined more targets to the frame.
+                if held.outcome != frame.outcome {
+                    repeated.retain(|pts| *pts != frame.frame.pts);
+                }
+                frame.clone_from(held);
+            }
+            held.is_some()
+        });
+    }
 }
 
 /// A request to read a plan's pending targets.
@@ -277,6 +353,9 @@ pub struct ReadScreenTextRequest<'a> {
     /// How many more index revisions the session may hold; with none the call
     /// fails as [`ScreenTextBuildError::IndexFull`] before the engine runs at all.
     pub revisions_left: usize,
+    /// Frames earlier rounds of the same call read and left out
+    /// ([`ScreenTextExtension::left_out`]), which the engine may still name.
+    pub left_out: &'a [i64],
 }
 
 /// How many more frames the continued index (or a new one) can take: the frame
@@ -449,6 +528,8 @@ pub async fn read_screen_text_within<X: FrameExtractor, R: ScreenTextReader, C: 
         joined: Vec::new(),
         unresolved: Vec::new(),
         stop: None,
+        repeated: Vec::new(),
+        left_out: Vec::new(),
     };
     let asked = usize::from(request.max_frames.clamp(1, MAX_SCREEN_TEXT_FRAMES_PER_CALL));
     let room = frames_with_room(continued);
@@ -586,9 +667,11 @@ pub async fn read_screen_text_within<X: FrameExtractor, R: ScreenTextReader, C: 
         };
         let handed: Vec<ScreenTextImage<'_>> = images
             .iter()
-            .map(|image| ScreenTextImage {
+            .zip(&pts)
+            .map(|(image, pts)| ScreenTextImage {
                 png: &image.png,
                 dimensions: stream.displayed,
+                pts: *pts,
             })
             .collect();
         let readings = match reader.read(&provider, &handed).await {
@@ -614,7 +697,33 @@ pub async fn read_screen_text_within<X: FrameExtractor, R: ScreenTextReader, C: 
         };
         for ((listed, targets), reading) in batch.iter().zip(readings) {
             let frame = frame_ref(&stream, *listed);
-            let outcome = checked_outcome(&extension.scope, &frame, reading)?;
+            let same_as_previous = matches!(
+                &reading,
+                EngineReading::Lines {
+                    same_as_previous: true,
+                    ..
+                }
+            );
+            let left_out =
+                |pts: &i64| extension.left_out.contains(pts) || request.left_out.contains(pts);
+            let outcome = match origins(&reading, frame.pts, left_out, |pts| {
+                continued
+                    .and_then(|index| index.frame_at_pts(pts))
+                    .or_else(|| extension.frames.iter().find(|read| read.frame.pts == pts))
+            }) {
+                Origins::Held => checked_outcome(&extension.scope, &frame, reading)?,
+                Origins::Unknown => ScreenTextOutcome::Failed(ScreenTextFailure::EngineFailed),
+                // The reading is sound, but it could not say where it came
+                // from. The frame stays pending: the next call recognises it
+                // afresh, because a frame that failed is not read again.
+                Origins::WithoutText => {
+                    extension.left_out.push(frame.pts);
+                    continue;
+                }
+            };
+            if same_as_previous && matches!(outcome, ScreenTextOutcome::Read { .. }) {
+                extension.repeated.push(frame.pts);
+            }
             extension.frames.push(ScreenTextFrame {
                 frame,
                 targets: targets.clone(),
@@ -650,6 +759,75 @@ const fn media_stop(error: EvidenceMediaError) -> ScreenTextStop {
     }
 }
 
+/// Drops every frame with a line whose origin is not a held frame with text, so
+/// that it stays pending and is read afresh. Another writer may have recorded a
+/// frame of this call as failed first, and its record is kept. A dropped frame
+/// may itself be an origin, so this repeats until nothing more is dropped; the
+/// frames of a revision hold every origin they name, so only new ones can go.
+fn drop_without_origin(frames: &mut Vec<ScreenTextFrame>) {
+    loop {
+        let with_text: BTreeSet<i64> = frames
+            .iter()
+            .filter(|frame| frame.has_text())
+            .map(|frame| frame.frame.pts)
+            .collect();
+        let before = frames.len();
+        frames.retain(|frame| {
+            frame
+                .lines()
+                .iter()
+                .filter_map(|line| line.origin.other_frame())
+                .all(|pts| with_text.contains(&pts))
+        });
+        if frames.len() == before {
+            return;
+        }
+    }
+}
+
+/// What the frames a reading's lines are said to come from are.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Origins {
+    /// Each is another frame with text that the index will hold, or there are none.
+    Held,
+    /// One is the frame itself, or a frame this session has not read: the
+    /// engine's answer is wrong.
+    Unknown,
+    /// One is a frame that gave no text the index keeps: its reading failed, or
+    /// it was left out.
+    WithoutText,
+}
+
+/// Looks up every origin of `reading`, the reading of the frame at `pts`: `held`
+/// finds a frame the index holds or this call has read, and `left_out` says
+/// whether the call read a frame and left it out.
+fn origins<'a>(
+    reading: &EngineReading,
+    pts: i64,
+    left_out: impl Fn(&i64) -> bool,
+    held: impl Fn(i64) -> Option<&'a ScreenTextFrame>,
+) -> Origins {
+    let EngineReading::Lines { lines, .. } = reading else {
+        return Origins::Held;
+    };
+    let mut without_text = false;
+    for origin in lines.iter().filter_map(|line| line.origin.other_frame()) {
+        if origin == pts {
+            return Origins::Unknown;
+        }
+        match held(origin) {
+            Some(frame) => without_text |= !frame.has_text(),
+            None if left_out(&origin) => without_text = true,
+            None => return Origins::Unknown,
+        }
+    }
+    if without_text {
+        Origins::WithoutText
+    } else {
+        Origins::Held
+    }
+}
+
 /// The engine's reading of one frame, checked: any line that is not valid makes
 /// the whole reading a failure, never a repaired line.
 fn checked_outcome(
@@ -658,7 +836,9 @@ fn checked_outcome(
     reading: EngineReading,
 ) -> Result<ScreenTextOutcome, ScreenTextBuildError> {
     let (lines, truncated) = match reading {
-        EngineReading::Lines { lines, truncated } => (lines, truncated),
+        EngineReading::Lines {
+            lines, truncated, ..
+        } => (lines, truncated),
         EngineReading::Rejected => {
             return Ok(ScreenTextOutcome::Failed(ScreenTextFailure::ImageRejected));
         }
@@ -687,6 +867,7 @@ fn checked_outcome(
             region,
             text,
             confidence,
+            origin: line.origin,
         });
     }
     Ok(ScreenTextOutcome::Read {
@@ -817,11 +998,13 @@ pub fn merge_screen_text(
             Err(at) => {
                 if let Some(frame) = frame {
                     frames.insert(at, frame.clone());
-                    changed = true;
                 }
             }
         }
     }
+    drop_without_origin(&mut frames);
+    // The frames of the revision before are never dropped, so any more are new.
+    changed |= frames.len() > base.map_or(0, |index| index.frames().len());
     for target in &extension.unresolved {
         if !unresolved.contains(target) {
             unresolved.push(target.clone());
