@@ -1390,3 +1390,15 @@ subtraction, a stored tail cut to the chunk, and one judged answer giving each r
 `a_range_run_keeps_the_earlier_text_of_a_chunk_it_could_not_read` and
 `a_chain_without_an_unread_part_records_nothing_and_covers_the_source`; and the contract tests
 `the_coverage_lists_split_the_searched_range_exactly` and `a_search_whose_only_uncovered_part_is_wordless_is_complete`.
+
+## 2026-12-16 note: the identity read after an answer runs beside the next chunk (story Q21; #361's rule still holds)
+
+Changes no decision of the 2026-10-17 note; it changes when its read runs. The read after an answer hashes the executable and the model. For `small` that is 488 MB, measured at 1.3 to 1.4 s a read on a six-core test machine, where the note of 2026-10-17 measured about 0.3 s for `base`. A transcription of `small` spent it after every chunk, on top of recognition. Since the release after `0.4.1` the read starts once a chunk is answered and runs on the run's task **while the next chunk is decoded and recognised**. The answer still waits for it: it is kept in the run's seed, stored as a checkpoint and told to the run's observer (ADR 0033) only after the read finds the identity its key names. So "no answer is kept before an identity read that finished after the recognizer gave it" still holds. Only the last chunk's read has nothing beside it.
+
+- **A read that refuses the model** ends the run as `model_changed`, as before. The next chunk is then dropped unfinished, and the recognizer's process handling ends it (a dropped run's whisper-cli is killed through its kill-on-drop job). A recognizer whose read answers at once is asked about no further chunk, because the read is polled first.
+- **A next chunk that fails or is cancelled first** waits for the read. The answer before it is still kept and checkpointed, so a resume does not recognise it again, and then the failure is returned.
+- **What a run reports does not move:** a chunk is kept when its read finishes, about the moment the sequential read finished, and the next chunk's progress and publication follow its own read.
+- **Not taken:** reading only the model file's size and modification time between full reads (the planner's ruling of 2026-12-16). It would leave a swap that keeps both unseen.
+- **Left:** L-146 is unchanged in kind. A swap undone between the two reads around one chunk is still not seen. Its window now runs from the read before the chunk's recognition to the end of the read beside the next one.
+
+Tests: `the_next_chunk_is_recognised_while_the_last_answer_waits_for_its_identity_read`, `a_swap_found_beside_the_next_chunk_keeps_no_answer` and `an_answer_is_kept_before_the_failure_of_the_chunk_beside_its_read` (`crates/vsift-application/src/asr/identity_read_tests.rs`). The tests of 2026-10-17 pass unchanged.
