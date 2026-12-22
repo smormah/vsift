@@ -146,7 +146,8 @@ frame. That is the honest answer, not a fault.
 assistant to leave its session open when it finishes, so you can check the citations or ask more, and its
 report says so (`lifecycle.action` `left_open`). The session expires 24 hours after it was opened. Leaving it
 open does not promise that a transcription still running will finish: some clients end everything they started
-when they exit ([L-220](../planning/known-limits.md#l-220)). What was already transcribed can still be read, and
+when they exit ([L-220](../planning/known-limits.md#l-220)). So the server also tells the assistant to say how
+far the transcription got, and not that it will finish. What was already transcribed can still be read, and
 `vsift job resume <job>` continues the rest while the session is open.
 
 **Ask the assistant to close the session when nobody needs it any more.** Its report then says `closed`, and a

@@ -163,6 +163,10 @@ own default), so that the person can check the citations and ask more: `lifecycl
 `left_open`. It closes the session only when the person asks, in this order: set `lifecycle.action` to
 `closed`, check, `session_close`, final message. The instructions say so.
 
+**A report does not promise the rest of a transcription.** If one is still running when the assistant
+finishes, the instructions ask it to say how far the transcription got, and not to say that it will finish:
+some clients end everything they started when they exit ([L-220](../planning/known-limits.md#l-220)).
+
 ### Reading while it transcribes
 
 `start_transcription` never runs the `quick` mode, so it answers once the background runner holds the
