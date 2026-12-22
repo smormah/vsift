@@ -25,6 +25,19 @@ use crate::isolation::IsolationGaps;
 /// holds: an installation downloads and smokes for minutes, so a short
 /// retry would only find it busy again.
 pub const MANAGED_INSTALL_RETRY_AFTER_MS: u64 = 30_000;
+
+/// How long a caller waits before reading again a transcript that its
+/// transcription has not published a first part of yet (Q24, #724).
+///
+/// Five seconds, not the two of other live-job refusals
+/// ([`LIVE_JOB_RETRY_AFTER`]): the first part of a long recording takes many
+/// seconds, so a two second hint would make a polite caller read about
+/// twenty-five times in the first fifty seconds. It is not longer because
+/// every second of the hint is a second added to the time to the first hit,
+/// and a read that finds the transcript still unpublished is correct
+/// behaviour, not a failure. The hint is advisory: a caller that follows the
+/// job with `job status` may read again sooner.
+pub const TRANSCRIPT_PENDING_RETRY_AFTER_MS: u64 = 5_000;
 use vsift_domain::{
     DiarizationError, FailureCode, FrameSelectionError, JobId, JobState, NavigationError,
     RuntimeDependency, SearchQueryRejection, SessionId, TranscriptImportError,
@@ -73,7 +86,12 @@ pub enum EngineError {
     /// It is [`EngineError::TranscriptUnavailable`] with the job named, so
     /// that the remediation follows the job and does not point at a new
     /// transcription, which would be refused as `BUSY` while this one runs.
-    /// It keeps the failure code of `TranscriptUnavailable`.
+    ///
+    /// After `0.4.1` (Q24, #724) a job that is running or waiting its turn
+    /// answers `BUSY` with [`TRANSCRIPT_PENDING_RETRY_AFTER_MS`], the one
+    /// deliberate change of a published v1 code (known limit L-127): waiting
+    /// helps. An interrupted job keeps `INVALID_ARGUMENT`, the code of
+    /// `TranscriptUnavailable`, because only `job resume` helps.
     TranscriptPending {
         /// The session whose transcript was read.
         session: SessionId,
@@ -543,7 +561,10 @@ impl EngineError {
             | Self::JobNotFound
             | Self::PlanAcceptance(_)
             | Self::TranscriptUnavailable
-            | Self::TranscriptPending { .. }
+            | Self::TranscriptPending {
+                progress: PendingTranscription::Interrupted,
+                ..
+            }
             | Self::InvalidTimeRange
             | Self::TermsNeedWhisper
             | Self::LanguageNeedsWhisper
@@ -608,7 +629,11 @@ impl EngineError {
             | Self::SpeakersRevisionOpen { .. }
             | Self::RetranscriptionSuperseded { .. }
             | Self::AdmissionBusy { .. }
-            | Self::ManagedInstallBusy => FailureCode::Busy,
+            | Self::ManagedInstallBusy
+            | Self::TranscriptPending {
+                progress: PendingTranscription::Running | PendingTranscription::Queued,
+                ..
+            } => FailureCode::Busy,
             Self::IdempotencyConflict { .. } => FailureCode::IdempotencyConflict,
             Self::JobCancelled { .. } | Self::JobInterrupted { .. } => FailureCode::Cancelled,
             Self::EvidenceBudgetExhausted | Self::AdmissionExceedsCapacity { .. } => {
@@ -1309,6 +1334,10 @@ impl EngineError {
                 u64::try_from(LIVE_JOB_RETRY_AFTER.as_millis()).ok()
             }
             Self::ManagedInstallBusy => Some(MANAGED_INSTALL_RETRY_AFTER_MS),
+            Self::TranscriptPending {
+                progress: PendingTranscription::Running | PendingTranscription::Queued,
+                ..
+            } => Some(TRANSCRIPT_PENDING_RETRY_AFTER_MS),
             Self::AdmissionBusy { retry_after_ms } => Some(*retry_after_ms),
             _ => None,
         }

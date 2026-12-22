@@ -466,3 +466,13 @@ door's third extra, added the way W5b added the second (all additive):
   `speaker_segmentation_model` and `speaker_embedding_model`.
 - **No Visual C++ advice.** A failed install test of this group gets the ordinary advice on Windows too: sherpa-onnx's
   Windows libraries do not import the Visual C++ runtime ([L-225](../planning/known-limits.md#l-225), ADR 0032).
+
+## Note of 2026-12-18: what the refusal says (story Q24, #724)
+
+From the release after `0.4.1`, the refusal of `vsift setup --json` and `--events` keeps its code, `INVALID_ARGUMENT`, and its exit status, 2. Its
+message is now "This command needs a person at a terminal." (a fixed sentence from the closed list in
+`vsift-contract`'s `FailureCase`), where the code's own sentence said the arguments were invalid. Its remediation says
+that setup asks a person questions, that nothing was changed, and what to run without one: `setup check --json`, which
+is also the suggested command, and `vsift setup --unattended --install <parts> --include <extra> --json` with the
+caller's own `--include` values (only the closed names of this section) in place of `<extra>`. Nothing the caller typed
+is repeated. The decision of section 3 is unchanged.

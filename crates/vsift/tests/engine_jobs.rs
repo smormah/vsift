@@ -1029,8 +1029,10 @@ async fn reads_with_a_job_at(at: JobAtRead) -> Built<(EngineError, EngineError, 
     Ok((transcript, search, session, spec.job_id))
 }
 
-/// #517: with a transcription running, the read of a session with no
-/// transcript yet names the job, keeping the code of the plain answer.
+/// #517, Q24 (#724): with a transcription running, the read of a session with
+/// no transcript yet names the job and answers `BUSY` with the retry hint
+/// (the one deliberate change of a published v1 code, L-127); through `0.4.1`
+/// it kept the code of the plain answer, `INVALID_ARGUMENT`.
 #[tokio::test]
 async fn a_read_with_no_transcript_names_the_running_job() -> TestResult {
     let (transcript, search, session, job) = reads_with_a_job_at(JobAtRead::Running).await?;
@@ -1043,14 +1045,19 @@ async fn a_read_with_no_transcript_names_the_running_job() -> TestResult {
                 progress: PendingTranscription::Running,
             }
         );
-        assert_eq!(refused.failure_code(), FailureCode::InvalidArgument);
+        assert_eq!(refused.failure_code(), FailureCode::Busy);
+        assert_eq!(
+            refused.retry_after_ms(),
+            Some(vsift::TRANSCRIPT_PENDING_RETRY_AFTER_MS)
+        );
         assert_eq!(refused.affected_session(), Some(&session));
         assert_eq!(refused.affected_job(), Some(&job));
     }
     Ok(())
 }
 
-/// #517: a recorded job that has not started is reported as waiting.
+/// #517, Q24: a recorded job that has not started is reported as waiting, and
+/// answers `BUSY` as a running one does.
 #[tokio::test]
 async fn a_read_with_no_transcript_names_the_queued_job() -> TestResult {
     let (transcript, search, session, job) = reads_with_a_job_at(JobAtRead::Queued).await?;
@@ -1063,7 +1070,11 @@ async fn a_read_with_no_transcript_names_the_queued_job() -> TestResult {
                 progress: PendingTranscription::Queued,
             }
         );
-        assert_eq!(refused.failure_code(), FailureCode::InvalidArgument);
+        assert_eq!(refused.failure_code(), FailureCode::Busy);
+        assert_eq!(
+            refused.retry_after_ms(),
+            Some(vsift::TRANSCRIPT_PENDING_RETRY_AFTER_MS)
+        );
     }
     Ok(())
 }
@@ -1087,7 +1098,8 @@ async fn a_read_with_no_transcript_names_a_job_waiting_with_its_runner_as_queued
     Ok(())
 }
 
-/// #517: an interrupted job is named as one `job resume` continues.
+/// #517, Q24: an interrupted job is named as one `job resume` continues, and
+/// keeps `INVALID_ARGUMENT` with no retry hint: waiting does not help it.
 #[tokio::test]
 async fn a_read_with_no_transcript_names_the_interrupted_job() -> TestResult {
     let (transcript, search, session, job) = reads_with_a_job_at(JobAtRead::Interrupted).await?;
@@ -1101,6 +1113,7 @@ async fn a_read_with_no_transcript_names_the_interrupted_job() -> TestResult {
             }
         );
         assert_eq!(refused.failure_code(), FailureCode::InvalidArgument);
+        assert_eq!(refused.retry_after_ms(), None);
     }
     Ok(())
 }

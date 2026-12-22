@@ -249,8 +249,9 @@ impl ToolName {
                  read and search what is already transcribed with transcript_get and search (the \
                  answer is partial and says what is still pending), and follow its progress with \
                  job_status. In the default watched mode the transcript runs first and is published in \
-                 parts as it goes; until its first part is published a read is refused naming the job: \
-                 call job_status and read again once its transcript stream shows published_until_us. \
+                 parts as it goes; until its first part is published a read answers BUSY (not available \
+                 yet) naming the job: call job_status and read again once its transcript stream shows \
+                 published_until_us. \
                  The video's visual index is built after the transcript. first_from_us and first_to_us (at most 30 minutes apart) transcribe \
                  the moment the person asked about first. mode queued waits its turn behind other \
                  recordings. terms (only words the person named) helps the recognizer spell them; \
@@ -270,8 +271,10 @@ impl ToolName {
                  Run search first and read around its hits. While the transcription runs the answer is \
                  partial: pending_ranges are not yet transcribed and are not silence, and \
                  data.since.since_token (on the last page) passed as since returns only what was \
-                 published after it. Before the transcript's first part is published the read is \
-                 refused naming the job in affected_ids: call job_status and read again. view defaults \
+                 published after it. Before the transcript's first part is published the read answers \
+                 BUSY, \"The transcript is not available yet.\", naming the job in affected_ids: that is \
+                 waiting, not a failure; call job_status and read again, no sooner than retry_after_ms. \
+                 view defaults \
                  to brief (each segment's ids, times and text); view full adds every field. Cite \
                  segments by their ids and times."
             }
@@ -283,7 +286,7 @@ impl ToolName {
                  quote the segment's own word. Pages of 20 by default and \
                  100 at most (limit), followed by cursor; an optional from_us and to_us range; since follows a \
                  transcription that is still running (the answer is then partial), and before its first \
-                 part is published the search is refused as transcript_get is. view defaults to brief. \
+                 part is published the search answers BUSY as transcript_get does. view defaults to brief. \
                  Read the hits' surroundings with transcript_get before citing them."
             }
             Self::FrameGet => {

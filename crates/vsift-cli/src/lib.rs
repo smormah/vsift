@@ -14,6 +14,8 @@ mod door;
 mod evidence;
 #[cfg(test)]
 mod exit_rule;
+#[cfg(test)]
+mod failure_remediation;
 mod handoff;
 mod help_text;
 mod human;
@@ -65,22 +67,23 @@ use vsift_contract::{
     CANDIDATE_CURSOR_REMEDIATION, CLOCK_RULES_REMEDIATION, CommandName, ConfiguredModelResponse,
     ConfiguredSelectionResponse, DIARIZATION_RANGE_REMEDIATION, DIARIZER_CHANGED_REMEDIATION,
     DIARIZER_FAILED_REMEDIATION, DIARIZER_REMEDIATION, DURABILITY_UNAVAILABLE_REMEDIATION,
-    EvidenceStream, IDEMPOTENCY_CONFLICT_REMEDIATION, ISOLATION_UNAVAILABLE_REMEDIATION,
-    JOB_BUSY_REMEDIATION, JOB_CANCELLED_REMEDIATION, JOB_INTERRUPTED_REMEDIATION,
-    JOB_NOT_RESUMABLE_REMEDIATION, JOB_OTHER_RECOGNIZER_REMEDIATION,
+    EvidenceStream, FailureCase, IDEMPOTENCY_CONFLICT_REMEDIATION,
+    ISOLATION_UNAVAILABLE_REMEDIATION, JOB_BUSY_REMEDIATION, JOB_CANCELLED_REMEDIATION,
+    JOB_INTERRUPTED_REMEDIATION, JOB_NOT_RESUMABLE_REMEDIATION, JOB_OTHER_RECOGNIZER_REMEDIATION,
     JOB_SESSION_NOT_OPEN_REMEDIATION, LOCAL_ASR_MODEL_REMEDIATION, LOCAL_ASR_TOOLS_REMEDIATION,
     MANAGED_INSTALL_BUSY_REMEDIATION, MANAGED_STORAGE_REMEDIATION, MANAGED_UNAVAILABLE_REMEDIATION,
     MEDIA_TOOLS_FOR_TRANSCRIPT_REMEDIATION, MODEL_NOT_REVIEWED_REMEDIATION,
     NO_AUDIO_STREAM_REMEDIATION, NO_SPEAKER_RECORD_REMEDIATION, NO_TRANSCRIPT_REMEDIATION,
     NO_VIDEO_STREAM_REMEDIATION, OCR_FAILED_REMEDIATION, OCR_INDEX_FULL_REMEDIATION,
     OCR_RUNNER_REMEDIATION, OCR_SEARCH_CURSOR_REMEDIATION, OperationResponse,
-    REVISION_LEFT_OPEN_REMEDIATION, SESSION_NOT_PUBLISHED_REMEDIATION,
-    SESSION_ROOT_NAME_REMEDIATION, SESSION_ROOT_OWN_ACCESS_REMEDIATION,
-    SOURCE_ACCESS_DENIED_REMEDIATION, SOURCE_COPY_TOO_SLOW_REMEDIATION,
-    SOURCE_COPY_WOULD_BE_TOO_SLOW_REMEDIATION, SOURCE_IS_FOLDER_REMEDIATION,
-    SOURCE_IS_LINK_REMEDIATION, SOURCE_NO_ROOM_REMEDIATION, SOURCE_NOT_FOUND_REMEDIATION,
-    SOURCE_SPECIAL_FILE_REMEDIATION, SPEAKERS_REVISION_OPEN_REMEDIATION, STALE_PLAN_REMEDIATION,
-    SUPERSEDED_REMEDIATION, TRANSCRIPT_INTERRUPTED_REMEDIATION, TRANSCRIPT_QUEUED_REMEDIATION,
+    REVISION_LEFT_OPEN_REMEDIATION, SESSION_CLEAN_EXPIRED_REMEDIATION,
+    SESSION_NOT_PUBLISHED_REMEDIATION, SESSION_ROOT_NAME_REMEDIATION,
+    SESSION_ROOT_OWN_ACCESS_REMEDIATION, SOURCE_ACCESS_DENIED_REMEDIATION,
+    SOURCE_COPY_TOO_SLOW_REMEDIATION, SOURCE_COPY_WOULD_BE_TOO_SLOW_REMEDIATION,
+    SOURCE_IS_FOLDER_REMEDIATION, SOURCE_IS_LINK_REMEDIATION, SOURCE_NO_ROOM_REMEDIATION,
+    SOURCE_NOT_A_VIDEO_REMEDIATION, SOURCE_NOT_FOUND_REMEDIATION, SOURCE_SPECIAL_FILE_REMEDIATION,
+    SPEAKERS_REVISION_OPEN_REMEDIATION, STALE_PLAN_REMEDIATION, SUPERSEDED_REMEDIATION,
+    TRANSCRIPT_INTERRUPTED_REMEDIATION, TRANSCRIPT_QUEUED_REMEDIATION,
     TRANSCRIPT_RUNNING_REMEDIATION, TRANSCRIPTION_RUNNING_REMEDIATION, TerminalEventResponse,
     UNKNOWN_JOB_REMEDIATION, UNKNOWN_REVISION_REMEDIATION, UNOWNED_SESSION_ROOT_REMEDIATION,
     UNPINNED_MODEL_REMEDIATION, VISUAL_TOOLS_REMEDIATION, WORKSPACE_NOT_DURABLE_REMEDIATION,
@@ -552,10 +555,7 @@ where
                 &mut writer,
                 mode,
                 CommandName::Setup,
-                CommandFailure::with_remediation(
-                    FailureCode::InvalidArgument,
-                    SETUP_DOOR_NEEDS_A_PERSON.to_owned(),
-                ),
+                setup_needs_a_person(&arguments.include),
             ),
             None => {
                 let options = door::DoorOptions {
@@ -846,9 +846,40 @@ where
     }
 }
 
-/// The remediation of plain `vsift setup` with `--json` or `--events`.
-const SETUP_DOOR_NEEDS_A_PERSON: &str = "vsift setup is for a person at a terminal; use setup \
-    check --json to read the setup, or setup --unattended --install <parts> --json to install.";
+/// The answer of plain `vsift setup` with `--json` or `--events` (Q24): the
+/// door asks a person questions, so it says it needs a terminal and what to
+/// run without one. The install command it names repeats the caller's own
+/// `--include` values, which are the closed [`command::DoorExtra`] names and
+/// never free text; the read-only `setup check --json` is the suggested
+/// command, since installing downloads and is the caller's to choose.
+fn setup_needs_a_person(include: &[command::DoorExtra]) -> CommandFailure {
+    let mut extras = String::new();
+    let mut seen: Vec<command::DoorExtra> = Vec::new();
+    for extra in include {
+        if seen.contains(extra) {
+            continue;
+        }
+        seen.push(*extra);
+        if let Some(value) = clap::ValueEnum::to_possible_value(extra) {
+            extras.push_str(" --include ");
+            extras.push_str(value.get_name());
+        }
+    }
+    CommandFailure::with_suggested_command(
+        FailureCode::InvalidArgument,
+        format!(
+            "vsift setup asks a person questions, so it needs a terminal. Nothing was changed. \
+             Without one, run setup check --json to read the setup (the suggested command), then \
+             install what is missing with: vsift setup --unattended --install <parts>{extras} \
+             --json, where <parts> is video, speech or video,speech."
+        ),
+        ["setup", "check", "--json"]
+            .iter()
+            .map(|argument| (*argument).to_owned())
+            .collect(),
+    )
+    .with_case(FailureCase::NeedsATerminal)
+}
 
 /// The remediation of `vsift setup --unattended` with `--events`.
 const SETUP_DOOR_NO_EVENTS: &str = "vsift setup --unattended reports one result and no events; \
@@ -909,6 +940,9 @@ pub(crate) struct CommandFailure {
     /// The remediation is the user's to approve (`required_authority`):
     /// adding the optional online component (ADR 0028 section 4.7).
     needs_confirmation: bool,
+    /// The fixed sentence that names the failure's case, when the code's own
+    /// says the wrong thing for it (Q24).
+    case: Option<FailureCase>,
 }
 
 impl CommandFailure {
@@ -922,8 +956,16 @@ impl CommandFailure {
             suggested_command: Vec::new(),
             data: None,
             reason: None,
+            case: None,
             needs_confirmation: false,
         }
+    }
+
+    /// Names the failure's case, so its message is the case's own fixed
+    /// sentence and not its code's (Q24).
+    pub(crate) const fn with_case(mut self, case: FailureCase) -> Self {
+        self.case = Some(case);
+        self
     }
 
     /// Also reports `data`, in its published JSON form, beside the error.
@@ -964,6 +1006,7 @@ impl CommandFailure {
             suggested_command,
             data: None,
             reason: None,
+            case: None,
             needs_confirmation: false,
         }
     }
@@ -1004,8 +1047,90 @@ impl From<FailureCode> for CommandFailure {
             suggested_command: Vec::new(),
             data: None,
             reason: None,
+            case: None,
             needs_confirmation: false,
         }
+    }
+}
+
+/// The command an answer suggests running next, as arguments after `vsift`.
+fn suggested_command(error: &EngineError, fetch_reason: Option<SourceFetchReason>) -> Vec<String> {
+    match error {
+        EngineError::JobInterrupted { job, .. } => {
+            vec![
+                "job".to_owned(),
+                "resume".to_owned(),
+                job.as_str().to_owned(),
+            ]
+        }
+        // #370: follow the transcription, then ask again; ADR 0031 note of
+        // 2026-11-18: follow the job until the revision to label is sealed.
+        EngineError::TranscriptionRunning { job, .. }
+        | EngineError::SpeakersRevisionOpen { job, .. } => {
+            vec![
+                "job".to_owned(),
+                "status".to_owned(),
+                job.as_str().to_owned(),
+            ]
+        }
+        // #517: a read with no transcript yet follows the job that will
+        // publish one (an interrupted job is continued).
+        EngineError::TranscriptPending { job, progress, .. } => {
+            vec![
+                "job".to_owned(),
+                match progress {
+                    PendingTranscription::Interrupted => "resume",
+                    PendingTranscription::Running | PendingTranscription::Queued => "status",
+                }
+                .to_owned(),
+                job.as_str().to_owned(),
+            ]
+        }
+        // RV-1 finding 7: the job has ended, so only cancelling it again
+        // seals its revision. Q7 (0.4.1): a job of another recogniser
+        // cannot be continued, so cancelling it is the way to start again.
+        EngineError::RevisionLeftOpen { job, .. }
+        | EngineError::JobRecordedWithAnotherRecognizer { job, .. } => {
+            vec![
+                "job".to_owned(),
+                "cancel".to_owned(),
+                job.as_str().to_owned(),
+            ]
+        }
+        EngineError::ManagedLifecycle(refusal) => managed_lifecycle_remediation(*refusal)
+            .1
+            .iter()
+            .map(|argument| (*argument).to_owned())
+            .collect(),
+        // Q24: the command that was meant, listing what it would remove
+        // without removing any, since a suggestion needs no authority.
+        EngineError::UnrestrictedCleanRejected => ["session", "clean", "--expired", "--dry-run"]
+            .iter()
+            .map(|argument| (*argument).to_owned())
+            .collect(),
+        _ => fetch_reason
+            .and_then(source_fetch_command)
+            .unwrap_or_default()
+            .iter()
+            .map(|argument| (*argument).to_owned())
+            .collect(),
+    }
+}
+
+/// Q24: the answers whose code's generic sentence says the wrong thing, each
+/// given the fixed sentence that says the right one.
+const fn failure_case(error: &EngineError) -> Option<FailureCase> {
+    match error {
+        EngineError::TranscriptPending {
+            progress: PendingTranscription::Running | PendingTranscription::Queued,
+            ..
+        } => Some(FailureCase::TranscriptNotYetAvailable),
+        EngineError::TranscriptPending {
+            progress: PendingTranscription::Interrupted,
+            ..
+        } => Some(FailureCase::TranscriptInterrupted),
+        EngineError::UnrestrictedCleanRejected => Some(FailureCase::ExpiredRequired),
+        _ => None,
     }
 }
 
@@ -1052,60 +1177,7 @@ impl From<EngineError> for CommandFailure {
             .into_iter()
             .chain(error.affected_job().map(|job| job.as_str().to_owned()))
             .collect();
-        let suggested_command = match &error {
-            EngineError::JobInterrupted { job, .. } => {
-                vec![
-                    "job".to_owned(),
-                    "resume".to_owned(),
-                    job.as_str().to_owned(),
-                ]
-            }
-            // #370: follow the transcription, then ask again; ADR 0031 note of
-            // 2026-11-18: follow the job until the revision to label is sealed.
-            EngineError::TranscriptionRunning { job, .. }
-            | EngineError::SpeakersRevisionOpen { job, .. } => {
-                vec![
-                    "job".to_owned(),
-                    "status".to_owned(),
-                    job.as_str().to_owned(),
-                ]
-            }
-            // #517: a read with no transcript yet follows the job that will
-            // publish one (an interrupted job is continued).
-            EngineError::TranscriptPending { job, progress, .. } => {
-                vec![
-                    "job".to_owned(),
-                    match progress {
-                        PendingTranscription::Interrupted => "resume",
-                        PendingTranscription::Running | PendingTranscription::Queued => "status",
-                    }
-                    .to_owned(),
-                    job.as_str().to_owned(),
-                ]
-            }
-            // RV-1 finding 7: the job has ended, so only cancelling it again
-            // seals its revision. Q7 (0.4.1): a job of another recogniser
-            // cannot be continued, so cancelling it is the way to start again.
-            EngineError::RevisionLeftOpen { job, .. }
-            | EngineError::JobRecordedWithAnotherRecognizer { job, .. } => {
-                vec![
-                    "job".to_owned(),
-                    "cancel".to_owned(),
-                    job.as_str().to_owned(),
-                ]
-            }
-            EngineError::ManagedLifecycle(refusal) => managed_lifecycle_remediation(*refusal)
-                .1
-                .iter()
-                .map(|argument| (*argument).to_owned())
-                .collect(),
-            _ => fetch_reason
-                .and_then(source_fetch_command)
-                .unwrap_or_default()
-                .iter()
-                .map(|argument| (*argument).to_owned())
-                .collect(),
-        };
+        let suggested_command = suggested_command(&error, fetch_reason);
         Self {
             code: error.failure_code(),
             remediation,
@@ -1114,6 +1186,7 @@ impl From<EngineError> for CommandFailure {
             suggested_command,
             data: None,
             reason: fetch_reason.map(SourceFetchReason::identifier),
+            case: failure_case(&error),
             needs_confirmation: fetch_reason == Some(SourceFetchReason::WebPage),
         }
     }
@@ -1271,6 +1344,17 @@ fn worker_remediation(error: &EngineError) -> Option<String> {
         EngineError::OpenSession(OpenSessionError::SourceCopyWouldBeTooSlow) => {
             SOURCE_COPY_WOULD_BE_TOO_SLOW_REMEDIATION
         }
+        // Q24 (gap 14 of A1's run 3): a file that is not a video answered
+        // `INVALID_SOURCE` with no remediation, from `watch`, `ingest` and
+        // every later read that probes the source.
+        EngineError::OpenSession(
+            OpenSessionError::InvalidSource
+            | OpenSessionError::SourceProbe(vsift::SourceProbeError::InvalidSource),
+        )
+        | EngineError::SourceProbe(vsift::SourceProbeError::InvalidSource)
+        | EngineError::UnsupportedVideoStream => SOURCE_NOT_A_VIDEO_REMEDIATION,
+        // Q24 (A1's finding 4): the one option the command needs.
+        EngineError::UnrestrictedCleanRejected => SESSION_CLEAN_EXPIRED_REMEDIATION,
         EngineError::SessionNotPublished(_) => SESSION_NOT_PUBLISHED_REMEDIATION,
         EngineError::WorkspaceNotDurable => WORKSPACE_NOT_DURABLE_REMEDIATION,
         EngineError::AdmissionExceedsCapacity { .. } => ADMISSION_CAPACITY_REMEDIATION,
@@ -1584,6 +1668,9 @@ fn failure_response(
     if failure.needs_confirmation {
         response = response.requiring_user_confirmation();
     }
+    if let Some(case) = failure.case {
+        response = response.with_failure_case(case);
+    }
     response
 }
 
@@ -1612,10 +1699,10 @@ mod tests {
         CommandName, IDEMPOTENCY_CONFLICT_REMEDIATION, JOB_BUSY_REMEDIATION,
         JOB_OTHER_RECOGNIZER_REMEDIATION, SOURCE_ACCESS_DENIED_REMEDIATION,
         SOURCE_COPY_TOO_SLOW_REMEDIATION, SOURCE_COPY_WOULD_BE_TOO_SLOW_REMEDIATION,
-        SOURCE_IS_FOLDER_REMEDIATION, SOURCE_NO_ROOM_REMEDIATION, SOURCE_NOT_FOUND_REMEDIATION,
-        SOURCE_SPECIAL_FILE_REMEDIATION, TRANSCRIPT_INTERRUPTED_REMEDIATION,
-        TRANSCRIPT_QUEUED_REMEDIATION, TRANSCRIPT_RUNNING_REMEDIATION,
-        TRANSCRIPTION_RUNNING_REMEDIATION,
+        SOURCE_IS_FOLDER_REMEDIATION, SOURCE_NO_ROOM_REMEDIATION, SOURCE_NOT_A_VIDEO_REMEDIATION,
+        SOURCE_NOT_FOUND_REMEDIATION, SOURCE_SPECIAL_FILE_REMEDIATION,
+        TRANSCRIPT_INTERRUPTED_REMEDIATION, TRANSCRIPT_QUEUED_REMEDIATION,
+        TRANSCRIPT_RUNNING_REMEDIATION, TRANSCRIPTION_RUNNING_REMEDIATION,
     };
 
     use super::{
@@ -1904,12 +1991,14 @@ mod tests {
             )
         );
 
-        // An invalid source proper is unchanged: the same code, and no
-        // remediation that talks about a copy.
+        // An invalid source proper keeps its code and has no remediation that
+        // talks about a copy; since Q24 (gap 14 of A1's run 3) it has the one
+        // that says what VSift opens, where it had none.
         let invalid =
             CommandFailure::from(EngineError::OpenSession(OpenSessionError::InvalidSource));
         assert_eq!(invalid.code, FailureCode::InvalidSource);
-        assert_eq!(invalid.summary(), None);
+        assert_eq!(invalid.summary(), Some(SOURCE_NOT_A_VIDEO_REMEDIATION));
+        assert!(!SOURCE_NOT_A_VIDEO_REMEDIATION.contains("copy"));
 
         // The limit the text names is the limit the copy has.
         assert_eq!(
@@ -2000,7 +2089,7 @@ mod tests {
         // `INVALID_ARGUMENT`; the engine's own sentence is the error's text.
         assert_eq!(
             value["error"]["message"],
-            "The command line arguments are invalid."
+            "The arguments of this request are invalid."
         );
         assert_eq!(
             EngineError::JobRecordedWithAnotherRecognizer {
@@ -2027,35 +2116,47 @@ mod tests {
         Ok(())
     }
 
-    /// #517: a read of a session with no transcript yet, while a transcription
-    /// of it is pending, keeps `INVALID_ARGUMENT` and names the job, with the
-    /// remediation of its state and `job status` (`job resume` when it was
-    /// interrupted), never `transcript retranscribe`.
+    /// #517, Q24 (#724): a read of a session with no transcript yet, while a
+    /// transcription of it is pending, names the job, with the remediation of
+    /// its state and `job status` (`job resume` when it was interrupted),
+    /// never `transcript retranscribe`. A running or queued job answers `BUSY`
+    /// (exit 4, retryable, `retry_after_ms` 5 000), the one deliberate change
+    /// of a published v1 code (L-127); an interrupted one keeps
+    /// `INVALID_ARGUMENT` (exit 2). Neither message names a command line.
     #[test]
     fn a_read_with_no_transcript_names_the_pending_job() -> Result<(), Box<dyn std::error::Error>> {
         let session = vsift::SessionId::parse("ses_0123456789abcdef0123456789abcdef")?;
         let job = JobId::parse("job_0123456789abcdef0123456789abcdef")?;
-        for (progress, remediation, verb) in [
+        for (progress, remediation, verb, code, exit, message) in [
             (
                 PendingTranscription::Running,
                 TRANSCRIPT_RUNNING_REMEDIATION,
                 "status",
+                "BUSY",
+                4,
+                "The transcript is not available yet.",
             ),
             (
                 PendingTranscription::Queued,
                 TRANSCRIPT_QUEUED_REMEDIATION,
                 "status",
+                "BUSY",
+                4,
+                "The transcript is not available yet.",
             ),
             (
                 PendingTranscription::Interrupted,
                 TRANSCRIPT_INTERRUPTED_REMEDIATION,
                 "resume",
+                "INVALID_ARGUMENT",
+                2,
+                "The transcript is not available: its transcription was interrupted.",
             ),
         ] {
             let mut stdout = Vec::new();
             let mut stderr = Vec::new();
             let mut writer = OutputWriter::new(&mut stdout, &mut stderr);
-            write_command_failure(
+            let written = write_command_failure(
                 &mut writer,
                 OutputMode::Json,
                 CommandName::TranscriptGet,
@@ -2065,9 +2166,19 @@ mod tests {
                     progress,
                 }),
             );
+            assert_eq!(written.code(), exit, "{progress:?}");
             let value: serde_json::Value = serde_json::from_slice(&stdout)?;
-            assert_eq!(value["error"]["code"], "INVALID_ARGUMENT");
-            assert_eq!(value["error"]["retryable"], false);
+            assert_eq!(value["error"]["code"], code, "{progress:?}");
+            assert_eq!(value["error"]["message"], message, "{progress:?}");
+            assert_eq!(value["error"]["retryable"], code == "BUSY");
+            assert_eq!(
+                value["error"]["retry_after_ms"],
+                if code == "BUSY" {
+                    serde_json::json!(5_000)
+                } else {
+                    serde_json::Value::Null
+                }
+            );
             assert_eq!(
                 value["error"]["affected_ids"],
                 serde_json::json!([session.as_str(), job.as_str()])
