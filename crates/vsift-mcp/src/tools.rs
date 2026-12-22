@@ -355,8 +355,9 @@ impl ToolName {
                  after a context reset to find your place again. Read-only."
             }
             Self::SessionClose => {
-                "Close the session you opened with open_recording when the investigation is done, \
-                 after handoff_check found your report valid. Closing stops any transcription still \
+                "Close the session you opened with open_recording. Do this only when the person asks \
+                 you to; otherwise leave it open, so they can check the citations and ask more. Close \
+                 it after handoff_check found your report valid. Closing stops any transcription still \
                  running in it and ends the session for good: no tool can read it again. Its files \
                  stay on the disk until the person runs vsift session clean; the recording itself is \
                  never touched. Close only your own session."
