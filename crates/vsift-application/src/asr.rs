@@ -517,14 +517,16 @@ where
     R: SpeechRecognizer,
     C: AsrCancellation,
 {
-    run_chunks(
+    // The run is on the heap: every job and engine future above this one would
+    // otherwise hold it whole (clippy's `large_futures`).
+    Box::pin(run_chunks(
         request,
         None::<CheckpointScope<'_, NoCheckpoints>>,
         &NoObserver,
         audio,
         recognizer,
         cancellation,
-    )
+    ))
     .await
     .map(|(transcription, _)| transcription)
     .map_err(|failure| failure.failure)
@@ -876,14 +878,16 @@ where
     C: AsrCancellation,
     K: ChunkCheckpoints,
 {
-    run_chunks(
+    // The run is on the heap: every job and engine future above this one would
+    // otherwise hold it whole (clippy's `large_futures`).
+    Box::pin(run_chunks(
         request,
         Some(scope),
         scope.observer,
         audio,
         recognizer,
         cancellation,
-    )
+    ))
     .await
 }
 
