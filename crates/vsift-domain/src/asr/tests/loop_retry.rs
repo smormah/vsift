@@ -272,7 +272,7 @@ fn a_loop_is_unheard_only_when_the_guarded_answer_has_no_words_over_it() -> Test
         (12_000, 40_000, "we are going to win"),
     ])?;
     assert_eq!(rejected.segments().len(), 1);
-    assert!(!rejected.unplaced().is_empty());
+    assert_ne!(rejected.unplaced(), []);
     assert!(!loops.is_unheard_by(&rejected));
     // An answer without a loop has nothing to drop.
     let speech = answer(&[(0, 4_000, "thank you all for coming out tonight")])?;

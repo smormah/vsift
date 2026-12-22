@@ -554,6 +554,16 @@ async fn the_checkpoint_stores_the_kept_answer_and_a_resume_decodes_nothing() ->
     Ok(())
 }
 
+/// One way a loop is dropped: what the further decodings answer, the answer the
+/// checkpoint then holds, the words the run keeps and the gap it records.
+struct ResumeCase<'a> {
+    second: Second,
+    guarded: Second,
+    stored: Shape,
+    words: &'a [&'a str],
+    gap: &'a [TimeRange],
+}
+
 /// A resumed run is the unbroken one: the checkpoint holds the kept answer's
 /// raw output and its gap, and reading it back drops the same segments and
 /// records the same gap without asking the recognizer anything.
@@ -562,32 +572,40 @@ async fn a_resume_drops_the_same_loop_and_keeps_the_same_gap() -> TestResult {
     let opening = "thank you all for coming out tonight";
     let beside_and_loop = [stretch(0, 4)?, stretch(10, 14)?];
     let the_loop = [stretch(10, 14)?];
-    let loop_again = Second::Answers(Shape::Loop);
-    let silence = Second::Answers(Shape::Nothing);
-    let sentence_alone = Second::Answers(Shape::NothingOverTheLoop);
-    // The second and the guarded decoding, the answer the checkpoint holds,
-    // the words the run keeps and the gap it records.
-    let cases: [(Second, Second, Shape, &[&str], &[TimeRange]); 3] = [
+    let cases = [
         // The second answer is kept, with the loop as the gap.
-        (
-            sentence_alone,
-            Second::NoSetting,
-            Shape::NothingOverTheLoop,
-            &[opening],
-            &the_loop,
-        ),
+        ResumeCase {
+            second: Second::Answers(Shape::NothingOverTheLoop),
+            guarded: Second::NoSetting,
+            stored: Shape::NothingOverTheLoop,
+            words: &[opening],
+            gap: &the_loop,
+        },
         // The second answer is kept and lost the opening as well.
-        (
-            silence,
-            Second::NoSetting,
-            Shape::Nothing,
-            &[],
-            &beside_and_loop,
-        ),
+        ResumeCase {
+            second: Second::Answers(Shape::Nothing),
+            guarded: Second::NoSetting,
+            stored: Shape::Nothing,
+            words: &[],
+            gap: &beside_and_loop,
+        },
         // The first answer is kept: it is stored with its loop still in it.
-        (loop_again, silence, Shape::Loop, &[opening], &the_loop),
+        ResumeCase {
+            second: Second::Answers(Shape::Loop),
+            guarded: Second::Answers(Shape::Nothing),
+            stored: Shape::Loop,
+            words: &[opening],
+            gap: &the_loop,
+        },
     ];
-    for (second, guarded, stored_shape, words, gap) in cases {
+    for ResumeCase {
+        second,
+        guarded,
+        stored: stored_shape,
+        words,
+        gap,
+    } in cases
+    {
         let source = source()?;
         let expected = identity()?;
         let request = TranscribeRangeRequest {
