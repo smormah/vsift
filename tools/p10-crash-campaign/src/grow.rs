@@ -365,6 +365,7 @@ pub async fn run_growing(
             observed: whole.observed,
             now,
             admission: vsift_domain::AdmissionWait::Immediate,
+            weight: identity.threads,
         },
         RetranscriptionPorts {
             store: &acknowledging,

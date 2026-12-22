@@ -811,3 +811,27 @@ mechanisms it was is not known; both are closed, each with a test that failed be
 
 A removal still refused after the wait leaves the registration for `session clean`, unchanged. The
 text above is kept as written.
+
+## Note, 2026-12-16 (Q21): a recognition's threads follow the machine; its weight is capped at its share
+
+Section 5a made a recognition's threads its admission weight, capped at the root's capacity. On a
+desktop root of four units that held every machine to four threads (three in the background), so on
+LOKI's six cores `small` ran at half the machine. Since the release after `0.4.1` (the planner's ruling
+of 2026-12-16 on Q21's measurement):
+
+- **Threads.** A recognition runs the machine's logical processors, at most 8; a background one
+  (ADR 0033, D4) one fewer whenever its share leaves a unit free and the machine has 4 or more
+  threads; a smaller machine keeps the count of `0.4.x`, its threads capped at its share, so no
+  machine runs fewer threads than before (the planner's ruling of 2026-12-16). Only a worker
+  workspace's `--admission-slots`, which is the operator's bound on the machine, also caps them.
+  `machine_threads` in `crates/vsift-domain/src/admission.rs` is the one place that says what a
+  machine's processors are; logical processors were measured right (on a hosted runner of two cores
+  with two threads each, four threads were 14 to 17% faster than two).
+- **Weight.** The recognition reserves its threads capped at its share of the root
+  (`recognizer_allotment`). A desktop root's foreground recognition still takes all four units and a
+  background one three, so what is admitted beside it is unchanged.
+- **Measured** (whisper.cpp `small`, LOKI, 6 cores, the public RM01, RM06 and RM11): 3 to 6 threads
+  took 0.67 of the time; 5 threads 4% more than 6. A frame extraction beside 5 threads took 0.21 to
+  0.27 s, beside 6 up to 1.2 s. Words and timestamps were identical at every count on 76 chunks.
+
+The thread count stays in a run's provenance and identity (L-023). The text above is kept as written.

@@ -19,7 +19,7 @@ use vsift_application::{
     LocalAsrVerificationSource, MediaToolPreflightOutcome, RecognizerIdentity,
     SpeechRecognitionError,
 };
-use vsift_domain::RuntimeDependency;
+use vsift_domain::{RecognitionShare, RuntimeDependency};
 use vsift_infrastructure::{
     ExecutableResolver, MediaProviderConformance, ProcessCancellation, identify_whisper_model_file,
     run_within_budget,
@@ -130,8 +130,8 @@ impl Engine {
         if model.profile().is_none() {
             return not_run(LocalAsrNotRunReason::ModelNotPinned);
         }
-        let Ok(cli) = self.whisper_recognizer(executable, path, self.admission_capacity_hint())
-        else {
+        let threads = self.recognizer_allotment(RecognitionShare::Whole).threads();
+        let Ok(cli) = self.whisper_recognizer(executable, path, threads) else {
             return not_run(LocalAsrNotRunReason::ModelNotPinned);
         };
         let identity = match cli.recognizer_identity().await {
