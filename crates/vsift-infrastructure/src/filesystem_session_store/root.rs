@@ -1013,6 +1013,12 @@ pub(super) fn acquire_admission_observed(
 /// gone means the slots are free, and one more attempt takes them. Whatever it
 /// returns is the answer: it is not repeated, because by now someone else
 /// taking the slots is ordinary contention.
+///
+/// **The demand is asked for again until it is recorded.** Queued work looks
+/// for demands by taking the demand lock exclusively for an instant, and a
+/// demand made at that instant is not recorded. Asked for only once, it left
+/// the caller waiting for queued work that never learned of it, until the
+/// caller was refused.
 fn wait_for_queued_work(
     root: &Dir,
     capacity: u16,
@@ -1030,7 +1036,7 @@ fn wait_for_queued_work(
         return acquire_slots(root, capacity, weight);
     }
     super::off_the_runtime(|| {
-        let _demand = super::queue::demand_capacity(&coordination);
+        let mut demand = super::queue::demand_capacity(&coordination);
         let started = std::time::Instant::now();
         loop {
             std::thread::sleep(vsift_domain::QUEUED_YIELD_POLL);
@@ -1042,6 +1048,9 @@ fn wait_for_queued_work(
             if !super::queue::queued_work_holds(&coordination) {
                 // Given back between the attempt and the look: the same reading.
                 return acquire_slots(root, capacity, weight);
+            }
+            if demand.is_none() {
+                demand = super::queue::demand_capacity(&coordination);
             }
             // The wait is over: the caller is refused, as for any contention.
             if started.elapsed() >= vsift_domain::QUEUED_YIELD_WAIT {

@@ -18,20 +18,23 @@
 //! `coordination/admission-demand.lock` and waits up to
 //! [`vsift_domain::QUEUED_YIELD_WAIT`] for the slots, and the queued work,
 //! which looks at the demand lock before every chunk, gives its permit back
-//! and waits until nobody demands capacity any more. Every lock is an
-//! operating-system lock, so a process that dies releases what it held.
+//! and waits until nobody demands capacity any more. That look takes the demand
+//! lock exclusively for an instant, so a caller that asks at that very moment
+//! is not recorded; it waits all the same and asks again at each poll until it
+//! is ([`DemandOutcome::NotRecorded`]). Every lock is an operating-system lock,
+//! so a process that dies releases what it held.
 
 use std::fs;
 
 use cap_fs_ext::DirExt;
 use cap_std::fs::Dir;
-use vsift_application::SessionStorageError;
+use vsift_application::{DemandOutcome, SessionStorageError};
 use vsift_domain::{JobId, SessionId};
 
 use super::{
     COORDINATION_DIRECTORY, FilesystemAdmissionPermit, FilesystemSessionStore,
     job_records::StoredJobIndex,
-    jobs::{create_directory, create_or_open, replace_file},
+    jobs::{create_directory, create_or_open, create_or_open_once, replace_file},
     map_committed_io, map_storage_io,
     stored::read_versioned_json_file,
 };
@@ -287,15 +290,17 @@ impl FilesystemSessionStore {
     }
 
     /// When queued work holds the root's capacity, demands it until the
-    /// returned demand is dropped; `None` otherwise, or when the demand
-    /// cannot be recorded.
-    #[must_use]
-    pub fn demand_queued_capacity(&self) -> Option<CapacityDemand> {
-        let coordination = self.coordination().ok()?;
+    /// returned demand is dropped. A root whose coordination directory cannot
+    /// be opened answers [`DemandOutcome::NotHeld`]: the caller's one more
+    /// attempt then meets the same failure and reports it.
+    pub fn demand_queued_capacity(&self) -> DemandOutcome<CapacityDemand> {
+        let Ok(coordination) = self.coordination() else {
+            return DemandOutcome::NotHeld;
+        };
         if !queued_work_holds(&coordination) {
-            return None;
+            return DemandOutcome::NotHeld;
         }
-        demand_capacity(&coordination).map(|lock| CapacityDemand { _lock: lock })
+        demand_capacity(&coordination).map_or(DemandOutcome::NotRecorded, DemandOutcome::Recorded)
     }
 
     /// Whether queued work holds the root's capacity. A read failure counts as
@@ -354,12 +359,15 @@ pub struct CapacityDemand {
     _lock: HeldFileLock,
 }
 
-/// Holds the demand for capacity while an ordinary caller waits for queued
-/// work to give it back.
-pub(super) fn demand_capacity(coordination: &Dir) -> Option<HeldFileLock> {
-    create_or_open(coordination, ADMISSION_DEMAND_LOCK)
-        .ok()
-        .and_then(|file| HeldFileLock::try_shared(file.into_std()).ok())
+/// Records an ordinary caller's demand for the capacity queued work holds, for
+/// as long as the answer is held. `None` means only that it was not recorded
+/// this time: queued work was looking for demands at that instant
+/// ([`FilesystemSessionStore::capacity_demanded`] takes the lock exclusively),
+/// or the file could not be opened. The caller asks again at its next poll.
+pub(super) fn demand_capacity(coordination: &Dir) -> Option<CapacityDemand> {
+    let file = create_or_open_once(coordination, ADMISSION_DEMAND_LOCK).ok()?;
+    let lock = HeldFileLock::try_shared(file.into_std()).ok()?;
+    Some(CapacityDemand { _lock: lock })
 }
 
 fn entry_names(queue: &Dir) -> Result<Vec<String>, SessionStorageError> {
@@ -386,7 +394,7 @@ mod tests {
         time::{Duration, Instant},
     };
 
-    use vsift_application::SessionStorageError;
+    use vsift_application::{DemandOutcome, SessionStorageError};
     use vsift_domain::{JobId, SessionId};
 
     use super::{
@@ -714,7 +722,10 @@ mod tests {
         let fixture = Fixture::new()?;
         let store = FilesystemSessionStore::open_existing(&fixture.path)?;
         let one = NonZeroU16::MIN;
-        assert!(RevisionStore::demand_capacity(&store).is_none());
+        assert!(matches!(
+            RevisionStore::demand_capacity(&store),
+            DemandOutcome::NotHeld
+        ));
         assert!(!RevisionStore::queued_work_holds(&store));
 
         let queued = store.try_admit_queued(4)?;
@@ -725,13 +736,60 @@ mod tests {
             started.elapsed() < Duration::from_secs(5),
             "the admission waited in the store"
         );
-        let demand = RevisionStore::demand_capacity(&store).ok_or("no demand")?;
+        let DemandOutcome::Recorded(demand) = RevisionStore::demand_capacity(&store) else {
+            return Err("no demand".into());
+        };
         assert!(RevisionStore::others_waiting(&store));
         drop(demand);
         assert!(!RevisionStore::others_waiting(&store));
         drop(queued);
         assert!(!RevisionStore::queued_work_holds(&store));
         assert!(RevisionStore::admit(&store, one).is_ok());
+        Ok(())
+    }
+
+    /// ADR 0033 section 6, the note of 2026-12-22: a demand that cannot be
+    /// recorded while queued work holds the capacity is not "nobody holds it".
+    /// It is told apart both when it meets the queued work's look and when its
+    /// file cannot be opened (a directory in its place), and it is recorded as
+    /// soon as the cause is gone.
+    #[test]
+    fn a_demand_that_cannot_be_recorded_is_not_free_capacity() -> TestResult {
+        let fixture = Fixture::new()?;
+        let store = FilesystemSessionStore::open_existing(&fixture.path)?;
+        let coordination = store.coordination()?;
+        let queued = store.try_admit_queued(4)?;
+
+        let look = HeldFileLock::try_exclusive(
+            create_or_open(&coordination, ADMISSION_DEMAND_LOCK)?.into_std(),
+        )?;
+        assert!(matches!(
+            store.demand_queued_capacity(),
+            DemandOutcome::NotRecorded
+        ));
+        look.release()?;
+        assert!(matches!(
+            store.demand_queued_capacity(),
+            DemandOutcome::Recorded(_)
+        ));
+
+        coordination.remove_file(ADMISSION_DEMAND_LOCK)?;
+        coordination.create_dir(ADMISSION_DEMAND_LOCK)?;
+        assert!(matches!(
+            store.demand_queued_capacity(),
+            DemandOutcome::NotRecorded
+        ));
+        coordination.remove_dir(ADMISSION_DEMAND_LOCK)?;
+        assert!(matches!(
+            store.demand_queued_capacity(),
+            DemandOutcome::Recorded(_)
+        ));
+
+        drop(queued);
+        assert!(matches!(
+            store.demand_queued_capacity(),
+            DemandOutcome::NotHeld
+        ));
         Ok(())
     }
 }

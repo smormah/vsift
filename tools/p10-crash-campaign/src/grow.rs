@@ -24,8 +24,8 @@ use std::{
 };
 
 use vsift_application::{
-    CancelOutcome, CancelRequest, CommitLedger, JobRequest, JobRunError, JobSpec, JobStore,
-    JobStoreError, JobView, Publication, PublishedOpenRevision, RecognitionScope,
+    CancelOutcome, CancelRequest, CommitLedger, DemandOutcome, JobRequest, JobRunError, JobSpec,
+    JobStore, JobStoreError, JobView, Publication, PublishedOpenRevision, RecognitionScope,
     RetranscriptionPorts, RetranscriptionRun, RevisionStore, SessionHead, SessionStorageError,
     TranscribeRangeRequest, cancel_job, job_id, job_status, recognition_key,
     retranscribe_operation_key, retranscribe_request_digest, retranscription_range,
@@ -566,7 +566,7 @@ impl RevisionStore for Acknowledging<'_, '_, '_> {
         self.store.others_waiting()
     }
 
-    fn demand_capacity(&self) -> Option<Self::Demand> {
+    fn demand_capacity(&self) -> DemandOutcome<Self::Demand> {
         self.store.demand_capacity()
     }
 
