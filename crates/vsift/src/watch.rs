@@ -25,14 +25,15 @@ use std::{
 use vsift_application::{
     ClaimedOutputs, Clock, EarlierWatch, FrameRefusal, JobLiveness, JobStore as _,
     OpenedWatchSession, PrepareStop, PreparedRun, PreparedTranscript, PublishedPart, Repetition,
-    ScreenChange, ScreenChanges, SessionFrame, TranscriptLine, UnfinishedWatch, WatchClaimLog as _,
-    WatchError, WatchOutputError, WatchProgress, WatchProvenance, WatchSteps, run_watch,
+    ScreenChange, ScreenChanges, SessionFrame, TermsPrompt, TranscriptLine, UnfinishedWatch,
+    WatchClaimLog as _, WatchError, WatchOutputError, WatchProgress, WatchProvenance, WatchSteps,
+    run_watch,
 };
 use vsift_contract::render_hidden_characters;
 use vsift_domain::{
     FailureCode, JobId, JobMode, MAX_VISUAL_INDEX_DURATION_MICROS, MediaTime, ProgressStage,
-    SearchCoverage, SessionId, SessionPhase, SourceId, TimeRange, TranscriptRevisionId,
-    VisualCandidateId,
+    PromptTerms, SearchCoverage, SessionId, SessionPhase, SourceId, TimeRange,
+    TranscriptRevisionId, VisualCandidateId,
 };
 use vsift_infrastructure::{
     FolderWatchOutputs, ManagedArtifactStore, file_sha256, resolve_configured_path,
@@ -70,6 +71,10 @@ pub struct WatchRequest {
     pub cancellation: Cancellation,
     /// Receives the `prepare` job's progress (ADR 0033).
     pub progress: ProgressObserver,
+    /// The person's terms the transcription is prompted with (`--terms`, ADR
+    /// 0040); `None` for none. The same request with other terms is another
+    /// job.
+    pub terms: Option<PromptTerms>,
 }
 
 /// Why `watch` could not write its outputs (ADR 0037 section 5).
@@ -254,6 +259,7 @@ impl Engine {
             engine: self,
             cancellation: &request.cancellation,
             progress: &request.progress,
+            terms: request.terms.as_ref(),
         };
         let mut outputs = FolderWatchOutputs::new(self.vsift_roots());
         Box::pin(run_watch(
@@ -322,12 +328,17 @@ impl Engine {
     }
 
     /// Starts the session's `prepare` job in the watched mode (ADR 0037
-    /// section 3, step 4).
-    fn watch_start(&self, session: &SessionId) -> Result<JobId, EngineError> {
+    /// section 3, step 4), prompted with `terms` when given (ADR 0040).
+    fn watch_start(
+        &self,
+        session: &SessionId,
+        terms: Option<&PromptTerms>,
+    ) -> Result<JobId, EngineError> {
         let plan = self.job_start(&JobStartRequest {
             session: session.clone(),
             mode: Some(JobMode::Watched),
             first: None,
+            terms: terms.cloned(),
         })?;
         Ok(plan.job_id().clone())
     }
@@ -424,6 +435,7 @@ impl Engine {
                 end: segment.range().end(),
                 text: render_hidden_characters(segment.text().text()),
                 repetition: Repetition::of(page.coverage(), segment),
+                terms_prompt: TermsPrompt::of(page.coverage(), segment),
             }));
             if let Some(next) = page.next_cursor() {
                 cursor = Some(next.to_owned());
@@ -543,6 +555,7 @@ impl Engine {
                 end: segment.range().end(),
                 text: render_hidden_characters(segment.text().text()),
                 repetition: Repetition::of(page.coverage(), segment),
+                terms_prompt: TermsPrompt::of(page.coverage(), segment),
             }));
             match page.next_cursor() {
                 Some(next) => cursor = Some(next.to_owned()),
@@ -638,6 +651,7 @@ impl Engine {
         file_name: &OsStr,
         source_id: &SourceId,
         session: &SessionId,
+        terms: Option<&PromptTerms>,
     ) -> Result<WatchProvenance, EngineError> {
         Ok(WatchProvenance {
             video_name: render_hidden_characters(&file_name.to_string_lossy()),
@@ -648,6 +662,7 @@ impl Engine {
                 .trim_start_matches("src_sha256_")
                 .to_owned(),
             session_id: session.as_str().to_owned(),
+            prompt_term_count: terms.map_or(0, PromptTerms::len),
         })
     }
 
@@ -666,11 +681,13 @@ impl Engine {
 }
 
 /// The engine's operations as the `watch` use case composes them, for one
-/// run: they carry its cancellation and progress observer.
+/// run: they carry its cancellation, progress observer and the person's
+/// terms (ADR 0040).
 struct EngineWatchSteps<'a> {
     engine: &'a Engine,
     cancellation: &'a Cancellation,
     progress: &'a ProgressObserver,
+    terms: Option<&'a PromptTerms>,
 }
 
 impl WatchSteps for EngineWatchSteps<'_> {
@@ -701,7 +718,7 @@ impl WatchSteps for EngineWatchSteps<'_> {
     }
 
     fn start_job(&self, session: &SessionId) -> Result<JobId, EngineError> {
-        self.engine.watch_start(session)
+        self.engine.watch_start(session, self.terms)
     }
 
     fn record_claim(
@@ -810,7 +827,8 @@ impl WatchSteps for EngineWatchSteps<'_> {
         source: &SourceId,
         session: &SessionId,
     ) -> Result<WatchProvenance, EngineError> {
-        self.engine.watch_provenance(video_name, source, session)
+        self.engine
+            .watch_provenance(video_name, source, session, self.terms)
     }
 
     fn keep_session(&self, session: &SessionId, bundle: &Path) -> Result<(), FailureCode> {

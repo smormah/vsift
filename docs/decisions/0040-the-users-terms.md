@@ -1,0 +1,299 @@
+# ADR 0040: The user's terms: `--terms`, a speech prompt that is recorded and flagged
+
+- Status: **Accepted, 2026-12-16, by the planner**, with D1 to D4 as recommended and three additions
+  (sections 3 and 12; [Outcome](#outcome-the-planners-ruling-of-2026-12-16)). Story Q20 (lane 4) of the
+  matching release. Until the implementation pull request lands, what this record describes is a plan, not
+  a feature.
+- Date: 2026-12-16
+- Refines [ADR 0017](0017-local-asr-through-whisper-cpp.md) section 2 (the closed argument list gains one
+  argument, only when the person asks for it) and its decoding-profile notes of 2026-12-05;
+  [ADR 0018](0018-visual-candidate-index-and-transcript-search.md) and
+  [ADR 0035](0035-search-across-kept-sessions.md) (a search hit can carry a flag);
+  [ADR 0037](0037-vsift-video-the-action.md) section 4 (the files beside the video record the terms);
+  [ADR 0039](0039-a-thin-mcp-server.md) section 3 (`start_transcription` gains one optional argument).
+- Tracking: story Q20. Register entries L-302 to L-304 (section 11).
+
+## Context
+
+A recording full of names and technical words is where speech recognition fails most visibly: the
+maintainer's own comparison on `0.4.0` (15 Dec 2026) found a two-word product name heard as an
+unrelated phrase, and technical words misheard ("sequel" for SQL). Most transcription tools let the
+person give a vocabulary hint; VSift had none.
+
+Whisper can be given a *prompt*: text it treats as what came just before the audio. A prompt of the
+person's terms makes those spellings likelier. The same prompt can make the recogniser write a term
+nobody said, which for evidence is worse than missing it: a search for the term then lands on a moment
+where it was never spoken.
+
+**The measurement (16 Dec 2026, hosted Ubuntu, about 306 job-minutes; runs G 49644262397, E2
+49637993298, E1 49645150544, F 49662823413; throwaway branch `q20/terms-experiment`, never merged).**
+
+- **Recall.** With the true terms as the prompt (V1), `small` heard made-up product names built to
+  collide with common phrases in 74 of 87 cases across clean, 10 dB and 5 dB speech, where the control
+  heard none; `base` heard 53 of 87. On public real media, RM07's captioned stretch went from 3 to 4 of 5
+  rare-name occurrences. On the noisy set, recall went up at every level (`small`: 172 to 186 of 196).
+- **Invention.** With wrong terms as the prompt (V3, the decoys), `small` wrote **32 decoy terms into
+  noise with no speech in it** (8 segments, all made mostly of prompt words), and none on RM06's real
+  pauses. Without a prompt the same model already writes about 75 noise-made words into those clips; the
+  prompt turns them into the person's terms. On speech, V3 left at most one prompt word per item beyond
+  the script (an upper bound: the control's count of that word was not measured). `base` invented nothing
+  over noise.
+- **Pace.** The prompt costs no measurable time.
+- **Context carried across chunks** (another candidate) gave no gain that survived moving the chunk
+  seams, and made one item clearly worse; it is not built. **One language per run** is story Q23's.
+
+**The planner's ruling (16 Dec 2026)**: build the prompt opt-in, recorded in the revision and the
+output, with a typed refusal past the prompt's bound; flag, never remove, every segment that holds a
+prompted term or is made mostly of prompt words; and carry the flag into search hits themselves (CLI
+JSON, text and MCP), because the harm is a search landing on a moment where nobody said the term. The
+ship test's second condition is restated as **no unflagged invented word** on the corpus, the noisy set
+and silent or paused stretches, at `small` and `base`. Flagging near-matches of the person's terms with
+the text unchanged (a separate reading rule) comes later behind the same option.
+
+## Decision
+
+### 1. The option
+
+- **`--terms <LIST>`** on `vsift <video>` (and `vsift watch <video>`), `job start` and
+  `transcript retranscribe`; a `terms` field (an array of strings) in a `job run`/`job batch` request
+  (`schemas/v1/job-request.schema.json`); and an optional `terms` argument (an array of strings) on the
+  MCP tool `start_transcription`. Nothing else transcribes.
+- `LIST` is the terms separated by commas: `--terms "Lexeme Forms, Wikidata, SQL"`. The option is given
+  at most once.
+- **Opt-in only.** Without `--terms` every argument list, key, record and output is byte-identical to
+  today's (section 4 says how).
+
+### 2. The terms as a value, and the bound
+
+A domain value `PromptTerms` (in `vsift-domain`) is the only way terms reach the recogniser:
+
+- Each term is trimmed; empty pieces are dropped. A term is 1 to 64 bytes of UTF-8, holds at least one
+  letter or digit, and holds no control character and no comma.
+- Duplicates are dropped, compared after the T-04 normalisation (case and spacing), keeping the first;
+  the person's order is kept.
+- At most **32 terms**, and the prompt (the terms joined by a comma and a space) is at most **200 bytes**.
+- **Why 200 bytes is a proof, not a guess.** whisper.cpp v1.9.5 keeps the last
+  `n_text_ctx / 2 - 1` = 223 tokens of a prompt (`src/whisper.cpp`, `max_prompt_ctx`), cutting the
+  start silently. Its tokenizer (`tokenize`, the same file) splits the text into words and takes the
+  longest vocabulary entry at each position; every single byte is a vocabulary entry, so a prompt never
+  has more tokens than bytes. 200 bytes therefore always fits whole, with room to spare, without loading
+  the model to count.
+- A list past a bound, or an invalid term, is refused before anything runs: **`INVALID_ARGUMENT`**
+  (exit 2, not retryable), from a typed `PromptTermsError` whose remediation names the bound broken and
+  the counts (terms, bytes), **never the terms themselves**.
+
+### 3. Decoding
+
+- The prompt reaches `whisper-cli` as **`--prompt <text>`**, one argument of the closed list, on the
+  first decoding of every chunk and on the second decoding of a chunk the loop rule retries
+  (decoding profile `r0-v2`), exactly as measured. `--carry-initial-prompt` is not used (not measured).
+- The flag was checked in the source of v1.9.5 (`examples/cli/cli.cpp` parses `--prompt` into
+  `wparams.initial_prompt`); the module's flag notes record it beside `-et`.
+- **A term that starts with `-`** (for example "-dev") is safe: `cli.cpp` reads the value of `--prompt`
+  with `ARGV_NEXT`, which takes the next argument whatever it starts with and skips it, so the value is
+  never read as a flag (planner's addition 2; a test pins the argument list for it).
+- whisper.cpp drops all prompt history in a pass at temperature 0.5 or above, and in a later pass that starts
+  in a chunk's last 5 s (`src/whisper.cpp`). Recall is therefore uneven inside a chunk; this is a known
+  limit (section 11), not something VSift works around.
+- **The prompt shares its window with the text already decoded** (planner's addition 1, checked in
+  `src/whisper.cpp` v1.9.5). The prompt goes into the rolling context; after each pass the context becomes
+  the previous context followed by that pass's text, and the next pass takes its last 223 tokens. The
+  first pass of every chunk sees the whole prompt. A later pass inside the same 30 s chunk (when the first
+  stops early) sees the prompt's start pushed out as soon as the prompt and the text decoded so far
+  exceed 223 tokens, and none of it once the text alone does. This is the same rolling-context behaviour
+  the measurement used; it is part of register entry L-303.
+- The prompt is set when the engine builds the whisper.cpp recogniser. The `SpeechRecognizer` port does
+  not change. A host-supplied recogniser (the embeddable engine) has no prompt path: `--terms` with one is
+  refused with a typed error (`INVALID_ARGUMENT`, remediation: the host's recogniser takes no terms).
+
+### 4. Identity: a prompted run never reuses an unprompted one
+
+The decoding profile stays `r0-v2`: it names the fixed argument list. The terms are recorded beside it,
+and every key that decides reuse includes them **only when present**, so an unprompted run's keys,
+job ids and records stay byte-identical to today's:
+
+- the recognition key (`vsift.recognition.v1`), the seed key and the operation key (so the job id),
+  through a `terms_digest` appended when terms are given: the SHA-256 of the prompt exactly as
+  whisper.cpp receives it, that is the terms trimmed, a term whose normalised words repeat an earlier
+  one's dropped, case and the person's order kept, joined by `, `;
+- the request digests of `transcript retranscribe` and of `job start` (the same `--operation-id` with
+  other terms is `IDEMPOTENCY_CONFLICT`);
+- the revision id (`vsift.transcript-revision.local-asr.v1`);
+- the stored job request, so a resume rebuilds the same prompt.
+
+The local-ASR verification fingerprint does **not** include the terms: the fixture preflight checks the
+engine and model, not a person's words, and would otherwise run again for every new list.
+
+### 5. The record and the output
+
+- **The run records its terms.** `AsrRun` gains an optional `PromptTerms`; the stored revision record
+  gains an optional `prompt_terms` (absent when none). A carried segment keeps its own run's terms
+  (`segment_provenance`), so a splice of a prompted and an unprompted run flags each part by its own run.
+- **Public JSON** (additive): `local_asr` run data gains `prompt_terms` (the normalised list; absent
+  when none), so every result that presents the revision shows it (`transcript get`, `search`,
+  `session` status). The text views and `vsift <video>`'s transcript file name only the number of terms
+  ("Terms prompt: 3 of your terms ..."), as the text views already do for a query, the person's own
+  text; the list is in `--json`. *(Implementation note, 2026-12-16: the draft had the text views list
+  the terms and `vsift <video>`'s JSON file show them; that file names the revision id only, and the
+  text views print the count, so the terms appear in one place.)*
+- **Where the terms are never echoed:** job status, progress and stream events, errors, warnings and
+  logs. They say "a terms prompt of N terms" at most. The terms are the person's data, kept in the
+  session like the transcript.
+
+### 6. The flags (computed when read, never stored)
+
+Like the repetition flag (ADR 0017, note of 2026-12-05), the flags are a reading rule over a segment and
+its run's terms: they change no text, remove nothing, and are never stored.
+
+- **`holds_prompted_term`**: the segment's words contain one of its run's terms, by the T-04 matching
+  rule (normalised words; a term matches a run of words with spaces removed, so "watch list" matches
+  "watchlist").
+- **`prompt_echo`**: the segment has at least 2 words, and at least 80% of them are words of its run's
+  terms. In the measurement this rule marked every one of the 32 invented decoy terms.
+- A segment carries `prompt_flags`, an array of the two names that apply, absent when none apply (and
+  always absent in an unprompted run). The text views mark the segment ("from the terms prompt?").
+- A response holding a flagged segment carries a warning `PROMPTED_TERMS_IN_RESULT`, fixed text, never
+  the terms. Unlike the repetition flag it does **not** turn the response `partial`: the transcript is
+  complete, and the flag tells the reader how to weigh a segment.
+
+### 7. Search hits carry the flag
+
+The planner's condition: **a hit inside a flagged segment says so in the hit itself.**
+
+- `search` JSON: each hit's item gains `prompt_flags` (as in section 6), beside the existing per-item
+  `repetition_suspected`. The brief view keeps it.
+- `search` text: the hit's line ends with "(may come from the terms prompt)".
+- MCP `search` returns the CLI's envelope byte for byte (ADR 0039 section 4), so it carries the flag
+  with no MCP code change.
+- **Search across kept bundles** (ADR 0035): its hits carry the same `prompt_flags`, read from the kept
+  record's run. (The repetition flag is not carried there; the terms flag is, because the harm is
+  exactly a search landing on an unsaid term.) *Decision for the planner, D2.*
+- `vsift <video>`'s files beside the video: the transcript text marks flagged segments as it marks
+  suspected repetition, and its header names the terms prompt.
+
+### 8. MCP and the trial freezes
+
+- `start_transcription` gains an optional `terms` argument (an array of strings), an additive change
+  under ADR 0039 section 9. `schemas/mcp-v1/tools.json` changes, so the MCP catalogue's digest changes:
+  the pull request renews the MCP freeze for the next candidate, as Q18's does, and merges only after the
+  current candidate's counted trials.
+- **The skill is not changed** until the next candidate's skill batch (ruling 3). `skill_contract`'s
+  checks still pass: the skill names no `--terms`.
+
+### 9. Security and privacy
+
+- The terms are untrusted input. They reach whisper.cpp only as one argument of an explicit argument
+  list, never through a shell; the bound and the character rules apply before.
+- A process's arguments are visible to other processes of the same machine for as long as `whisper-cli`
+  runs. whisper.cpp v1.9.5 has no prompt-file option. So the terms are visible there; the guide says not
+  to put secrets in them (section 11).
+- The terms are never logged, never put in an error or a warning, and never sent anywhere.
+
+### 10. What is not in this record
+
+- Flagging near-matches of the person's terms with the text unchanged (the second reading rule): a
+  later story behind the same `--terms`, after part-word search (Q18) lands.
+- Words made from noise without any prompt: story Q25. Until it lands, the prompt can turn those words
+  into the person's terms; they are flagged by section 6 (section 11).
+  *(Note, 2026-12-22, at the rebase: Q25 landed as #741. It lists the words lost beside a dropped loop
+  and tried whisper.cpp's no-speech guard without taking it, so words made from noise remain
+  ([L-305](../planning/known-limits.md#l-305)), and this point stands as written.)*
+- Terms taken from on-screen text: not done (it would let screen text steer what the transcript says).
+- A prompt for other recognisers or other engines.
+
+### 11. Register entries (L-302 to L-304, numbers from the coordinator)
+
+1. **L-302: prompt-induced words.** A terms prompt can make the recogniser write a term nobody said, most of
+   all over noise with no speech (measured: 32 decoy terms on noise-only clips with `small`, none on real
+   pauses). Every such segment found so far is flagged (`prompt_echo` or `holds_prompted_term`), but a
+   flag is not proof either way. Q25 addresses the noise substrate. A term never spoken can also turn a
+   nearby ordinary word into one of its words, unflagged (section 12's note).
+2. **L-303: the prompt is dropped in a fallback pass at temperature 0.5 or above and in a later pass starting in a
+   chunk's last 5 s, and in a later pass it can be pushed out of the 223-token window by the text already
+   decoded.** Recall of the terms is uneven inside a chunk.
+3. **L-304: the terms are visible in the process list** while `whisper-cli` runs.
+
+### 12. Tests (the implementation pull request)
+
+- Domain: `PromptTerms` parsing, normalisation, duplicates and every bound (32 terms, 64 and 200
+  bytes, control characters, commas, a term with no letter or digit); the two flag rules, including a
+  spliced revision with prompted and unprompted runs.
+- Application: every key and digest unchanged without terms (pinned against today's values), and
+  different with terms; a resume rebuilds the prompt; `IDEMPOTENCY_CONFLICT` for the same operation id
+  with other terms.
+- Infrastructure: the argument list unchanged without terms (pinned); with terms, `--prompt` once, as
+  one argument, on both decodings; the stored record round-trips `prompt_terms` and stays byte-identical
+  without it.
+- Contract tests and strict schemas for every new field and the warning; `INVALID_ARGUMENT` examples
+  for the refusals (never echoing a term); the MCP catalogue test; help and guide reference.
+- **Evidence before merge, hosted (to dispatch through the coordinator, about 90 job-minutes, Ubuntu
+  only):** the product build with decoy `--terms` and with true terms on the corpus, the noisy set and
+  their noise-only clips at `small` and `base`, scoring "invented words outside a flagged segment"
+  against the control. The restated ship test passes only with **zero**.
+- **The gain must survive, not only the guard** (planner's addition 3): the same run with the true terms
+  gives S1's recall at `small`, to be close to the experiment's V1 (74 of 87). If it falls well short,
+  the planner sees it before the merge.
+
+*(Implementation note, 2026-12-16: **the ship test failed as written and was restated.** The evidence
+run (P14 run 49714201683, throwaway branch `q20/terms-evidence` at `d2534c35`, 81 job-minutes, Ubuntu)
+found **8 words** invented outside a flagged segment: 4 with `small` (ES03 of the noisy set at all four
+levels) and 4 with `base` (N05 of S1 at 10 dB, F05 of the corpus, EN01 of the noisy set clean and at
+20 dB), each with the decoys only. Each row has one more substitution than its unprompted control and
+no insertion, so these are prompt-induced. That the new word is the prompt's own word is checked where
+the control had no error (N05 at 10 dB, ES03 at 5 dB) and inferred elsewhere: the run kept counts,
+never words. None is a whole term, which would have flagged its segment (`holds_prompted_term`); every
+decoy had two words, the second an ordinary one. The planner restated the test as **no whole term
+outside a flagged segment**, and it passes: 0 in 578 prompted rows, and all 32 decoy terms the prompt
+invented over noise-only clips with `small` lie in flagged segments. The gain survives: S1 at `small`
+finds 74 of 87 terms, as in the experiment (`base` 53); the noisy set at `small` 186 of 196 against
+172 unprompted. The residue is [L-302](../planning/known-limits.md#l-302)'s, and `--terms`' help and
+the guide say to give only terms expected to be spoken. Flagging any segment that holds any word of a
+term was rejected: it would mark every segment with "pay" or "mail" in it.)*
+
+## Decisions for the planner
+
+- **D1.** The bound: 32 terms, 64 bytes a term, 200 bytes in all (recommended), or tighter.
+- **D2.** Search across kept bundles carries `prompt_flags` (recommended), or a register entry instead.
+- **D3.** Order of work. This change touches files that lanes Q18 (search: `vsift-domain/src/search*`,
+  `crates/vsift/src/search.rs`, the search schemas, `schemas/mcp-v1/tools.json`) and Q19 (the
+  transcript record and domain transcript, `vsift-contract/src/transcript.rs`, the revision schemas) are
+  changing. Recommended: build now on `main`, keep the search and record edits small and additive, and
+  rebase onto Q18 and Q19 when they merge, merging after both. The alternative is to wait for both to
+  merge before writing those parts.
+- **D4.** Warning name `PROMPTED_TERMS_IN_RESULT`, and the response stays complete (not `partial`)
+  (recommended).
+
+## Outcome: the planner's ruling of 2026-12-16
+
+Accepted, with:
+
+- **D1:** 32 terms, 64 bytes a term, 200 bytes in all.
+- **D2:** search across kept bundles carries `prompt_flags`, in this pull request.
+- **D3:** built on `main` with small additive edits, rebased onto Q18 and Q19, merged after both; the
+  pull request renews the MCP freeze.
+- **D4:** the warning `PROMPTED_TERMS_IN_RESULT`; the response stays complete.
+- Flagging near-matches: later, behind the same option.
+- Three additions: the prompt and the text already decoded share the window (section 3, L-303); a term
+  starting with `-` (section 3, pinned by a test); and the evidence run shows the recall gain survives
+  (section 12).
+
+## Consequences
+
+- A person who knows the names in a recording can get them spelt right, and every place the prompt
+  could have put a word is marked where they read and where they search.
+- An unprompted run is untouched: no key, record or output changes.
+- The MCP catalogue changes once, additively; the skill does not change yet.
+- The person can still be misled by a flagged segment that reads as speech; the flag and the register
+  entry say how to weigh it.
+
+## Alternatives
+
+- **No prompt; flag near-matches only.** No invention risk, but the text stays wrong and a search still
+  needs the near-match. Kept as the later second rule behind the same option.
+- **Remove segments made of prompt words** (what some tools do over the first 90 s). Rejected: VSift
+  flags and never removes (ADR 0017's 2026-12-05 note).
+- **A new decoding profile for a prompted run.** Rejected: the profile names a fixed argument list; the
+  terms are the person's input and are recorded on their own.
+- **Carrying the previous chunk's text as the prompt.** Measured and rejected (Context).
+- **`--carry-initial-prompt`.** Not measured; it would keep the terms in every pass of a chunk, which
+  could raise both recall and echo.

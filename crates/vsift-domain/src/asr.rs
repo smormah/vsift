@@ -29,7 +29,7 @@ use std::{
 
 use crate::{
     Confidence, ConfidenceOrigin, CueText, LanguageTag, MAX_UNPLACED_STRETCHES, MediaTime,
-    ProviderEndTrim, SegmentRejectionKind, SourceSegment, SourceSegmentId, TimeRange,
+    PromptTerms, ProviderEndTrim, SegmentRejectionKind, SourceSegment, SourceSegmentId, TimeRange,
     TranscriptRevisionError, TranscriptWarningKind, TranscriptWarnings,
     spans::{Span, SpanSet, join_nearest, merged, overlaps_any, span, subtract, to_ranges},
 };
@@ -965,6 +965,7 @@ pub struct AsrRun {
     threads: NonZeroU16,
     audio_stream: u32,
     chunks: Vec<AsrChunkRecord>,
+    prompt_terms: Option<PromptTerms>,
 }
 
 impl AsrRun {
@@ -1000,7 +1001,23 @@ impl AsrRun {
             threads: parts.threads,
             audio_stream: parts.audio_stream,
             chunks: parts.chunks,
+            prompt_terms: None,
         })
+    }
+
+    /// The run with the person's terms it was prompted with (ADR 0040), or
+    /// with none. A run without terms is exactly the run it was before terms
+    /// existed.
+    #[must_use]
+    pub fn with_prompt_terms(mut self, terms: Option<PromptTerms>) -> Self {
+        self.prompt_terms = terms;
+        self
+    }
+
+    /// The person's terms the run was prompted with, if any (ADR 0040).
+    #[must_use]
+    pub const fn prompt_terms(&self) -> Option<&PromptTerms> {
+        self.prompt_terms.as_ref()
     }
 
     /// Provider build that ran.

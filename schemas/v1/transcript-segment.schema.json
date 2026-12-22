@@ -182,6 +182,14 @@
     "repetition_suspected": {
       "description": "Since 0.4.0 (#678, added to v1 on 2026-12-05): true on a locally recognised segment that is one of three or more consecutive segments with the same words, or that loops on its own words. On noisy audio a recogniser that loops writes words that were never said, so listen to the segment (vsift audio) before quoting it. It is not a gap and the words are not changed. Decided when the transcript is read, never stored; absent on every other segment, and never present on a supplied cue.",
       "const": true
+    },
+    "prompt_flags": {
+      "description": "Since the release after 0.4.1 (ADR 0040): on a locally recognised segment of a run prompted with the person's terms (the run's local_asr.prompt_terms), the reading rules that apply, in this order: holds_prompted_term when the segment's words hold one of the terms (words compared as search compares them, and a term matches consecutive words joined without spaces, so \"watch list\" holds \"watchlist\"), and prompt_echo when it has at least 2 words and at least 80 percent of them are words of the terms. The prompt helps the recogniser spell the terms and can also make it write a term nobody said, most of all over noise or silence, so listen to the segment (vsift audio) before quoting it. The text is not changed and nothing is hidden. Decided when the transcript is read, never stored; absent when no rule applies, so always absent on a segment of an unprompted run and on a supplied cue.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": { "enum": ["holds_prompted_term", "prompt_echo"] }
     }
   },
   "allOf": [

@@ -300,10 +300,11 @@ pub use screen_text::{
     screen_text_search_response,
 };
 pub use search::{
-    MAX_COVERAGE_RANGES, REPETITION_SUSPECTED_REASON, REPETITION_SUSPECTED_WARNING,
-    SearchBriefData, SearchData, SearchEvidenceStream, SearchPresentation, SearchStreamData,
-    UNPLACED_WORDS_SEARCH_WARNING, UNTRANSCRIBED_SEARCH_WARNING, search_query_rejection_summary,
-    search_response, search_response_with_speakers, search_response_with_view,
+    MAX_COVERAGE_RANGES, PROMPTED_TERMS_IN_RESULT_WARNING, REPETITION_SUSPECTED_REASON,
+    REPETITION_SUSPECTED_WARNING, SearchBriefData, SearchData, SearchEvidenceStream,
+    SearchPresentation, SearchStreamData, UNPLACED_WORDS_SEARCH_WARNING,
+    UNTRANSCRIBED_SEARCH_WARNING, search_query_rejection_summary, search_response,
+    search_response_with_speakers, search_response_with_view,
 };
 pub use session::{
     BundleData, BundleSourceInclusion, CleanData, CleanItem, CleanItemOutcome, ListedSession,

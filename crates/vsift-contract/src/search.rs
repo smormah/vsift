@@ -87,6 +87,39 @@ pub(crate) fn with_repetition_suspected(
     }
 }
 
+/// Fixed warning `PROMPTED_TERMS_IN_RESULT` of a read or search that holds a
+/// segment flagged under ADR 0040: a segment of a run prompted with the
+/// person's terms that holds one of them, or reads like the list itself.
+///
+/// Why these words. It says where the marks are, what the prompt can do (write
+/// a term nobody said, most of all over noise, as measured), that nothing was
+/// hidden, and the one thing to do before quoting. It never names a term: the
+/// terms are the person's data, shown only in `local_asr.prompt_terms`. Unlike
+/// the repetition warning it does not make the response `partial`: the
+/// transcript is complete, and the mark says how to weigh a segment.
+pub const PROMPTED_TERMS_IN_RESULT_WARNING: &str = "Part of this result was transcribed with your terms as a prompt, and some segments hold one of the terms or read like the list itself (prompt_flags on each such segment). The prompt helps spell the terms, but it can also make the recogniser write a term nobody said, most of all over noise or silence. Listen to a marked segment (vsift audio with --from and --to) before quoting it.";
+
+/// Adds [`PROMPTED_TERMS_IN_RESULT_WARNING`] when `flagged`, that is when the
+/// response holds a segment with `prompt_flags`; returns every other response
+/// unchanged, so an answer without one is byte for byte what it was.
+pub(crate) fn with_prompted_terms_warning(
+    response: OperationResponse<serde_json::Value>,
+    flagged: bool,
+) -> OperationResponse<serde_json::Value> {
+    if flagged {
+        response.with_warnings(&[PROMPTED_TERMS_IN_RESULT_WARNING])
+    } else {
+        response
+    }
+}
+
+/// Whether a hit of `page` lies in a segment flagged under ADR 0040.
+fn hits_hold_prompt_flags(page: &SearchPresentation<'_>) -> bool {
+    page.hits
+        .iter()
+        .any(|(segment, _)| page.coverage.prompt_flags(segment).any())
+}
+
 /// Fixed warning of a search whose range is not fully transcribed.
 pub const UNTRANSCRIBED_SEARCH_WARNING: &str = "Part of the searched range has no transcript, so words said there cannot be found; coverage lists the gaps. Run transcript retranscribe to transcribe them.";
 
@@ -333,6 +366,7 @@ impl SearchData {
                     TranscriptSegmentData::labelled(page.revision, segment, speakers)
                         .with_clock_time(page.time_anchors)
                         .with_repetition(page.coverage, segment)
+                        .with_prompt_flags(page.coverage.prompt_flags(segment))
                 })
                 .collect(),
             hits: hit_data(page),
@@ -563,9 +597,12 @@ pub fn search_response_with_speakers(
         ResultView::Full => OperationResponse::complete(command, &full)?,
         ResultView::Brief => OperationResponse::complete(command, &SearchBriefData::from(&full))?,
     };
-    Ok(with_unlabelled_warning(
-        finish(response, page.revision, page.coverage, lifecycle),
-        speakers,
+    Ok(with_prompted_terms_warning(
+        with_unlabelled_warning(
+            finish(response, page.revision, page.coverage, lifecycle),
+            speakers,
+        ),
+        hits_hold_prompt_flags(page),
     ))
 }
 
@@ -640,14 +677,17 @@ impl SearchEvidenceStream {
             since: page.growth.since.map(SinceData::new),
             speakers: speakers.map(SpeakersData::new),
         };
-        let result = with_unlabelled_warning(
-            finish(
-                OperationResponse::complete(command.identifier(), &data)?,
-                page.revision,
-                page.coverage,
-                lifecycle,
+        let result = with_prompted_terms_warning(
+            with_unlabelled_warning(
+                finish(
+                    OperationResponse::complete(command.identifier(), &data)?,
+                    page.revision,
+                    page.coverage,
+                    lifecycle,
+                ),
+                speakers,
             ),
-            speakers,
+            hits_hold_prompt_flags(page),
         );
         let terminal_sequence = u64::try_from(records.len()).unwrap_or(u64::MAX);
         Ok(Self {

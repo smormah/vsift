@@ -172,6 +172,31 @@ fn many_unplaced_stretches_are_cut_where_a_search_cuts_its_ranges() -> TestResul
     Ok(())
 }
 
+/// ADR 0040: a read and a search of a run prompted with the person's terms
+/// print the number of terms (the list is in `--json` only) and mark each
+/// flagged segment.
+#[test]
+fn prompted_examples_render_the_count_and_the_marks() -> TestResult {
+    for (command, file, snapshot) in [
+        (
+            CommandName::Search,
+            "search.prompted.json",
+            "search-prompted",
+        ),
+        (
+            CommandName::TranscriptGet,
+            "transcript-get.prompted.json",
+            "transcript-get-prompted",
+        ),
+    ] {
+        let text = render(command, &example(file)?)?;
+        assert!(text.contains("May come from the terms prompt"), "{text}");
+        assert!(text.contains("Terms prompt: 3 of your terms"), "{text}");
+        check_snapshot(snapshot, &text)?;
+    }
+    Ok(())
+}
+
 /// Every frozen example of a PR 2a command renders; its snapshot is the
 /// text a person reads.
 #[test]

@@ -245,6 +245,13 @@ pub(super) fn bundle_search(envelope: &Envelope<BundleSearch>) -> Result<Rendere
             .push_fixed("  session: ")
             .push_value(&hit.session_id)
             .end_line();
+        if hit
+            .segment
+            .as_ref()
+            .is_some_and(|segment| !segment.prompt_flags.is_empty())
+        {
+            text.push_fixed(TERMS_PROMPT_MARK).end_line();
+        }
         if let Some(quoted) = hit.segment.as_ref().or(hit.line.as_ref()) {
             text.push_untrusted(&quoted.display_text, Placement::Quoted);
         }
@@ -439,6 +446,22 @@ fn push_coverage_ranges(
     }
 }
 
+/// The line of a run prompted with the person's terms (ADR 0040): how many
+/// there were, nothing for none. The terms are the person's own text, so only
+/// their number is shown.
+fn push_prompt_terms(text: &mut TerminalText, terms: usize) {
+    if terms == 0 {
+        return;
+    }
+    text.push_fixed("  Terms prompt: ")
+        .push_unsigned(count(terms))
+        .push_fixed(
+            " of your terms were given to the recogniser as a hint (local_asr.prompt_terms \
+             in --json); a segment that may come from it is marked.",
+        )
+        .end_line();
+}
+
 /// Writes a revision's identity, alignment and typed warnings.
 fn push_revision(text: &mut TerminalText, revision: &TranscriptRevision) {
     text.push_fixed("Revision ")
@@ -500,6 +523,7 @@ fn push_revision(text: &mut TerminalText, revision: &TranscriptRevision) {
                 .push_fixed(" with an unusable answer");
         }
         text.push_fixed(")").end_line();
+        push_prompt_terms(text, run.prompt_terms.len());
         push_ranges_cut_at(
             text,
             "Words were heard in these stretches, but they are missing from the transcript: their times could not be placed, or they were dropped with one phrase written again and again when the audio was tried again. Each stretch is the longest they could cover (they probably took less), and a search counts it as not transcribed. A transcript file for the video, if you have one, can fill them in (ingest the video again with --transcript):",
@@ -609,7 +633,15 @@ fn push_segment_details(text: &mut TerminalText, segment: &TranscriptSegment) {
         )
         .end_line();
     }
+    if !segment.prompt_flags.is_empty() {
+        text.push_fixed(TERMS_PROMPT_MARK).end_line();
+    }
 }
+
+/// The line under a segment, or a kept recording's hit, that carries a flag
+/// of ADR 0040. One text for both, because one rule decides both.
+const TERMS_PROMPT_MARK: &str = "  May come from the terms prompt: it holds one of your terms or reads like \
+     the list of them; listen before quoting.";
 
 /// `transcript speakers` and `transcript name-speaker`: the record's labels.
 pub(super) fn speakers(envelope: &Envelope<SpeakersResult>) -> Result<RenderedText, TooLarge> {

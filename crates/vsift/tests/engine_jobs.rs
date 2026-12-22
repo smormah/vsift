@@ -133,6 +133,7 @@ fn identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         model: AsrModel::new(AsrModelProfile::Base, digest),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
+        prompt_terms: None,
     })
 }
 
@@ -321,6 +322,7 @@ fn retranscription(range: Option<TimeRange>) -> JobRequest {
     JobRequest::Retranscribe {
         range,
         share: vsift_domain::RecognitionShare::Whole,
+        terms: None,
     }
 }
 
@@ -342,6 +344,7 @@ fn request(
         publication: vsift::RetranscribePublication::AtTheSeal,
         share: vsift::RecognitionShare::Whole,
         seed: None,
+        terms: None,
     }
 }
 
@@ -480,7 +483,7 @@ async fn committed_watched<T: RetryTimer>(
     let spec = JobSpec {
         session_id: session.clone(),
         job_id: job_id(session, &operation_key)?,
-        request_digest: retranscribe_request_digest(session, range)?,
+        request_digest: retranscribe_request_digest(session, range, None)?,
         operation_key,
         recognition_key: key,
         request: retranscription(range),
@@ -785,7 +788,7 @@ async fn a_frame_during_a_transcription_of_its_session_is_busy_and_names_the_job
     let spec = JobSpec {
         session_id: session.clone(),
         job_id: job_id(&session, &operation_key)?,
-        request_digest: retranscribe_request_digest(&session, None)?,
+        request_digest: retranscribe_request_digest(&session, None, None)?,
         operation_key,
         recognition_key: key,
         request: retranscription(None),
@@ -908,7 +911,7 @@ async fn reads_with_a_job_at(at: JobAtRead) -> Built<(EngineError, EngineError, 
     let spec = JobSpec {
         session_id: session.clone(),
         job_id: job_id(&session, &operation_key)?,
-        request_digest: retranscribe_request_digest(&session, None)?,
+        request_digest: retranscribe_request_digest(&session, None, None)?,
         operation_key,
         recognition_key: key,
         request: retranscription(None),
@@ -1540,6 +1543,7 @@ async fn a_prepare_job_lists_the_streams_it_will_run_before_any_begins() -> Test
         session: session.clone(),
         mode: Some(JobMode::Watched),
         first: None,
+        terms: None,
     })?;
     let job = plan.job_id().clone();
     assert_eq!(
@@ -1589,6 +1593,7 @@ async fn a_prepare_job_lists_the_streams_it_will_run_before_any_begins() -> Test
             from_micros: 0,
             to_micros: 30 * SECOND,
         }),
+        terms: None,
     })?;
     assert_eq!(
         listed_streams(&engine, plan.job_id())?,

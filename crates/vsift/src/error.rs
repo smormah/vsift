@@ -84,6 +84,9 @@ pub enum EngineError {
     },
     /// A requested source range is empty or reversed.
     InvalidTimeRange,
+    /// The person's terms (ADR 0040) were given, and the recognizer is a
+    /// host's, which takes no prompt: only whisper.cpp is prompted.
+    TermsNeedWhisper,
     /// A requested page size is outside 1 to 100.
     InvalidPageLimit,
     /// A transcript page request, usually its cursor, was rejected.
@@ -539,6 +542,7 @@ impl EngineError {
             | Self::TranscriptUnavailable
             | Self::TranscriptPending { .. }
             | Self::InvalidTimeRange
+            | Self::TermsNeedWhisper
             | Self::InvalidPageLimit
             | Self::BundleSearch(_)
             | Self::TranscriptQuery(_)
@@ -892,6 +896,9 @@ impl fmt::Display for EngineError {
             Self::InvalidTimeRange => {
                 formatter.write_str("time range must have a positive duration")
             }
+            Self::TermsNeedWhisper => formatter.write_str(
+                "terms prompt only whisper.cpp; the host's speech recognizer takes no terms",
+            ),
             Self::InvalidPageLimit => formatter.write_str("page limit must be 1 to 100"),
             Self::TranscriptQuery(error) => error.fmt(formatter),
             Self::UnrestrictedCleanRejected => {
@@ -1171,6 +1178,7 @@ impl Error for EngineError {
             | Self::TranscriptUnavailable
             | Self::TranscriptPending { .. }
             | Self::InvalidTimeRange
+            | Self::TermsNeedWhisper
             | Self::InvalidPageLimit
             | Self::UnrestrictedCleanRejected
             | Self::SessionIndexInconsistent

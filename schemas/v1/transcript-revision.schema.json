@@ -210,6 +210,13 @@
               "count": { "type": "integer", "minimum": 1 }
             }
           }
+        },
+        "prompt_terms": {
+          "description": "Since the release after 0.4.1 (ADR 0040): the person's terms this run's recogniser was prompted with (--terms), in the order given, trimmed, and with terms that are the same words joined without spaces counted once. Absent for a run without terms, so such a run is presented exactly as before. A segment of the run that holds a term, or reads like the list, carries prompt_flags. The prompt is a hint: it is dropped in a fallback pass and can be pushed out late in a chunk (L-303).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
         }
       }
     },

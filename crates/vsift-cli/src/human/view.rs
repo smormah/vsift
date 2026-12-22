@@ -151,6 +151,11 @@ pub(crate) struct LocalAsrRun {
     /// only one chunk heard, and from every result written before story Q19.
     #[serde(default)]
     pub(crate) wordless_ranges: Vec<Range>,
+    /// The person's terms the run was prompted with (ADR 0040); absent from
+    /// an unprompted run and from every result written by 0.4.1 or an earlier
+    /// release. Only their number is printed: they are the person's own text.
+    #[serde(default)]
+    pub(crate) prompt_terms: Vec<serde::de::IgnoredAny>,
 }
 
 /// One transcript segment, without its raw text.
@@ -175,6 +180,10 @@ pub(crate) struct TranscriptSegment {
     /// Whether the reading rule for recogniser loops flags it (#678).
     #[serde(default)]
     pub(crate) repetition_suspected: bool,
+    /// The flags of ADR 0040 that apply to it; empty for a segment of an
+    /// unprompted run.
+    #[serde(default)]
+    pub(crate) prompt_flags: Vec<String>,
 }
 
 /// A segment's speaker label: how it reads. A verified name in it is the user's
@@ -387,6 +396,9 @@ pub(crate) struct BundleSearchHit {
 #[derive(Debug, Deserialize)]
 pub(crate) struct BundleHitText {
     pub(crate) display_text: DisplayText,
+    /// A transcript hit's flags of ADR 0040; never present on a line.
+    #[serde(default)]
+    pub(crate) prompt_flags: Vec<String>,
 }
 
 /// The counts of a `bundle search`.

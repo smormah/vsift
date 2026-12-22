@@ -471,6 +471,12 @@ reason `repetition_suspected` (`truncated` false, no gaps), `transcript_coverage
 the fixed warning, and `repetition_suspected: true` on each copy and on no other item.
 `repetition_contract` makes them and also holds the brief views, the stream, a read clear of the
 copies (unchanged), a gap and a loop together, and the cut at 100.
+`transcript-get.prompted.json` and `search.prompted.json` (the release after 0.4.1, ADR 0040) read a 60 s stand-in
+local recognition prompted with the terms `Lexeme Forms, SQL, watch list`: `local_asr.prompt_terms`
+on the revision, `prompt_flags` on the segment that holds a term (`holds_prompted_term`) and on the
+one that reads like the list (`holds_prompted_term`, `prompt_echo`), the fixed warning, and the
+status `complete`. `prompt_terms_contract` makes them and also holds the brief views, the stream, a
+read with no flagged segment (no warning) and the same words recognised without terms (unchanged).
 `candidates.omit-periodic.json` and `candidates.omit-periodic.brief.json` (0.2.2, #367) are the
 F02 page of `candidates.json` asked for with `--omit periodic`: the same candidates without the
 one whose only reason is `periodic_coverage`, and `data.omitted` saying so (`count` 1); every other

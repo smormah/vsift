@@ -19,7 +19,7 @@ use vsift_domain::{
     AttemptFailure, CheckpointOutcome, ChunkCheckpoint, ChunkTime, CueText, FailureCode, JobId,
     JobKind, JobMode, JobState, LanguageTag, MAX_JOB_ATTEMPTS, MAX_PLANNED_CHUNKS,
     MAX_PROVIDER_SEGMENTS, MAX_PROVIDER_TOKENS, MediaProgress, MediaTime, OperationId,
-    OperationKey, PrepareStream, ProgressStage, ProgressUpdate, ProviderChunkOutput,
+    OperationKey, PrepareStream, ProgressStage, ProgressUpdate, PromptTerms, ProviderChunkOutput,
     ProviderOutputError, ProviderSegment, ProviderToken, ProviderTokenKind, RecognitionKey,
     RecognitionShare, SessionId, Sha256Hex, StorageGeneration, TimeRange, TranscriptRevisionId,
 };
@@ -72,6 +72,11 @@ struct StoredJobRequest {
     /// without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     first: Option<StoredRange>,
+    /// The person's terms the job's recognition is prompted with (ADR 0040),
+    /// in the order given; absent without terms, so every other record is
+    /// written as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    terms: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -147,6 +152,7 @@ pub(super) fn encode_job(record: &JobRecord) -> Result<Vec<u8>, SessionStorageEr
                 .filter(|share| *share != RecognitionShare::Whole)
                 .map(|share| share.identifier().to_owned()),
             first: record.request.first().map(StoredRange::of),
+            terms: record.request.terms().map(|terms| terms.terms().to_vec()),
         },
         planned_chunks: record.planned_chunks,
         operation_ids: record
@@ -198,11 +204,22 @@ pub(super) fn decode_job(
     validate_job(stored, job_id, session_id).ok_or(SessionStorageError::IntegrityFailure)
 }
 
+/// The stored terms of a job, held to the rules they were accepted under: a
+/// list that would be refused, trimmed or merged today is damage.
+fn stored_prompt_terms(stored: &[String]) -> Option<PromptTerms> {
+    let terms = PromptTerms::from_terms(stored).ok()?;
+    (terms.terms() == stored).then_some(terms)
+}
+
 fn validate_job(stored: StoredJob, job_id: &JobId, session_id: &SessionId) -> Option<JobRecord> {
     if stored.job_id != job_id.as_str() || stored.session_id != session_id.as_str() {
         return None;
     }
     let kind = JobKind::parse(&stored.kind)?;
+    let terms = match &stored.request.terms {
+        Some(stored_terms) => Some(stored_prompt_terms(stored_terms)?),
+        None => None,
+    };
     let request = match (kind, stored.request.mode) {
         (JobKind::Retranscribe, None) if stored.request.first.is_none() => {
             JobRequest::Retranscribe {
@@ -216,6 +233,7 @@ fn validate_job(stored: StoredJob, job_id: &JobId, session_id: &SessionId) -> Op
                     Some(identifier) => RecognitionShare::parse(identifier)
                         .filter(|share| *share != RecognitionShare::Whole)?,
                 },
+                terms,
             }
         }
         // A `prepare` job prepares the whole session and plans no chunks.
@@ -234,6 +252,7 @@ fn validate_job(stored: StoredJob, job_id: &JobId, session_id: &SessionId) -> Op
                     })?),
                     None => None,
                 },
+                terms,
             }
         }
         _ => return None,

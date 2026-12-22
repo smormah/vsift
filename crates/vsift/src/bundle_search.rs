@@ -7,7 +7,7 @@ use vsift_application::{
     search_bundles,
 };
 use vsift_contract::TranscriptSegmentData;
-use vsift_domain::{PageLimit, SearchQuery};
+use vsift_domain::{PageLimit, SearchQuery, prompt_flags_of};
 use vsift_infrastructure::FilesystemSessionStore;
 
 use crate::{
@@ -100,7 +100,12 @@ impl Engine {
                 now_micros: now.saturating_mul(MICROS_PER_SECOND),
             },
             |path| FilesystemSessionStore::open_bundle_for_search(path),
-            TranscriptSegmentData::new,
+            // A hit in a segment of a prompted run says so (ADR 0040 section
+            // 7), read from the kept record's own run.
+            |revision, segment| {
+                TranscriptSegmentData::new(revision, segment)
+                    .with_prompt_flags(prompt_flags_of(revision, segment))
+            },
             || cancellation.is_cancelled(),
         )
         .map_err(EngineError::from)?;

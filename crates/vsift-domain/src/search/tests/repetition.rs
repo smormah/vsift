@@ -40,7 +40,7 @@ fn asr_segment(ordinal: u32, start: u64, end: u64, text: &str) -> Built<Transcri
 }
 
 /// A whole local-recognition run over the 100 s source, every chunk transcribed.
-fn whole_run() -> Built<crate::AsrRun> {
+pub(super) fn whole_run() -> Built<crate::AsrRun> {
     let transcribed = |start: u64, end: u64| -> Built<AsrChunkOutcome> {
         Ok(AsrChunkOutcome::Transcribed {
             audio: range(start, end)?,
@@ -60,6 +60,15 @@ fn whole_run() -> Built<crate::AsrRun> {
 /// A local-recognition revision of the 100 s source holding `segments`, each
 /// `(start, end, text)`, in start order.
 fn recognised(segments: &[(u64, u64, &str)]) -> Built<TranscriptRevision> {
+    recognised_by(whole_run()?, segments)
+}
+
+/// [`recognised`], written by `run`: the prompt-flag tests give it a run that
+/// was prompted with the person's terms (ADR 0040).
+pub(super) fn recognised_by(
+    run: crate::AsrRun,
+    segments: &[(u64, u64, &str)],
+) -> Built<TranscriptRevision> {
     let mut built = Vec::new();
     for (ordinal, &(start, end, text)) in (1_u32..).zip(segments) {
         built.push(asr_segment(ordinal, start, end, text)?);
@@ -69,7 +78,7 @@ fn recognised(segments: &[(u64, u64, &str)]) -> Built<TranscriptRevision> {
         number: NonZeroU32::MIN,
         source_id: SourceId::from_sha256(DIGEST)?,
         source_segment: source_segment(100 * SECOND)?,
-        provenance: TranscriptProvenance::LocalAsr(whole_run()?),
+        provenance: TranscriptProvenance::LocalAsr(run),
         supersedes: None,
         replaced_range: None,
         inherited: Vec::new(),
@@ -83,7 +92,7 @@ fn recognised(segments: &[(u64, u64, &str)]) -> Built<TranscriptRevision> {
 }
 
 /// One-second segments from `from` seconds, one per text.
-fn each_second(from: u64, texts: &[&'static str]) -> Vec<(u64, u64, &'static str)> {
+pub(super) fn each_second(from: u64, texts: &[&'static str]) -> Vec<(u64, u64, &'static str)> {
     (from..)
         .zip(texts)
         .map(|(second, text)| (second * SECOND, (second + 1) * SECOND, *text))

@@ -34,6 +34,7 @@ mod signal;
 mod skill;
 #[cfg(test)]
 mod skill_contract;
+mod terms;
 mod watch;
 mod watch_lines;
 mod worker;
@@ -1126,6 +1127,10 @@ fn local_asr_remediation(error: &EngineError) -> Option<String> {
             Some(LOCAL_ASR_MODEL_REMEDIATION.to_owned())
         }
         EngineError::LocalAsrModelNotPinned => Some(UNPINNED_MODEL_REMEDIATION.to_owned()),
+        EngineError::TermsNeedWhisper => Some(
+            "Terms prompt only whisper.cpp, and this host recognises speech with its own recognizer, which takes no terms. Run the command without --terms."
+                .to_owned(),
+        ),
         EngineError::ModelNotReviewed => Some(MODEL_NOT_REVIEWED_REMEDIATION.to_owned()),
         EngineError::LocalAsrVerificationFailed(failure) => {
             Some(local_asr_verification_summary(*failure))

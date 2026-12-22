@@ -122,6 +122,7 @@ fn identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         model: AsrModel::new(AsrModelProfile::Base, digest),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
+        prompt_terms: None,
     })
 }
 
@@ -306,6 +307,7 @@ async fn an_assistant_reads_the_transcript_before_the_video_is_indexed() -> Test
         session: session_id.clone(),
         mode: Some(JobMode::Watched),
         first: None,
+        terms: None,
     })?;
     let job = plan.job_id().clone();
     let running = {
