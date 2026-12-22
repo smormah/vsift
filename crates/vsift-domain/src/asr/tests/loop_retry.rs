@@ -1,5 +1,5 @@
-//! Decoding profile `r0-v2` (#678): which chunks are decoded once more, and
-//! which of the two answers a chunk keeps.
+//! Decoding profile `r0-v2` (#678): which chunks are decoded once more, which
+//! of the two answers a chunk keeps, and what it reports as lost (story Q25).
 
 use super::{Built, SECOND, TestResult, chunk, output, provider_segment, range};
 use crate::asr::{
@@ -99,7 +99,7 @@ fn a_second_answer_that_only_drops_the_loop_is_kept_with_the_loop_as_a_gap() -> 
     ])?;
     assert_eq!(loops.judge(&second), LoopRetryVerdict::KeepRetryWithGap);
     assert_eq!(
-        loops.flagged_stretches(),
+        loops.stretches_lost_to(&second),
         vec![range(10 * SECOND, 14 * SECOND)?]
     );
     Ok(())
@@ -147,18 +147,40 @@ fn the_gap_of_a_dropped_loop_is_unplaced_and_cut_to_the_window() -> TestResult {
     let source = range(0, 60 * SECOND)?;
     let kept = second
         .clone()
-        .with_dropped_loop(&loops.flagged_stretches(), source);
+        .with_dropped_loop(&loops.stretches_lost_to(&second), source)
+        .ok_or("the gap lies in the window")?;
     assert_eq!(kept.unplaced(), [range(10 * SECOND, 14 * SECOND)?]);
     // The rest of the chunk keeps the second answer's segments.
     assert_eq!(kept.segments(), second.segments());
     // A stretch from a stored checkpoint is cut to the chunk's window (0 to
-    // 30 s) and the source; one with nothing left is dropped.
-    let stored = [
-        range(25 * SECOND, 40 * SECOND)?,
-        range(45 * SECOND, 50 * SECOND)?,
-    ];
-    let cut = second.with_dropped_loop(&stored, source);
+    // 30 s) and the source.
+    let stored = [range(25 * SECOND, 40 * SECOND)?];
+    let cut = second
+        .with_dropped_loop(&stored, source)
+        .ok_or("part of the stretch lies in the window")?;
     assert_eq!(cut.unplaced(), [range(25 * SECOND, 30 * SECOND)?]);
+    Ok(())
+}
+
+/// Words that go with nothing said are a silent loss, so an answer whose gap
+/// cannot be recorded, whole or in one stretch, is not kept.
+#[test]
+fn an_answer_whose_gap_cannot_be_recorded_is_not_kept() -> TestResult {
+    let second = answer(&[(0, 4_000, "thank you all for coming out tonight")])?;
+    let inside = range(10 * SECOND, 14 * SECOND)?;
+    // The chunk's window is 0 to 30 s.
+    let outside = range(45 * SECOND, 50 * SECOND)?;
+    let source = range(0, 60 * SECOND)?;
+    assert_eq!(second.clone().with_dropped_loop(&[outside], source), None);
+    assert_eq!(
+        second.clone().with_dropped_loop(&[inside, outside], source),
+        None
+    );
+    // The source and the window share no time: there is nowhere a gap may lie.
+    let elsewhere = range(40 * SECOND, 60 * SECOND)?;
+    assert_eq!(second.clone().with_dropped_loop(&[inside], elsewhere), None);
+    // No stretch is no gap, and loses nothing.
+    assert_eq!(second.clone().with_dropped_loop(&[], source), Some(second));
     Ok(())
 }
 
@@ -203,14 +225,91 @@ fn a_second_answer_with_as_many_flagged_words_is_not_kept() -> TestResult {
 #[test]
 fn the_gap_of_a_dropped_loop_survives_the_merge() -> TestResult {
     let loops = ChunkLoops::of(&looped_first_answer()?);
-    let kept = answer(&[
+    let second = answer(&[
         (0, 4_000, "thank you all for coming out tonight"),
         (20_000, 24_000, "and that is why we are here"),
-    ])?
-    .with_dropped_loop(&loops.flagged_stretches(), range(0, 60 * SECOND)?);
+    ])?;
+    let lost = loops.stretches_lost_to(&second);
+    let kept = second
+        .with_dropped_loop(&lost, range(0, 60 * SECOND)?)
+        .ok_or("the gap lies in the window")?;
     let (segments, _, _) = kept.into_parts();
     let merged = merge_chunks(&[segments]);
     assert_eq!(merged.unplaced, [range(10 * SECOND, 14 * SECOND)?]);
     assert_eq!(merged.segments.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_kept_second_answer_reports_every_stretch_only_the_first_had_words_for() -> TestResult {
+    let loops = ChunkLoops::of(&looped_first_answer()?);
+    // The sentence at 0 to 4 s is gone, and the one at 20 to 24 s ends early.
+    let second = answer(&[(20_000, 22_000, "and that is why")])?;
+    assert_eq!(loops.judge(&second), LoopRetryVerdict::KeepRetryWithGap);
+    assert_eq!(
+        loops.stretches_lost_to(&second),
+        vec![
+            range(0, 4 * SECOND)?,
+            range(10 * SECOND, 14 * SECOND)?,
+            range(22 * SECOND, 24 * SECOND)?,
+        ]
+    );
+    // A second answer that has words wherever the first had, and more, loses
+    // the loop's stretch only.
+    let second = answer(&[
+        (
+            0,
+            9_000,
+            "thank you all for coming out tonight it is good to be back",
+        ),
+        (20_000, 24_000, "and that is why we are here"),
+    ])?;
+    assert_eq!(
+        loops.stretches_lost_to(&second),
+        vec![range(10 * SECOND, 14 * SECOND)?]
+    );
+    // Nothing but a sound mark is not words.
+    let second = answer(&[(0, 4_000, "\u{266a}"), (20_000, 24_000, "and that is why")])?;
+    assert_eq!(
+        loops.stretches_lost_to(&second),
+        vec![range(0, 4 * SECOND)?, range(10 * SECOND, 14 * SECOND)?]
+    );
+    Ok(())
+}
+
+/// A chunk's audio may begin a little before its window. A second answer that
+/// starts inside that sliver loses nothing the chunk's coverage claims, so
+/// the sliver is no stretch and the loop stays dropped.
+#[test]
+fn a_sliver_before_the_window_is_not_a_lost_stretch() -> TestResult {
+    let planned = chunk(1, 25 * SECOND, 55 * SECOND)?;
+    let audio = range(25 * SECOND - 40_000, 55 * SECOND)?;
+    let source = range(0, 60 * SECOND)?;
+    let heard = |start: u64, looped: bool| -> Built<ValidatedChunk> {
+        let mut segments = vec![provider_segment(
+            start,
+            4_000,
+            "thank you all for coming out tonight",
+        )?];
+        if looped {
+            for copy in 10..14 {
+                segments.push(provider_segment(copy * 1_000, (copy + 1) * 1_000, LOOPED)?);
+            }
+        }
+        Ok(validate_chunk_output(
+            &planned,
+            audio,
+            source,
+            output(segments),
+        )?)
+    };
+    let loops = ChunkLoops::of(&heard(0, true)?);
+    let second = heard(20, false)?;
+    let lost = loops.stretches_lost_to(&second);
+    assert_eq!(
+        lost,
+        vec![range(35 * SECOND - 40_000, 39 * SECOND - 40_000)?]
+    );
+    assert!(second.with_dropped_loop(&lost, source).is_some());
     Ok(())
 }
