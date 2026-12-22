@@ -99,6 +99,7 @@ on:
           - changes
           - progress
           - speakers
+          - q23-language
         default: campaign
       control_version:
         description: Mode speakers only, a published release to run as a control on the same cases (for example "0.3.0"); its rows never fail the job; empty runs none
@@ -149,7 +150,7 @@ jobs:
 
   campaign:
     name: Real-media campaign (ubuntu-24.04)
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'q23-language'
     needs: tooling-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 330
@@ -395,3 +396,96 @@ jobs:
           path: ${{ runner.temp }}/report
           if-no-files-found: warn
           retention-days: 90
+
+  # THROWAWAY (story Q23, never merged): which language each chunk is heard as, how
+  # surely, and what decoding a misheard chunk again as English gives. Counts, times,
+  # language tags and probabilities only, in the log; no artifact is kept.
+  # `actions: read` is for the term set's two noise-only clips, which are in the
+  # artifact of run 49644262397 (P07 speech fixtures), as in Q25's run 51036551043.
+  # The three limits add up to 118 minutes; the harness stops itself four minutes
+  # before its job's limit, so that what was measured is always reported.
+  q23-language:
+    name: Q23 ${{ matrix.profile }} ${{ matrix.what }}
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'q23-language'
+    needs: tooling-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.minutes }}
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: base, what: all, items: "RM03 RM09 RM11 RM05", noise: true, minutes: 32 }
+          - { profile: small, what: noise, items: "", noise: true, minutes: 30 }
+          - { profile: small, what: recordings, items: "RM03 RM09 RM11 RM05", noise: false, minutes: 56 }
+    env:
+      VSIFT_STAGE_LARGER_MODELS: ${{ matrix.profile == 'small' && 'small' || '' }}
+      ITEMS: ${{ matrix.items }}
+      NOISE: ${{ matrix.noise }}
+      PROFILE: ${{ matrix.profile }}
+      MINUTES: ${{ matrix.minutes }}
+    steps:
+      - name: Set the time the harness stops at
+        run: echo "STOP_AT=$(( $(date +%s) + (MINUTES - 4) * 60 ))" >> "$GITHUB_ENV"
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Test the harness
+        run: node --test tools/q23-language/language-run.test.cjs
+
+      - name: Fetch the recordings and cross-check their pins
+        if: matrix.items != ''
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/real-media"
+          arguments=()
+          for item in $ITEMS; do arguments+=(--item "$item"); done
+          node tools/p14-campaigns/real-media.cjs cross-check "$RUNNER_TEMP/real-media" "${arguments[@]}"
+
+      - name: Fetch the term set's clips
+        if: matrix.noise
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: q20-s1-fixtures
+          path: ${{ runner.temp }}/term-set
+          run-id: 49644262397
+          github-token: ${{ github.token }}
+
+      - name: Stage pinned FFmpeg, whisper.cpp v1.9.5 and the models
+        run: python tools/p07_local_asr_tools.py "${{ runner.temp }}/vsift-tools"
+
+      - name: Build vsift and measure
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/q23" "$RUNNER_TEMP/real-media"
+          cargo build --release --locked -p vsift-cli
+          model="$VSIFT_TEST_WHISPER_MODEL"
+          if [ "$PROFILE" = small ]; then model="$VSIFT_TEST_WHISPER_MODEL_SMALL"; fi
+          what=()
+          if [ -n "$ITEMS" ]; then what+=(--items "${ITEMS// /,}"); fi
+          if [ "$NOISE" = true ]; then
+            clips=""
+            for level in snr20 snr10 snr05; do clips="$clips,$GITHUB_WORKSPACE/fixtures/corpus/noisy-speech/generated/noise-only-$level.m4a"; done
+            for level in snr10 snr05; do
+              found="$(find "$RUNNER_TEMP/term-set" -name "noise-only-$level.mkv")"
+              if [ ! -f "$found" ]; then echo "no single noise-only-$level.mkv in the term set"; exit 1; fi
+              clips="$clips,$found"
+            done
+            what+=(--noise "${clips#,}")
+          fi
+          node tools/q23-language/language-run.cjs --vsift "$GITHUB_WORKSPACE/target/release/vsift" \
+            --media "$RUNNER_TEMP/real-media" --work "$RUNNER_TEMP/q23" \
+            --ffmpeg "$(command -v ffmpeg)" --ffprobe "$(command -v ffprobe)" \
+            --whisper "$VSIFT_TEST_WHISPER_CLI" --model "$model" --profile "$PROFILE" \
+            --stop-at "$STOP_AT" "${what[@]}"
