@@ -3,13 +3,18 @@
 //! `VSift` reads this protocol as untrusted provider output (ADR 0030): every line
 //! is one of the records below, every number is bounded, and a reading always
 //! ends with an `image` or an `error` record, so a cut-off stream is visible.
+//!
+//! Protocol 2 (runner 0.2.0, ADR 0030 note of 2026-12-18) adds to each `line`
+//! record the SHA-256 of its line image and where its reading came from when
+//! the recogniser did not run on it, and to each `image` record the earlier
+//! image whose reading it took when its pixels were the same.
 
 use serde::Serialize;
 
-use crate::pipeline::{FrameLine, FrameReading};
+use crate::pipeline::{FrameLine, FrameReading, Origin};
 
 /// The protocol's version, written in the first record.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// The first record: which engine build is answering. The digests are of the
 /// files this run hashed before it loaded them, so `VSift` can refuse a run by
@@ -54,6 +59,29 @@ pub struct LineRecord<'a> {
     pub text_cut: bool,
     /// The recogniser's mean character probability, rounded to four places.
     pub confidence: f64,
+    /// SHA-256 of the line image the text was read from (its size and pixels).
+    pub crop_sha256: String,
+    /// Where the reading came from when the recogniser did not run on this line.
+    pub reused_from: Option<ReusedFrom>,
+}
+
+/// The reading a line took instead of being recognised again.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReusedFrom {
+    /// The line image of that index was recognised earlier in this run.
+    Image(usize),
+    /// The carried line of that index (the `--carry` file's order).
+    Carry(usize),
+}
+
+impl From<Origin> for ReusedFrom {
+    fn from(origin: Origin) -> Self {
+        match origin {
+            Origin::Image(image) => Self::Image(image),
+            Origin::Carry(line) => Self::Carry(line),
+        }
+    }
 }
 
 /// The end of one image's lines.
@@ -71,6 +99,9 @@ pub struct ImageRecord {
     pub lines: usize,
     /// True when the image held more lines than the bound and the rest were not written.
     pub truncated: bool,
+    /// The earlier image of this run whose pixels were the same and whose reading
+    /// this image took, without detecting again.
+    pub reused_from: Option<usize>,
 }
 
 /// An image the runner could not read, or a failure that ends the run.
@@ -91,6 +122,7 @@ pub fn reading_records(
     width: usize,
     height: usize,
     reading: &FrameReading,
+    reused_from: Option<usize>,
 ) -> Vec<String> {
     let mut records: Vec<String> = reading
         .lines
@@ -104,6 +136,7 @@ pub fn reading_records(
         height,
         lines: reading.lines.len(),
         truncated: reading.truncated,
+        reused_from,
     }));
     records
 }
@@ -118,8 +151,28 @@ fn line_record(image: usize, line: &FrameLine) -> String {
         height: line.line.rect.height,
         text: &line.line.text,
         text_cut: line.cut,
-        confidence: (f64::from(line.line.confidence.clamp(0.0, 1.0)) * 10_000.0).round() / 10_000.0,
+        confidence: rounded_confidence(line.line.confidence),
+        crop_sha256: hex(&line.digest),
+        reused_from: line.reused_from.map(ReusedFrom::from),
     })
+}
+
+/// A confidence as the protocol writes it: clamped to 0 to 1, rounded to four places.
+#[must_use]
+pub fn rounded_confidence(confidence: f32) -> f64 {
+    (f64::from(confidence.clamp(0.0, 1.0)) * 10_000.0).round() / 10_000.0
+}
+
+/// Lowercase hexadecimal, as the protocol writes digests.
+#[must_use]
+pub fn hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        text.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        text.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    text
 }
 
 /// One record as a JSON line without its newline. Serialising these plain records
@@ -136,7 +189,7 @@ mod tests {
     use super::{ErrorRecord, Hello, reading_records, to_line};
     use crate::{
         image::Rect,
-        pipeline::{FrameLine, FrameReading},
+        pipeline::{FrameLine, FrameReading, Origin},
         recognition::ReadLine,
     };
 
@@ -155,16 +208,58 @@ mod tests {
                     confidence: 0.987_654,
                 },
                 cut: false,
+                digest: [0xab; 32],
+                reused_from: None,
             }],
             truncated: true,
         };
-        let records = reading_records(2, 1280, 720, &reading);
+        let records = reading_records(2, 1280, 720, &reading, None);
+        let digest = "ab".repeat(32);
         assert_eq!(
             records,
             vec![
-                r#"{"record":"line","image":2,"x":4,"y":5,"width":60,"height":12,"text":"Total \"4,731\"","text_cut":false,"confidence":0.9877}"#.to_owned(),
-                r#"{"record":"image","image":2,"width":1280,"height":720,"lines":1,"truncated":true}"#.to_owned(),
+                format!(r#"{{"record":"line","image":2,"x":4,"y":5,"width":60,"height":12,"text":"Total \"4,731\"","text_cut":false,"confidence":0.9877,"crop_sha256":"{digest}","reused_from":null}}"#),
+                r#"{"record":"image","image":2,"width":1280,"height":720,"lines":1,"truncated":true,"reused_from":null}"#.to_owned(),
             ]
+        );
+    }
+
+    #[test]
+    fn a_reused_reading_names_where_it_came_from() {
+        let line = |reused_from| FrameLine {
+            line: ReadLine {
+                rect: Rect {
+                    x: 0,
+                    y: 0,
+                    width: 8,
+                    height: 8,
+                },
+                text: String::from("x"),
+                confidence: 0.5,
+            },
+            cut: false,
+            digest: [0; 32],
+            reused_from,
+        };
+        let reading = FrameReading {
+            lines: vec![line(Some(Origin::Image(0))), line(Some(Origin::Carry(3)))],
+            truncated: false,
+        };
+        let records = reading_records(1, 8, 8, &reading, Some(0));
+        assert!(
+            records
+                .first()
+                .is_some_and(|record| record.ends_with(r#""reused_from":{"image":0}}"#))
+        );
+        assert!(
+            records
+                .get(1)
+                .is_some_and(|record| record.ends_with(r#""reused_from":{"carry":3}}"#))
+        );
+        assert!(
+            records
+                .get(2)
+                .is_some_and(|record| record.ends_with(r#""reused_from":0}"#))
         );
     }
 
@@ -173,14 +268,14 @@ mod tests {
         assert_eq!(
             to_line(&Hello {
                 record: "runner",
-                protocol: 1,
-                runner_version: "0.1.0",
+                protocol: 2,
+                runner_version: "0.2.0",
                 runtime_version: "1.31.0",
                 runtime_sha256: "aa",
                 detector_sha256: "bb",
                 recognizer_sha256: "cc",
             }),
-            r#"{"record":"runner","protocol":1,"runner_version":"0.1.0","runtime_version":"1.31.0","runtime_sha256":"aa","detector_sha256":"bb","recognizer_sha256":"cc"}"#
+            r#"{"record":"runner","protocol":2,"runner_version":"0.2.0","runtime_version":"1.31.0","runtime_sha256":"aa","detector_sha256":"bb","recognizer_sha256":"cc"}"#
         );
         assert_eq!(
             to_line(&ErrorRecord {

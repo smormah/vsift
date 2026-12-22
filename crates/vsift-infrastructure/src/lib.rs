@@ -204,9 +204,10 @@ pub use media_tool_verification_cache::{
     media_tool_fingerprint,
 };
 pub use ocr_runner::{
-    MAX_RUNNER_EXECUTABLE_BYTES, MAX_RUNNER_IMAGES, MAX_RUNNER_OUTPUT_BYTES, OcrRunner,
-    OcrScreenTextReader, RUNNER_PROTOCOL, RunnerDescription, RunnerOutputError,
-    parse_runner_description, parse_runner_output,
+    CarriedLine, MAX_RUNNER_EXECUTABLE_BYTES, MAX_RUNNER_IMAGES, MAX_RUNNER_OUTPUT_BYTES,
+    OLDEST_RUNNER_PROTOCOL, OcrRunner, OcrScreenTextReader, RUNNER_PROTOCOL, RunnerDescription,
+    RunnerOutputError, RunnerRun, parse_runner_description, parse_runner_output,
+    parse_runner_output_carried,
 };
 pub use offline_artifact_import::{ArtifactImportError, import_reviewed_artifact};
 pub use page_acquisition::{PageTool, PageTools, ProxyVariables};

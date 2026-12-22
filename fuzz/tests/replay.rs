@@ -42,9 +42,9 @@ use vsift_domain::{
 };
 use vsift_fuzz::{
     CROP_FRAME_HEIGHT, CROP_FRAME_WIDTH, EVIDENCE_FUZZ_SESSION, JOB_FUZZ_JOB, JOB_FUZZ_SESSION,
-    OCR_FUZZ_IMAGES, REQUEST_FUZZ_OPERATION, SCREEN_TEXT_FUZZ_SESSION, Target, VISUAL_FUZZ_SESSION,
-    bundle_manifest_input, bundle_manifest_is_accepted, bundle_manifest_refusal, png_pixels_input,
-    png_sequence_input, visual_samples_input,
+    OCR_FUZZ_CARRIED, OCR_FUZZ_IMAGES, REQUEST_FUZZ_OPERATION, SCREEN_TEXT_FUZZ_SESSION, Target,
+    VISUAL_FUZZ_SESSION, bundle_manifest_input, bundle_manifest_is_accepted,
+    bundle_manifest_refusal, png_pixels_input, png_sequence_input, visual_samples_input,
 };
 use vsift_infrastructure::{
     ArchiveInventoryBounds, BatchLine as FileLine, BatchLines, FrameListingWindow, MountDevice,
@@ -56,7 +56,7 @@ use vsift_infrastructure::{
     inspect_gzip_tar_inventory, inspect_tar_inventory, inspect_xz_tar_inventory,
     inspect_zip_inventory, parse_ashowinfo_start, parse_cgroup_limit, parse_cpu_max,
     parse_ffprobe_metadata, parse_frame_listing, parse_frame_showinfo, parse_net_dev,
-    parse_png_sequence, parse_proc_cgroup, parse_runner_output, parse_supplied_transcript,
+    parse_png_sequence, parse_proc_cgroup, parse_runner_output_carried, parse_supplied_transcript,
     parse_visual_samples, parse_whisper_full_json,
 };
 
@@ -206,6 +206,11 @@ const SEEDS: &[Seed] = &[
     seed(
         Target::OcrRunnerOutput,
         "describe.json",
+        Origin::Copy(OCR_RUNNER_OUTPUTS),
+    ),
+    seed(
+        Target::OcrRunnerOutput,
+        "four-images-protocol-2.jsonl",
         Origin::Copy(OCR_RUNNER_OUTPUTS),
     ),
     seed(
@@ -1046,6 +1051,7 @@ fn well_formed_seeds_are_accepted() -> TestResult {
         (Target::InputPath, "walkthrough.txt"),
         (Target::InputPath, "bundle-name.txt"),
         (Target::OcrRunnerOutput, "four-images.jsonl"),
+        (Target::OcrRunnerOutput, "four-images-protocol-2.jsonl"),
         (
             Target::ScreenTextIndexRecord,
             "bundle-screen-text-index-record.json",
@@ -1314,7 +1320,9 @@ fn is_accepted_in_p14(target: Target, data: &[u8]) -> Result<bool, Box<dyn Error
             RelativeInputPath::parse(text).is_ok() || BundleName::parse(text).is_ok()
         }
         // 0.3.0 (ADR 0030): the recorded run of four images, and the example record.
-        Target::OcrRunnerOutput => parse_runner_output(data, &OCR_FUZZ_IMAGES).is_ok(),
+        Target::OcrRunnerOutput => {
+            parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, OCR_FUZZ_CARRIED).is_ok()
+        }
         Target::ScreenTextIndexRecord => {
             decode_screen_text_index_record(data, &SessionId::parse(SCREEN_TEXT_FUZZ_SESSION)?)
                 .is_ok()

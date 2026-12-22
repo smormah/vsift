@@ -493,13 +493,17 @@ flagged), and SEC-T02 is re-run over all of it (verification section 7).
   hits: a search's items, cursor, status and coverage are the transcript's alone, and on-screen
   hits are a separate, bounded list with their own coverage.
 - **SEC-18/SEC-21 (hostile provider output).** The runner reads pixels from untrusted video, so its
-  answer is untrusted too: at most 4 MiB, protocol 1, one `image` record per image given with that
+  answer is untrusted too: at most 4 MiB, protocol 1 or 2, one `image` record per image given with that
   image's size, at most 256 lines an image, anything else the runner's failure
   (`parse_runner_output` and its tests; the stand-in's `garbage` and `liar` behaviours; the fuzz
   targets `ocr_runner_output` and `screen_text_index_record`). A line
   outside its frame, or whose text is empty, longer than 512 characters or holds a control
   character, makes that frame `engine_failed` rather than evidence. Each stored record is rebuilt
   through the domain constructors and its identities derived again when read.
+  Under protocol 2 a line's `reused_from` must name an earlier image of the run or one of the
+  lines VSift handed over; the lines handed over (`--carry`) are the runner's own checked output
+  of the batch before, written to the private work folder and removed with the frames, and the
+  runner bounds them again (256 lines, 1 MiB, each field's form) and reads nothing on a bad file.
 - **SEC-25 and SEC-20 (subprocess environment and oversubscription).** The runner is started
   like every provider: an explicit executable and argument list, an empty environment, its own
   folder as its directory with the frames handed over in a private work folder, no shell, the
