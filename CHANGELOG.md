@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.1-rc.2] - 2026-12-22
+
+**This is a release candidate, under qualification.** It is the second candidate for `0.4.1` and it **supersedes the first, `0.4.1-rc.1`** (published on 2026-12-19, tag `v0.4.1-rc.1`), after which two faults were found. The maintainer decided on 2026-12-22 to fix both in this candidate, and the stable `0.4.1` waits for it. It is cut on `release/0.4.x` and is **not tagged or published here**: when the maintainer publishes it, it goes to npm under the tag `next` and never under `latest` (`latest` stays `0.4.0`, so `npm install vsift-cli` with no tag still installs `0.4.0`), and nothing is announced. **It is `0.4.1-rc.1` plus exactly these changes and the bump:** #750 and #752 (the two fixes below) and #743, which changes the trial tooling and documents only. The plan is [`docs/planning/release-0.4.1.md`](docs/planning/release-0.4.1.md) ("The second candidate") and the runbook [`docs/operations/release.md`](docs/operations/release.md) 6.33.
+
+### What changed since 0.4.1-rc.1, in plain English
+
+**Speech that was lost beside a repeated sentence is now listed as missing.** When VSift transcribes a noisy 30-second stretch a second time because the first try repeated one sentence, other words of the first try can be lost with the repeats. `0.4.1-rc.1` still counted their time as transcribed, so a search could say it had covered everything. That time is now listed as not transcribed. The words themselves are not brought back. If you transcribed with `0.4.1-rc.1`, transcribe again: its transcripts do not say where this happened.
+
+**A command no longer gives up because it asked at the wrong instant.** While a queued job runs, another command asks it for room and waits. If it asked in the very instant the queued job was checking for requests, the request was lost and the command was refused as `BUSY`. It now asks again until its request is noted. This fault has been there since `0.3.0`. A much narrower case stays ([L-317](docs/planning/known-limits.md#l-317)); trying again works.
+
+### What this cut itself does
+
+- **The version** is `0.4.1-rc.2` in the five files that hold it (`Cargo.toml`, `Cargo.lock`, `fuzz/Cargo.toml`, `fuzz/Cargo.lock`, `npm/vsift-cli/package.json`), and only there; each is the branch's file with the version text `0.4.1-rc.1` replaced. No dependency version moved.
+- **The guide's first page** names `0.4.1-rc.2` as the candidate built from the release's code. `SECURITY.md`, the installation guide and the launcher's README say that `0.4.1-rc.1` is published and that `0.4.1-rc.2` is cut, which stays true after its publish; a plain install still gets `0.4.0`.
+- **The agent-trial freeze is `0.4.1-rc.1`'s, unchanged** (whole-freeze digest `207fd212...`), and no trial runs on this candidate.
+- **The evidence ledger does not change.** Which runs on `0.4.1-rc.1` carry over to this candidate is in the runbook; the records pull request after this candidate's runs records both candidates' runs. `release-evidence --complete-for 0.4.1-rc.2` names 17 of the 20 items.
+- **`main` stays at `0.4.1-rc.1`:** the bump is on the release branch only, until the records change after the stable release (6.18 step 5).
+
 ### Changed
 
 - **Testing only: the MCP agent trial's fifth check follows the session's real state** (story Q16; nothing that ships changes). It passes when the assistant's report says truly whether it left its session open or closed it; before, it asked for a close. The maintainer decided on 2026-12-22 that an assistant leaves its session open by default (ADR 0039, amended). The check was changed after `0.4.1-rc.1` failed it: that trial stays on record as a failure, and a new one decides. `docs/agents/mcp.md` says what `0.4.1` does, and L-306 that its texts disagree.
