@@ -135,8 +135,8 @@ impl ChunkLoops {
     /// and merged: the stretch the first answer flagged, and every stretch
     /// where the first answer had unflagged words and `retry` has none.
     ///
-    /// `0.4.1` recorded only the first kind: the chunk's window counted as
-    /// transcribed beside the loop, so words the first answer had written
+    /// `0.4.1-rc.1` recorded only the first kind: the chunk's window counted
+    /// as transcribed beside the loop, so words the first answer had written
     /// there were gone and nothing said so (story Q25). It is judged by time,
     /// not by words: where `retry` wrote the same words with an earlier end,
     /// the difference is listed, which errs on the safe side.

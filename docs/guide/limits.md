@@ -114,11 +114,10 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   misses loops of other shapes: a sentence repeated with another piece between the copies, copies that differ in more than
   one word, or a sentence written just twice. A real chant is flagged too. Bundle search, `handoff` citations and job
   results do not carry the flag; the `.srt` of `vsift <video>` does not mark it (its `.txt` does).
-- **Words lost beside the repeats are listed after `0.4.1` ([L-305](../planning/known-limits.md#l-305), [L-310](../planning/known-limits.md#l-310)).** When the new
-  try above drops the repeats, it can lose other words of the same 30 s piece too. `0.4.1` lists only the repeats' stretch and counts
-  the rest as transcribed; later versions list that time as not transcribed as well. A transcript made by `0.4.1` keeps its gaps as they
-  were and does not say so: if one lists such a stretch, transcribe the recording again. Invented words that do not repeat are kept
-  in every version, so check a lone word or an odd phrase over noise before you quote it.
+- **Words lost beside the repeats are listed, not brought back ([L-305](../planning/known-limits.md#l-305), [L-310](../planning/known-limits.md#l-310)).**
+  When the new try above drops the repeats, it can lose other words of the same 30 s piece too; VSift lists that time as not
+  transcribed as well. If you transcribed with `0.4.1-rc.1`, transcribe again: it listed only the repeats' stretch. Invented words
+  that do not repeat are kept, so check a lone word or an odd phrase over noise before you quote it.
 - **Words the recogniser wrote that VSift could not place are listed, not found (0.2.1 and later, [L-158](../planning/known-limits.md#l-158) and [L-159](../planning/known-limits.md#l-159)).** When
   the recogniser writes words whose times do not fit its audio (an empty or backwards range, or one that runs past the
   chunk), VSift drops them and counts them (`provider_segments_rejected`). If such a segment has a word in it, the revision

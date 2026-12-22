@@ -1751,8 +1751,8 @@ impl TranscriptRevision {
     /// at or after the end of its audio and one that nothing follows in the
     /// audio have none: they stay counted. Since decoding profile `r0-v2`
     /// (#678) a stretch can also be where a chunk's first decoding wrote a
-    /// suspected loop and its kept second decoding wrote no words, or since the
-    /// release after `0.4.1` where other words went with the loop
+    /// suspected loop and its kept second decoding wrote no words, or where
+    /// other words went with the loop
     /// ([`crate::ValidatedChunk::with_dropped_loop`]); only the time is
     /// recorded, never the words. Coverage does not count a stretch as
     /// transcribed unless a segment of the revision or a window the run found
