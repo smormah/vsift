@@ -25,8 +25,8 @@ use vsift_domain::{
 
 use super::{
     CancelOutcome, CancelRequest, CheckpointRead, CheckpointStoreError, ChunkCheckpoints,
-    CommitGuard, CommitLedger, JobChange, JobLiveness, JobOwner, JobRecord, JobRequest,
-    JobRunError, JobSpec, JobStore, JobStoreError, JobView, RecognitionScope,
+    CommitGuard, CommitLedger, DemandOutcome, JobChange, JobLiveness, JobOwner, JobRecord,
+    JobRequest, JobRunError, JobSpec, JobStore, JobStoreError, JobView, RecognitionScope,
     RetranscriptionOutcome, RetranscriptionPorts, RetranscriptionRun, RetryTimer, RevisionStore,
     SessionHead, cancel_job, commit_operation_id, job_id, job_status, recognition_key,
     retranscribe_operation_key, retranscribe_request_digest, run_retranscription,
@@ -545,6 +545,9 @@ struct Shared {
     queued_holds: VecDeque<bool>,
     /// Demands taken.
     demands: usize,
+    /// How many demands, from the first, are not recorded although queued work
+    /// holds the capacity.
+    unrecorded_demands: u32,
     publishes: usize,
     /// The open revision (ADR 0033): every part as published, in order, and
     /// the job that publishes it.
@@ -894,14 +897,19 @@ impl RevisionStore for MemoryStore {
         })
     }
 
-    fn demand_capacity(&self) -> Option<Self::Demand> {
-        let mut shared = self.lock().ok()?;
-        if shared.queued_holds.pop_front().unwrap_or(false) {
-            shared.demands += 1;
-            Some(())
-        } else {
-            None
+    fn demand_capacity(&self) -> DemandOutcome<Self::Demand> {
+        let Ok(mut shared) = self.lock() else {
+            return DemandOutcome::NotHeld;
+        };
+        if !shared.queued_holds.pop_front().unwrap_or(false) {
+            return DemandOutcome::NotHeld;
         }
+        if shared.unrecorded_demands > 0 {
+            shared.unrecorded_demands -= 1;
+            return DemandOutcome::NotRecorded;
+        }
+        shared.demands += 1;
+        DemandOutcome::Recorded(())
     }
 
     fn queued_work_holds(&self) -> bool {
@@ -2513,6 +2521,92 @@ async fn a_wait_for_queued_work_is_bounded_over_the_whole_run() -> TestResult {
     Ok(())
 }
 
+/// ADR 0033 section 6, the note of 2026-12-22: a demand that is not recorded
+/// does not refuse the run. It says that it waits, asks again at each poll and,
+/// once a demand is recorded, asks no more; it commits when the capacity is
+/// given back. Before the correction it was refused at once.
+#[tokio::test]
+async fn a_demand_that_is_not_recorded_is_asked_for_again() -> TestResult {
+    let harness = Harness::new()?;
+    harness.store.with(|shared| {
+        // Busy at first and for four polls; queued work holds it throughout.
+        shared.busy_admissions = 5;
+        shared.queued_holds = [true; 5].into();
+        // The first demand and the first poll's meet the queued work's look.
+        shared.unrecorded_demands = 2;
+    })?;
+    let waits = QueuedWaitRecorder::default();
+    let committed = harness
+        .run_admitted(AdmissionWait::Immediate, &waits)
+        .await??;
+    assert_eq!(committed.revision.number(), 1);
+    assert_eq!(
+        harness.timer.sleeps(),
+        vec![vsift_domain::QUEUED_YIELD_POLL; 5]
+    );
+    assert_eq!(waits.queued.load(Ordering::SeqCst), 1);
+    assert_eq!(harness.store.with(|shared| shared.demands)?, 1);
+    assert_eq!(harness.store.with(|shared| shared.queued_holds.len())?, 0);
+    Ok(())
+}
+
+/// The window of `queued_work_that_yielded_after_a_poll_admits_the_run_at_once`
+/// with a demand that was not recorded: queued work is found gone when the run
+/// asks again, so it asks for the capacity once more and is admitted.
+#[tokio::test]
+async fn queued_work_gone_when_the_demand_is_asked_for_again_admits_the_run() -> TestResult {
+    let harness = Harness::new()?;
+    harness.store.with(|shared| {
+        shared.busy_admissions = 2;
+        shared.queued_holds = [true, false].into();
+        shared.unrecorded_demands = 1;
+    })?;
+    let waits = QueuedWaitRecorder::default();
+    let committed = harness
+        .run_admitted(AdmissionWait::Immediate, &waits)
+        .await??;
+    assert_eq!(committed.revision.number(), 1);
+    assert_eq!(
+        harness.timer.sleeps(),
+        vec![vsift_domain::QUEUED_YIELD_POLL]
+    );
+    assert_eq!(harness.store.with(|shared| shared.demands)?, 0);
+    Ok(())
+}
+
+/// A demand that is never recorded (its file cannot be opened, say) waits
+/// within the same limit as any other, and is then refused as busy.
+#[tokio::test]
+async fn a_demand_that_is_never_recorded_waits_within_the_same_limit() -> TestResult {
+    let harness = Harness::new()?;
+    let polls =
+        vsift_domain::QUEUED_YIELD_WAIT.as_millis() / vsift_domain::QUEUED_YIELD_POLL.as_millis();
+    let polls = usize::try_from(polls)?;
+    harness.store.with(|shared| {
+        shared.busy_admissions = u32::MAX;
+        shared.queued_holds = std::iter::repeat_n(true, polls * 2).collect();
+        shared.unrecorded_demands = u32::MAX;
+    })?;
+    let waits = QueuedWaitRecorder::default();
+    let outcome = harness
+        .run_admitted(AdmissionWait::Immediate, &waits)
+        .await?;
+    assert_eq!(
+        outcome,
+        Err(JobRunError::Storage(SessionStorageError::Busy))
+    );
+    let queued_polls = harness
+        .timer
+        .sleeps()
+        .iter()
+        .filter(|sleep| **sleep == vsift_domain::QUEUED_YIELD_POLL)
+        .count();
+    assert_eq!(queued_polls, polls);
+    assert_eq!(waits.queued.load(Ordering::SeqCst), 1);
+    assert_eq!(harness.store.with(|shared| shared.demands)?, 0);
+    Ok(())
+}
+
 /// ADR 0033 section 6: capacity that is busy while no queued work holds it is
 /// refused at once, as before, without a demand or a wait.
 #[tokio::test]
@@ -3315,7 +3409,7 @@ impl RevisionStore for SlowStore<'_> {
         self.0.others_waiting()
     }
 
-    fn demand_capacity(&self) -> Option<Self::Demand> {
+    fn demand_capacity(&self) -> DemandOutcome<Self::Demand> {
         self.0.demand_capacity()
     }
 

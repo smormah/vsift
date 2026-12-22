@@ -7,6 +7,8 @@
 - Date: 2026-10-21
 - Amended: 2026-12-14 by story Q14: D6's order. The transcript runs before the visual index, and a resumed job
   adopts a transcript an earlier run sealed ([the amendment of that date](#amendment-2026-12-14-the-transcript-before-the-visual-index-041-q14)).
+  2026-12-22: how a caller's demand for capacity is recorded, section 6
+  ([the note of that date](#note-2026-12-22-a-demand-that-meets-the-queued-works-look-is-made-again-041)).
 - Refines: [ADR 0017](0017-local-asr-through-whisper-cpp.md) (a revision appears only when a run ends),
   [ADR 0020](0020-recoverable-jobs-and-durable-publication.md) (jobs, checkpoints and the commit),
   [ADR 0021](0021-worker-and-batch-host.md) (progress events, admission, the worker's steps) and
@@ -881,3 +883,34 @@ three): there one thread is a third to a half of the recognition's pace, and the
 for a free core was measured on six cores only (the planner's ruling of 2026-12-16), so no machine
 runs fewer threads than before. A background revision is
 still not the same revision as a foreground one (L-154). The text above is kept as written.
+
+## Note, 2026-12-22: a demand that meets the queued work's look is made again (`0.4.1`)
+
+This corrects how section 6's demand is recorded (the implementation notes of the fifth pull request). The design, the
+120 s and the queued work's side are unchanged. The fault was in `0.3.0` and `0.4.0`.
+
+- **What was wrong.** Queued work looks for waiting callers by taking `coordination/admission-demand.lock` exclusively
+  for an instant, at each chunk boundary. A caller records its demand with one attempt at a shared lock on the same
+  file. An attempt that met the look failed, was never repeated, and was read in two wrong ways:
+  - a caller that waits inside the store (a session write, a frame, an evidence capture, a visual window) went on
+    waiting without a demand, so the queued work never learned of it, and it was refused as busy after 120 s;
+  - a recognition, whose wait is shown, took the missing demand for "no queued work holds the capacity" and was refused
+    as busy at once.
+- **What it does now.** `RevisionStore::demand_capacity` answers one of three things (`DemandOutcome`): queued work does
+  not hold the capacity, the demand is recorded, or it is not recorded this time. Only the first ends the wait. A caller
+  whose demand is not recorded waits, says so where it did before, and asks again at each poll (50 ms) until it is
+  recorded, all within the same 120 s.
+- **A demand file that cannot be opened** counts as "not recorded this time" too: the caller waits and asks again, and is
+  admitted if the queued work ends or yields to someone else's demand meanwhile. It is never refused at once for it. Each
+  ask opens the file once, without the half second of retries other lock files get, so the polls stay within the limit.
+  A coordination directory that cannot be opened is a storage failure: the caller's next attempt reports it.
+- **What it costs.** The queued work that made the colliding look has already concluded that nobody waits, so the caller
+  waits for the boundary after it: one chunk longer than a caller that did not collide.
+- **Rejected:** a shared lock that blocks until it is granted (a suspended queued process would hold the caller past the
+  120 s, and an async caller's thread with it), and one longer attempt at the start (it makes the collision rarer, not
+  impossible, and still has to say what a failure means).
+- **Tests.** Two hold the look open so that the demand meets it every time, one for each effect; both fail on the code
+  before the change: `a_demand_that_meets_the_queued_works_look_is_made_again` (storage) and
+  `a_transcription_that_meets_the_queued_works_look_still_waits` (`engine_jobs`, the real store). Also: the three answers
+  told apart, a demand file that cannot be opened, a demand never recorded and refused at the limit, and queued work
+  found gone at a later ask.
