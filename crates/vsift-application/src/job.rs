@@ -66,7 +66,7 @@ pub use publish::{
     stop_operation_id,
 };
 pub use run::{
-    CommitAdmission, CommitGuard, JobReport, JobRunError, PublishedOpenRevision,
+    CommitAdmission, CommitGuard, DemandOutcome, JobReport, JobRunError, PublishedOpenRevision,
     RetranscriptionOutcome, RetranscriptionPorts, RetranscriptionRun, RetryTimer, RevisionStore,
     SessionHead, run_retranscription,
 };
