@@ -156,16 +156,12 @@ impl<'a> Recogniser<'a> {
 }
 
 impl SpeechRecognizer for Recogniser<'_> {
-    fn identity(
-        &self,
-    ) -> impl Future<Output = Result<RecognizerIdentity, SpeechRecognitionError>> + Send {
-        async move {
-            self.reads_open.fetch_add(1, Ordering::SeqCst);
-            tokio::task::yield_now().await;
-            let read = self.next_identity();
-            self.reads_open.fetch_sub(1, Ordering::SeqCst);
-            read
-        }
+    async fn identity(&self) -> Result<RecognizerIdentity, SpeechRecognitionError> {
+        self.reads_open.fetch_add(1, Ordering::SeqCst);
+        tokio::task::yield_now().await;
+        let read = self.next_identity();
+        self.reads_open.fetch_sub(1, Ordering::SeqCst);
+        read
     }
 
     fn recognize(
