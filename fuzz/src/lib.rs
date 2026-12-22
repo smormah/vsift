@@ -49,7 +49,7 @@ use vsift_infrastructure::{
     MAX_ARCHIVE_EXPANDED_BYTES, MAX_BZIP2_ARCHIVE_BYTES, MAX_CGROUP_DEPTH, MAX_DIAGNOSTIC_BYTES,
     MAX_GZIP_ARCHIVE_BYTES, MAX_LISTING_DIAGNOSTIC_BYTES, MAX_NET_DEV_BYTES, MAX_OS_RELEASE_BYTES,
     MAX_TAR_STREAM_BYTES, MAX_XZ_ARCHIVE_BYTES, MountDevice, NetworkInterfaces, RunnerImage,
-    SourceContainer, VisualSamplingWindow, WhisperOutputLimits, classify_mountinfo,
+    RunnerRun, SourceContainer, VisualSamplingWindow, WhisperOutputLimits, classify_mountinfo,
     classify_os_release, classify_root_mount, decode_chunk_checkpoint, decode_evidence_record,
     decode_job_record, decode_png_pixels, decode_request_record, decode_screen_text_index_record,
     decode_transcript_parts, decode_transcript_record, decode_visual_index_record,
@@ -59,9 +59,9 @@ use vsift_infrastructure::{
     inspect_tar_inventory, inspect_xz_tar_inventory, inspect_zip_inventory,
     inspect_zip_selected_files, is_safe_format_id, parse_ashowinfo_start, parse_cgroup_limit,
     parse_cpu_max, parse_ffprobe_metadata, parse_frame_listing, parse_frame_showinfo,
-    parse_net_dev, parse_png_sequence, parse_proc_cgroup, parse_runner_description,
-    parse_runner_output_carried, parse_supplied_transcript, parse_visual_samples,
-    parse_whisper_full_json, parse_ytdlp_info,
+    parse_net_dev, parse_png_sequence, parse_proc_cgroup, parse_quick_runner_output,
+    parse_runner_description, parse_runner_output_carried, parse_supplied_transcript,
+    parse_visual_samples, parse_whisper_full_json, parse_ytdlp_info,
 };
 #[cfg(unix)]
 use vsift_infrastructure::{BundleSourcePolicy, FilesystemSessionStore};
@@ -256,7 +256,7 @@ pub enum Target {
     /// input is the compressed file.
     Bzip2TarInventory,
     /// The OCR runner's standard output (0.3.0, ADR 0030) through
-    /// `parse_runner_output_carried` for [`OCR_FUZZ_IMAGES`] and
+    /// `parse_runner_output_carried` and `parse_quick_runner_output` for [`OCR_FUZZ_IMAGES`] and
     /// [`OCR_FUZZ_CARRIED`] carried lines, and the same bytes through
     /// `parse_runner_description`. The input is the output.
     OcrRunnerOutput,
@@ -942,14 +942,45 @@ fn check_visual_samples(data: &[u8]) -> Result<(), Violation> {
     Ok(())
 }
 
+/// How many lines the images of a run took by similarity, by their own counts, or
+/// `None` when an image wrote more such lines than it counted.
+fn similar_lines(run: &RunnerRun) -> Option<usize> {
+    let mut total = 0_usize;
+    for reading in &run.readings {
+        if let EngineReading::Lines {
+            lines,
+            lines_similar,
+            ..
+        } = reading
+        {
+            let written = lines.iter().filter(|line| line.origin.is_similar()).count();
+            if written > *lines_similar {
+                return None;
+            }
+            total = total.saturating_add(*lines_similar);
+        }
+    }
+    Some(total)
+}
+
 fn check_ocr_runner_output(data: &[u8]) -> Result<(), Violation> {
     // The description parser must only accept or refuse, never panic.
     let _ = parse_runner_description(data);
-    let Ok(run) = parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, &OCR_FUZZ_CARRIED) else {
+    let complete = parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, &OCR_FUZZ_CARRIED);
+    let quick = parse_quick_runner_output(data, &OCR_FUZZ_IMAGES, &OCR_FUZZ_CARRIED);
+    // A complete run takes no line by similarity, and a quick one takes all
+    // that a complete one does, the same way.
+    if let Ok(run) = &complete
+        && (quick.as_ref() != Ok(run) || similar_lines(run) != Some(0))
+    {
+        return Err(Violation::OcrRunnerOutputInconsistent);
+    }
+    let Ok(run) = quick else {
         return Ok(());
     };
     // Lines to carry are those of one image, and only protocol 2 names them.
-    if run.carry.len() > MAX_SCREEN_TEXT_LINES_PER_FRAME
+    if similar_lines(&run).is_none()
+        || run.carry.len() > MAX_SCREEN_TEXT_LINES_PER_FRAME
         || (run.protocol < 2 && !run.carry.is_empty())
     {
         return Err(Violation::OcrRunnerOutputInconsistent);

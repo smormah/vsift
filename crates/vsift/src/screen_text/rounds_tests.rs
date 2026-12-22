@@ -18,8 +18,8 @@ use vsift_application::{
 };
 use vsift_domain::{
     FrameDimensions, FrameListing, LineOrigin, ListedFrame, ListingTail, MediaTime, ProviderLabel,
-    ReadTarget, ScreenTextIndex, ScreenTextProvider, SessionId, Sha256Hex, SourceId, TimeBase,
-    TimeRange, analyse_clocks,
+    ReadTarget, ScreenTextIndex, ScreenTextProvider, ScreenTextReading, SessionId, Sha256Hex,
+    SourceId, TimeBase, TimeRange, analyse_clocks,
 };
 
 use super::{RoundsStart, read_rounds};
@@ -151,6 +151,7 @@ impl ClockReader {
             }],
             truncated: false,
             same_as_previous: false,
+            lines_similar: 0,
         }
     }
 }
@@ -170,9 +171,42 @@ impl ScreenTextReader for ClockReader {
         &self,
         _build: &ScreenTextProvider,
         images: &[ScreenTextImage<'_>],
+        _reading: ScreenTextReading,
     ) -> impl Future<Output = Result<Vec<EngineReading>, ScreenTextReadError>> + Send {
         self.images.fetch_add(images.len(), Ordering::SeqCst);
         ready(Ok(images.iter().map(Self::reading).collect()))
+    }
+}
+
+/// A reader that notes how each run is asked to read.
+struct Asked(Mutex<Vec<ScreenTextReading>>);
+
+impl ScreenTextReader for Asked {
+    fn identity(
+        &self,
+    ) -> impl Future<Output = Result<ScreenTextProvider, ScreenTextReadError>> + Send {
+        ready(ClockReader::provider())
+    }
+
+    fn max_images_per_run(&self) -> usize {
+        8
+    }
+
+    fn read(
+        &self,
+        _build: &ScreenTextProvider,
+        images: &[ScreenTextImage<'_>],
+        reading: ScreenTextReading,
+    ) -> impl Future<Output = Result<Vec<EngineReading>, ScreenTextReadError>> + Send {
+        ready(
+            self.0
+                .lock()
+                .map(|mut asked| {
+                    asked.push(reading);
+                    images.iter().map(ClockReader::reading).collect()
+                })
+                .map_err(|_| ScreenTextReadError::ProviderFailed),
+        )
     }
 }
 
@@ -222,6 +256,7 @@ impl Call {
             session_id: &self.session,
             source_id: &self.source,
             previous: None,
+            reading: ScreenTextReading::Complete,
             max_frames,
             revisions_left: 64,
             period: PERIOD,
@@ -422,6 +457,7 @@ impl MenuReader {
             lines,
             truncated: false,
             same_as_previous: false,
+            lines_similar: 0,
         })
     }
 }
@@ -441,6 +477,7 @@ impl ScreenTextReader for MenuReader {
         &self,
         _build: &ScreenTextProvider,
         images: &[ScreenTextImage<'_>],
+        _reading: ScreenTextReading,
     ) -> impl Future<Output = Result<Vec<EngineReading>, ScreenTextReadError>> + Send {
         ready(images.iter().map(|image| self.reading(image.pts)).collect())
     }
@@ -550,6 +587,7 @@ async fn a_commit_after_another_writers_leaves_out_what_lost_its_origin() -> Tes
         session_id: &session,
         source_id: &source,
         previous,
+        reading: ScreenTextReading::Complete,
         max_frames: 40,
         revisions_left: 64,
         period: PERIOD,
@@ -611,5 +649,33 @@ async fn a_commit_after_another_writers_leaves_out_what_lost_its_origin() -> Tes
         })
         .collect();
     assert_eq!(origins, vec![100, 100]);
+    Ok(())
+}
+
+/// Every run of a call is asked for the call's own reading, and the result says
+/// which it was.
+#[tokio::test]
+async fn every_round_reads_as_the_call_was_asked() -> TestResult {
+    let call = Call::new()?;
+    for reading in ScreenTextReading::ALL {
+        let reader = Asked(Mutex::new(Vec::new()));
+        let extension = read_rounds(
+            RoundsStart {
+                reading,
+                ..call.start(200)
+            },
+            &FakeVideo::new()?,
+            &reader,
+            &Running,
+            &mut |held: Option<&ScreenTextIndex>| {
+                at_seconds(if held.is_none() { &[0, 10] } else { &[20] })
+            },
+        )
+        .await?;
+        assert_eq!(extension.reading, reading);
+        assert_eq!(extension.frames.len(), 3);
+        let asked = reader.0.lock().map_err(|_| "poisoned")?;
+        assert_eq!(*asked, vec![reading; 2]);
+    }
     Ok(())
 }

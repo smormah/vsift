@@ -92,7 +92,7 @@ pub use screen_text::{
     ReadScreenTextRequest, ScreenTextBuildError, ScreenTextExtension, ScreenTextImage,
     ScreenTextReadError, ScreenTextReader, ScreenTextReuse, ScreenTextStop, continued_index,
     frames_with_room, merge_screen_text, pending_targets, plan_analysed_windows,
-    read_screen_text_within, screen_text_index_id, screen_text_line_id,
+    quick_screen_text_line_id, read_screen_text_within, screen_text_index_id, screen_text_line_id,
     verify_screen_text_identities,
 };
 pub use screen_text_search::{

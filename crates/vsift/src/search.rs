@@ -88,6 +88,7 @@ pub struct ScreenTextResultHit {
     candidates: Vec<VisualCandidateId>,
     last_time: MediaTime,
     frames: u32,
+    frames_similar: u32,
     tier: SearchMatch,
 }
 
@@ -129,6 +130,13 @@ impl ScreenTextResultHit {
         self.frames
     }
 
+    /// On how many of those the line only looked the same, so that its text there
+    /// may have changed.
+    #[must_use]
+    pub const fn frames_similar(&self) -> u32 {
+        self.frames_similar
+    }
+
     /// The tier it matched in.
     #[must_use]
     pub const fn tier(&self) -> SearchMatch {
@@ -160,6 +168,7 @@ impl ScreenTextSearch {
             coverage: ScreenTextCoverage {
                 planned: 0,
                 read: 0,
+                read_quickly: 0,
                 failed: 0,
                 unresolved: 0,
                 pending: 0,
@@ -506,6 +515,7 @@ fn result_hit(hit: &ScreenTextOccurrence<'_>) -> ScreenTextResultHit {
             .collect(),
         last_time: hit.last_time,
         frames: hit.frames,
+        frames_similar: hit.frames_similar,
         tier: hit.tier,
     }
 }

@@ -359,8 +359,9 @@ impl FilesystemSessionStore {
     /// Reads the newest committed screen-text index revision of an open session
     /// (ADR 0030), with the session's status.
     ///
-    /// Each revision of an index holds every frame of the one before it, so only
-    /// the newest record is read. It is read under a shared lifetime hold, its
+    /// Each revision of an index carries on the frames of the one before it, or
+    /// replaces quick readings with complete ones, so only the newest record is
+    /// read. It is read under a shared lifetime hold, its
     /// size and SHA-256 are checked against the committed manifest, and it is
     /// decoded strictly and must describe the session's source.
     ///

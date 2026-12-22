@@ -188,7 +188,13 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   the frame, time and place on the screen, even in a recording with no speech. It reads only those frames, and no other script
   ([L-202](../planning/known-limits.md#l-202)); a text that appears and goes between them is not found. What it read
   is the engine's reading: check the frame before you rely on a value. A hit's `read_on` names the frame its
-  text was recognised on, today always the hit's own `frame`. Without `ocr`, VSift gives you the frame and
+  text was recognised on, today always the hit's own `frame`.
+  **`vsift ocr --reading quick`** (after 0.4.1) lets a line that looks unchanged keep its earlier text, so a small change can be
+  missed ([L-318](../planning/known-limits.md#l-318)). On four real recordings it took 16 to 28% less recognition time and lost
+  under 1% of the words on three of them, and about 7% on a talk filmed with a moving camera. Those figures count distinct
+  words over a whole recording, so a line that shows out-of-date text for a moment is not counted, and the time is the
+  text reader's alone. The result warns when it holds such frames, and
+  `vsift ocr --reading complete` reads just those again; a kept bundle cannot be read again. It saves nothing yet: it needs OCR runner 0.2.0, and VSift still installs 0.1.0. Without `ocr`, VSift gives you the frame and
   you (or an assistant that can open images) read it. A crop at native size helps with small text. **Small numbers can be misread** ([L-018](../planning/known-limits.md#l-018)):
   in a compressed recording, a frame taken while the screen moves can turn a digit into a different one, and
   enlarging the picture does not bring it back. Read numbers from a frame where the screen has settled, and check them

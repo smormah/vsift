@@ -19,7 +19,8 @@ use vsift_application::{
 use vsift_domain::{
     ClockAnalysis, ClockConflict, ClockId, ClockRegister, ClockStatementError, GapId,
     MAX_ROLLOVER_FRAMES, MediaTime, OffsetObservation, ReadTarget, ScreenTextCoverage,
-    ScreenTextIndex, SessionId, TimeAnchors, TimeRange, UtcOffset, analyse_clocks, rollover_frames,
+    ScreenTextIndex, ScreenTextReading, SessionId, TimeAnchors, TimeRange, UtcOffset,
+    analyse_clocks, rollover_frames,
 };
 use vsift_infrastructure::{FilesystemSessionStore, OcrRunner, SessionStatus};
 
@@ -190,7 +191,9 @@ fn next_targets(index: &ScreenTextIndex) -> Vec<ReadTarget> {
         .collect()
 }
 
-/// Whether every planned frame of the whole video is read.
+/// Whether a planned frame of the whole video is still to be read completely:
+/// a clock's digit can change without its line looking changed, so frames read
+/// quickly do not count.
 fn frames_pending(
     store: &FilesystemSessionStore,
     session: &SessionId,
@@ -209,7 +212,7 @@ fn frames_pending(
         |(plan, _, _, awaiting_analysis)| {
             !ScreenTextCoverage {
                 awaiting_analysis,
-                ..ScreenTextCoverage::of(&plan, Some(index))
+                ..ScreenTextCoverage::of(&plan, Some(index)).seen_by(ScreenTextReading::Complete)
             }
             .is_complete()
         },
@@ -298,6 +301,7 @@ impl Engine {
                         previous,
                         status,
                         runner,
+                        reading: ScreenTextReading::Complete,
                         max_frames,
                         period,
                         cancellation: request.cancellation.0.clone(),

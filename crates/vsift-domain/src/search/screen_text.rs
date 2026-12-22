@@ -28,6 +28,9 @@ pub struct ScreenTextOccurrence<'a> {
     pub last_time: MediaTime,
     /// How many consecutive read frames held it.
     pub frames: u32,
+    /// On how many of those the line only looked the same, so that its text there
+    /// may have changed ([`crate::LineOrigin::Similar`]).
+    pub frames_similar: u32,
     /// The tier it matched in.
     pub tier: SearchMatch,
     /// Its 1-based rank within its tier.
@@ -58,6 +61,7 @@ struct Open<'a> {
     region: TextRegion,
     last_time: MediaTime,
     frames: u32,
+    frames_similar: u32,
     tier: SearchMatch,
 }
 
@@ -129,6 +133,7 @@ pub fn screen_text_occurrences<'a>(
                 continue;
             };
             let words = normalise_search_text(line.text.as_str());
+            let similar = u32::from(line.origin.is_similar());
             // The lowest-indexed run that can continue, as before this was
             // bounded: `previous` is in ascending order.
             let continuing = previous.iter().zip(&taken).position(|(&at, &done)| {
@@ -143,6 +148,7 @@ pub fn screen_text_occurrences<'a>(
                 run.last_time = frame.frame.time;
                 run.region = line.region;
                 run.frames = run.frames.saturating_add(1);
+                run.frames_similar = run.frames_similar.saturating_add(similar);
                 if let Some(mark) = taken.get_mut(slot) {
                     *mark = true;
                 }
@@ -159,6 +165,7 @@ pub fn screen_text_occurrences<'a>(
                     region: line.region,
                     last_time: frame.frame.time,
                     frames: 1,
+                    frames_similar: similar,
                     tier,
                 });
             }
@@ -177,6 +184,7 @@ pub fn screen_text_occurrences<'a>(
                 read_on: index.read_on(run.first, run.line),
                 last_time: run.last_time,
                 frames: run.frames,
+                frames_similar: run.frames_similar,
                 tier,
                 ordinal,
             });

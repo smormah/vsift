@@ -3,8 +3,9 @@ use vsift_application::EngineReading;
 use vsift_domain::{LineOrigin, ProviderLabel, ScreenTextProvider, Sha256Hex};
 
 use super::{
-    CarriedLine, MAX_RUNNER_OUTPUT_BYTES, RunnerImage, RunnerOutputError, parse_runner_description,
-    parse_runner_output, parse_runner_output_carried,
+    CarriedLine, MAX_RUNNER_OUTPUT_BYTES, RunnerImage, RunnerOutputError,
+    parse_quick_runner_output, parse_runner_description, parse_runner_output,
+    parse_runner_output_carried,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -56,6 +57,7 @@ fn a_run_gives_each_image_its_lines_or_its_refusal() -> TestResult {
         lines,
         truncated: false,
         same_as_previous: false,
+        lines_similar: 0,
     }) = readings.first()
     else {
         return Err("the first image's lines".into());
@@ -73,6 +75,7 @@ fn a_run_gives_each_image_its_lines_or_its_refusal() -> TestResult {
             lines: Vec::new(),
             truncated: true,
             same_as_previous: false,
+            lines_similar: 0,
         })
     );
     assert_eq!(readings.get(3), Some(&EngineReading::Failed));
@@ -582,4 +585,124 @@ fn a_carried_line_is_written_back_as_the_runner_wrote_it() -> TestResult {
         })
     );
     Ok(())
+}
+
+/// Runner 0.2.0 asked for `--reuse similar`: a quick run takes its lines, says
+/// so, and never carries them, since a carried line passes for exact.
+#[test]
+fn only_a_quick_run_takes_a_similar_line_and_it_is_not_carried() -> TestResult {
+    let similar = line_two(1, "Total 1", 'b', r#"{"image":0}"#)
+        .replace(r#""reuse":"identical""#, r#""reuse":"similar""#);
+    let records = [
+        line_two(0, "Total 1", 'a', "null"),
+        image_two(0, 1, "null"),
+        similar,
+        line_two(1, "Sum", 'c', "null"),
+        with_similar(&image_two(1, 2, "null"), 1),
+    ];
+    let borrowed: Vec<&str> = records.iter().map(String::as_str).collect();
+    let output = stream_two(&borrowed);
+    assert_eq!(
+        parse_runner_output_carried(&output, &images(2), &[]),
+        Err(RunnerOutputError::Inconsistent),
+        "a complete run did not ask for it"
+    );
+    let run = parse_quick_runner_output(&output, &images(2), &[])?;
+    let Some(EngineReading::Lines {
+        lines,
+        lines_similar: 1,
+        ..
+    }) = run.readings.get(1)
+    else {
+        return Err("no reading, or not marked".into());
+    };
+    let origins: Vec<LineOrigin> = lines.iter().map(|line| line.origin).collect();
+    assert_eq!(
+        origins,
+        vec![LineOrigin::Similar { pts: 100 }, LineOrigin::Recognised]
+    );
+    let carried: Vec<&str> = run.carry.iter().map(|line| line.text.as_str()).collect();
+    assert_eq!(carried, vec!["Sum"]);
+    let unnamed = line_two(0, "x", 'a', "null").replace(r#""reuse":null"#, r#""reuse":"similar""#);
+    assert_eq!(
+        parse_quick_runner_output(
+            &stream_two(&[&unnamed, &image_two(0, 1, "null")]),
+            &images(1),
+            &[]
+        ),
+        Err(RunnerOutputError::Inconsistent),
+        "a rule without a frame"
+    );
+    Ok(())
+}
+
+/// The count of an `image` record, which is 0 as `image_two` writes it.
+fn with_similar(image: &str, count: usize) -> String {
+    image.replace(
+        r#""lines_similar":0"#,
+        &format!(r#""lines_similar":{count}"#),
+    )
+}
+
+/// A quick run's counts: a line taken by similarity may have been dropped, so an
+/// image can count more than it writes, and none less. The first image has
+/// nothing to look like, and an image that repeats another has its count.
+#[test]
+fn a_quick_run_counts_the_similar_lines_it_dropped() {
+    let first = image_two(0, 0, "null");
+    let second = with_similar(&image_two(1, 0, "null"), 2);
+    let counts = |records: &[&str], quick: bool| {
+        let output = stream_two(records);
+        let images = images(records.len());
+        let run = if quick {
+            parse_quick_runner_output(&output, &images, &[])
+        } else {
+            parse_runner_output_carried(&output, &images, &[])
+        }?;
+        Ok(run
+            .readings
+            .iter()
+            .map(|reading| match reading {
+                EngineReading::Lines { lines_similar, .. } => *lines_similar,
+                EngineReading::Rejected | EngineReading::Failed => 0,
+            })
+            .collect::<Vec<_>>())
+    };
+    let repeated = with_similar(&image_two(2, 0, "1"), 2);
+    assert_eq!(
+        counts(&[&first, &second, &repeated], true),
+        Ok(vec![0, 2, 2])
+    );
+    for (records, quick, what) in [
+        (
+            vec![first.as_str(), second.as_str()],
+            false,
+            "not asked for",
+        ),
+        (vec![&with_similar(&first, 1)], true, "the first image"),
+        (
+            vec![&first, &second, &image_two(2, 0, "1")],
+            true,
+            "a repeated image with another count",
+        ),
+    ] {
+        assert_eq!(
+            counts(&records, quick),
+            Err(RunnerOutputError::Inconsistent),
+            "{what}"
+        );
+    }
+    let similar = line_two(1, "x", 'b', r#"{"image":0}"#)
+        .replace(r#""reuse":"identical""#, r#""reuse":"similar""#);
+    let uncounted = stream_two(&[
+        &line_two(0, "x", 'a', "null"),
+        &image_two(0, 1, "null"),
+        &similar,
+        &image_two(1, 1, "null"),
+    ]);
+    assert_eq!(
+        parse_quick_runner_output(&uncounted, &images(2), &[]),
+        Err(RunnerOutputError::Inconsistent),
+        "a similar line that is not counted"
+    );
 }

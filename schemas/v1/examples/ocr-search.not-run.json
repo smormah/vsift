@@ -16,6 +16,7 @@
       "period_us": null,
       "planned": 0,
       "read": 0,
+      "read_quickly": 0,
       "scope": "screen_text",
       "unresolved": 0
     },

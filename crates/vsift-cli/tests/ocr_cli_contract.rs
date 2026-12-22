@@ -298,6 +298,7 @@ fn sample_index(seeded: &Seeded) -> Built<ScreenTextIndex> {
                     },
                 }],
                 truncated: false,
+                reading: vsift_domain::ScreenTextReading::Complete,
             },
         });
     }
@@ -395,12 +396,13 @@ async fn ocr_without_a_runner_is_a_missing_capability_with_its_remediation() -> 
     Ok(())
 }
 
-/// The bounds of `--period-us`, `--max-frames` and `--threads` are the
+/// The bounds of `--reading`, `--period-us`, `--max-frames` and `--threads` are the
 /// parser's: a value outside them is a usage error before anything runs.
 #[test]
 fn ocr_bounds_are_checked_before_anything_runs() -> TestResult {
     let root = OwnedRoot::new()?;
     for (flag, value) in [
+        ("--reading", "fast"),
         ("--period-us", "999999"),
         ("--period-us", "600000001"),
         ("--max-frames", "0"),

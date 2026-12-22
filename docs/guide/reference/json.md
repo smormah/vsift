@@ -296,11 +296,11 @@ The content of a session or retained bundle artifact whose kind is evidence_reco
 
 **VSift retained bundle screen-text index record v1** ([the schema](../../../schemas/v1/bundle-screen-text-index-record.schema.json))
 
-The content of a session or retained bundle artifact whose kind is screen_text_index_record (0.3.0, ADR 0030): one immutable revision of the session's on-screen text index, stored as compact UTF-8 JSON and named artifact-<sha256>.json. This is a storage record, not an operation response: schema_version is the integer record version and format names the record. Each ocr call that attempts a frame commits one; a revision holds every frame of the revision before it read by the same engine build, so only the newest is read. Times are integer microseconds on the normalized source timeline. The record holds no pixels, only what was read and where. A session holds at most 64 such records of at most 48 MiB. Releases before 0.3.0 do not know the kind and refuse a session or bundle that holds one. bundle validate decodes every record strictly (unknown fields, values and newer versions are rejected) and checks what a record could claim without being true: frames in ascending pts order, each with a target, regions inside their frame, a read_on_pts that names another frame of the record with at least one line, a schema_version that matches the lines, the bounds below, and every index and line identity derived again from the session, source, stream, profile, engine build, frame and line ordinal. This schema describes its shape.
+The content of a session or retained bundle artifact whose kind is screen_text_index_record (0.3.0, ADR 0030): one immutable revision of the session's on-screen text index, stored as compact UTF-8 JSON and named artifact-<sha256>.json. This is a storage record, not an operation response: schema_version is the integer record version and format names the record. Each ocr call that attempts a frame commits one; a revision holds every frame of the revision before it read by the same engine build (but a complete reading replaces a frame that was read quickly, and if it gives no text, a frame that took a line from it is left out until it is read again), so only the newest is read. Times are integer microseconds on the normalized source timeline. The record holds no pixels, only what was read and where. A session holds at most 64 such records of at most 48 MiB. Releases before 0.3.0 do not know the kind and refuse a session or bundle that holds one. bundle validate decodes every record strictly (unknown fields, values and newer versions are rejected) and checks what a record could claim without being true: frames in ascending pts order, each with a target, regions inside their frame, a read_on_pts that names another frame of the record with at least one line, a reuse only beside a read_on_pts and only on a frame whose reading is quick, a schema_version that matches the frames, the bounds below, and every index and line identity derived again from the session, source, stream, profile, engine build, frame and line ordinal, and for the lines of a frame that was read quickly from that too. This schema describes its shape.
 
 | Member | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `schema_version` | 1 \| 2 | yes | 2 exactly when a line has read_on_pts (since the release after 0.4.1, story Q22), 1 otherwise. VSift still installs OCR runner 0.1.0, which reuses nothing, so it writes version 1 until a later change pins runner 0.2.0. A release before that reads version 1 only: it refuses version 2 as written by a newer release, never as damaged. |
+| `schema_version` | 1 \| 2 | yes | 2 exactly when a line has read_on_pts or a frame has reading (since the release after 0.4.1, story Q22), 1 otherwise. VSift still installs OCR runner 0.1.0, which reuses nothing, so it writes version 1 until a later change pins runner 0.2.0. A release before that reads version 1 only: it refuses version 2 as written by a newer release, never as damaged. |
 | `format` | constant "vsift.screen_text_index_record" | yes |  |
 | `index_id` | string | yes | pattern `^sti_[a-z0-9]{16,64}$` |
 | `revision` | integer | yes | 1 to 4294967295 |
@@ -315,7 +315,7 @@ The content of a session or retained bundle artifact whose kind is screen_text_i
 | `engine.detector_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `engine.recognizer_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `period_us` | integer | yes | The period of the latest call's plan.; 1000000 to 600000000 |
-| `frames` | array of object | yes | Frames attempted, in strictly ascending pts order.; at most 4096 items |
+| `frames` | array of any or object | yes | Frames attempted, in strictly ascending pts order.; at most 4096 items |
 | `frames[].pts` | integer | yes |  |
 | `frames[].time_base` | array of integer | yes | [numerator, denominator] of the stream's time base.; exactly 2 items; each: 1 to 4294967295 |
 | `frames[].time_us` | integer | yes | at least 0 |
@@ -325,6 +325,7 @@ The content of a session or retained bundle artifact whose kind is screen_text_i
 | `frames[].targets[].time_us` | integer | yes | at least 0 |
 | `frames[].targets[].candidate_id` | string | no | pattern `^vcd_[a-z0-9]{16,64}$` |
 | `frames[].outcome` | "read" \| "image_rejected" \| "engine_failed" | yes | read: the runner read the frame (lines may be empty). image_rejected: the runner refused the image. engine_failed: the runner failed on it. |
+| `frames[].reading` | constant "quick" | no | Version 2 only, on a read frame: quick when a line of it took an earlier text because it looked unchanged. That line may be missing from lines, because the runner drops a line with no text or a low score, so the mark is the frame's own. Absent for a frame read completely. |
 | `frames[].truncated` | boolean | no | Present exactly for a read frame: true when the runner cut its lines at its limit or cut a line's text. |
 | `frames[].lines` | array of object | no | Present exactly for a read frame, in reading order.; at most 256 items |
 | `frames[].lines[].id` | string | yes | pattern `^stl_[a-z0-9]{16,64}$` |
@@ -334,7 +335,8 @@ The content of a session or retained bundle artifact whose kind is screen_text_i
 | `frames[].lines[].height` | integer | yes | 1 to 4294967295 |
 | `frames[].lines[].text` | string | yes | 1 to 512 characters |
 | `frames[].lines[].confidence_bp` | integer | yes | The engine's uncalibrated score in basis points.; 0 to 10000 |
-| `frames[].lines[].read_on_pts` | integer | no | Version 2 only: the pts of the other frame whose pixels the line's text was recognised on, when its reading was reused because the line image there has the same size and bytes. Absent for a line recognised on its own frame. |
+| `frames[].lines[].read_on_pts` | integer | no | Version 2 only: the pts of the other frame whose pixels the line's text was recognised on, when its reading was reused because the line image there has the same size and bytes, or, with reuse, looked the same. Absent for a line recognised on its own frame. |
+| `frames[].lines[].reuse` | constant "similar" | no | Version 2 only, beside read_on_pts: similar when the line took that frame's text because it looked unchanged to a quick reading, so the text may be wrong for this frame. Absent for a reading taken from a line image of the same size and bytes. |
 | `unresolved` | array of object | yes | Planned targets that resolved to no decodable frame.; at most 4096 items |
 | `unresolved[].time_us` | integer | yes | at least 0 |
 | `unresolved[].candidate_id` | string | no | pattern `^vcd_[a-z0-9]{16,64}$` |
@@ -379,7 +381,7 @@ The data member of a complete or partial bundle.search result (0.3.0, ADR 0035):
 | `hits[].line.frame.time_us` | integer | yes | at least 0 |
 | `hits[].line.frame.width` | integer | yes | 1 to 4294967295 |
 | `hits[].line.frame.height` | integer | yes | 1 to 4294967295 |
-| `hits[].line.read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `hits[].line.read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same. |
 | `hits[].line.read_on.stream_index` | integer | yes | 0 to 4294967295 |
 | `hits[].line.read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `hits[].line.read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -387,6 +389,7 @@ The data member of a complete or partial bundle.search result (0.3.0, ADR 0035):
 | `hits[].line.read_on.time_us` | integer | yes | at least 0 |
 | `hits[].line.read_on.width` | integer | yes | 1 to 4294967295 |
 | `hits[].line.read_on.height` | integer | yes | 1 to 4294967295 |
+| `hits[].line.reuse` | null \| "identical" \| "similar" | yes | Since the release after 0.4.1 (story Q22): how the line took the reading made on read_on, or null when its text was recognised on frame itself. identical: the line image there has the same size and bytes, so the reading is the one the engine would give again. similar: it only looked the same to a quick reading, so the text may be wrong for frame; look at the frame before relying on it. |
 | `hits[].line.region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `hits[].line.region.x` | integer | yes | 0 to 4294967295 |
 | `hits[].line.region.y` | integer | yes | 0 to 4294967295 |
@@ -394,6 +397,7 @@ The data member of a complete or partial bundle.search result (0.3.0, ADR 0035):
 | `hits[].line.region.height` | integer | yes | 1 to 4294967295 |
 | `hits[].line.last_time_us` | integer | yes | The time of the last consecutive read frame that held the same words in the same place; equal to frame.time_us when only one did.; at least 0 |
 | `hits[].line.frames` | integer | yes | How many consecutive read frames held it.; 1 to 4096 |
+| `hits[].line.frames_similar` | integer | yes | Since the release after 0.4.1 (story Q22): on how many of frames the line only looked the same to a quick reading (reuse similar), so its text there may be wrong. reuse speaks for the first frame alone.; 0 to 4096 |
 | `hits[].line.candidate_ids` | array of string | yes | The visual candidates whose representative frame the first frame is, in time order; empty for a frame read only for its period. At most 32 are listed.; at most 32 items; each: pattern `^vcd_[a-z0-9]{16,64}$` |
 | `total_hits` | integer | yes | at least 0 |
 | `total_hits_by_match` | object | yes | ADR 0018's note of 2026-12-15: total_hits counted by the tier each hit matched in, one member per match value, zeros included, adding up to total_hits. Count whole-word mentions from phrase, all_terms and part; word_start, inside_word and inside_number hits lie inside longer words. Members may be added within v1 as match gains values. |
@@ -432,11 +436,12 @@ The data member of a complete or partial bundle.search result (0.3.0, ADR 0035):
 | `sessions[].screen_text.state` | "not_run" \| "partial" \| "complete" \| "unavailable" | yes |  |
 | `sessions[].screen_text.reason` | "not_private" \| "integrity_failure" \| "unsupported_version" \| "unreadable" | no | Why the index could not be read; or, with an index read, why its visual index could not be, so the coverage is not known. |
 | `sessions[].screen_text.index_id` | string or null | yes |  |
-| `sessions[].screen_text.coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
+| `sessions[].screen_text.coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). read_quickly: the part of read on whose frame a line kept an earlier text because it looked unchanged, also when that line was then left out of the frame's lines; an ocr call with reading complete counts those frames as pending instead, so there it is 0. failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
 | `sessions[].screen_text.coverage.scope` | constant "screen_text" | yes | What the block covers: on-screen text only. |
 | `sessions[].screen_text.coverage.period_us` | integer or null | yes | The period of the frames planned between candidates: the call's --period-us (default 10000000). In search, the period of the index's latest call; null before ocr has run.; 1000000 to 600000000 |
 | `sessions[].screen_text.coverage.planned` | integer | yes | at least 0 |
 | `sessions[].screen_text.coverage.read` | integer | yes | at least 0 |
+| `sessions[].screen_text.coverage.read_quickly` | integer | yes | Since the release after 0.4.1 (story Q22): planned frames counted in read that were read quickly. An ocr call with reading quick is complete with them, and a fixed warning says so; the on-screen text of a search over them is partial, because a small change may not have been read. ocr with --reading complete reads them again.; at least 0 |
 | `sessions[].screen_text.coverage.failed` | integer | yes | at least 0 |
 | `sessions[].screen_text.coverage.unresolved` | integer | yes | at least 0 |
 | `sessions[].screen_text.coverage.pending` | integer | yes | at least 0 |
@@ -1549,7 +1554,7 @@ This schema also holds 3 conditional rules (a member that is required, or fixed,
 
 **VSift ocr.search data v1** ([the schema](../../../schemas/v1/ocr-search-data.schema.json))
 
-The data member of a complete or partial ocr.search result (0.3.0, ADR 0030 decision 13): one bounded page of the query's occurrences in the session's screen-text index, with or without a transcript. Occurrences are matched as search matches transcript segments (phrase, then all_terms, then part, then the part-word tiers (ADR 0018's note of 2026-12-15) word_start, inside_word and inside_number) and ranked by tier, then by first appearance; a line read on consecutive read frames with the same words in the same place is one occurrence. Each hit cites its first frame, its region, its text and display_text, the runner's uncalibrated confidence, how long it stayed and the candidates of its frame (screen-text-data.schema.json#/$defs/hit). total_hits counts the whole search on every page, and total_hits_by_match (ADR 0018's note of 2026-12-15) counts it by tier. state is not_run before ocr has read the session, partial while its coverage of the searched range is not complete and complete otherwise; coverage is the screen-text coverage block. Validate the envelope with operation-response.schema.json: its coverage member is truncated, and its status partial with a fixed warning, exactly when state is not complete; its reasons name not_run, or frames_pending, frames_failed, frames_awaiting_analysis and candidates_incomplete. Pass next_cursor back with the same session, query and range; it is rejected for any other search or session, after the session expires, or once ocr has committed a new index revision. Absence of a hit is never evidence the text was not on screen: only planned frames are read.
+The data member of a complete or partial ocr.search result (0.3.0, ADR 0030 decision 13): one bounded page of the query's occurrences in the session's screen-text index, with or without a transcript. Occurrences are matched as search matches transcript segments (phrase, then all_terms, then part, then the part-word tiers (ADR 0018's note of 2026-12-15) word_start, inside_word and inside_number) and ranked by tier, then by first appearance; a line read on consecutive read frames with the same words in the same place is one occurrence. Each hit cites its first frame, its region, its text and display_text, the runner's uncalibrated confidence, how long it stayed and the candidates of its frame (screen-text-data.schema.json#/$defs/hit). total_hits counts the whole search on every page, and total_hits_by_match (ADR 0018's note of 2026-12-15) counts it by tier. state is not_run before ocr has read the session, partial while its coverage of the searched range is not complete or part of it was read quickly (coverage.read_quickly, since the release after 0.4.1), and complete otherwise; coverage is the screen-text coverage block. Validate the envelope with operation-response.schema.json: its coverage member is truncated, and its status partial with a fixed warning, exactly when state is not complete; its reasons name not_run, or frames_pending, frames_failed, frames_read_quickly, frames_awaiting_analysis and candidates_incomplete. Pass next_cursor back with the same session, query and range; it is rejected for any other search or session, after the session expires, or once ocr has committed a new index revision. Absence of a hit is never evidence the text was not on screen: only planned frames are read.
 
 | Member | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -1589,7 +1594,7 @@ The data member of a complete or partial ocr.search result (0.3.0, ADR 0030 deci
 | `hits[].frame.time_us` | integer | yes | at least 0 |
 | `hits[].frame.width` | integer | yes | 1 to 4294967295 |
 | `hits[].frame.height` | integer | yes | 1 to 4294967295 |
-| `hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same. |
 | `hits[].read_on.stream_index` | integer | yes | 0 to 4294967295 |
 | `hits[].read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `hits[].read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -1597,6 +1602,7 @@ The data member of a complete or partial ocr.search result (0.3.0, ADR 0030 deci
 | `hits[].read_on.time_us` | integer | yes | at least 0 |
 | `hits[].read_on.width` | integer | yes | 1 to 4294967295 |
 | `hits[].read_on.height` | integer | yes | 1 to 4294967295 |
+| `hits[].reuse` | null \| "identical" \| "similar" | yes | Since the release after 0.4.1 (story Q22): how the line took the reading made on read_on, or null when its text was recognised on frame itself. identical: the line image there has the same size and bytes, so the reading is the one the engine would give again. similar: it only looked the same to a quick reading, so the text may be wrong for frame; look at the frame before relying on it. |
 | `hits[].region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `hits[].region.x` | integer | yes | 0 to 4294967295 |
 | `hits[].region.y` | integer | yes | 0 to 4294967295 |
@@ -1604,6 +1610,7 @@ The data member of a complete or partial ocr.search result (0.3.0, ADR 0030 deci
 | `hits[].region.height` | integer | yes | 1 to 4294967295 |
 | `hits[].last_time_us` | integer | yes | The time of the last consecutive read frame that held the same words in the same place; equal to frame.time_us when only one did.; at least 0 |
 | `hits[].frames` | integer | yes | How many consecutive read frames held it.; 1 to 4096 |
+| `hits[].frames_similar` | integer | yes | Since the release after 0.4.1 (story Q22): on how many of frames the line only looked the same to a quick reading (reuse similar), so its text there may be wrong. reuse speaks for the first frame alone.; 0 to 4096 |
 | `hits[].candidate_ids` | array of string | yes | The visual candidates whose representative frame the first frame is, in time order; empty for a frame read only for its period. At most 32 are listed.; at most 32 items; each: pattern `^vcd_[a-z0-9]{16,64}$` |
 | `total_hits` | integer | yes | at least 0 |
 | `total_hits_by_match` | object | yes | ADR 0018's note of 2026-12-15: total_hits counted by the tier each hit matched in, one member per match value, zeros included, adding up to total_hits. Count whole-word mentions from phrase, all_terms and part; word_start, inside_word and inside_number hits lie inside longer words. Members may be added within v1 as match gains values. |
@@ -1614,11 +1621,12 @@ The data member of a complete or partial ocr.search result (0.3.0, ADR 0030 deci
 | `total_hits_by_match.inside_word` | integer | yes | at least 0 |
 | `total_hits_by_match.inside_number` | integer | yes | at least 0 |
 | `next_cursor` | string or null | yes | 1 to 512 characters |
-| `coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
+| `coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). read_quickly: the part of read on whose frame a line kept an earlier text because it looked unchanged, also when that line was then left out of the frame's lines; an ocr call with reading complete counts those frames as pending instead, so there it is 0. failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
 | `coverage.scope` | constant "screen_text" | yes | What the block covers: on-screen text only. |
 | `coverage.period_us` | integer or null | yes | The period of the frames planned between candidates: the call's --period-us (default 10000000). In search, the period of the index's latest call; null before ocr has run.; 1000000 to 600000000 |
 | `coverage.planned` | integer | yes | at least 0 |
 | `coverage.read` | integer | yes | at least 0 |
+| `coverage.read_quickly` | integer | yes | Since the release after 0.4.1 (story Q22): planned frames counted in read that were read quickly. An ocr call with reading quick is complete with them, and a fixed warning says so; the on-screen text of a search over them is partial, because a small change may not have been read. ocr with --reading complete reads them again.; at least 0 |
 | `coverage.failed` | integer | yes | at least 0 |
 | `coverage.unresolved` | integer | yes | at least 0 |
 | `coverage.pending` | integer | yes | at least 0 |
@@ -1809,16 +1817,19 @@ The data member of a complete or partial ocr result (0.3.0, ADR 0030): what one 
 | `index.engine.recognizer_sha256` | string | yes | pattern `^[0-9a-f]{64}$` |
 | `index.frames` | integer | yes | Frames the index holds, read or unreadable.; 0 to 4096 |
 | `index.lines` | integer | yes | Lines of text the index holds.; 0 to 200000 |
-| `read_now` | integer | yes | Frames this call attempted: read, or found unreadable. A frame left pending because the frame one of its lines was recognised on gave no text (see stopped) is not counted here, nor in the three counts below.; 0 to 200 |
+| `reading` | "complete" \| "quick" | yes | How the call read, its --reading (since the release after 0.4.1, story Q22). complete: every line was recognised, or took the reading of a line image of the same size and bytes. quick: a line that looked unchanged since the frame read just before could also keep that line's text, which may be wrong. A complete call reads the frames again on which that happened. A quick call to an OCR runner that cannot read quickly reads completely, and a fixed warning says so. |
+| `read_now` | integer | yes | Frames this call attempted: read, or found unreadable. A frame left pending because the frame one of its lines was recognised on gave no text (see stopped) is not counted here, nor in the four counts below.; 0 to 200 |
 | `frames_reused` | integer | yes | Since the release after 0.4.1 (story Q22): how many of the frames read had exactly the pixels of the frame the call read just before, whose whole reading they took. Always 0 with OCR runner 0.1.0, which reuses nothing and is the one VSift still installs; a later change pins 0.2.0.; 0 to 200 |
 | `lines_recognised` | integer | yes | Since the release after 0.4.1 (story Q22): lines of the frames this call read whose text was recognised on their own frame. Only lines the index keeps are counted; one the runner dropped for its low confidence is in neither count.; 0 to 51200 |
 | `lines_reused` | integer | yes | Since the release after 0.4.1 (story Q22): lines of the frames this call read that took the reading of a line image of the same size and bytes on another frame, named by the hit's read_on. The reading is the one the engine would give again. Always 0 with OCR runner 0.1.0, which reuses nothing and is the one VSift still installs; a later change pins 0.2.0.; 0 to 51200 |
+| `lines_reused_similar` | integer | yes | Since the release after 0.4.1 (story Q22): lines of the frames this call read that kept another frame's text because they looked unchanged; the text may be wrong for the frame. Always 0 under reading complete, and with OCR runner 0.1.0, which reuses nothing.; 0 to 51200 |
 | `stopped` | "frame_limit" \| "deadline_exceeded" \| "cancelled" \| "engine_failed" \| "media_failed" \| "index_full" or null | yes | Why the call ended with frames still pending, or null when it was not stopped. Frames can be pending with stopped null (only with OCR runner 0.2.0 or later, which VSift does not install yet): a frame that took the reading of a line on another frame is left out, and stays pending, when that other frame turns out to have given no text; the next call reads it afresh. frame_limit: it read --max-frames frames. deadline_exceeded: its time ran out. cancelled: it was cancelled. engine_failed: the OCR runner failed and what it had read before is kept. media_failed: the media tools could not extract a frame. index_full (0.3.0, RV-2 finding 5): the index had room for no more frames (4,096 frames, 200,000 lines counted as 256 a frame), so the call read only what fitted; later calls by the same engine build read nothing more of this session. engine_failed also covers a runner whose files changed during the call (its build no longer the one the index records). Every stop keeps what was read before it. |
-| `coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
+| `coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). read_quickly: the part of read on whose frame a line kept an earlier text because it looked unchanged, also when that line was then left out of the frame's lines; an ocr call with reading complete counts those frames as pending instead, so there it is 0. failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
 | `coverage.scope` | constant "screen_text" | yes | What the block covers: on-screen text only. |
 | `coverage.period_us` | integer or null | yes | The period of the frames planned between candidates: the call's --period-us (default 10000000). In search, the period of the index's latest call; null before ocr has run.; 1000000 to 600000000 |
 | `coverage.planned` | integer | yes | at least 0 |
 | `coverage.read` | integer | yes | at least 0 |
+| `coverage.read_quickly` | integer | yes | Since the release after 0.4.1 (story Q22): planned frames counted in read that were read quickly. An ocr call with reading quick is complete with them, and a fixed warning says so; the on-screen text of a search over them is partial, because a small change may not have been read. ocr with --reading complete reads them again.; at least 0 |
 | `coverage.failed` | integer | yes | at least 0 |
 | `coverage.unresolved` | integer | yes | at least 0 |
 | `coverage.pending` | integer | yes | at least 0 |
@@ -1917,7 +1928,7 @@ The data member of a complete or partial search result asked for with --view bri
 | `screen_text.hits[].frame.time_us` | integer | yes | at least 0 |
 | `screen_text.hits[].frame.width` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].frame.height` | integer | yes | 1 to 4294967295 |
-| `screen_text.hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `screen_text.hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same. |
 | `screen_text.hits[].read_on.stream_index` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -1925,6 +1936,7 @@ The data member of a complete or partial search result asked for with --view bri
 | `screen_text.hits[].read_on.time_us` | integer | yes | at least 0 |
 | `screen_text.hits[].read_on.width` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].read_on.height` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].reuse` | null \| "identical" \| "similar" | yes | Since the release after 0.4.1 (story Q22): how the line took the reading made on read_on, or null when its text was recognised on frame itself. identical: the line image there has the same size and bytes, so the reading is the one the engine would give again. similar: it only looked the same to a quick reading, so the text may be wrong for frame; look at the frame before relying on it. |
 | `screen_text.hits[].region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `screen_text.hits[].region.x` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].region.y` | integer | yes | 0 to 4294967295 |
@@ -1932,6 +1944,7 @@ The data member of a complete or partial search result asked for with --view bri
 | `screen_text.hits[].region.height` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].last_time_us` | integer | yes | The time of the last consecutive read frame that held the same words in the same place; equal to frame.time_us when only one did.; at least 0 |
 | `screen_text.hits[].frames` | integer | yes | How many consecutive read frames held it.; 1 to 4096 |
+| `screen_text.hits[].frames_similar` | integer | yes | Since the release after 0.4.1 (story Q22): on how many of frames the line only looked the same to a quick reading (reuse similar), so its text there may be wrong. reuse speaks for the first frame alone.; 0 to 4096 |
 | `screen_text.hits[].candidate_ids` | array of string | yes | The visual candidates whose representative frame the first frame is, in time order; empty for a frame read only for its period. At most 32 are listed.; at most 32 items; each: pattern `^vcd_[a-z0-9]{16,64}$` |
 | `screen_text.total_hits` | integer | yes | at least 0 |
 | `screen_text.total_hits_by_match` | object | yes | ADR 0018's note of 2026-12-15: total_hits counted by the tier each hit matched in, one member per match value, zeros included, adding up to total_hits. Count whole-word mentions from phrase, all_terms and part; word_start, inside_word and inside_number hits lie inside longer words. Members may be added within v1 as match gains values. |
@@ -1941,11 +1954,12 @@ The data member of a complete or partial search result asked for with --view bri
 | `screen_text.total_hits_by_match.word_start` | integer | yes | at least 0 |
 | `screen_text.total_hits_by_match.inside_word` | integer | yes | at least 0 |
 | `screen_text.total_hits_by_match.inside_number` | integer | yes | at least 0 |
-| `screen_text.coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
+| `screen_text.coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). read_quickly: the part of read on whose frame a line kept an earlier text because it looked unchanged, also when that line was then left out of the frame's lines; an ocr call with reading complete counts those frames as pending instead, so there it is 0. failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
 | `screen_text.coverage.scope` | constant "screen_text" | yes | What the block covers: on-screen text only. |
 | `screen_text.coverage.period_us` | integer or null | yes | The period of the frames planned between candidates: the call's --period-us (default 10000000). In search, the period of the index's latest call; null before ocr has run.; 1000000 to 600000000 |
 | `screen_text.coverage.planned` | integer | yes | at least 0 |
 | `screen_text.coverage.read` | integer | yes | at least 0 |
+| `screen_text.coverage.read_quickly` | integer | yes | Since the release after 0.4.1 (story Q22): planned frames counted in read that were read quickly. An ocr call with reading quick is complete with them, and a fixed warning says so; the on-screen text of a search over them is partial, because a small change may not have been read. ocr with --reading complete reads them again.; at least 0 |
 | `screen_text.coverage.failed` | integer | yes | at least 0 |
 | `screen_text.coverage.unresolved` | integer | yes | at least 0 |
 | `screen_text.coverage.pending` | integer | yes | at least 0 |
@@ -2086,7 +2100,7 @@ The data member of a complete or partial search result: one bounded page of the 
 | `screen_text.hits[].frame.time_us` | integer | yes | at least 0 |
 | `screen_text.hits[].frame.width` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].frame.height` | integer | yes | 1 to 4294967295 |
-| `screen_text.hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `screen_text.hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same. |
 | `screen_text.hits[].read_on.stream_index` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -2094,6 +2108,7 @@ The data member of a complete or partial search result: one bounded page of the 
 | `screen_text.hits[].read_on.time_us` | integer | yes | at least 0 |
 | `screen_text.hits[].read_on.width` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].read_on.height` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].reuse` | null \| "identical" \| "similar" | yes | Since the release after 0.4.1 (story Q22): how the line took the reading made on read_on, or null when its text was recognised on frame itself. identical: the line image there has the same size and bytes, so the reading is the one the engine would give again. similar: it only looked the same to a quick reading, so the text may be wrong for frame; look at the frame before relying on it. |
 | `screen_text.hits[].region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `screen_text.hits[].region.x` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].region.y` | integer | yes | 0 to 4294967295 |
@@ -2101,6 +2116,7 @@ The data member of a complete or partial search result: one bounded page of the 
 | `screen_text.hits[].region.height` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].last_time_us` | integer | yes | The time of the last consecutive read frame that held the same words in the same place; equal to frame.time_us when only one did.; at least 0 |
 | `screen_text.hits[].frames` | integer | yes | How many consecutive read frames held it.; 1 to 4096 |
+| `screen_text.hits[].frames_similar` | integer | yes | Since the release after 0.4.1 (story Q22): on how many of frames the line only looked the same to a quick reading (reuse similar), so its text there may be wrong. reuse speaks for the first frame alone.; 0 to 4096 |
 | `screen_text.hits[].candidate_ids` | array of string | yes | The visual candidates whose representative frame the first frame is, in time order; empty for a frame read only for its period. At most 32 are listed.; at most 32 items; each: pattern `^vcd_[a-z0-9]{16,64}$` |
 | `screen_text.total_hits` | integer | yes | at least 0 |
 | `screen_text.total_hits_by_match` | object | yes | ADR 0018's note of 2026-12-15: total_hits counted by the tier each hit matched in, one member per match value, zeros included, adding up to total_hits. Count whole-word mentions from phrase, all_terms and part; word_start, inside_word and inside_number hits lie inside longer words. Members may be added within v1 as match gains values. |
@@ -2110,11 +2126,12 @@ The data member of a complete or partial search result: one bounded page of the 
 | `screen_text.total_hits_by_match.word_start` | integer | yes | at least 0 |
 | `screen_text.total_hits_by_match.inside_word` | integer | yes | at least 0 |
 | `screen_text.total_hits_by_match.inside_number` | integer | yes | at least 0 |
-| `screen_text.coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
+| `screen_text.coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). read_quickly: the part of read on whose frame a line kept an earlier text because it looked unchanged, also when that line was then left out of the frame's lines; an ocr call with reading complete counts those frames as pending instead, so there it is 0. failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
 | `screen_text.coverage.scope` | constant "screen_text" | yes | What the block covers: on-screen text only. |
 | `screen_text.coverage.period_us` | integer or null | yes | The period of the frames planned between candidates: the call's --period-us (default 10000000). In search, the period of the index's latest call; null before ocr has run.; 1000000 to 600000000 |
 | `screen_text.coverage.planned` | integer | yes | at least 0 |
 | `screen_text.coverage.read` | integer | yes | at least 0 |
+| `screen_text.coverage.read_quickly` | integer | yes | Since the release after 0.4.1 (story Q22): planned frames counted in read that were read quickly. An ocr call with reading quick is complete with them, and a fixed warning says so; the on-screen text of a search over them is partial, because a small change may not have been read. ocr with --reading complete reads them again.; at least 0 |
 | `screen_text.coverage.failed` | integer | yes | at least 0 |
 | `screen_text.coverage.unresolved` | integer | yes | at least 0 |
 | `screen_text.coverage.pending` | integer | yes | at least 0 |
@@ -2255,7 +2272,7 @@ The data member of the complete or partial terminal result that ends a search --
 | `screen_text.hits[].frame.time_us` | integer | yes | at least 0 |
 | `screen_text.hits[].frame.width` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].frame.height` | integer | yes | 1 to 4294967295 |
-| `screen_text.hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes. |
+| `screen_text.hits[].read_on` | object | yes | Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same. |
 | `screen_text.hits[].read_on.stream_index` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].read_on.time_base_numerator` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].read_on.time_base_denominator` | integer | yes | 1 to 4294967295 |
@@ -2263,6 +2280,7 @@ The data member of the complete or partial terminal result that ends a search --
 | `screen_text.hits[].read_on.time_us` | integer | yes | at least 0 |
 | `screen_text.hits[].read_on.width` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].read_on.height` | integer | yes | 1 to 4294967295 |
+| `screen_text.hits[].reuse` | null \| "identical" \| "similar" | yes | Since the release after 0.4.1 (story Q22): how the line took the reading made on read_on, or null when its text was recognised on frame itself. identical: the line image there has the same size and bytes, so the reading is the one the engine would give again. similar: it only looked the same to a quick reading, so the text may be wrong for frame; look at the frame before relying on it. |
 | `screen_text.hits[].region` | object | yes | The upright rectangle of the frame's displayed pixels the line lies in, inside the frame. |
 | `screen_text.hits[].region.x` | integer | yes | 0 to 4294967295 |
 | `screen_text.hits[].region.y` | integer | yes | 0 to 4294967295 |
@@ -2270,6 +2288,7 @@ The data member of the complete or partial terminal result that ends a search --
 | `screen_text.hits[].region.height` | integer | yes | 1 to 4294967295 |
 | `screen_text.hits[].last_time_us` | integer | yes | The time of the last consecutive read frame that held the same words in the same place; equal to frame.time_us when only one did.; at least 0 |
 | `screen_text.hits[].frames` | integer | yes | How many consecutive read frames held it.; 1 to 4096 |
+| `screen_text.hits[].frames_similar` | integer | yes | Since the release after 0.4.1 (story Q22): on how many of frames the line only looked the same to a quick reading (reuse similar), so its text there may be wrong. reuse speaks for the first frame alone.; 0 to 4096 |
 | `screen_text.hits[].candidate_ids` | array of string | yes | The visual candidates whose representative frame the first frame is, in time order; empty for a frame read only for its period. At most 32 are listed.; at most 32 items; each: pattern `^vcd_[a-z0-9]{16,64}$` |
 | `screen_text.total_hits` | integer | yes | at least 0 |
 | `screen_text.total_hits_by_match` | object | yes | ADR 0018's note of 2026-12-15: total_hits counted by the tier each hit matched in, one member per match value, zeros included, adding up to total_hits. Count whole-word mentions from phrase, all_terms and part; word_start, inside_word and inside_number hits lie inside longer words. Members may be added within v1 as match gains values. |
@@ -2279,11 +2298,12 @@ The data member of the complete or partial terminal result that ends a search --
 | `screen_text.total_hits_by_match.word_start` | integer | yes | at least 0 |
 | `screen_text.total_hits_by_match.inside_word` | integer | yes | at least 0 |
 | `screen_text.total_hits_by_match.inside_number` | integer | yes | at least 0 |
-| `screen_text.coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
+| `screen_text.coverage` | object | yes | How much of the range's plan the index has read. Every planned frame is counted once: planned = read + failed + unresolved + pending; awaiting_analysis counts reads not yet planned. read: its frame was read (it may hold no text). read_quickly: the part of read on whose frame a line kept an earlier text because it looked unchanged, also when that line was then left out of the frame's lines; an ocr call with reading complete counts those frames as pending instead, so there it is 0. failed: the runner rejected the image or failed on it; it is not read again by the same build. unresolved: the target time resolved to no decodable frame. pending: not attempted yet. Text that appears and goes between two planned frames is not read. |
 | `screen_text.coverage.scope` | constant "screen_text" | yes | What the block covers: on-screen text only. |
 | `screen_text.coverage.period_us` | integer or null | yes | The period of the frames planned between candidates: the call's --period-us (default 10000000). In search, the period of the index's latest call; null before ocr has run.; 1000000 to 600000000 |
 | `screen_text.coverage.planned` | integer | yes | at least 0 |
 | `screen_text.coverage.read` | integer | yes | at least 0 |
+| `screen_text.coverage.read_quickly` | integer | yes | Since the release after 0.4.1 (story Q22): planned frames counted in read that were read quickly. An ocr call with reading quick is complete with them, and a fixed warning says so; the on-screen text of a search over them is partial, because a small change may not have been read. ocr with --reading complete reads them again.; at least 0 |
 | `screen_text.coverage.failed` | integer | yes | at least 0 |
 | `screen_text.coverage.unresolved` | integer | yes | at least 0 |
 | `screen_text.coverage.pending` | integer | yes | at least 0 |

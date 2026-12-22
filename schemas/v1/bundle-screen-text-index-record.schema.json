@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://vsift.dev/schemas/v1/bundle-screen-text-index-record.schema.json",
   "title": "VSift retained bundle screen-text index record v1",
-  "description": "The content of a session or retained bundle artifact whose kind is screen_text_index_record (0.3.0, ADR 0030): one immutable revision of the session's on-screen text index, stored as compact UTF-8 JSON and named artifact-<sha256>.json. This is a storage record, not an operation response: schema_version is the integer record version and format names the record. Each ocr call that attempts a frame commits one; a revision holds every frame of the revision before it read by the same engine build, so only the newest is read. Times are integer microseconds on the normalized source timeline. The record holds no pixels, only what was read and where. A session holds at most 64 such records of at most 48 MiB. Releases before 0.3.0 do not know the kind and refuse a session or bundle that holds one. bundle validate decodes every record strictly (unknown fields, values and newer versions are rejected) and checks what a record could claim without being true: frames in ascending pts order, each with a target, regions inside their frame, a read_on_pts that names another frame of the record with at least one line, a schema_version that matches the lines, the bounds below, and every index and line identity derived again from the session, source, stream, profile, engine build, frame and line ordinal. This schema describes its shape.",
+  "description": "The content of a session or retained bundle artifact whose kind is screen_text_index_record (0.3.0, ADR 0030): one immutable revision of the session's on-screen text index, stored as compact UTF-8 JSON and named artifact-<sha256>.json. This is a storage record, not an operation response: schema_version is the integer record version and format names the record. Each ocr call that attempts a frame commits one; a revision holds every frame of the revision before it read by the same engine build (but a complete reading replaces a frame that was read quickly, and if it gives no text, a frame that took a line from it is left out until it is read again), so only the newest is read. Times are integer microseconds on the normalized source timeline. The record holds no pixels, only what was read and where. A session holds at most 64 such records of at most 48 MiB. Releases before 0.3.0 do not know the kind and refuse a session or bundle that holds one. bundle validate decodes every record strictly (unknown fields, values and newer versions are rejected) and checks what a record could claim without being true: frames in ascending pts order, each with a target, regions inside their frame, a read_on_pts that names another frame of the record with at least one line, a reuse only beside a read_on_pts and only on a frame whose reading is quick, a schema_version that matches the frames, the bounds below, and every index and line identity derived again from the session, source, stream, profile, engine build, frame and line ordinal, and for the lines of a frame that was read quickly from that too. This schema describes its shape.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -21,7 +21,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "2 exactly when a line has read_on_pts (since the release after 0.4.1, story Q22), 1 otherwise. VSift still installs OCR runner 0.1.0, which reuses nothing, so it writes version 1 until a later change pins runner 0.2.0. A release before that reads version 1 only: it refuses version 2 as written by a newer release, never as damaged.",
+      "description": "2 exactly when a line has read_on_pts or a frame has reading (since the release after 0.4.1, story Q22), 1 otherwise. VSift still installs OCR runner 0.1.0, which reuses nothing, so it writes version 1 until a later change pins runner 0.2.0. A release before that reads version 1 only: it refuses version 2 as written by a newer release, never as damaged.",
       "enum": [1, 2]
     },
     "format": { "const": "vsift.screen_text_index_record" },
@@ -111,18 +111,28 @@
           "maximum": 10000
         },
         "read_on_pts": {
-          "description": "Version 2 only: the pts of the other frame whose pixels the line's text was recognised on, when its reading was reused because the line image there has the same size and bytes. Absent for a line recognised on its own frame.",
+          "description": "Version 2 only: the pts of the other frame whose pixels the line's text was recognised on, when its reading was reused because the line image there has the same size and bytes, or, with reuse, looked the same. Absent for a line recognised on its own frame.",
           "type": "integer"
+        },
+        "reuse": {
+          "description": "Version 2 only, beside read_on_pts: similar when the line took that frame's text because it looked unchanged to a quick reading, so the text may be wrong for this frame. Absent for a reading taken from a line image of the same size and bytes.",
+          "const": "similar"
         }
-      }
+      },
+      "dependentRequired": { "reuse": ["read_on_pts"] }
     },
     "reusing_frame": {
-      "description": "A read frame with a line whose reading was reused.",
+      "description": "A read frame with a line whose reading was reused, or one that was read quickly.",
       "type": "object",
-      "required": ["lines"],
-      "properties": {
-        "lines": { "contains": { "type": "object", "required": ["read_on_pts"] } }
-      }
+      "anyOf": [
+        { "required": ["reading"] },
+        {
+          "required": ["lines"],
+          "properties": {
+            "lines": { "contains": { "type": "object", "required": ["read_on_pts"] } }
+          }
+        }
+      ]
     },
     "frame": {
       "type": "object",
@@ -149,6 +159,10 @@
           "description": "read: the runner read the frame (lines may be empty). image_rejected: the runner refused the image. engine_failed: the runner failed on it.",
           "enum": ["read", "image_rejected", "engine_failed"]
         },
+        "reading": {
+          "description": "Version 2 only, on a read frame: quick when a line of it took an earlier text because it looked unchanged. That line may be missing from lines, because the runner drops a line with no text or a low score, so the mark is the frame's own. Absent for a frame read completely.",
+          "const": "quick"
+        },
         "truncated": {
           "description": "Present exactly for a read frame: true when the runner cut its lines at its limit or cut a line's text.",
           "type": "boolean"
@@ -162,7 +176,23 @@
       },
       "if": { "properties": { "outcome": { "const": "read" } } },
       "then": { "required": ["truncated", "lines"] },
-      "else": { "not": { "anyOf": [{ "required": ["truncated"] }, { "required": ["lines"] }] } }
+      "else": {
+        "not": {
+          "anyOf": [
+            { "required": ["truncated"] },
+            { "required": ["lines"] },
+            { "required": ["reading"] }
+          ]
+        }
+      },
+      "anyOf": [
+        { "required": ["reading"] },
+        {
+          "properties": {
+            "lines": { "not": { "contains": { "type": "object", "required": ["reuse"] } } }
+          }
+        }
+      ]
     }
   }
 }

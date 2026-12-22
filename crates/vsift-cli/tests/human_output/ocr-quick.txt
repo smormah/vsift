@@ -1,0 +1,10 @@
+On-screen text of session ses_0123456789abcdef0123456789abcdef
+Range: 00:00:00.000000 to 00:00:15.000000 (--from 0 --to 15000000)
+Index: sti_2c65d343f5f9851bf276a0ca0afc90ae (revision 1, ppocrv5-latin-v1, runner 0.2.0, ONNX Runtime 1.31.0): 4 frames, 4 lines
+Read by this call: 4 frames, asked for a quick reading
+Lines that looked unchanged and kept their earlier text, which may be wrong: 1
+Plan: 4 frames (the candidates and one every 00:00:05.000000): 4 read, 0 failed, 0 with no frame, 0 pending
+Frames read quickly: 1. To read them again: vsift ocr --reading complete
+
+Lifecycle: ephemeral, expires 2026-09-25T00:00:00Z
+Warning: Some frames of the range were read quickly: a line that looked unchanged kept its earlier text, so a small change may be missed. coverage.read_quickly counts those reads. To read them again completely, run ocr for the same range with --reading complete; it reads nothing else again.

@@ -79,6 +79,7 @@
             "width": 1280
           },
           "frames": 1,
+          "frames_similar": 0,
           "last_time_us": 5000000,
           "line_id": "stl_cccccccccccccccccccccccccccccccc",
           "match": "all_terms",
@@ -91,6 +92,7 @@
             "time_us": 5000000,
             "width": 1280
           },
+          "reuse": null,
           "region": {
             "height": 24,
             "width": 200,
@@ -133,6 +135,7 @@
             "period_us": null,
             "planned": 0,
             "read": 0,
+            "read_quickly": 0,
             "scope": "screen_text",
             "unresolved": 0
           },
@@ -164,6 +167,7 @@
             "period_us": 10000000,
             "planned": 6,
             "read": 6,
+            "read_quickly": 0,
             "scope": "screen_text",
             "unresolved": 0
           },

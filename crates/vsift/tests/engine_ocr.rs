@@ -21,8 +21,8 @@ use std::{
 
 use vsift::{
     Cancellation, EngineConfig, EngineError, EnginePorts, FailureCode, HostIsolation,
-    IngestRequest, ManagedRootLocation, OcrError, ScreenTextRequest, ScreenTextWindows,
-    SessionRootLocation, UserConfigurationLocation,
+    IngestRequest, ManagedRootLocation, OcrError, ScreenTextReading, ScreenTextRequest,
+    ScreenTextWindows, SessionRootLocation, UserConfigurationLocation,
 };
 use vsift_infrastructure::FilesystemSessionStore;
 
@@ -96,6 +96,7 @@ async fn a_call_bounded_to_analysed_windows_never_starts_visual_analysis() -> Te
             session: session.clone(),
             range: None,
             period_micros: None,
+            reading: ScreenTextReading::Complete,
             max_frames: None,
             runner: Some(runner),
             threads: None,
@@ -159,6 +160,7 @@ async fn the_default_threads_fit_a_root_of_one_unit() -> TestResult {
             session: opened.session.session_id,
             range: None,
             period_micros: None,
+            reading: ScreenTextReading::Complete,
             max_frames: None,
             runner: Some(runner),
             threads: None,

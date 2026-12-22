@@ -81,6 +81,7 @@ fn index(frames: i64, revision: u32) -> Built<ScreenTextIndex> {
                     )?,
                 ],
                 truncated: false,
+                reading: vsift_domain::ScreenTextReading::Complete,
             },
         });
     }
@@ -316,6 +317,7 @@ fn crowded_index(frames: i64, text: impl Fn(i64, usize) -> String) -> Built<Scre
             outcome: ScreenTextOutcome::Read {
                 lines,
                 truncated: false,
+                reading: vsift_domain::ScreenTextReading::Complete,
             },
         });
     }

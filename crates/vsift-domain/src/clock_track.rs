@@ -612,13 +612,19 @@ struct Place {
     reads: Vec<ClockRead>,
 }
 
-/// Every clock face of `index`, with what was refused.
+/// Every clock face of `index`, with what was refused. A line whose reading was
+/// taken by similarity is passed over: a clock's digit can change without the
+/// line looking changed, and its old time would look like a stopped clock.
 #[must_use]
 pub fn clock_reads(index: &ScreenTextIndex) -> (Vec<ClockRead>, ClockRefusals) {
     let mut reads = Vec::new();
     let mut refusals = ClockRefusals::default();
     for frame in index.frames() {
-        for line in frame.lines() {
+        for line in frame
+            .lines()
+            .iter()
+            .filter(|line| !line.origin.is_similar())
+        {
             match read_clock_face(line.text.as_str()) {
                 Ok(face) => {
                     if line

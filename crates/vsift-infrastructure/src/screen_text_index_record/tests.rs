@@ -1,12 +1,14 @@
 use std::num::NonZeroU32;
 
-use vsift_application::{SessionStorageError, screen_text_index_id, screen_text_line_id};
+use vsift_application::{
+    SessionStorageError, quick_screen_text_line_id, screen_text_index_id, screen_text_line_id,
+};
 use vsift_domain::{
     Confidence, ConfidenceOrigin, DEFAULT_READ_PERIOD_MICROS, FrameDimensions, FrameRef,
     LineOrigin, MediaTime, ProviderLabel, ReadTarget, ScreenText, ScreenTextFailure,
     ScreenTextFrame, ScreenTextIndex, ScreenTextIndexParts, ScreenTextLine, ScreenTextOutcome,
-    ScreenTextProfile, ScreenTextProvider, ScreenTextScope, SessionId, Sha256Hex, SourceId,
-    TextRegion, TimeBase, VisualCandidateId,
+    ScreenTextProfile, ScreenTextProvider, ScreenTextReading, ScreenTextScope, SessionId,
+    Sha256Hex, SourceId, TextRegion, TimeBase, VisualCandidateId,
 };
 
 use super::{decode_screen_text_index_record, encode_screen_text_index_record};
@@ -75,6 +77,7 @@ pub(crate) fn sample_index(session: &SessionId) -> Built<ScreenTextIndex> {
                 },
             ],
             truncated: true,
+            reading: ScreenTextReading::Complete,
         },
     };
     let failed = ScreenTextFrame {
@@ -219,6 +222,7 @@ fn reusing_index(session: &SessionId) -> Built<ScreenTextIndex> {
         outcome: ScreenTextOutcome::Read {
             lines: vec![line],
             truncated: false,
+            reading: ScreenTextReading::Complete,
         },
     });
     Ok(ScreenTextIndex::new(ScreenTextIndexParts {
@@ -279,5 +283,113 @@ fn an_edited_origin_or_a_wrong_version_is_refused() -> TestResult {
     let mut emptied = record;
     emptied["frames"][0]["lines"] = serde_json::json!([]);
     assert!(refused(&emptied)?, "a frame without text");
+    Ok(())
+}
+
+/// A line taken by similarity keeps its rule, so no later reading takes it for
+/// an exact one. A rule that is unknown or names no frame is refused.
+#[test]
+fn a_similar_line_keeps_its_rule_in_the_record() -> TestResult {
+    let session = session()?;
+    let exact = reusing_index(&session)?;
+    let mut frames = exact.frames().to_vec();
+    let frame = frames.last_mut().ok_or("no frame")?;
+    if let ScreenTextOutcome::Read { lines, reading, .. } = &mut frame.outcome {
+        *reading = ScreenTextReading::Quick;
+        for line in lines {
+            line.id = quick_screen_text_line_id(exact.scope(), 360, 1)?;
+            line.origin = LineOrigin::Similar { pts: 30 };
+        }
+    }
+    let index = ScreenTextIndex::new(ScreenTextIndexParts {
+        id: exact.id().clone(),
+        revision: exact.revision(),
+        scope: exact.scope().clone(),
+        period_micros: DEFAULT_READ_PERIOD_MICROS,
+        frames,
+        unresolved: Vec::new(),
+    })?;
+    let bytes = encode_screen_text_index_record(&index)?;
+    assert_eq!(decode_screen_text_index_record(&bytes, &session)?, index);
+    let record: serde_json::Value = serde_json::from_slice(&bytes)?;
+    assert_eq!(record["schema_version"], 2);
+    assert_eq!(record["frames"][2]["lines"][0]["reuse"], "similar");
+    assert_eq!(record["frames"][2]["reading"], "quick");
+    assert_eq!(record["frames"][0].get("reading"), None);
+    let exact: serde_json::Value =
+        serde_json::from_slice(&encode_screen_text_index_record(&exact)?)?;
+    assert_eq!(exact["frames"][2]["lines"][0].get("reuse"), None);
+
+    let refused = |value: &serde_json::Value| -> Built<bool> {
+        Ok(
+            decode_screen_text_index_record(&serde_json::to_vec(value)?, &session)
+                == Err(SessionStorageError::IntegrityFailure),
+        )
+    };
+    // A frame read quickly may hold exact lines too, so the rule alone can go
+    // unnoticed; the frame passed off as read completely cannot, by its line ids.
+    let mut hidden = record.clone();
+    hidden["frames"][2]["lines"][0]
+        .as_object_mut()
+        .ok_or("no line")?
+        .remove("reuse");
+    hidden["frames"][2]
+        .as_object_mut()
+        .ok_or("no frame")?
+        .remove("reading");
+    assert!(refused(&hidden)?, "a quick frame passed off as complete");
+    let mut unmarked = record.clone();
+    unmarked["frames"][2]
+        .as_object_mut()
+        .ok_or("no frame")?
+        .remove("reading");
+    assert!(refused(&unmarked)?, "a similar line on an unmarked frame");
+    let mut unknown = record.clone();
+    unknown["frames"][2]["lines"][0]["reuse"] = "identical".into();
+    assert!(refused(&unknown)?, "a rule the record never names");
+    let mut unnamed = record;
+    unnamed["frames"][0]["lines"][0]["reuse"] = "similar".into();
+    assert!(refused(&unnamed)?, "a rule without a frame");
+    Ok(())
+}
+
+/// A frame read quickly whose similar line was dropped has no reused line, and
+/// its mark alone makes the record version 2, so no reader takes it for a frame
+/// read completely. Only a read frame has the mark, and its one value is `quick`.
+#[test]
+fn a_frame_read_quickly_keeps_its_mark_without_a_similar_line() -> TestResult {
+    let session = session()?;
+    let mut parts = sample_index(&session)?.into_parts();
+    let frame = parts.frames.first_mut().ok_or("no frame")?;
+    let pts = frame.frame.pts;
+    if let ScreenTextOutcome::Read { lines, reading, .. } = &mut frame.outcome {
+        *reading = ScreenTextReading::Quick;
+        for (ordinal, line) in (1..).zip(lines) {
+            line.id = quick_screen_text_line_id(&parts.scope, pts, ordinal)?;
+        }
+    }
+    let index = ScreenTextIndex::new(parts)?;
+    let bytes = encode_screen_text_index_record(&index)?;
+    assert_eq!(decode_screen_text_index_record(&bytes, &session)?, index);
+    let record: serde_json::Value = serde_json::from_slice(&bytes)?;
+    assert_eq!(record["schema_version"], 2);
+    assert_eq!(record["frames"][0]["reading"], "quick");
+    assert!(!record.to_string().contains("read_on_pts"));
+
+    let refused = |value: &serde_json::Value| -> Built<bool> {
+        Ok(
+            decode_screen_text_index_record(&serde_json::to_vec(value)?, &session)
+                == Err(SessionStorageError::IntegrityFailure),
+        )
+    };
+    let mut old = record.clone();
+    old["schema_version"] = 1.into();
+    assert!(refused(&old)?, "version 1 with a marked frame");
+    let mut complete = record.clone();
+    complete["frames"][0]["reading"] = "complete".into();
+    assert!(refused(&complete)?, "a value the record never writes");
+    let mut failed = record;
+    failed["frames"][1]["reading"] = "quick".into();
+    assert!(refused(&failed)?, "a frame that was not read");
     Ok(())
 }
