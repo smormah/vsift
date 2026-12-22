@@ -211,7 +211,7 @@ Next: vsift setup
 
 *The error is from a Windows 11 machine whose `PATH` had no media tools; the table is the form VSift prints, taken from its
 own tests. Neither is checked automatically here, because they depend on the machine.* The last line names the one thing to
-do next: `vsift setup`, the setup door (since `0.3.0`). Where VSift can install a part for you (Ubuntu 24.04), it offers to
+do next: `vsift setup`, the setup door (since `0.3.0`). Where VSift can install a part for you (Ubuntu 24.04 x64, Windows x64 and macOS on Apple silicon), it offers to
 and installs it on your yes; otherwise it gives the `setup configure` command for the first part that is missing. The fix
 is the same everywhere: install the tool, or tell VSift where it is:
 
@@ -225,7 +225,7 @@ vsift setup check
 that advice, and "Install or locate this trusted tool" before `0.2.1`, in the readable `setup check` too. Nobody needs to
 search folders for the tool.)
 
-On Ubuntu 24.04 `vsift setup plan --profile desktop` lets VSift install reviewed builds itself, after you read
+On those three systems `vsift setup plan --profile desktop` lets VSift install reviewed builds itself, after you read
 and accept the plan. A tool that is present but "failed VSift's media-tool check" is a different problem: it is
 an FFmpeg that starts and does the wrong thing, so install a standard build. [Install guide, section 5](../operations/install.md#5-install-ffmpeg-ffprobe-whispercpp-and-the-speech-model).
 

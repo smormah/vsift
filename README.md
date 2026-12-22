@@ -82,7 +82,7 @@ codex mcp add vsift -- vsift mcp
 
 It runs on your machine, talks only to the client that started it, and installs, downloads and deletes nothing. [Setting it up](docs/agents/mcp.md) covers VS Code and Windows, and lists the tools.
 
-**What has been tried,** all of it on synthetic recordings. The skill has been trialled with Claude Code, and with Codex on Linux, last on 0.2.2-rc.1. The MCP server is newer: Claude Code [has not yet passed its trial](docs/planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md), and Codex was tried once and that run failed. So start with the skill if your assistant can use it. Other assistants have not been tried. The numbers, misses included, are in the [release records](docs/planning/README.md).
+**What has been tried,** all of it on synthetic recordings. The skill has been trialled with Claude Code, and with Codex on Linux, last on 0.2.2-rc.1. The MCP server is newer. In its latest trial, on 0.4.1's release candidate, all five counted runs with Claude Code passed, after we corrected the trial's rule about closing the session. The one run with Codex, on the 0.4.0 candidate, [did not pass](docs/planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md). So start with the skill if your assistant can use it. Other assistants have not been tried. The numbers, misses included, are in the [release records](docs/planning/README.md).
 
 ### Already have a transcript?
 

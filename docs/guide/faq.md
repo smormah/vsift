@@ -12,12 +12,13 @@ can cite. [Concepts](concepts.md) explains the words.
 [your first investigation](first-investigation.md). An assistant that can run commands can do the same steps
 for you ([let your agent investigate](let-your-agent-investigate.md)).
 
-**Is my video uploaded anywhere?** Not by VSift: it works on your machine and talks to no server while you use it.
-(`vsift setup install` on Ubuntu 24.04 downloads the reviewed tools, after you accept a plan, and nothing else
-downloads anything.) If you give VSift's output to an AI assistant, whatever the assistant does with it, including
-sending it to its model, is up to that assistant.
+**Is my video uploaded anywhere?** Not by VSift: it works on your machine and uploads nothing. It downloads only
+what you ask for: its tools, after you say yes to `vsift setup` (on Windows x64, macOS on Apple silicon and Ubuntu 24.04
+x64), and a video, when you give it a link ([online videos](online-videos.md)). If you give VSift's output to an
+AI assistant, whatever the assistant does with it, including sending it to its model, is up to that assistant.
 
-**Does it need the internet?** To install VSift and the tools, yes. To use it, no.
+**Does it need the internet?** To install VSift and the tools, and to fetch a video from a link, yes. For
+everything else, no.
 
 **Is it free?** Yes. VSift is open source under either the MIT or the Apache 2.0 licence, as you choose.
 
@@ -29,17 +30,20 @@ An AVI or FLV file is refused: re-save it. The details are in [limits](limits.md
 **Which languages?** The speech model is multilingual, but VSift's tests used English and one Spanish sentence, so
 treat anything else as untried ([limits](limits.md)).
 
-**How accurate is the transcript?** On clean synthetic speech about 3% of the words were wrong; on a noisy test clip
-more than half. Nobody has measured real voices. Always check numbers and names against the audio
-([limits](limits.md#the-words-speech-recognition)).
+**How accurate is the transcript?** On clean synthetic speech the default model got 3 to 4% of the words wrong; on a very
+noisy test clip, more than half. On two short stretches of real public talks its words differed from the human
+captions by 14 to 15%. Captions are not word for word, so that is a rough guide. Always check numbers and names
+against the audio ([limits](limits.md#the-words-speech-recognition)).
 
 **Can I use subtitles I already have?** Yes, SRT or WebVTT: [use an existing transcript](use-an-existing-transcript.md).
 
 **Why are times in microseconds?** So that a time is one whole number with no rounding. Seconds times 1,000,000:
 10 seconds is `10000000`. The output also prints them as `00:00:10.000000`.
 
-**Can it read text that appears on the screen?** No. VSift gives you the frame, and a crop at native size for small
-text, and you (or an assistant that can open images) read it. It does not do character recognition.
+**Can it read text that appears on the screen?** Yes, since `0.3.0`, when you ask: add the optional part with
+`vsift setup --include on-screen-text`, then run `vsift ocr`. It reads Latin-script text and can misread it, so check
+the frame before you rely on a value ([limits](limits.md)). Without it, VSift gives you the frame, and a crop at native
+size for small text, and you (or an assistant that can open images) read it.
 
 **Can it find a person, an object or a logo?** No.
 

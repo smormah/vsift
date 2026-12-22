@@ -276,8 +276,10 @@ was measured, on what.
 ## AI assistants
 
 - **Two assistants have been tried**, Claude Code and Codex, each with two models, on synthetic videos, with the skill
-  (Codex last on 0.2.2-rc.1). Over `vsift mcp`, Claude Code has not yet passed its trial, and Codex was tried once and that
-  run failed ([the record](../planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md)). Other assistants and models are untested; two models were tried and fell short of the bar
+  (Codex last on 0.2.2-rc.1). Over `vsift mcp`, all five counted runs with Claude Code passed in the latest trial, on
+  0.4.1's release candidate, after the trial's rule about closing the session was corrected. The one run with Codex, on
+  the 0.4.0 candidate, did not pass ([the record](../planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md)).
+  Other assistants and models are untested; two models were tried and fell short of the bar
   ([L-082](../planning/known-limits.md#l-082), [L-084](../planning/known-limits.md#l-084)).
   Codex's own Windows sandbox cannot run VSift ([L-076](../planning/known-limits.md#l-076)).
   [The skill guide](../agents/skill.md#models-and-clients-trialled) has the figures.
