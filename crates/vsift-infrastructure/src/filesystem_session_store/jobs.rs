@@ -36,9 +36,10 @@ use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, OpenOptions};
 use sha2::{Digest, Sha256};
 use vsift_application::{
-    CancelRequest, CheckpointRead, CheckpointStoreError, ChunkCheckpoints, CommitLedger, JobChange,
-    JobLiveness, JobOwner, JobRecord, JobSpec, JobStore, JobStoreError, JobView, MAX_SESSION_JOBS,
-    PublishedOpenRevision, RevisionStore, SessionHead, SessionStorageError,
+    CancelRequest, CheckpointRead, CheckpointStoreError, ChunkCheckpoints, CommitLedger,
+    DemandOutcome, JobChange, JobLiveness, JobOwner, JobRecord, JobSpec, JobStore, JobStoreError,
+    JobView, MAX_SESSION_JOBS, PublishedOpenRevision, RevisionStore, SessionHead,
+    SessionStorageError,
 };
 use vsift_domain::{
     ChunkCheckpoint, JobId, JobState, MAX_PLANNED_CHUNKS, MERGE_RULES_VERSION, OperationId,
@@ -1027,7 +1028,7 @@ impl RevisionStore for FilesystemSessionStore {
         self.capacity_demanded()
     }
 
-    fn demand_capacity(&self) -> Option<Self::Demand> {
+    fn demand_capacity(&self) -> DemandOutcome<Self::Demand> {
         self.demand_queued_capacity()
     }
 
@@ -1396,14 +1397,36 @@ pub(super) fn create_or_open(
     directory: &Dir,
     name: &str,
 ) -> Result<cap_std::fs::File, SessionStorageError> {
+    plain_file(super::open_replaced_file_with(|| {
+        open_or_create(directory, name)
+    }))
+}
+
+/// [`create_or_open`] with one attempt, for a file that is never replaced and
+/// whose caller asks again itself, so that a file that cannot be opened does
+/// not add the retry's half second to each of the caller's own polls.
+pub(super) fn create_or_open_once(
+    directory: &Dir,
+    name: &str,
+) -> Result<cap_std::fs::File, SessionStorageError> {
+    plain_file(open_or_create(directory, name))
+}
+
+fn open_or_create(directory: &Dir, name: &str) -> std::io::Result<cap_std::fs::File> {
     let mut options = OpenOptions::new();
     options
         .read(true)
         .write(true)
         .create(true)
         .follow(FollowSymlinks::No);
-    let file = super::open_replaced_file_with(|| directory.open_with(name, &options))
-        .map_err(map_storage_io)?;
+    directory.open_with(name, &options)
+}
+
+/// The opened file, if it is a regular file with one link.
+fn plain_file(
+    opened: std::io::Result<cap_std::fs::File>,
+) -> Result<cap_std::fs::File, SessionStorageError> {
+    let file = opened.map_err(map_storage_io)?;
     let metadata = file.metadata().map_err(map_storage_io)?;
     if !metadata.is_file() || !super::has_one_link(&metadata) {
         return Err(SessionStorageError::IntegrityFailure);
