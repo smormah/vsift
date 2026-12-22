@@ -36,7 +36,7 @@ pub(crate) fn plain_text(markdown: &str) -> String {
 /// two lines never run together; the pieces of one line (`tspan`) are joined
 /// as they are drawn, so a word split across them is still one word.
 ///
-/// This reads what a person sees and a screen reader says (L-121), not the
+/// This reads what a person sees and a screen reader says, not the
 /// attributes: a `font-family` or a colour is not a claim.
 pub(crate) fn svg_text(svg: &str) -> String {
     let mut text = String::new();

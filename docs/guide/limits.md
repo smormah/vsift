@@ -4,8 +4,9 @@ This page lists the limits a user is likely to meet, so you can judge what to tr
 entry in the [known-limits register](../planning/known-limits.md), which is the full record and the
 authority. This page describes VSift 0.4.1 as it is, not as it will be.
 
-The short version: **VSift is tested on synthetic videos and a synthetic voice only.** Nobody has yet run it on
-real meetings, accents or noisy rooms, so every accuracy figure below says what was measured, on what.
+The short version: **VSift is tested mostly on synthetic videos and a synthetic voice, and on a handful of real public
+recordings.** There are no accuracy figures for real meetings, accents or noisy rooms yet
+([#674](https://github.com/smormah/vsift/issues/674)), so every figure below says what was measured, on what.
 
 ## What VSift can read
 
@@ -34,11 +35,13 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
 
 ## The words: speech recognition
 
-- **Tested only on a synthetic voice** ([L-022](../planning/known-limits.md#l-022)). The recogniser is
-  whisper.cpp with its `base` model. On clean synthetic speech it got about 3% of the words wrong. No human
-  voice, regional accent, overlapping speakers or long recording has been measured.
-- **Noise makes it much worse** ([L-020](../planning/known-limits.md#l-020)). On the one noisy test clip it got
-  more than half the words wrong. A transcript of a noisy recording can be substantially wrong.
+- **Its accuracy is measured only on a synthetic voice** ([L-022](../planning/known-limits.md#l-022)). The recogniser is
+  whisper.cpp with its `base` model. On clean synthetic speech it got 3 to 4% of the words wrong. A few real public
+  recordings are run as well, but there is no measured figure yet for human voices, regional accents or people talking
+  over each other. Expect more mistakes there.
+- **Noise makes it worse** ([L-020](../planning/known-limits.md#l-020)). With steady office noise added to synthetic
+  speech it got 4 to 7% of the words wrong, and on one short, noisy clip in two languages more than half. Real noise
+  is not measured. A transcript of a noisy recording can be substantially wrong.
 - **Names and numbers are the usual casualties** ([L-021](../planning/known-limits.md#l-021)). In the tests,
   "queued", "invoice 4407" and "E-409" were misheard. Search will not bridge the difference: `407` never finds
   `4407`. Check any number you rely on against the audio clip. Since 0.4.0 you can install a larger speech model,
@@ -234,13 +237,16 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
 
 ## Where and how it was tested
 
-- **Windows 11, macOS 15 on Apple silicon, Ubuntu 24.04 on x64.** VSift is built for these. The published 0.1.0
-  was installed and run on hosted test machines of each, which are not clean machines, and nobody has run it on a Mac
+- **Windows 11, macOS 15 on Apple silicon, Ubuntu 24.04 on x64.** VSift is built for these. The
+  published packages were installed and run on hosted test machines of each, which are not clean machines, and no person
+  has used it on a Mac
   ([L-035](../planning/known-limits.md#l-035), the [support matrix](../planning/support-and-resource-profiles.md)).
   Another Linux may work; nobody has tried. Windows on Arm, Intel Macs and Windows 10 are refused with a clear message.
-- **Managed tool installation is Ubuntu 24.04 only** ([L-037](../planning/known-limits.md#l-037)). Everywhere else you
-  install FFmpeg, FFprobe and whisper.cpp yourself. On macOS the journeys were tried with Homebrew's builds, which
-  VSift does not review ([L-114](../planning/known-limits.md#l-114)).
+- **VSift can install its tools for you on three systems:** Ubuntu 24.04 on x64 and, since 0.3.0, Windows on x64 and macOS
+  on Apple silicon. Everywhere else you install FFmpeg, FFprobe and whisper.cpp yourself. Only on Ubuntu has an install
+  been tested against a power cut ([L-037](../planning/known-limits.md#l-037), [L-215](../planning/known-limits.md#l-215)).
+  Tools you install yourself, such as Homebrew's builds on macOS, are not reviewed by VSift
+  ([L-114](../planning/known-limits.md#l-114)).
 - **The programs are not signed** ([L-098](../planning/known-limits.md#l-098)). Windows SmartScreen or Smart App
   Control and macOS Gatekeeper may warn about or stop a downloaded file; nobody has yet seen them react to a
   VSift file. [Install guide, section 4](../operations/install.md#4-windows-and-macos-smartscreen-gatekeeper-and-what-to-check-instead).
