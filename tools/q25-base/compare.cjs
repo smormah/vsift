@@ -54,6 +54,8 @@ function without(ranges, holes) {
 function verdict(one) {
   if (one.words === 0) return 'no-word';
   if (one.reference && one.reference.speech_us > 0) return 'SPEECH-IN-REFERENCE';
+  // The planner, 2026-12-22 after the `base` run: on RM11 the reference comes before line 1.
+  if (one.reference && one.reference.no_speech_us > 0 && one.reference.no_speech_us >= one.to_us - one.from_us) return 'invented-in-reference';
   if (!one.shifted_heard) return 'UNDECIDED';
   if (one.words >= 3 && one.shifted_same_words * 2 >= one.words) return 'PROBABLY-SPEECH';
   if (one.shifted_same_words === 0 || one.flagged_as_loop) return 'probably-invented';
@@ -108,6 +110,8 @@ function stretches(from, to, evidence) {
   const shifted = timedWords(evidence.shifted.segments);
   const all = without(written(from.segments).map(span), written(to.segments).map(span));
   const kept = all.filter((range) => range.to_us - range.from_us >= SHORTEST_STRETCH_US);
+  // Where `to` has a segment that holds no word (a sound mark): it counts as transcribed.
+  const wordlessSegments = to.segments.filter((segment) => wordsOf(segment).length === 0).map(span);
   return {
     shorter: all.length - kept.length,
     list: kept.map((range) => {
@@ -125,6 +129,10 @@ function stretches(from, to, evidence) {
         wordless_us: covered(range, to.coverage.wordless_ranges),
         untranscribed_us: covered(range, to.coverage.untranscribed_ranges),
         no_speech_us: covered(range, to.coverage.no_speech_ranges),
+        // What is on none of the three lists, and how much of that a segment without words covers.
+        unlisted: without([range], [...to.coverage.wordless_ranges, ...to.coverage.untranscribed_ranges, ...to.coverage.no_speech_ranges]),
+        untranscribed: without([range], without([range], to.coverage.untranscribed_ranges)),
+        wordless_segments: wordlessSegments,
         // The r0-v2 run with its chunks cut half a step later, in a session of its own.
         shifted_heard: range.from_us >= evidence.shifted.from_us,
         shifted_words: within(shifted, range).length,
@@ -177,6 +185,27 @@ function changedChunks(from, to, evidence) {
   });
 }
 
+/**
+ * What a rule would do that leaves r0-v2 alone and takes the other run's silence
+ * as a second opinion on a flagged loop: a flagged stretch over which `after`
+ * has no word is dropped, the rest stays. Read from the two runs, not decoded.
+ */
+function loopsOf(before, after) {
+  const flagged = written(before.segments).filter((segment) => segment.repetition_suspected === true);
+  const other = written(after.segments).map(span);
+  const silent = flagged.filter((segment) => covered(span(segment), other) === 0);
+  const count = (list) => list.reduce((total, segment) => total + wordsOf(segment).length, 0);
+  const ranges = (list) => checks.mergeRanges(list.map(span));
+  return { flagged_words: count(flagged), flagged: ranges(flagged), dropped_words: count(silent), dropped: ranges(silent) };
+}
+
+/** The planner's pass rule: lost speech fails, an undecided stretch goes to the planner. */
+function outcome(result) {
+  const verdicts = [...result.lost.list, ...result.changed_chunks.map((entry) => entry.lost).filter(Boolean)].map((one) => one.verdict);
+  if (verdicts.some((one) => one === 'SPEECH-IN-REFERENCE' || one === 'PROBABLY-SPEECH')) return 'FAILS';
+  return verdicts.includes('UNDECIDED') ? 'TO-THE-PLANNER' : 'PASSES';
+}
+
 /** The whole comparison of one item. A run is `{ segments, coverage }`; the shifted one also says where it starts. */
 function compareItem({ before, after, shifted, reference }) {
   const evidence = { shifted, reference };
@@ -185,6 +214,7 @@ function compareItem({ before, after, shifted, reference }) {
     lost: stretches(before, after, evidence),
     gained: stretches(after, before, evidence),
     changed_chunks: changedChunks(before, after, evidence),
+    loops: loopsOf(before, after),
   };
 }
 
@@ -195,6 +225,8 @@ function referenceText(reference) {
   return `speech ${s(reference.speech_us)}, unscored ${s(reference.unscored_us)}, no speech ${s(reference.no_speech_us)}`;
 }
 
+const times = (ranges) => (ranges.length === 0 ? 'none' : ranges.map((range) => `${s(range.from_us)}-${s(range.to_us)}`).join(','));
+
 /** One line a stretch: numbers only. */
 function lines(id, result) {
   const out = [`Q25 ${id} words r0-v2=${result.words.before} r0-v3=${result.words.after} shifted-r0-v2=${result.words.shifted_before}`];
@@ -203,16 +235,19 @@ function lines(id, result) {
     for (const one of side.list) {
       out.push(`Q25 ${id} ${name} ${name === 'LOST' ? one.verdict : 'counted'} ${s(one.from_us)}-${s(one.to_us)} words=${one.words} kept-near=${one.words_kept_near} loop=${one.flagged_as_loop} chunks=${one.chunks.join(',')} conf-bp=${one.confidence_bp.join(',')}`
         + ` wordless=${s(one.wordless_us)} untranscribed=${s(one.untranscribed_us)} no-speech=${s(one.no_speech_us)}`
+        + ` untranscribed-at=${times(one.untranscribed)} unlisted-at=${times(one.unlisted)} unlisted-under-a-segment-without-words=${s(one.unlisted.reduce((total, range) => total + covered(range, one.wordless_segments), 0))}`
         + ` shifted=${one.shifted_heard ? `words:${one.shifted_words},same:${one.shifted_same_words}` : 'not-heard'} reference=[${referenceText(one.reference)}]`);
     }
   }
   out.push(`Q25 ${id} CHANGED-CHUNKS ${result.changed_chunks.length}`);
   for (const one of result.changed_chunks) out.push(`Q25 ${id} CHUNK ${one.chunk} ${s(one.from_us)}-${s(one.to_us)} before=${one.before} after=${one.after} in-both=${one.in_both}`
     + (one.lost ? ` LOST ${one.lost.verdict} ${s(one.lost.from_us)}-${s(one.lost.to_us)} words=${one.lost.words} loop=${one.lost.flagged_as_loop} shifted=${one.lost.shifted_heard ? `same:${one.lost.shifted_same_words}` : 'not-heard'}` : ' counted'));
+  out.push(`Q25 ${id} LOOPS r0-v2 flagged words=${result.loops.flagged_words} at=${times(result.loops.flagged)}; r0-v3 has no word over words=${result.loops.dropped_words} at=${times(result.loops.dropped)}`);
   const tally = {};
   for (const one of [...result.lost.list, ...result.changed_chunks.map((entry) => entry.lost).filter(Boolean)]) tally[one.verdict] = (tally[one.verdict] || 0) + 1;
   out.push(`Q25 ${id} VERDICTS ${JSON.stringify(tally)} (a chunk and its stretch are both counted)`);
+  out.push(`Q25 ${id} OUTCOME ${outcome(result)}`);
   return out;
 }
 
-module.exports = { verdict, missingWords, compareItem, lines, without, commonWords, SECOND };
+module.exports = { verdict, outcome, loopsOf, missingWords, compareItem, lines, without, commonWords, SECOND };

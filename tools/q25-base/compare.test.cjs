@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { verdict, missingWords, compareItem, lines, without, commonWords, SECOND } = require('./compare.cjs');
-const { measure } = require('./run.cjs');
+const { verdict, outcome, missingWords, compareItem, lines, without, commonWords, SECOND } = require('./compare.cjs');
+const { measure, decodingLogScript, secondDecodings } = require('./run.cjs');
 
 const seg = (from, to, text, chunk, more = {}) => ({ start_us: from * SECOND, end_us: to * SECOND, text, alignment: { chunk_index: chunk }, confidence: { value_basis_points: 5000 }, ...more });
 const none = { wordless_ranges: [], untranscribed_ranges: [], no_speech_ranges: [] };
@@ -81,4 +81,37 @@ test('a chunk that lost words under a covering segment is judged, one that only 
   assert.equal(compareItem({ before: run('a b c'), after: run('a z c'), shifted, reference: null }).changed_chunks[0].lost, null);
   const word = (text) => text.split(' ').map((entry, at_us) => ({ word: entry, at_us }));
   assert.deepEqual(missingWords(word('a b a c'), word('a c')).map((entry) => entry.word).length, 2);
+});
+
+test('on RM11 the reference comes before line 1, and only when it covers the whole stretch', () => {
+  const one = (no_speech_us) => verdict({ from_us: 0, to_us: 30, words: 3, shifted_same_words: 0, shifted_heard: false, flagged_as_loop: false, reference: { speech_us: 0, unscored_us: 0, no_speech_us } });
+  assert.equal(one(30), 'invented-in-reference');
+  assert.equal(one(29), 'UNDECIDED');
+});
+
+test('a lost stretch says what is on no list, and how much of it a segment without words covers', () => {
+  const kept = seg(40, 45, 'z', 1);
+  const result = compareItem({
+    before: { segments: [seg(0, 10, 'a a a', 0, { repetition_suspected: true }), seg(10, 30, 'b c', 0), kept], coverage: none },
+    after: { segments: [seg(0, 4, '\u266a', 0), kept], coverage: { ...none, wordless_ranges: [r(4, 10)], untranscribed_ranges: [r(23, 30)] } },
+    shifted: { from_us: 0, segments: [] }, reference: null });
+  const text = lines('RM99', result).join('\n');
+  assert.match(text, /untranscribed-at=23\.00-30\.00 unlisted-at=0\.00-4\.00,10\.00-23\.00 unlisted-under-a-segment-without-words=4\.00/);
+  assert.match(text, /LOOPS r0-v2 flagged words=3 at=0\.00-10\.00; r0-v3 has no word over words=3 at=0\.00-10\.00/);
+  assert.match(text, /OUTCOME PASSES/);
+  const of = (...verdicts) => outcome({ lost: { list: verdicts.map((one) => ({ verdict: one })) }, changed_chunks: [] });
+  assert.deepEqual([of(), of('probably-invented', 'UNDECIDED'), of('UNDECIDED', 'PROBABLY-SPEECH'), of('SPEECH-IN-REFERENCE')], ['PASSES', 'TO-THE-PLANNER', 'FAILS', 'FAILS']);
+});
+
+test('the stand-in logs the decoding and the chunk, then runs the real recogniser', { skip: process.platform === 'win32' }, () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'q25-'));
+  const at = (name) => path.join(folder, name);
+  fs.writeFileSync(at('real'), '#!/bin/sh\necho "real $#"\n', { mode: 0o755 });
+  fs.writeFileSync(at('stand-in'), decodingLogScript(at('real'), at('log')), { mode: 0o755 });
+  const call = (...args) => require('node:child_process').spawnSync(at('stand-in'), args, { encoding: 'utf8', env: {} }).stdout;
+  assert.equal(call('-m', 'x', '-of', '/w/chunk-00007'), 'real 4\n');
+  call('-m', 'x', '-of', '/w/chunk-00023', '-et', '2.80');
+  call('--help');
+  assert.equal(fs.readFileSync(at('log'), 'utf8'), 'first 00007\nsecond 00023\n');
+  assert.deepEqual(secondDecodings(fs.readFileSync(at('log'), 'utf8')), [23]);
 });

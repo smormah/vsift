@@ -99,7 +99,7 @@ on:
           - changes
           - progress
           - speakers
-          - q25-base
+          - q25-small
         default: campaign
       control_version:
         description: Mode speakers only, a published release to run as a control on the same cases (for example "0.3.0"); its rows never fail the job; empty runs none
@@ -150,11 +150,10 @@ jobs:
 
   campaign:
     name: Real-media campaign (ubuntu-24.04)
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'q25-small'
     needs: tooling-tests
     runs-on: ubuntu-24.04
-    # THROWAWAY (Q25): 330 on main; the run and the tooling tests together stay under 120 job-minutes.
-    timeout-minutes: 112
+    timeout-minutes: 330
     permissions:
       contents: read
     steps:
@@ -168,9 +167,6 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-
-      - name: Note the start (Q25, throwaway)
-        run: echo "Q25_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Choose the items
         env:
@@ -232,32 +228,6 @@ jobs:
       - name: Build the commit's vsift
         if: inputs.mode != 'visual' && inputs.mode != 'changes'
         run: cargo build --release --locked -p vsift-cli
-
-      - name: Check out the control, main before the change (Q25, throwaway)
-        if: inputs.mode == 'q25-base'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: 4765766c098aa68953d5f54b6a9458a8702125c7
-          path: q25-control
-
-      - name: Build the control and compare (Q25, throwaway)
-        if: inputs.mode == 'q25-base'
-        run: |
-          set -euo pipefail
-          node --test tools/q25-base/compare.test.cjs
-          mkdir -p "$RUNNER_TEMP/q25/work"
-          cp target/release/vsift "$RUNNER_TEMP/q25/after"
-          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release --locked -p vsift-cli --manifest-path q25-control/Cargo.toml
-          cp target/release/vsift "$RUNNER_TEMP/q25/before"
-          if cmp -s "$RUNNER_TEMP/q25/before" "$RUNNER_TEMP/q25/after"; then echo "both binaries are the same"; exit 1; fi
-          budget=$((106 - ($(date +%s) - Q25_STARTED) / 60))
-          echo "Q25 budget: $budget min"
-          node tools/q25-base/run.cjs --before "$RUNNER_TEMP/q25/before" --after "$RUNNER_TEMP/q25/after" \
-            --media "$RUNNER_TEMP/real-media" --work "$RUNNER_TEMP/q25/work" \
-            --ffmpeg "$(command -v ffmpeg)" --ffprobe "$(command -v ffprobe)" \
-            --whisper "$VSIFT_TEST_WHISPER_CLI" --model "$VSIFT_TEST_WHISPER_MODEL" \
-            --budget-minutes "$budget" --items RM05,RM11,RM03,RM09
 
       - name: Run the campaign
         if: inputs.mode == 'campaign' || inputs.mode == 'both'
@@ -426,3 +396,67 @@ jobs:
           path: ${{ runner.temp }}/report
           if-no-files-found: warn
           retention-days: 90
+
+  # THROWAWAY (story Q25, never merged): `small` on whole recordings, r0-v2 (main at
+  # 4765766c) against r0-v3 (pull request 741's product code), one job a recording.
+  # Counts and times only, in the log; no artifact.
+  q25-small:
+    name: Q25 small ${{ matrix.item }}
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'q25-small'
+    needs: tooling-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        item: [RM03, RM05, RM09, RM11]
+    env:
+      VSIFT_STAGE_LARGER_MODELS: small
+      ITEM: ${{ matrix.item }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Test the comparison
+        run: node --test tools/q25-base/compare.test.cjs
+
+      - name: Fetch the recording and cross-check its pin
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/real-media"
+          node tools/p14-campaigns/real-media.cjs cross-check "$RUNNER_TEMP/real-media" --item "$ITEM"
+
+      - name: Stage pinned FFmpeg, whisper.cpp v1.9.5 and the models
+        run: python tools/p07_local_asr_tools.py "${{ runner.temp }}/vsift-tools"
+
+      - name: Check out the control, main before the change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: 4765766c098aa68953d5f54b6a9458a8702125c7
+          path: q25-control
+
+      - name: Build both and compare
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/q25/work"
+          cargo build --release --locked -p vsift-cli
+          cp target/release/vsift "$RUNNER_TEMP/q25/after"
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release --locked -p vsift-cli --manifest-path q25-control/Cargo.toml
+          cp target/release/vsift "$RUNNER_TEMP/q25/before"
+          if cmp -s "$RUNNER_TEMP/q25/before" "$RUNNER_TEMP/q25/after"; then echo "both binaries are the same"; exit 1; fi
+          node tools/q25-base/run.cjs --before "$RUNNER_TEMP/q25/before" --after "$RUNNER_TEMP/q25/after" \
+            --media "$RUNNER_TEMP/real-media" --work "$RUNNER_TEMP/q25/work" \
+            --ffmpeg "$(command -v ffmpeg)" --ffprobe "$(command -v ffprobe)" \
+            --whisper "$VSIFT_TEST_WHISPER_CLI" --model "$VSIFT_TEST_WHISPER_MODEL_SMALL" \
+            --profile small --budget-minutes 190 --items "$ITEM"

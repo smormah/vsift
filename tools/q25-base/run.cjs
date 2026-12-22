@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// THROWAWAY BRANCH ONLY (story Q25, never merged). `base` on whole real
+// THROWAWAY BRANCH ONLY (story Q25, never merged). One speech model on whole real
 // recordings, r0-v2 (main at 4765766c) against r0-v3 (pull request 741), on one
 // hosted runner. Counts and times only: no word of a transcript is printed or
 // kept. Three runs an item: whole with each binary, and r0-v2 again with its
@@ -9,7 +9,7 @@
 //
 //   node run.cjs --before <vsift> --after <vsift> --media <dir> --work <dir>
 //     --ffmpeg <exe> --ffprobe <exe> --whisper <exe> --model <file>
-//     --budget-minutes <n> --items RM05,RM11,RM03,RM09
+//     --profile <base|small> --budget-minutes <n> --items RM05,RM11,RM03,RM09
 
 const childProcess = require('node:child_process');
 const crypto = require('node:crypto');
@@ -34,6 +34,7 @@ function parse(argv) {
   }
   options.items = String(options.items || '').split(',').filter(Boolean);
   options.budgetSeconds = Number(options['budget-minutes']) * 60;
+  if (!['base', 'small'].includes(options.profile)) throw new Error('--profile is base or small');
   if (options.items.length === 0 || !(options.budgetSeconds > 0)) throw new Error('--items and --budget-minutes are needed');
   return options;
 }
@@ -52,6 +53,27 @@ function runner(vsift, user, name) {
     if (!step.startsWith('transcript get')) console.log(`Q25 step ${name}: ${step}: exit ${result.status} in ${seconds.toFixed(1)} s${json && json.error ? ` (${json.error.code})` : ''}`);
     return { step, exit: result.status, seconds, json };
   };
+}
+
+/**
+ * A stand-in for whisper-cli that writes `first <chunk>` or `second <chunk>` to
+ * `log` and then becomes the real one (the campaign's decoding counter, with the
+ * chunk's number, read from the name of the file vsift gives it). Shell built-ins
+ * only: vsift starts the recogniser with an empty environment.
+ */
+function decodingLogScript(whisper, log) {
+  for (const value of [whisper, log]) if (!value.startsWith('/') || /['\n\r]/.test(value)) throw new Error('absolute POSIX paths without quotes only');
+  return ['#!/bin/sh', 'decoding=', 'chunk=', 'previous=', 'for argument in "$@"; do',
+    '  if [ "$argument" = "-m" ] && [ -z "$decoding" ]; then decoding=first; fi',
+    '  if [ "$previous" = "-et" ] && [ "$argument" = "2.80" ]; then decoding=second; fi',
+    '  if [ "$previous" = "-of" ]; then chunk=${argument##*/chunk-}; chunk=${chunk%%[!0-9]*}; fi',
+    '  previous=$argument', 'done',
+    `if [ -n "$decoding" ]; then echo "$decoding $chunk" >> '${log}'; fi`, `exec '${whisper}' "$@"`, ''].join('\n');
+}
+
+/** The chunks a run decoded a second time, from the lines the stand-in wrote. */
+function secondDecodings(text) {
+  return text.split('\n').filter((line) => line.startsWith('second ')).map((line) => Number(line.slice(7)));
 }
 
 /** One transcription in a fresh session, and every segment and the coverage it reads back. */
@@ -73,13 +95,14 @@ function transcribe(run, file, root, fromUs, toUs) {
     chunks: revision.local_asr.chunk_count, status: answer.json.status };
 }
 
-function measure(item, file, runs, folder) {
-  const before = transcribe(runs.before, file, path.join(folder, 'before'), null, null);
-  const after = transcribe(runs.after, file, path.join(folder, 'after'), null, null);
-  if (before.profile !== 'r0-v2' || after.profile !== 'r0-v3' || before.model !== 'base' || after.model !== 'base') throw new Error('a run used another profile or model than it should');
-  const shifted = transcribe(runs.before, file, path.join(folder, 'shifted'), HALF_STEP_US, before.to_us);
+function measure(item, file, runs, folder, profile = 'base', decoded = () => null) {
+  decoded();
+  const before = { ...transcribe(runs.before, file, path.join(folder, 'before'), null, null), second: decoded() };
+  const after = { ...transcribe(runs.after, file, path.join(folder, 'after'), null, null), second: decoded() };
+  if (before.profile !== 'r0-v2' || after.profile !== 'r0-v3' || before.model !== profile || after.model !== profile) throw new Error('a run used another profile or model than it should');
+  const shifted = { ...transcribe(runs.before, file, path.join(folder, 'shifted'), HALF_STEP_US, before.to_us), second: decoded() };
   for (const [name, one] of [['r0-v2', before], ['r0-v3', after], ['shifted-r0-v2', shifted]]) {
-    console.log(`Q25 ${item.id} run ${name} seconds=${one.seconds.toFixed(1)} rtf=${(one.seconds / ((one.to_us - one.from_us) / SECOND)).toFixed(3)} chunks=${one.chunks} segments=${one.segments.length} status=${one.status} heard=${one.from_us / SECOND}-${one.to_us / SECOND}`);
+    console.log(`Q25 ${item.id} run ${name} seconds=${one.seconds.toFixed(1)} rtf=${(one.seconds / ((one.to_us - one.from_us) / SECOND)).toFixed(3)} chunks=${one.chunks} segments=${one.segments.length} status=${one.status} heard=${one.from_us / SECOND}-${one.to_us / SECOND}${one.second ? ` decoded-twice=${one.second.length === 0 ? 'none' : one.second.join(',')}` : ''}`);
   }
   const reference = REFERENCES[item.id] ? REFERENCES[item.id]() : null;
   return compareItem({ before, after, shifted, reference });
@@ -90,11 +113,17 @@ function main(options) {
   const elapsed = () => (Date.now() - started) / 1000;
   const manifest = media.readManifest(path.join(__dirname, '..', 'p14-campaigns', 'real-media', 'manifest.json'));
   console.log(`Q25 runner ${JSON.stringify(campaign.runnerIdentity({ cpus: os.cpus(), cpuinfo: process.platform === 'linux' ? fs.readFileSync('/proc/cpuinfo', 'utf8') : null }))}`);
+  const log = path.join(options.work, 'decodings.log');
+  const script = path.join(options.work, 'whisper-cli');
+  fs.writeFileSync(log, '');
+  fs.writeFileSync(script, decodingLogScript(options.whisper, log), { mode: 0o755 });
+  // What was decoded twice since the last call.
+  const decoded = () => { const text = fs.readFileSync(log, 'utf8'); fs.writeFileSync(log, ''); return secondDecodings(text); };
   const runs = {};
   for (const name of ['before', 'after']) {
     console.log(`Q25 binary ${name} ${childProcess.spawnSync(options[name], ['--version'], { encoding: 'utf8' }).stdout.trim()}`);
     runs[name] = runner(options[name], path.join(options.work, `user-${name}`), name);
-    const setup = campaign.setup(runs[name], options);
+    const setup = campaign.setup(runs[name], { ...options, whisper: script });
     if (!setup.passed) throw new Error(`setup of ${name} is not ready: ${setup.findings.length} finding(s)`);
   }
   let spent = 0;
@@ -115,7 +144,7 @@ function main(options) {
     fs.mkdirSync(folder);
     const from = elapsed();
     try {
-      for (const line of lines(id, measure(item, file, runs, folder))) console.log(line);
+      for (const line of lines(id, measure(item, file, runs, folder, options.profile, decoded))) console.log(line);
     } catch (error) {
       failed += 1;
       console.log(`Q25 ${id} FAILED: ${error.message}`);
@@ -128,4 +157,4 @@ function main(options) {
 }
 
 if (require.main === module) process.exitCode = main(parse(process.argv.slice(2)));
-module.exports = { measure, transcribe };
+module.exports = { measure, transcribe, decodingLogScript, secondDecodings };
