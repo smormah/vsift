@@ -30,7 +30,8 @@ use vsift_domain::{
     FailureCode, ImportedCue, MediaTime, PageLimit, ParsedTranscript, ProviderChunkOutput,
     ProviderSegment, ProviderToken, ProviderTokenKind, SearchQuery, SearchQueryRejection,
     SessionId, Sha256Hex, SidecarIdentity, SourceId, TimeRange, TranscriptFormat, TranscriptOffset,
-    TranscriptRevision, TranscriptWarnings, merge_chunks, plan_chunks, validate_chunk_output,
+    TranscriptRevision, TranscriptWarnings, audible_tail, merge_chunks, plan_chunks,
+    validate_chunk_output,
 };
 
 mod common;
@@ -238,6 +239,7 @@ fn half_transcribed_revision() -> Built<TranscriptRevision> {
             language,
             segments: merged.segments,
             unplaced: merged.unplaced,
+            wordless: merged.wordless,
             warnings,
         },
         splice: None,
@@ -296,10 +298,202 @@ fn revision_with_words_that_no_segment_holds() -> Built<TranscriptRevision> {
             language,
             segments: merged.segments,
             unplaced: merged.unplaced,
+            wordless: merged.wordless,
             warnings,
         },
         splice: None,
     })?)
+}
+
+/// A local-ASR revision of a 60 s source that holds every kind of coverage
+/// (story Q19, the coverage rule): one run over 0-55 s in two chunks. The first
+/// (0-30 s) wrote words at 0.6-0.9 s and 3.0-3.5 s and, at 1.0 s, words with
+/// a reversed range that no segment holds (unplaced, 1-3 s), and nothing after
+/// 3.5 s over audio that is audible to its end: its wordless tail runs to where
+/// the second window starts, 25 s. The second (25-55 s) was silent. Nothing
+/// read 55-60 s.
+fn revision_with_every_kind_of_coverage() -> Built<TranscriptRevision> {
+    let session = SessionId::parse(SESSION)?;
+    let source_id = SourceId::from_sha256(DIGEST)?;
+    let source = whole_file_source_segment(&source_id, MediaTime::from_micros(60 * SECOND))?;
+    let planned = plan_chunks(source.id(), range(0, 55 * SECOND)?, ChunkPlan::R0)?;
+    let [first, second] = planned.as_slice() else {
+        return Err("the run is not planned in two chunks".into());
+    };
+    let segment = |from: u64, to: u64, words: &str| -> Built<ProviderSegment> {
+        Ok(ProviderSegment {
+            start: ChunkTime::from_millis(from).ok_or("time")?,
+            end: ChunkTime::from_millis(to).ok_or("time")?,
+            text: Some(CueText::new(words.to_owned(), words.to_owned())?),
+            tokens: Vec::new(),
+        })
+    };
+    let audio = range(0, 30 * SECOND)?;
+    let output = ProviderChunkOutput {
+        language: None,
+        segments: vec![
+            segment(600, 900, "the build is healthy")?,
+            segment(1_000, 900, "error code E-409")?,
+            segment(3_000, 3_500, "and the queue is empty")?,
+        ],
+    };
+    let validated = validate_chunk_output(first, audio, source.range(), output)?;
+    let samples = vec![3_000_i16; usize::try_from(30 * 16_000_u64)?];
+    let audible = audible_tail(
+        &validated,
+        ChunkPlan::R0.overlap_us(),
+        MediaTime::from_micros(0),
+        &samples,
+    );
+    let (chunk_segments, language, warnings) = validated
+        .with_wordless_tail(&audible, Some(second), source.range())
+        .into_parts();
+    let merged = merge_chunks(&[chunk_segments]);
+    let run = AsrRun::new(AsrRunParts {
+        provider: AsrProviderBuild::new(AsrProvider::WhisperCpp, Sha256Hex::parse(DIGEST)?),
+        model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(DIGEST)?),
+        decoding: AsrDecodingProfile::R0V1,
+        plan: ChunkPlan::R0,
+        threads: NonZeroU16::new(4).ok_or("zero")?,
+        audio_stream: 1,
+        chunks: vec![
+            AsrChunkRecord::new(first.clone(), AsrChunkOutcome::Transcribed { audio }),
+            AsrChunkRecord::new(
+                second.clone(),
+                AsrChunkOutcome::Silent {
+                    audio: range(25 * SECOND, 55 * SECOND)?,
+                },
+            ),
+        ],
+    })?;
+    Ok(build_asr_revision(AsrRevisionRequest {
+        session_id: &session,
+        source_id: &source_id,
+        source_segment: &source,
+        number: NonZeroU32::MIN,
+        transcription: AsrTranscription {
+            run,
+            language,
+            segments: merged.segments,
+            unplaced: merged.unplaced,
+            wordless: merged.wordless,
+            warnings,
+        },
+        splice: None,
+    })?)
+}
+
+/// The `(from_us, to_us)` pairs of a published range list, or none when it is
+/// absent.
+fn listed(ranges: &Value) -> Built<Vec<(u64, u64)>> {
+    let Some(ranges) = ranges.as_array() else {
+        return Ok(Vec::new());
+    };
+    ranges
+        .iter()
+        .map(|range| {
+            Ok((
+                range["from_us"].as_u64().ok_or("from_us")?,
+                range["to_us"].as_u64().ok_or("to_us")?,
+            ))
+        })
+        .collect()
+}
+
+/// Story Q19: `transcribed_ranges`, `untranscribed_ranges` and
+/// `wordless_ranges` split the searched range exactly, never overlapping, and
+/// `no_speech_ranges` lies inside `transcribed_ranges`, on a revision that has
+/// every kind, over ranges that hold each, some and all of them.
+#[test]
+fn the_coverage_lists_split_the_searched_range_exactly() -> TestResult {
+    let revision = revision_with_every_kind_of_coverage()?;
+    for window in [
+        None,
+        Some(range(0, 60 * SECOND)?),
+        Some(range(2 * SECOND, 58 * SECOND)?),
+        Some(range(3 * SECOND, 55 * SECOND)?),
+        Some(range(10 * SECOND, 20 * SECOND)?),
+        Some(range(24 * SECOND, 26 * SECOND)?),
+    ] {
+        let page = search(&revision, "queue", window, 20)?;
+        validate("search-data.schema.json", &page.json["data"])?;
+        let coverage = &page.json["data"]["transcript_coverage"];
+        let searched = (
+            coverage["searched_range"]["from_us"]
+                .as_u64()
+                .ok_or("from")?,
+            coverage["searched_range"]["to_us"].as_u64().ok_or("to")?,
+        );
+        let transcribed = listed(&coverage["transcribed_ranges"])?;
+        let mut split = transcribed.clone();
+        split.extend(listed(&coverage["untranscribed_ranges"])?);
+        split.extend(listed(&coverage["wordless_ranges"])?);
+        split.sort_unstable();
+        let mut at = searched.0;
+        for (from, to) in split {
+            assert_eq!(from, at, "{window:?}: a gap or an overlap at {at}");
+            assert!(to > from, "{window:?}: an empty range at {from}");
+            at = to;
+        }
+        assert_eq!(at, searched.1, "{window:?}: the lists stop short");
+        for (from, to) in listed(&coverage["no_speech_ranges"])? {
+            assert!(
+                transcribed
+                    .iter()
+                    .any(|&(start, end)| start <= from && to <= end),
+                "{window:?}: no speech outside the transcribed ranges at {from}"
+            );
+        }
+    }
+    let whole = search(&revision, "queue", None, 20)?;
+    let coverage = &whole.json["data"]["transcript_coverage"];
+    assert_eq!(
+        coverage["wordless_ranges"],
+        serde_json::json!([{"from_us": 3_500_000, "to_us": 25_000_000}])
+    );
+    assert_eq!(
+        coverage["untranscribed_ranges"],
+        serde_json::json!([
+            {"from_us": 1_000_000, "to_us": 3_000_000},
+            {"from_us": 55_000_000, "to_us": 60_000_000},
+        ])
+    );
+    assert_eq!(
+        whole.json["data"]["revision"]["local_asr"]["wordless_ranges"],
+        serde_json::json!([{"from_us": 3_500_000, "to_us": 25_000_000}])
+    );
+    Ok(())
+}
+
+/// Story Q19, option A: a wordless stretch may be a pause, so a search whose
+/// only uncovered part is wordless is complete, with no gap in its envelope
+/// `coverage`, and still names the stretch in `transcript_coverage.wordless_ranges`.
+#[test]
+fn a_search_whose_only_uncovered_part_is_wordless_is_complete() -> TestResult {
+    let revision = revision_with_every_kind_of_coverage()?;
+    let page = search(
+        &revision,
+        "queue",
+        Some(range(3 * SECOND, 55 * SECOND)?),
+        20,
+    )?;
+    validate("operation-response.schema.json", &page.json)?;
+    assert_eq!(page.json["status"], "complete");
+    // A search always states its envelope coverage; a complete one has no gap.
+    assert_eq!(
+        page.json["coverage"],
+        serde_json::json!({"truncated": false, "gaps": [], "reasons": []})
+    );
+    assert_eq!(
+        page.json["data"]["transcript_coverage"]["untranscribed_ranges"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        page.json["data"]["transcript_coverage"]["wordless_ranges"],
+        serde_json::json!([{"from_us": 3_500_000, "to_us": 25_000_000}])
+    );
+    assert_eq!(page.brief["status"], "complete");
+    Ok(())
 }
 
 /// One page of `query` over `revision` in its published forms: the full

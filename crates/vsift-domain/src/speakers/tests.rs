@@ -75,6 +75,7 @@ fn revision(ranges: &[(u64, u64)]) -> Result<TranscriptRevision, Box<dyn std::er
         inherited: Vec::new(),
         carried_untranscribed: Vec::new(),
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         language: None,
         segments,
         warnings: TranscriptWarnings::default(),

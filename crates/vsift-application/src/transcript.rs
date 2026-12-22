@@ -283,6 +283,7 @@ pub fn build_imported_revision(
         inherited: Vec::new(),
         carried_untranscribed: Vec::new(),
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         language: transcript.language().cloned(),
         segments,
         warnings,

@@ -189,6 +189,7 @@ fn f01_revisions() -> Built<(TranscriptRevision, TranscriptRevision)> {
             language,
             segments: merged.segments,
             unplaced: merged.unplaced,
+            wordless: merged.wordless,
             warnings,
         },
         splice: None,
@@ -215,6 +216,7 @@ fn f01_revisions() -> Built<(TranscriptRevision, TranscriptRevision)> {
             language: None,
             segments: Vec::new(),
             unplaced: Vec::new(),
+            wordless: Vec::new(),
             warnings,
         },
         splice: Some(RevisionSplice {
@@ -2293,9 +2295,19 @@ async fn a_read_over_a_gap_is_partial_and_names_the_gap() -> TestResult {
             coverage["untranscribed_ranges"],
             serde_json::json!([{"from_us": 30_000_000, "to_us": 55_000_000}])
         );
+        // The first chunk wrote nothing after 5.26 s over its audible stand-in
+        // audio, up to where the second window starts: its wordless tail (story
+        // Q19). The overlap after it is the second chunk's to hear.
         assert_eq!(
             coverage["transcribed_ranges"],
-            serde_json::json!([{"from_us": 0, "to_us": 30_000_000}])
+            serde_json::json!([
+                {"from_us": 0, "to_us": 5_260_000},
+                {"from_us": 25_000_000, "to_us": 30_000_000},
+            ])
+        );
+        assert_eq!(
+            coverage["wordless_ranges"],
+            serde_json::json!([{"from_us": 5_260_000, "to_us": 25_000_000}])
         );
     }
     validate("transcript-get-data.schema.json", &full["data"])?;
@@ -2430,12 +2442,18 @@ async fn a_read_over_words_that_no_segment_holds_is_partial_and_names_the_stretc
             coverage["untranscribed_ranges"],
             serde_json::json!([{"from_us": 1_000_000, "to_us": 3_000_000}])
         );
+        // After its last words, at 3.5 s, the chunk wrote nothing over its
+        // audible stand-in audio: its wordless tail (story Q19).
         assert_eq!(
             coverage["transcribed_ranges"],
             serde_json::json!([
                 {"from_us": 0, "to_us": 1_000_000},
-                {"from_us": 3_000_000, "to_us": 10_000_000},
+                {"from_us": 3_000_000, "to_us": 3_500_000},
             ])
+        );
+        assert_eq!(
+            coverage["wordless_ranges"],
+            serde_json::json!([{"from_us": 3_500_000, "to_us": 10_000_000}])
         );
         // What was kept is read, on both sides of the stretch; the revision
         // block, which both views keep, lists where the rejected words may lie.
@@ -2654,6 +2672,7 @@ fn a_stretch_an_earlier_run_could_not_read_stays_a_gap_through_a_later_run() -> 
                 language: None,
                 segments: Vec::new(),
                 unplaced: Vec::new(),
+                wordless: Vec::new(),
                 warnings: TranscriptWarnings::default(),
             },
             splice: Some(RevisionSplice {
@@ -2776,6 +2795,7 @@ fn revision_by_chunk_outcome_and_unplaced(
             language: None,
             segments: Vec::new(),
             unplaced,
+            wordless: Vec::new(),
             warnings: TranscriptWarnings::default(),
         },
         splice: None,
@@ -3033,6 +3053,7 @@ fn transcription_over(
         language,
         segments: merge_chunks(&[segments]).segments,
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         warnings,
     })
 }

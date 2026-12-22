@@ -184,6 +184,15 @@
             "$ref": "#/$defs/range"
           }
         },
+        "wordless_ranges": {
+          "description": "Since the release after 0.4.1 (story Q19, the coverage rule): the stretches of this run where a chunk stopped writing words over audio that is not silent, in start order and merged. A chunk's stretch runs from the end of its last written words (its last kept segment, or its last unplaced stretch, whichever ends later; its audio's start when it wrote neither) to the end of the part of the recording only it heard: the next chunk's window start, or the end of its audio for the run's last chunk. It is listed when longer than one second and its audio is above the -50 dBFS silence floor, less what a kept segment of any chunk and unplaced_ranges cover. No words are known lost there: the silence test passes room noise and breathing, so it may be a pause. A search of the revision lists such a stretch in transcript_coverage.wordless_ranges, never as transcribed, unless a segment covers it. The run's own status is unchanged by it. Absent when there are none, so such a revision is presented exactly as before. At most 1024; where there would be more the nearest are joined.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1024,
+          "items": {
+            "$ref": "#/$defs/range"
+          }
+        },
         "rejected_segments": {
           "description": "Since the release after 0.4.1 (story Q19): why the run's rejected segments were rejected, and in which chunk. One entry per chunk and kind, in chunk order and then in the order of the kind list; the counts add up to the count of the warning provider_segments_rejected, which this breaks down. chunk_ordinal is the chunk's 1-based position in the run (chunk_index + 1 of a segment's alignment, and the unit of that warning's first_cue). kind is the first that applies, in this order: empty_range (the segment's end is at or before its start), starts_after_audio (it starts at or after the end of the chunk's decoded audio, in the padding of the 30 s window the recogniser works in), end_past_bound (it starts inside the audio and ends past the sanity bound: 30 s from the chunk's start, or two seconds past audio that fills it, whichever is later; one second before story Q19's second change), outside_source (it starts before the video's start or at or after its end). A segment that starts inside the video and ends past its end is not rejected since that release: it is kept, its end_us cut at the video's end. Only chunks whose answer was used are listed (an unusable chunk is counted by provider_chunks_rejected instead). Absent when the run rejected no segment, so such a revision is presented exactly as before; a revision recorded by an earlier release has the warning's count alone. At most 4096 (1024 chunks, four kinds).",
           "type": "array",

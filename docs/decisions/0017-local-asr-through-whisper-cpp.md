@@ -1338,3 +1338,55 @@ audio that fills the window as damaged (`AlignmentMismatch`, reported as `INTEGR
 the end (a 29.6 s final chunk), run-ons of 1.36 s and exactly 2 s are kept with nothing rejected or listed, and 2 s plus
 1 µs, and a pass with no timestamp, are rejected (`end_past_bound`) and listed. `a_chunk_filling_the_window_keeps_two_seconds_of_run_on`
 and `a_stored_segment_ending_past_its_audio_is_valid_only_when_marked_cut` hold the bound for a run and a stored revision.
+
+## 2026-12-16 note: a chunk's wordless tail is never counted as transcribed (story Q19, the coverage rule)
+
+Amends what a transcribed chunk covers. It is the third change of story Q19, after E1, S6 and E2a above.
+
+**What was seen.** whisper.cpp can stop writing words partway through a chunk and not say so: a pass with a single
+timestamp ending, its no-speech gate on a later pass, or a tail pass that opens a segment and never closes it. Nothing is
+rejected then, so nothing is unplaced, and the chunk's window counted the rest as transcribed: a word said there could not
+be found, and a search over it was `complete`. In the M1 runs (`P14 real media`, 49654261259 and 49654340293, `small`) the
+seams-shifted RM11 run's last chunk wrote nothing over its final 8 s of speech, 1108.14 to 1116.13 s.
+
+**The decision** (the planner's rulings of 2026-12-15, option A):
+
+- A chunk's **wordless tail** runs from its last written words (its last kept segment, or its last unplaced stretch,
+  whichever ends later; its audio's start when it wrote neither) to the end of the part of the recording only it hears: the
+  next planned chunk's window start, or the end of its audio for the run's last chunk. It is reported when longer than
+  `WORDLESS_TAIL_MIN_MICROS` (one second, `crates/vsift-domain/src/asr/wordless_tail.rs`) and its audio there is above
+  the -50 dBFS silence floor (`is_silent_pcm`).
+- The merge reports each tail less what kept segments and unplaced stretches cover. A revision records them as
+  `local_asr.wordless_ranges` (the stored record's optional `wordless_ranges`), and a search or read lists them as
+  `transcript_coverage.wordless_ranges`: never transcribed, and not a gap. `transcribed_ranges`, `untranscribed_ranges` and
+  `wordless_ranges` split the searched range exactly; `no_speech_ranges` lies inside `transcribed_ranges`.
+- It may be a pause (the silence test passes room noise and breathing, so in practice the length is the trigger), so a
+  wordless stretch alone does not make an answer `partial`, and the envelope `coverage` of a complete result stays `null`.
+  Unplaced words still make it `partial`.
+- **The judgement is made in two steps,** because one stored chunk answer serves several runs (ADR 0033, D5) and the same
+  window can be one run's middle chunk and another's last. When a chunk is recognised, its audio after its last words is
+  judged once, split where a next window would start (`audible_tail`), and stored with its checkpoint (`audible_tail` in
+  the payload, under its digest; a checkpoint without it was written before the rule and is recognised again). Each run then
+  takes the part only that chunk hears in it (`ValidatedChunk::with_wordless_tail`).
+- A splice counts a superseded revision's wordless stretches outside its replaced range as untranscribed: over-reported,
+  never a false transcript.
+- `MERGE_RULES_VERSION` is 5: an open revision published under version 4 counted those stretches as transcribed, so a
+  resume seals it as stopped rather than extend it under a different coverage.
+
+**The threshold is one second** (the planner's ruling of 2026-12-16), from the four campaign reports (`P14 real media`
+runs 47543800868, 47588576906, 47601389454 and 47610791238; 9.4 run-hours, `base` and `small`; a tail is counted a loss
+where the run with seams moved has words over at least half of it). No threshold separates loss from pause: the pause time
+listed is about 94 s an hour from half a second to six, because long pauses (8 to 23 s) dominate it. One second catches 45
+losses and misses 8 (0.4 s an hour); two seconds catches 37 and misses 16 (1.3 s an hour). It lists 12.5 ranges an hour,
+against 11.0 at two seconds. Below it, the merge's half-second tolerance takes over. [L-301](../planning/known-limits.md#l-301)
+records what it over-reports and still misses.
+
+**Rollback.** A release before this one reads a revision with `wordless_ranges`, and a checkpoint with `audible_tail`, as
+damaged. Transcribe again in the older release, or keep this one.
+
+**Evidence.** The domain tests in `crates/vsift-domain/src/asr/tests/wordless_tail.rs` (an audible tail is found, a silent
+one is not, the threshold edge, the last chunk's tail to its audio's end, a tail after unplaced words, the merge's
+subtraction, a stored tail cut to the chunk, and one judged answer giving each run its own tail); the application tests
+`a_range_run_keeps_the_earlier_text_of_a_chunk_it_could_not_read` and
+`a_chain_without_an_unread_part_records_nothing_and_covers_the_source`; and the contract tests
+`the_coverage_lists_split_the_searched_range_exactly` and `a_search_whose_only_uncovered_part_is_wordless_is_complete`.

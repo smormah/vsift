@@ -201,6 +201,16 @@ pub(crate) struct TranscriptCoverageData {
     transcribed_ranges: Vec<RangeData>,
     untranscribed_ranges: Vec<RangeData>,
     no_speech_ranges: Vec<RangeData>,
+    /// Where no words were written over audio that is not silent (story Q19,
+    /// the coverage rule): a chunk stopped writing before the end of the part
+    /// only it heard. It may be a pause, so it does not make an answer
+    /// `partial`; words known to be lost are `untranscribed_ranges`. Since
+    /// this member, `transcribed_ranges`, `untranscribed_ranges` and this list
+    /// split the searched range exactly (`no_speech_ranges` lies inside
+    /// `transcribed_ranges`). Absent when empty, so every other answer is
+    /// presented as before.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    wordless_ranges: Vec<RangeData>,
     ranges_truncated: bool,
     /// What an open revision will still publish (ADR 0033); absent when
     /// nothing is pending, so every other answer is presented as before.
@@ -230,6 +240,7 @@ impl TranscriptCoverageData {
             coverage.transcribed(),
             coverage.untranscribed(),
             coverage.no_speech(),
+            coverage.wordless(),
             coverage.repetition_suspected(),
         ];
         let ranges_truncated = lists.iter().any(|list| list.len() > MAX_COVERAGE_RANGES);
@@ -240,6 +251,7 @@ impl TranscriptCoverageData {
             transcribed_ranges: bounded(coverage.transcribed()),
             untranscribed_ranges: bounded(coverage.untranscribed()),
             no_speech_ranges: bounded(coverage.no_speech()),
+            wordless_ranges: bounded(coverage.wordless()),
             ranges_truncated,
             pending_ranges: Vec::new(),
             pending_covered_by: None,

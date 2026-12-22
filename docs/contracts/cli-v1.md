@@ -612,8 +612,9 @@ has the shape of the `transcript_coverage` of a `search` over the same revision 
 (see "P08 transcript search") with a read's meaning: `basis` says where the words came
 from, `scope` is `transcript_text` (on-screen text is not read), `searched_range` is the
 requested range clipped to the video (`null` when it lies wholly outside it),
-`transcribed_ranges`, `untranscribed_ranges` and `no_speech_ranges` split that range,
-and `ranges_truncated` says a list was cut at 100. It describes the whole requested
+`transcribed_ranges`, `untranscribed_ranges` and, since the release after `0.4.1`,
+`wordless_ranges` split that range (`no_speech_ranges` lies inside `transcribed_ranges`;
+"A wordless stretch", below), and `ranges_truncated` says a list was cut at 100. It describes the whole requested
 range, not the page: every page of one request states the same coverage, and an empty
 page over `untranscribed_ranges` is a gap, never evidence of silence. The member is
 **always present** on `transcript get` from `0.2.1` and in the terminal data of its
@@ -647,7 +648,8 @@ it reads should ask for a smaller page (`--limit`).
 - **The status says it too.** The result is `partial`, and still exits 0, exactly when
   `untranscribed_ranges` is not empty or, since `0.4.0` (amended 2026-12-05, #678),
   `repetition_suspected_ranges` is present ("A stretch of suspected repetition", below; a
-  client reads the envelope's `reasons`, not its `gaps`, to know which). For a gap the
+  client reads the envelope's `reasons`, not its `gaps`, to know which). A wordless
+  stretch alone does not make it `partial` ("A wordless stretch", below). For a gap the
   envelope `coverage` holds
   `truncated: true`, the gaps as `"<from_us>-<to_us>"` (merged, clipped to the request
   and to the video, at most 100) and the reason `untranscribed_range` (plus
@@ -703,6 +705,29 @@ it reads should ask for a smaller page (`--limit`).
   `untranscribed_ranges` of the `transcript retranscribe` that left it name the part the
   run did not transcribe, which can be more than a later read lists where earlier text
   was kept.
+- **A wordless stretch (the release after `0.4.1`, story Q19).** A recogniser can stop
+  writing words partway through a chunk and not say so: nothing is rejected, so nothing is
+  unplaced, and before this release the chunk's window counted the rest as transcribed, so a
+  word said there could not be found and a search over it was `complete`. Now, where a chunk
+  stops writing more than one second before the end of the part of the recording only it
+  hears (the next chunk's window start, or the end of its audio for the run's last chunk),
+  and its audio there is above the -50 dBFS silence floor, that stretch, less what any kept
+  segment or unplaced stretch covers, is listed in the revision's `local_asr.wordless_ranges`
+  and in `transcript_coverage.wordless_ranges` (merged, clipped to the range, cut at 100 and
+  counted by `ranges_truncated`; absent when there is none), and **never in
+  `transcribed_ranges`**. It is not a gap either: the silence test passes room noise and
+  breathing, so it may be a pause, and no words are known lost. The status stays `complete`
+  when it is the only uncovered kind, and **the envelope `coverage` stays `null` on such a
+  complete result** (`search` shows `truncated: false` as always): the envelope's gaps mean "no
+  transcript here", and a wordless stretch has a transcript that wrote nothing. The human
+  output of `search` and `transcript get` names it on one line, `No words over sound that may
+  be speech (it may be a pause; listen to be sure):` with the ranges. **A client that judges
+  what was not transcribed from `untranscribed_ranges` alone also needs `wordless_ranges`:**
+  before this release those stretches were in `transcribed_ranges`; a client that reads the
+  status or the envelope alone sees no change. The length threshold and what it over-reports
+  are in [L-301](../planning/known-limits.md#l-301). A revision written by an earlier release
+  has no such list and is read as before; one written by this release has the optional
+  record member `wordless_ranges`, which a release before it reads as damage.
 - **A stretch of suspected repetition (`0.4.0`, #678; added to v1 on 2026-12-05).** On noisy
   audio a recogniser can loop: it writes one sentence again and again, a second apart, or one
   word dozens of times inside one segment, and each copy reads like speech. When a transcript

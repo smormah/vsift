@@ -129,6 +129,11 @@ fn many_unplaced_stretches_are_cut_where_a_search_cuts_its_ranges() -> TestResul
         })
         .collect();
     value["data"]["revision"]["local_asr"]["unplaced_ranges"] = Value::Array(stretches);
+    // The cut is counted over the unplaced stretches alone, so the example's
+    // wordless stretches (story Q19), printed with the same flags, are left out.
+    if let Some(run) = value["data"]["revision"]["local_asr"].as_object_mut() {
+        run.remove("wordless_ranges");
+    }
     let text = render(CommandName::TranscriptRetranscribe, &value)?;
     assert_eq!(text.matches("(--from ").count(), 100, "{text}");
     assert!(

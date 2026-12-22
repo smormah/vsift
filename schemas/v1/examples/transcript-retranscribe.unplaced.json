@@ -46,7 +46,17 @@
             "to_us": 3000000
           }
         ],
-        "window_us": 30000000
+        "window_us": 30000000,
+        "wordless_ranges": [
+          {
+            "from_us": 3500000,
+            "to_us": 25000000
+          },
+          {
+            "from_us": 33000000,
+            "to_us": 55000000
+          }
+        ]
       },
       "replaced_range": null,
       "revision": 1,

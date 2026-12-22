@@ -227,7 +227,10 @@ test('the local speech measurement lists each unplaced range\'s start and end, b
   const unplaced = [{ from_us: 10 * SECOND, to_us: 14 * SECOND }, { from_us: 12 * SECOND, to_us: 16 * SECOND }, { from_us: 90 * SECOND, to_us: 95.5 * SECOND, reason: 'ignored' }];
   const withGaps = (step, args, extra) => {
     const answer = run(step, args, extra);
-    if (args[0] === 'transcript' && args[1] === 'retranscribe') answer.json.data.revision.local_asr.unplaced_ranges = unplaced;
+    if (args[0] === 'transcript' && args[1] === 'retranscribe') {
+      answer.json.data.revision.local_asr.unplaced_ranges = unplaced;
+      answer.json.data.revision.local_asr.wordless_ranges = [{ from_us: 20 * SECOND, to_us: 25 * SECOND }];
+    }
     return answer;
   };
   const publicItem = { ...PRIVATE_ITEM, id: 'RM01', private: undefined, title: 'T', attribution: 'A', tests: ['#363'] };
@@ -239,8 +242,11 @@ test('the local speech measurement lists each unplaced range\'s start and end, b
   const summary = campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
     setup: { passed: true, findings: [] }, items: [{ id: 'RM01', measurements: { transcription: measured }, verdict: { passed: true, findings: [] } }] });
   assert.match(summary, /^- RM01: speech not placed in 00:00:10\.0-00:00:14\.0, 00:00:12\.0-00:00:16\.0, 00:01:30\.0-00:01:35\.5$/m);
+  assert.deepEqual(measured.wordless, [{ from_us: 20 * SECOND, to_us: 25 * SECOND }], 'story Q19: times only, as reported');
+  assert.match(summary, /^- RM01: no words over sound in 00:00:20\.0-00:00:25\.0$/m);
   const none = campaign.investigate(publicItem, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true });
   assert.deepEqual(none.measurements.transcription.unplaced, []);
+  assert.deepEqual(none.measurements.transcription.wordless, []);
   assert.doesNotMatch(campaign.markdown({ binary: { version: 'vsift 0.0.0', sha256: '0'.repeat(64) }, started: 's', finished: 'f', platform: 'p',
     setup: { passed: true, findings: [] }, items: [{ id: 'RM01', measurements: { transcription: none.measurements.transcription }, verdict: { passed: true, findings: [] } }] }), /speech not placed/);
 });

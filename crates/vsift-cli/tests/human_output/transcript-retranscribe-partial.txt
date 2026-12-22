@@ -4,6 +4,8 @@ Local ASR: whisper_cpp, model base, decoding r0-v2, 4 threads
   Model sha256: 60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe
   Executable sha256: 95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d
   Chunks: 2 (1 transcribed, 0 silent, 0 without audio, 1 with an unusable answer)
+No words over sound that may be speech (it may be a pause; listen to be sure):
+  00:00:05.260000 to 00:00:25.000000 (--from 5260000 --to 25000000)
 Segments carried from earlier revisions: 0
 Revision warning: provider_chunks_rejected (count 1, first at cue 2)
 Requested range: the whole source

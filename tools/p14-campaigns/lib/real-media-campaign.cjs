@@ -345,6 +345,7 @@ function summariseRevision(answer) {
   if (!revision) return null;
   const asr = revision.local_asr || {};
   const unplaced = asr.unplaced_ranges || [];
+  const wordless = asr.wordless_ranges || [];
   return {
     revision_id: revision.revision_id,
     segment_count: revision.segment_count,
@@ -358,6 +359,9 @@ function summariseRevision(answer) {
     unplaced_us: checks.mergeRanges(unplaced).reduce((total, range) => total + range.to_us - range.from_us, 0),
     // Each range as VSift reports it (times only), so a later review can place every one.
     unplaced: unplaced.map((range) => ({ from_us: range.from_us, to_us: range.to_us })),
+    // Story Q19: where a chunk stopped writing over sound (it may be a pause), times only, so the
+    // wordless-tail threshold can be read against the listened seams.
+    wordless: wordless.map((range) => ({ from_us: range.from_us, to_us: range.to_us })),
     // The recogniser threads VSift gave whisper.cpp for this run (#486).
     threads: Number.isInteger(asr.threads) ? asr.threads : null,
     // first_cue is a local-ASR warning's first chunk (1-based), so a reading can tell which chunk met it.
@@ -939,6 +943,11 @@ function markdown(run) {
     .filter((item) => item.measurements && item.measurements.transcription && Array.isArray(item.measurements.transcription.unplaced) && item.measurements.transcription.unplaced.length > 0)
     .map((item) => `- ${item.id}: speech not placed in ${item.measurements.transcription.unplaced.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ')}`);
   if (unplacedLines.length > 0) lines.push('', ...unplacedLines);
+  // Story Q19: one short line per item with wordless stretches (no words over sound; may be a pause).
+  const wordlessLines = run.items
+    .filter((item) => item.measurements && item.measurements.transcription && Array.isArray(item.measurements.transcription.wordless) && item.measurements.transcription.wordless.length > 0)
+    .map((item) => `- ${item.id}: no words over sound in ${item.measurements.transcription.wordless.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ')}`);
+  if (wordlessLines.length > 0) lines.push('', ...wordlessLines);
   // #678: one short line per item whose transcript flags suspected repetition, as clock times.
   const repetitionLines = run.items
     .filter((item) => item.measurements && item.measurements.repetition_suspected && item.measurements.repetition_suspected.ranges.length > 0)

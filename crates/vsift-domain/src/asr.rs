@@ -36,9 +36,11 @@ use crate::{
 
 mod loop_retry;
 mod settled;
+mod wordless_tail;
 
 pub use loop_retry::{ChunkLoops, LoopRetryVerdict};
 pub use settled::{MAX_EARLY_AUDIO_MICROS, MERGE_RULES_VERSION, SettledTranscript, settled_merge};
+pub use wordless_tail::{WORDLESS_TAIL_MIN_MICROS, audible_tail};
 
 /// Sample rate of the speech PCM contract: mono signed 16-bit at 16 kHz.
 pub const SPEECH_SAMPLE_RATE: u32 = 16_000;
@@ -1371,6 +1373,7 @@ pub struct ValidatedChunk {
     language: Option<LanguageTag>,
     segments: Vec<AsrSegmentDraft>,
     unplaced: Vec<TimeRange>,
+    wordless: Option<TimeRange>,
     warnings: TranscriptWarnings,
 }
 
@@ -1445,6 +1448,45 @@ impl ValidatedChunk {
         &self.warnings
     }
 
+    /// The chunk's wordless tail (story Q19), once recorded by
+    /// [`Self::with_wordless_tail`]; `None` until then and for a chunk whose
+    /// words run to the end of the part only it hears, or whose audio there is
+    /// silent.
+    #[must_use]
+    pub const fn wordless(&self) -> Option<TimeRange> {
+        self.wordless
+    }
+
+    /// This answer with its wordless tail recorded: of `audible`, the
+    /// audible parts after its last words ([`audible_tail`], judged from the
+    /// chunk's audio when it was recognised, or read from its stored
+    /// checkpoint, because a resumed run does not decode the audio again), the
+    /// part that only this chunk hears in this run, where `next` is the run's
+    /// next planned chunk (`None` for its last), when it is longer than
+    /// [`WORDLESS_TAIL_MIN_MICROS`].
+    ///
+    /// The tail is cut to the chunk's window and `source`, by the limits a
+    /// stored revision accepts (`unplaced_limits`, the definition the record
+    /// check uses), because it may come from a stored checkpoint; one with
+    /// nothing left is dropped.
+    #[must_use]
+    pub fn with_wordless_tail(
+        mut self,
+        audible: &[TimeRange],
+        next: Option<&PlannedChunk>,
+        source: TimeRange,
+    ) -> Self {
+        self.wordless = wordless_tail::heard_alone(audible, next).and_then(|tail| {
+            let limits = unplaced_limits(self.chunk.window(), source)?;
+            TimeRange::new(
+                tail.start().max(limits.start()),
+                tail.end().min(limits.end()),
+            )
+            .ok()
+        });
+        self
+    }
+
     /// Splits the chunk into its merge input and its warnings.
     #[must_use]
     pub fn into_parts(self) -> (ChunkSegments, Option<LanguageTag>, TranscriptWarnings) {
@@ -1453,6 +1495,7 @@ impl ValidatedChunk {
                 chunk: self.chunk,
                 segments: self.segments,
                 unplaced: self.unplaced,
+                wordless: self.wordless,
             },
             self.language,
             self.warnings,
@@ -1690,6 +1733,7 @@ pub fn validate_chunk_output(
         language: output.language,
         segments,
         unplaced,
+        wordless: None,
         warnings,
     })
 }
@@ -1974,6 +2018,13 @@ pub struct ChunkSegments {
     /// reports what is left, if it is longer than the tolerance
     /// ([`SEAM_COVERAGE_TOLERANCE_MICROS`]), as [`MergedTranscript::unplaced`].
     pub unplaced: Vec<TimeRange>,
+    /// The chunk's wordless tail (story Q19, [`audible_tail`]): the stretch
+    /// after its last written words, in the part only it hears, where its
+    /// audio is not silent and it wrote nothing. [`merge_chunks`] takes out
+    /// what kept segments and unplaced stretches cover and reports what is
+    /// left, if it is longer than [`SEAM_COVERAGE_TOLERANCE_MICROS`], as
+    /// [`MergedTranscript::wordless`].
+    pub wordless: Option<TimeRange>,
 }
 
 /// One segment kept by [`merge_chunks`], with the chunk that produced it.
@@ -2001,6 +2052,14 @@ pub struct MergedTranscript {
     /// beyond that). Empty for a run whose rejected segments and dropped loops
     /// (if any) left nothing the kept segments do not cover.
     pub unplaced: Vec<TimeRange>,
+    /// The parts of the run where a chunk wrote no words over audio that is
+    /// not silent, in start order and merged (story Q19): the chunks'
+    /// wordless tails ([`ChunkSegments::wordless`]) less what kept segments
+    /// and [`Self::unplaced`] cover, where longer than
+    /// [`SEAM_COVERAGE_TOLERANCE_MICROS`]; at most
+    /// [`crate::MAX_UNPLACED_STRETCHES`] (the nearest are joined beyond that).
+    /// It may be a pause; it is never counted as transcribed.
+    pub wordless: Vec<TimeRange>,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -2146,6 +2205,7 @@ fn assemble(chunks: &[ChunkSegments], kept: BTreeSet<(usize, usize)>) -> MergedT
     );
     let warnings = remove_seam_duplicates(&mut ordered, chunks, &union);
     let unplaced = uncovered_unplaced_stretches(chunks, &ordered);
+    let wordless = uncovered_wordless_stretches(chunks, &ordered, &unplaced);
     MergedTranscript {
         segments: ordered
             .into_iter()
@@ -2156,6 +2216,7 @@ fn assemble(chunks: &[ChunkSegments], kept: BTreeSet<(usize, usize)>) -> MergedT
             .collect(),
         warnings,
         unplaced,
+        wordless,
     }
 }
 
@@ -2285,6 +2346,36 @@ fn uncovered_unplaced_stretches(
         chunks
             .iter()
             .flat_map(|chunk| chunk.unplaced.iter().copied().map(span))
+            .collect(),
+    );
+    let stretches: Vec<Span> = candidates
+        .into_iter()
+        .flat_map(|candidate| covered.gaps_within(candidate))
+        .filter(|&(start, end)| end - start > SEAM_COVERAGE_TOLERANCE_MICROS)
+        .collect();
+    to_ranges(&join_nearest(stretches, MAX_UNPLACED_STRETCHES, None))
+}
+
+/// [`MergedTranscript::wordless`]: the chunks' wordless tails less what the
+/// kept segments and the reported unplaced stretches cover, where longer than
+/// [`SEAM_COVERAGE_TOLERANCE_MICROS`]. Unplaced words are known lost and are
+/// reported as such, so a wordless stretch never repeats them.
+fn uncovered_wordless_stretches(
+    chunks: &[ChunkSegments],
+    kept: &[(usize, AsrSegmentDraft)],
+    unplaced: &[TimeRange],
+) -> Vec<TimeRange> {
+    let mut covered = SpanSet::default();
+    for (_, segment) in kept {
+        covered.insert(span(segment.range));
+    }
+    for stretch in unplaced {
+        covered.insert(span(*stretch));
+    }
+    let candidates = merged(
+        chunks
+            .iter()
+            .filter_map(|chunk| chunk.wordless.map(span))
             .collect(),
     );
     let stretches: Vec<Span> = candidates

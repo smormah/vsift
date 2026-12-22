@@ -240,7 +240,17 @@
         "silent_chunks": 0,
         "threads": 4,
         "transcribed_chunks": 3,
-        "window_us": 30000000
+        "window_us": 30000000,
+        "wordless_ranges": [
+          {
+            "from_us": 15000000,
+            "to_us": 25000000
+          },
+          {
+            "from_us": 40000000,
+            "to_us": 50000000
+          }
+        ]
       },
       "published_until_us": 70000000,
       "replaced_range": null,
@@ -286,6 +296,14 @@
       "transcribed_ranges": [
         {
           "from_us": 0,
+          "to_us": 15000000
+        },
+        {
+          "from_us": 25000000,
+          "to_us": 40000000
+        },
+        {
+          "from_us": 50000000,
           "to_us": 70000000
         }
       ],
@@ -293,6 +311,16 @@
         {
           "from_us": 70000000,
           "to_us": 120000000
+        }
+      ],
+      "wordless_ranges": [
+        {
+          "from_us": 15000000,
+          "to_us": 25000000
+        },
+        {
+          "from_us": 40000000,
+          "to_us": 50000000
         }
       ]
     }

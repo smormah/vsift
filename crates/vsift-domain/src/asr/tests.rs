@@ -35,6 +35,7 @@ mod bounded_cut;
 mod loop_retry;
 mod settled;
 mod source_end;
+mod wordless_tail;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Built<T> = Result<T, Box<dyn std::error::Error>>;
@@ -117,6 +118,7 @@ fn empty(chunk_index: u32, window: (u64, u64)) -> Built<ChunkSegments> {
         chunk: chunk(chunk_index, window.0, window.1)?,
         segments: Vec::new(),
         unplaced: Vec::new(),
+        wordless: None,
     })
 }
 
@@ -2171,6 +2173,7 @@ fn parts_listing(
         inherited: Vec::new(),
         carried_untranscribed: Vec::new(),
         unplaced: unplaced.to_vec(),
+        wordless: Vec::new(),
         language: None,
         segments: Vec::new(),
         warnings: TranscriptWarnings::default(),
@@ -3187,6 +3190,7 @@ fn previous_merge_as_transcript(chunks: &[ChunkSegments]) -> super::MergedTransc
         segments: before.segments,
         warnings: before.warnings,
         unplaced: Vec::new(),
+        wordless: Vec::new(),
     }
 }
 
@@ -3815,6 +3819,7 @@ fn asr_revision_over(
         inherited: Vec::new(),
         carried_untranscribed: Vec::new(),
         unplaced: Vec::new(),
+        wordless: Vec::new(),
         language: None,
         segments,
         warnings: TranscriptWarnings::default(),
