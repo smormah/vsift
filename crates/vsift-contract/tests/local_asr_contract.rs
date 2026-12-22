@@ -3219,7 +3219,7 @@ fn a_first_run_with_no_segments_leaves_false_gaps_and_no_silence_after_a_range_r
 #[test]
 fn the_unplaced_segments_warning_names_both_causes() {
     assert!(PROVIDER_SEGMENTS_UNPLACED_WARNING.contains(
-        "words whose times could not be placed, or a suspected loop that a second decoding dropped"
+        "words whose times could not be placed, or words dropped with a suspected loop when the audio was decoded again"
     ));
     assert!(!PROVIDER_SEGMENTS_UNPLACED_WARNING.contains("for some of them"));
 }

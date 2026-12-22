@@ -1402,3 +1402,67 @@ Changes no decision of the 2026-10-17 note; it changes when its read runs. The r
 - **Left:** L-146 is unchanged in kind. A swap undone between the two reads around one chunk is still not seen. Its window now runs from the read before the chunk's recognition to the end of the read beside the next one.
 
 Tests: `the_next_chunk_is_recognised_while_the_last_answer_waits_for_its_identity_read`, `a_swap_found_beside_the_next_chunk_keeps_no_answer` and `an_answer_is_kept_before_the_failure_of_the_chunk_beside_its_read` (`crates/vsift-application/src/asr/identity_read_tests.rs`). The tests of 2026-10-17 pass unchanged.
+
+## 2026-12-22 note: the time of words lost beside a dropped loop is listed; two guards against loops over noise tried and not taken (after 0.4.1, story Q25)
+
+Amends the 2026-12-05 note on `r0-v2`. The decoding does not change: the arguments and the choice between the two answers are the
+same, and so is every word, with one exception. Where part of the gap cannot be recorded, the first answer now stays, flagged, and
+`0.4.1` kept the second. That takes a flagged stretch that lies wholly outside the chunk's window. VSift's own decoder cuts the
+start of the audio to the sample, so before the window it is not expected; after the window's end it is not ruled out when a
+recording's audio starts late, because the length is counted from the first sample decoded (from reading the code; never seen).
+
+**The fault.** When a chunk's second answer replaced a looping first one, only the loop's stretch was listed. Words the first
+answer had written beside the loop, which the second did not have, were gone, and their time counted as transcribed. Under
+`0.4.1`'s rule (hosted `P14 real media` run 51036551043, ubuntu-24.04):
+
+| Model and recordings | Chunks that kept a second answer | Lost beside the loop | Listed |
+|---|---|---|---|
+| `base`, RM03, RM05, RM09 and RM11, about 81 minutes | 4 | 14.50 s, 60 words | none |
+| `small`, RM05 and RM09 | 3, all on RM05 | 46.04 s, 64 words | 3.00 s |
+
+Whether those words were spoken is not known.
+
+**The decision (the planner's rulings of 2026-12-22 on story Q25).** The gap holds the loop's stretch and every stretch where the first
+answer had unflagged words and the kept answer has none (`ChunkLoops::stretches_lost_to`). It is judged by time: a second answer
+that writes the same words with an earlier end lists the difference, unless it is half a second or less. If any stretch of the gap
+cannot be recorded, none is: the chunk keeps its whole first answer, loop flagged (`ValidatedChunk::with_dropped_loop` returns
+nothing); a stored chunk in that state is recognised again.
+
+Stretches beside the loop are cut to the chunk's window, because a chunk's rules accept audio that reaches a little outside it, and the
+chunk's coverage claims only the window. A sliver before it lies in the window of the chunk before, and one after it in the next
+chunk's; neighbours overlap by five seconds and answer for it. A whole recording has no sliver at its two ends, because a segment is
+kept only inside the recording. At the ends of a part (`--from`, `--to`) the sliver is outside the requested range, and the run claims
+nothing there.
+
+**Which stored identifier changes.** `MERGE_RULES_VERSION` goes from 5 to 6, and the decoding profile stays `r0-v2`.
+- The profile names how the text was decoded, and no word differs. The rules version names what a run makes of its chunks'
+  answers. Version 5 (story Q19) was the same kind of change: time counted as transcribed that later rules list.
+- An open revision published under version 5 is sealed as stopped with what it published, never extended under other rules.
+- A job interrupted under `0.4.1` is refused by `job resume`, because the VSift version is part of its recognition key; that does not
+  depend on this change.
+- A finished revision does not record the rules version, so one made by `0.4.1` cannot be told from a later one
+  ([L-310](../planning/known-limits.md#l-310)).
+- Builds of `main` between #731 and #741 have the same version string and different gaps; none was released.
+
+**Tried and not taken: whisper.cpp's no-speech guard.** `-nth 0 -lpt -1.0` makes whisper.cpp write nothing for a pass it is very
+unsure of. Over stretches with sound and no speech it writes words nobody said, most of them loops (L-199).
+- **On every chunk** (run 50956577166, `base`): the words went from 2,860 to 2,804 on RM03, 1,340 to 1,190 on RM05, 3,918 to 3,788 on
+  RM09 and 1,111 to 1,101 on RM11. It lost real speech: on RM11, the only recording with a reference, chunk 23 went from
+  18 words to none, and the reference has a speaker there.
+- **As a third decoding, only for a loop the second leaves standing** (run 51036551043): the loop was dropped when the third
+  answer had no words over it, and no text of that answer was kept. With `base` it ran on seven chunks of the four recordings and
+  dropped one loop (RM05, 0 to 28 s, 112 flagged words); RM03 from 80 to 100 s kept its 30 words. With `small` it ran on one chunk each
+  of RM05 and RM09 and dropped nothing; over the five noise-only clips it dropped both loops (149 words became 3). It repairs clips of
+  pure noise and too little of real recordings, for one more decoding of each such chunk.
+- **The cause** (read in whisper.cpp v1.9.5's source; its effect on the clips is inferred, not traced): a pass under `-lpt` is retried
+  only while its no-speech probability is under `-nth`, so `-nth 0` ends the retry and the pass is dropped. That probability is read
+  from a row of the logits that only the first pass writes, so after a retry it is left over and close to zero, which is why the
+  default guard does not hold either. Nothing whisper.cpp reports tells speech from invention: in run 50956577166 three words over music
+  had a confidence of 100% and confirmed speech 97%.
+- **Left for later:** a corrected no-speech probability in VSift's own whisper.cpp builds, which would let every chunk have the guard and
+  the retry together. What remains until then is [L-305](../planning/known-limits.md#l-305).
+
+**Tests:** the domain's `asr/tests/loop_retry.rs` (`a_kept_second_answer_reports_every_stretch_only_the_first_had_words_for`,
+`a_sliver_before_the_window_is_not_a_lost_stretch`, `an_answer_whose_gap_cannot_be_recorded_is_not_kept`); the application's
+`asr/loop_retry_tests.rs` (`words_a_kept_second_answer_lost_beside_the_loop_are_a_gap_too`, `a_resume_keeps_the_gap_of_a_dropped_loop`) and
+`job/tests.rs` (`a_resume_over_parts_published_under_other_merge_rules_fails_loudly`); `the_merge_rules_version_names_what_the_merge_makes`.

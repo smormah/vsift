@@ -1382,11 +1382,10 @@ fn stored_result(
             audible_tail,
         } => validate_chunk_output(chunk, audio, bounds, output)
             .ok()
+            .and_then(|validated| validated.with_dropped_loop(&dropped_loop, bounds))
             .map(|validated| ChunkResult::Transcribed {
                 audio,
-                validated: validated
-                    .with_dropped_loop(&dropped_loop, bounds)
-                    .with_wordless_tail(&audible_tail, next, bounds),
+                validated: validated.with_wordless_tail(&audible_tail, next, bounds),
             }),
         CheckpointOutcome::Unusable { audio, error } => {
             Some(ChunkResult::Unusable { audio, error })
@@ -1524,8 +1523,9 @@ impl KeptAnswer {
 /// The answer a chunk keeps when its first answer holds a suspected loop
 /// (decoding profile `r0-v2`, #678): the chunk is decoded once more with the
 /// recognizer's second setting, and [`ChunkLoops::judge`] decides which answer
-/// is kept: the second with the loop's stretch recorded as a gap when it has no
-/// flagged word and no words over that stretch; otherwise the first, flagged
+/// is kept: the second when it has no flagged word and no words over the loop's
+/// stretch, with that stretch and any other where only the first had words
+/// recorded as a gap ([`ChunkLoops::stretches_lost_to`]); otherwise the first, flagged
 /// when it is read. A loop never becomes text a reader is not warned about. A first
 /// answer with no suspected loop is returned untouched, so such a chunk is
 /// decoded once, as before `r0-v2`.
@@ -1574,11 +1574,15 @@ where
     };
     Ok(match loops.judge(&retried) {
         LoopRetryVerdict::KeepRetryWithGap => {
-            let dropped_loop = loops.flagged_stretches();
-            KeptAnswer {
-                validated: retried.with_dropped_loop(&dropped_loop, bounds),
-                raw: second_raw,
-                dropped_loop,
+            let dropped_loop = loops.stretches_lost_to(&retried);
+            match retried.with_dropped_loop(&dropped_loop, bounds) {
+                Some(validated) => KeptAnswer {
+                    validated,
+                    raw: second_raw,
+                    dropped_loop,
+                },
+                // A gap that cannot be recorded would be a silent loss.
+                None => KeptAnswer::as_is(first, first_raw),
             }
         }
         LoopRetryVerdict::KeepFirst => KeptAnswer::as_is(first, first_raw),

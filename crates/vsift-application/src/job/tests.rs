@@ -1380,35 +1380,41 @@ async fn an_interrupted_run_stays_open_and_its_resume_continues_the_revision() -
 /// seal changes would fail here, not rewrite published text.
 #[tokio::test]
 async fn a_resume_over_parts_published_under_other_merge_rules_fails_loudly() -> TestResult {
-    let harness = Harness::publishing()?;
-    harness
-        .recognizer
-        .fault_at(3, Fault::Fails(SpeechRecognitionError::Io));
-    let resolved = harness.resolve(None)?;
-    let first = harness.run(&resolved, None).await;
-    assert!(first.is_err(), "{first:?}");
-    let job = resolved.spec.job_id.clone();
-    let open = harness.newest()?.ok_or("no revision")?;
-    assert_eq!(open.state(), vsift_domain::RevisionState::Open);
-    assert!(!open.segments().is_empty(), "nothing was published");
+    // An older release's parts after an upgrade, and a newer one's after a rollback.
+    for published_under in [
+        vsift_domain::MERGE_RULES_VERSION - 1,
+        vsift_domain::MERGE_RULES_VERSION + 1,
+    ] {
+        let harness = Harness::publishing()?;
+        harness
+            .recognizer
+            .fault_at(3, Fault::Fails(SpeechRecognitionError::Io));
+        let resolved = harness.resolve(None)?;
+        let first = harness.run(&resolved, None).await;
+        assert!(first.is_err(), "{first:?}");
+        let job = resolved.spec.job_id.clone();
+        let open = harness.newest()?.ok_or("no revision")?;
+        assert_eq!(open.state(), vsift_domain::RevisionState::Open);
+        assert!(!open.segments().is_empty(), "nothing was published");
 
-    harness.store.with(|shared| {
-        shared.open_merge_rules = Some(vsift_domain::MERGE_RULES_VERSION + 1);
-    })?;
-    harness.recognizer.clear();
-    let resumed = harness.resolve(None)?;
-    let outcome = harness.run(&resumed, None).await;
-    assert_eq!(
-        outcome,
-        Err(JobRunError::PublishedDiffers { job: job.clone() })
-    );
-    assert_eq!(harness.record(&job)?.state, JobState::Failed);
-    let sealed = harness.newest()?.ok_or("no revision")?;
-    assert_eq!(sealed.state(), vsift_domain::RevisionState::Stopped);
-    assert_eq!(
-        sealed.segments().get(..open.segments().len()),
-        Some(open.segments())
-    );
+        harness.store.with(|shared| {
+            shared.open_merge_rules = Some(published_under);
+        })?;
+        harness.recognizer.clear();
+        let resumed = harness.resolve(None)?;
+        let outcome = harness.run(&resumed, None).await;
+        assert_eq!(
+            outcome,
+            Err(JobRunError::PublishedDiffers { job: job.clone() })
+        );
+        assert_eq!(harness.record(&job)?.state, JobState::Failed);
+        let sealed = harness.newest()?.ok_or("no revision")?;
+        assert_eq!(sealed.state(), vsift_domain::RevisionState::Stopped);
+        assert_eq!(
+            sealed.segments().get(..open.segments().len()),
+            Some(open.segments())
+        );
+    }
     Ok(())
 }
 

@@ -1167,7 +1167,10 @@ it has no flagged word and no words over the loop, and the loop's stretch is the
 (above: a search counts it as untranscribed, and only its time is recorded, never the loop's words); otherwise the first
 answer stands, flagged. A loop becomes a gap or stays flagged, never unflagged text (ADR 0017, note of 2026-12-05 on
 `0.4.1`, amended 2026-12-06). The fixed texts over unplaced stretches (the search warning, the
-`provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. Every run since `0.4.1` records `r0-v2`; a revision an earlier
+`provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. **Since the release after `0.4.1`** the
+list also holds the time of other words the first answer had where a kept second answer has none, which `0.4.1` counted as
+transcribed (ADR 0017, note of 2026-12-22). The profile is still `r0-v2`, because the decoding is the same, so nothing in a revision
+says which of the two rules its gaps follow ([L-310](../planning/known-limits.md#l-310)). Every run since `0.4.1` records `r0-v2`; a revision an earlier
 release recorded keeps `r0-v1`, read or carried, so one revision may hold segments of both, each naming its own. The value
 list grew within v1 (as the chunk outcome `unusable` did in `0.2.1`): a consumer that refuses unknown values must accept
 `r0-v2`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`;
@@ -2147,7 +2150,8 @@ warning `Part of the searched range has no transcript, so words said there canno
 found; ...`, and exits 0 like any supported partial result. Since `0.2.3` (#384), when a gap overlaps a stretch the revision
 lists in `local_asr.unplaced_ranges` the warning is instead the fixed prose "Part of the searched range has no transcript, so
 words said there cannot be found; coverage lists the gaps. Some of them are stretches where the recogniser wrote words VSift
-could not place in time (the revision's local_asr.unplaced_ranges); each is an upper bound, because the words took only part of
+could not place in time, or words dropped with a suspected loop when the audio was decoded again (the revision's
+local_asr.unplaced_ranges); each is an upper bound, because the words took only part of
 it. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may
 fill it, but it may give the same stretch back; a transcript file you already have is the sure way: open the video with ingest
 --transcript."; a search whose gaps are all of other causes keeps the earlier text word for word. A complete search has
