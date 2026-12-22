@@ -1379,13 +1379,14 @@ impl ValidatedChunk {
         &self.unplaced
     }
 
-    /// This answer with `stretches` recorded as [`Self::unplaced`]: the time a
-    /// first decoding's suspected loop took, which this answer, a second
-    /// decoding of the same audio, left with no words (decoding profile
-    /// `r0-v2`, [`crate::LoopRetryVerdict::KeepRetryWithGap`], #678).
+    /// This answer, a second decoding of the chunk's audio kept in place of the
+    /// first ([`crate::LoopRetryVerdict::KeepRetryWithGap`], decoding profile
+    /// `r0-v2`, #678), with `stretches` recorded as [`Self::unplaced`]: where
+    /// the first answer had words and this one has none, over the suspected
+    /// loop and beside it ([`crate::ChunkLoops::stretches_lost_to`], story Q25).
     ///
-    /// The loop's words were written by the recogniser and no segment holds
-    /// them, which is what an unplaced stretch is; and the audio under them,
+    /// Those words were written by the recogniser and no segment holds
+    /// them, which is what an unplaced stretch is; and the audio under a loop,
     /// often crowd noise, may hold real speech that neither answer gave. So
     /// the stretch is read as untranscribed, never as complete coverage, and
     /// is subject to everything an unplaced stretch is: what another chunk's
@@ -1393,21 +1394,24 @@ impl ValidatedChunk {
     /// [`SEAM_COVERAGE_TOLERANCE_MICROS`] is not reported ([`merge_chunks`]).
     /// Each stretch is cut to the chunk's window and `source`, by the same
     /// limits a stored revision accepts (the one definition the record check
-    /// uses), because a stretch may come from a stored checkpoint; one with
-    /// nothing left is dropped.
+    /// uses), because a stretch may come from a stored checkpoint.
+    ///
+    /// `None` when a stretch has nothing left inside those limits: words would
+    /// then be gone with nothing said. A fresh chunk keeps its first answer
+    /// instead, and a stored one is damaged and is recognised again.
     #[must_use]
-    pub fn with_dropped_loop(mut self, stretches: &[TimeRange], source: TimeRange) -> Self {
-        let Some(limits) = unplaced_limits(self.chunk.window(), source) else {
-            return self;
-        };
-        self.unplaced.extend(stretches.iter().filter_map(|stretch| {
-            TimeRange::new(
-                stretch.start().max(limits.start()),
-                stretch.end().min(limits.end()),
-            )
-            .ok()
-        }));
-        self
+    pub fn with_dropped_loop(mut self, stretches: &[TimeRange], source: TimeRange) -> Option<Self> {
+        for stretch in stretches {
+            let limits = unplaced_limits(self.chunk.window(), source)?;
+            self.unplaced.push(
+                TimeRange::new(
+                    stretch.start().max(limits.start()),
+                    stretch.end().min(limits.end()),
+                )
+                .ok()?,
+            );
+        }
+        Some(self)
     }
 
     /// Counted rejections, trims and removed markers.

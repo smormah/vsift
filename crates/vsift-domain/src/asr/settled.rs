@@ -124,7 +124,19 @@ use super::{
 /// `the_merge_rules_version_names_what_the_merge_makes` holds a digest of the
 /// merge of a fixed sweep of runs and fails when the rules change without it.
 /// Version 2 (#539): a segment that loops on its own words claims no time.
-pub const MERGE_RULES_VERSION: u32 = 2;
+/// Version 3 (`0.4.1`, story Q25): where a second decoding replaced a looping
+/// first answer, the time of the words lost beside the loop is a gap too
+/// ([`crate::ChunkLoops::stretches_lost_to`]). `0.4.0` and `0.4.1-rc.1` have
+/// version 2, so an open revision either of them published is sealed as
+/// stopped rather than extended under a different coverage. The decoding
+/// profile stays `r0-v2`: the arguments and the choice between the two answers
+/// are the same.
+///
+/// The number is compared for equality only. `main` used 3 to 5 between
+/// releases for other changes and has 6 for its rules with this one; no
+/// published version has 3 to 5 with those meanings, so no two published
+/// versions share a number under different rules.
+pub const MERGE_RULES_VERSION: u32 = 3;
 
 /// The most that a chunk's decoded audio, and so any segment of it, may begin
 /// before the window the chunk planned: five seconds.

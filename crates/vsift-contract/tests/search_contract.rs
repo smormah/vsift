@@ -891,6 +891,6 @@ fn the_unplaced_words_warning_names_both_causes() {
     assert!(UNPLACED_WORDS_SEARCH_WARNING.contains("could not place in time"));
     assert!(
         UNPLACED_WORDS_SEARCH_WARNING
-            .contains("or wrote as a suspected loop that a second decoding dropped")
+            .contains("or words dropped with a suspected loop when the audio was decoded again")
     );
 }
