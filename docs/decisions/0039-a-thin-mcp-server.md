@@ -17,6 +17,9 @@
 - Amended 2026-12-05 by story Q3b (speaker labels and names over MCP; [below](#amendment-2026-12-05-speaker-labels-and-names-over-mcp-q3b)).
 - Amended 2026-12-14 by story Q14: section 7 and ruling condition 2 (`session_close` deletes nothing); with
   notes on sections 3, 4 and 5 ([below](#notes-and-amendment-2026-12-14-the-mcp-experience-of-041-q14)).
+- Amended 2026-12-22, the maintainer's decision: section 3's method and section 16's closing condition (an
+  assistant leaves its session open by default, and its report says so;
+  [below](#amendment-2026-12-22-an-assistant-leaves-its-session-open-by-default)).
 - Tracking: story Q3 of `0.4.0` (cut target 2026-12-11). Register entries L-266 to L-269 are proposed in
   section 13; each is added by the pull request that builds what it limits.
 
@@ -160,7 +163,9 @@ yet transcribed and are not silence, and `data.since.since_token` reads on from 
 answer's `instructions` give the method in a few lines: open the recording, start the transcription,
 read and search while it runs, look at the frames you cite, start the report with `handoff_skeleton`,
 check it with `handoff_check`, close the session; cite times and evidence ids, never claims without
-them. The skill stays the full method; the instructions are the part an MCP-only client needs.
+them. The skill stays the full method; the instructions are the part an MCP-only client needs. *(Amended
+2026-12-22: the assistant leaves the session open by default and closes it when the person asks;
+[the amendment](#amendment-2026-12-22-an-assistant-leaves-its-session-open-by-default).)*
 
 **Annotations:** every tool has `openWorldHint` false. `job_status`, `transcript_get`, `search`,
 `ocr_search`, `handoff_skeleton`, `handoff_check` and `session_status` are `readOnlyHint` true;
@@ -441,7 +446,9 @@ exists.
 **What an MCP agent trial should check** (the coordinator schedules it; this story runs none): that an
 assistant with only the server configured opens a long recording, starts the transcription and reads and
 cites from it while it runs; that it looks at the frames it cites; that `handoff_check` passes on its
-report; that it never asks for a missing `never` command; and that it closes its session.
+report; that it never asks for a missing `never` command; and that it closes its session. *(Amended
+2026-12-22: the last condition is that its report says truly whether the session was left open or closed;
+[the amendment](#amendment-2026-12-22-an-assistant-leaves-its-session-open-by-default).)*
 
 **Note, 2026-12-06 (story Q10): the harness can now run this trial.** The maintainer decided on 2026-12-06 to run it on
 `0.4.0-rc.1`. It is a separate crate, `tools/vsift-mcp-trials`, so the P14 freeze that batches 2 and 3 run under stays
@@ -792,7 +799,8 @@ the skill. Now:
   account followed, at its very end, by exactly one fenced `vsift-handoff` block holding the JSON that
   `handoff_check` last found valid, unchanged; never a summary or rewrite in its place, and a new check
   after any change. They also say to set `lifecycle.action` to `closed` before that check when the session
-  will be closed, then to close it.
+  will be closed, then to close it. *(Since [the amendment of 2026-12-22](#amendment-2026-12-22-an-assistant-leaves-its-session-open-by-default),
+  only when the person asks.)*
 - When the command's own verdict, `data.valid`, is true, `handoff_check`'s answer adds one text block after
   the envelope: a sentence, then the block exactly as the server wrote it for the command (the report of
   the notes of 2026-12-11). An invalid draft adds nothing.
@@ -880,3 +888,30 @@ answers as before.
 a watched job runs in the test's process with a stand-in recogniser held at its fourth chunk, and a `vsift mcp` server on
 the same root sees `job_status` list `transcript` (running, published) before `visual` (`not_started`), and
 `transcript_get` and `search` answer `partial`. The nightly workflow runs it beside `engine_growth`.
+
+## Amendment, 2026-12-22: an assistant leaves its session open by default
+
+**The decision (the maintainer, 2026-12-22): "Leave it open".** When it has finished, an assistant leaves its
+session open, and its report says so (`lifecycle.action` `left_open`). It closes the session when the person
+asks, and then its report says `closed`. This replaces "close the session" in section 3's method, and
+"that it closes its session" in section 16's trial conditions.
+
+**Why.** The skill already worked this way: with no word from the person, the session stays open so that they
+can check the citations, and it expires 24 hours after it was opened unless it is renewed. `session_close` ends a session for good and stops a
+transcription that is still running, so a person who asked one more question had to open and transcribe the
+recording again. This record's method said the opposite of the skill, and the trial's question never asked for a
+close.
+
+**What the trial checks now.** G5 passes when the report agrees with the session's real state after the run:
+`left_open` and listed as `open`, or `closed` after a completed `session_close` and listed as `closed`. A session
+the report is not about must still be closed. **The gate changed after `0.4.1-rc.1` failed it;** that trial stays on
+record as a failure. A new one on the same published bytes passed on 2026-12-22: 5 of 5 counted Claude Code runs. Three left
+their session open and two closed it, and every report said so truly; under the old gate those three would have failed, and
+the trial with them ([`trials.md`](../agents/trials.md#g5-changed-on-2026-12-22-after-041-rc1-failed-it)).
+
+**The tool texts.** `0.4.1` ships those of `0.4.1-rc.1`, and they are mixed: `session_close`'s description says
+to close the session when the investigation is done, and the server's instructions say "If you will close the
+session" (recorded as L-306 in the register of `release/0.4.x`). In the release after `0.4.1` they follow this
+decision (story C21). The instructions and `session_close`'s description say to leave the session open and to
+close it only when the person asks. A valid check of a draft that says `closed`, while the session is still
+open, asks for `session_close` before the final message ([`mcp-v1.md`](../contracts/mcp-v1.md)).

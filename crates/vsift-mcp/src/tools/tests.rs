@@ -247,6 +247,21 @@ fn only_session_close_deletes_and_the_readers_say_so() {
     }
 }
 
+/// The maintainer's decision of 2026-12-22, as the skill has it: a session
+/// stays open unless the person asks. The tool that closes it says so before
+/// it says how, and finishing the work is never given as a reason.
+#[test]
+fn session_close_is_only_for_a_person_who_asks() {
+    let description = ToolName::SessionClose.description();
+    let asked = description.find("only when the person asks you to; otherwise leave it open");
+    let order = description.find("after handoff_check found your report valid");
+    assert!(asked.is_some() && asked < order, "{description}");
+    assert!(
+        !description.contains("when the investigation is done"),
+        "{description}"
+    );
+}
+
 #[test]
 fn start_transcription_is_bounded_by_its_runner_handshake() {
     assert!(ToolName::StartTranscription.deadline().as_secs() <= 30);

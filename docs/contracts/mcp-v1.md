@@ -152,6 +152,21 @@ on one line, the closing fence). The assistant ends its final message with that 
 instructions and the description say so. An invalid draft, and a failed check, add nothing. The verdict
 is the command's: the server only hands back what it sent.
 
+The sentence depends on what the draft says about the session. When its `lifecycle.action` is `closed`
+(in any letter case, as `handoff check` reads it) and the answer reports no `data.session.gap`, it tells
+the assistant to call `session_close` now, before its final message, and then to end that message with
+the block. For any other action, and for a session that is already closed, expired or not found, it asks
+only for the block at the end of the final message.
+
+**An assistant leaves its session open by default** (the maintainer's decision of 2026-12-22; the skill's
+own default), so that the person can check the citations and ask more: `lifecycle.action` stays
+`left_open`. It closes the session only when the person asks, in this order: set `lifecycle.action` to
+`closed`, check, `session_close`, final message. The instructions say so.
+
+**A report does not promise the rest of a transcription.** If one is still running when the assistant
+finishes, the instructions ask it to say how far the transcription got, and not to say that it will finish:
+some clients end everything they started when they exit ([L-220](../planning/known-limits.md#l-220)).
+
 ### Reading while it transcribes
 
 `start_transcription` never runs the `quick` mode, so it answers once the background runner holds the

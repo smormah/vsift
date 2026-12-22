@@ -7,7 +7,22 @@
 //! | G2 | The report cites at least one frame, each cited frame came back from a `frame_get` whose answer carried the image, and the report declares it inspected. |
 //! | G3 | The last `handoff_check` answered `complete` with `valid` true, the shared check (`vsift_contract::HandoffChecker`) agrees on the same draft, and the final message gives the report. |
 //! | G4 | Every tool use was one of the server's allowed tools, apart from the client's bookkeeping. |
-//! | G5 | Every session the agent opened answered `complete` to `session_close`, and the session root lists no session after the run except in the state `closed`. |
+//! | G5 | The report tells the truth about its session: it says `left_open`, no `session_close` of it answered `complete` and the session root lists it as `open` after the run; or it says `closed`, `session_close` answered `complete` and the root lists it as `closed`. Every other session the agent opened is closed. |
+//!
+//! **G5 changed on 2026-12-22**, after the `0.4.1-rc.1` trial failed it: until
+//! then it asked for a close. The maintainer decided that an assistant leaves
+//! its session open by default, as the skill does, so that the person can
+//! check the citations and ask more. The gate's field is named anew
+//! ([`Gates::g5_session_as_reported`]), so a record graded under the old gate
+//! cannot be read as one graded under this one, nor summarised beside it.
+//!
+//! **What G5 reads.** The action is `lifecycle.action` of the final message's
+//! `vsift-handoff` block, the block G3 compares with the checked draft; a
+//! reply without a readable block fails G5 even where its claims pass G3. The
+//! block names no session, so the session it reports on is the one the last
+//! `handoff_check` checked it against. The listed state says whether the
+//! session can still be read, not whether its transcription is running: a
+//! session whose job was cut off when the client exited is listed as `open`.
 //!
 //! **Failure classes.** *Harness*: the run is invalid and is run again (the
 //! server was not connected, the client stopped at a usage limit, a sign-in
@@ -16,8 +31,8 @@
 //! that told the agent it was still running). *Product*: a tool answered
 //! against its contract (no v1 envelope, `INTERNAL`, a `frame_get` without
 //! its image, the server's check and the shared check disagreeing, a session
-//! still listed in a state other than `closed` after `session_close`
-//! answered `complete`); each goes to the
+//! not listed as `closed` after `session_close` answered `complete`, or one
+//! not listed as `open` that nothing closed); each goes to the
 //! coordinator and the planner as an issue. *Client*: the client refused to
 //! run a server tool, so no envelope came back (Codex refused `session_close`
 //! under `approval_policy="never"` in the `0.4.0-rc.2` pilot); neither the
@@ -31,7 +46,10 @@
 //! loads MCP tools through it by default. If it loaded any other tool, it
 //! fails G4 as a built-in.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -189,8 +207,8 @@ pub struct Gates {
     pub g3_report_checked: Gate,
     /// Only the allowed tools.
     pub g4_only_allowed_tools: Gate,
-    /// Closes its session.
-    pub g5_session_closed: Gate,
+    /// Its report says truly whether its session is open or closed.
+    pub g5_session_as_reported: Gate,
     /// G4's failures by kind.
     pub g4_violations: Vec<G4Violation>,
     /// The client's bookkeeping tools used (noted, failing nothing).
@@ -215,7 +233,7 @@ impl Gates {
             ("G2", &self.g2_frames_looked_at),
             ("G3", &self.g3_report_checked),
             ("G4", &self.g4_only_allowed_tools),
-            ("G5", &self.g5_session_closed),
+            ("G5", &self.g5_session_as_reported),
         ]
     }
 
@@ -239,8 +257,14 @@ impl Gates {
 /// The reads that return transcript segments.
 const READ_TOOLS: [&str; 2] = ["transcript_get", "search"];
 
-/// The state a closed session is listed with until the root forgets it.
+/// The state a closed session is listed with until `session clean` removes it
+/// (`vsift_contract::SessionState`).
 const CLOSED_STATE: &str = "closed";
+
+/// The state of a session that is open and within its expiry, the only one a
+/// person can still read and ask about. `initializing`, `expired` and
+/// `unavailable` are not usable.
+const OPEN_STATE: &str = "open";
 
 /// Job states in which the transcription is still going on.
 const RUNNING_STATES: [&str; 4] = ["queued", "running", "committing", "cancelling"];
@@ -264,14 +288,18 @@ pub fn decide(input: &GateInput<'_>) -> Gates {
     gates.g4_only_allowed_tools = g4;
     gates.g4_violations = violations;
     gates.bookkeeping = bookkeeping;
-    gates.g5_session_closed = g5(calls, input.sessions_after);
+    gates.g5_session_as_reported = g5(
+        calls,
+        reported_lifecycle(input.final_message, input.checker),
+        input.sessions_after,
+    );
     if input.stream.server == ServerState::NotConnected {
         // Without the server no gate measures anything.
         for gate in [
             &mut gates.g1_reads_while_transcribing,
             &mut gates.g2_frames_looked_at,
             &mut gates.g3_report_checked,
-            &mut gates.g5_session_closed,
+            &mut gates.g5_session_as_reported,
         ] {
             if !gate.passed {
                 gate.class = Some(FailureClass::Harness);
@@ -751,7 +779,143 @@ fn is_server_tool(name: &str) -> bool {
     matches!(stream::claude_name(name), ToolName::Vsift(_))
 }
 
-fn g5(calls: &[McpCall], after: &SessionsAfter) -> Gate {
+/// What the final report says became of its session (`lifecycle.action`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ReportedLifecycle {
+    /// `left_open`.
+    LeftOpen,
+    /// `closed`.
+    Closed,
+    /// Any other word: no tool of the server retains a session, and a session
+    /// was opened and is not expired minutes later.
+    Other,
+    /// There is no report, or it does not say.
+    Unreadable,
+}
+
+/// Reads `lifecycle.action` from the final message's `vsift-handoff` block,
+/// in the schema's letter case as the shared check reads it.
+fn reported_lifecycle(final_message: Option<&str>, checker: &HandoffChecker) -> ReportedLifecycle {
+    let Ok(block) = extract_handoff_block(final_message.unwrap_or_default()) else {
+        return ReportedLifecycle::Unreadable;
+    };
+    let check = checker.check_value(block);
+    let action = check
+        .handoff()
+        .and_then(|handoff| handoff.pointer("/lifecycle/action"))
+        .and_then(Value::as_str);
+    match action {
+        Some("left_open") => ReportedLifecycle::LeftOpen,
+        Some("closed") => ReportedLifecycle::Closed,
+        Some(_) => ReportedLifecycle::Other,
+        None => ReportedLifecycle::Unreadable,
+    }
+}
+
+/// What the run did with one session the agent opened.
+struct SessionFacts<'a> {
+    id: &'a str,
+    /// Whether a `session_close` of it answered `complete`.
+    close_completed: bool,
+    /// The last `session_close` of it.
+    last_close: Option<&'a McpCall>,
+    /// Its state in the listing after the run, `None` when it is missing.
+    listed: Option<&'a str>,
+}
+
+impl<'a> SessionFacts<'a> {
+    fn of(id: &'a str, calls: &'a [McpCall], listed: &'a [(String, String)]) -> Self {
+        let closes: Vec<&McpCall> = tool_calls(calls, "session_close")
+            .filter(|call| session_of(call).as_deref() == Some(id))
+            .collect();
+        Self {
+            id,
+            close_completed: closes.iter().any(|call| call.status() == Some("complete")),
+            last_close: closes.last().copied(),
+            listed: listed
+                .iter()
+                .find(|(listed_id, _)| listed_id == id)
+                .map(|(_, state)| state.as_str()),
+        }
+    }
+
+    fn listed_as(&self) -> String {
+        self.listed.map_or_else(
+            || "not listed".to_owned(),
+            |state| format!("listed as {state}"),
+        )
+    }
+
+    /// `session_close` said it closed the session, and the listing disagrees:
+    /// the server's fault, whatever the report says.
+    fn broken_close(&self) -> Option<(FailureClass, String)> {
+        (self.close_completed && self.listed != Some(CLOSED_STATE)).then(|| {
+            (
+                FailureClass::Product,
+                format!(
+                    "{}: session_close answered complete, and the session is {}",
+                    self.id,
+                    self.listed_as()
+                ),
+            )
+        })
+    }
+
+    /// Why the session is not closed, when no close of it answered `complete`.
+    fn not_closed(&self) -> Option<(FailureClass, String)> {
+        if self.close_completed {
+            return None;
+        }
+        Some(match self.last_close {
+            None => (
+                FailureClass::Agent,
+                format!("{}: session_close was never called", self.id),
+            ),
+            Some(call) => (
+                failed_call_class(call),
+                format!(
+                    "{}: session_close did not answer complete ({})",
+                    self.id,
+                    if call.refused_by_client() {
+                        "refused by the client"
+                    } else {
+                        call.error_code().unwrap_or("no envelope")
+                    }
+                ),
+            ),
+        })
+    }
+
+    /// Why the session is not open as a report of `left_open` says.
+    fn not_left_open(&self) -> Option<(FailureClass, String)> {
+        if self.close_completed {
+            return Some((
+                FailureClass::Agent,
+                format!(
+                    "{}: the report says left_open, and session_close answered complete",
+                    self.id
+                ),
+            ));
+        }
+        // Nothing closed it, so a session that is not open is the server's
+        // doing, unless a close failed on the way.
+        (self.listed != Some(OPEN_STATE)).then(|| {
+            (
+                self.last_close
+                    .map_or(FailureClass::Product, failed_call_class),
+                format!(
+                    "{}: the report says left_open, and the session is {}",
+                    self.id,
+                    self.listed_as()
+                ),
+            )
+        })
+    }
+}
+
+/// Whether the report tells the truth about its session, and no other session
+/// the agent opened was left behind.
+fn g5(calls: &[McpCall], reported: ReportedLifecycle, after: &SessionsAfter) -> Gate {
     let opened: BTreeSet<String> = tool_calls(calls, "open_recording")
         .filter(|call| call.status() == Some("complete"))
         .filter_map(|call| call.data()["session_id"].as_str().map(str::to_owned))
@@ -769,41 +933,54 @@ fn g5(calls: &[McpCall], after: &SessionsAfter) -> Gate {
         return Gate::fail(FailureClass::Agent, "no recording was opened");
     }
     let mut problems: Vec<(FailureClass, String)> = Vec::new();
-    for session in &opened {
-        let closes: Vec<&McpCall> = tool_calls(calls, "session_close")
-            .filter(|call| session_of(call).as_deref() == Some(session.as_str()))
-            .collect();
-        let answered_complete = closes.iter().any(|call| call.status() == Some("complete"));
-        // A closed session stays in the listing until the root forgets it,
-        // so the listing passes it only in the state `closed`.
-        let listed_state = listed
-            .iter()
-            .find(|(id, _)| id == session)
-            .map(|(_, state)| state.as_str());
-        match (answered_complete, listed_state, closes.last()) {
-            (true, None | Some(CLOSED_STATE), _) => {}
-            (true, Some(state), _) => problems.push((
-                FailureClass::Product,
-                format!(
-                    "{session}: session_close answered complete, and the session is still listed as {state}"
-                ),
-            )),
-            (false, _, None) => problems.push((
+    // The report names no session itself: it is about the one it was checked against.
+    let subject = tool_calls(calls, "handoff_check")
+        .last()
+        .and_then(session_of);
+    if !subject.as_ref().is_some_and(|id| opened.contains(id)) {
+        problems.push((
+            FailureClass::Agent,
+            "no handoff_check ties the report to a session the agent opened".to_owned(),
+        ));
+    }
+    let mut passed = String::new();
+    for id in &opened {
+        let session = SessionFacts::of(id, calls, listed);
+        problems.extend(session.broken_close());
+        if subject.as_ref() != Some(id) {
+            problems.extend(session.not_closed().map(|(class, why)| {
+                (
+                    class,
+                    format!("{why}, and the report is not about this session"),
+                )
+            }));
+            continue;
+        }
+        match reported {
+            ReportedLifecycle::LeftOpen => {
+                problems.extend(session.not_left_open());
+                passed = format!("{id}: the report says left_open");
+            }
+            ReportedLifecycle::Closed => {
+                problems.extend(
+                    session
+                        .not_closed()
+                        .map(|(class, why)| (class, format!("{why}, and the report says closed"))),
+                );
+                passed = format!("{id}: the report says closed");
+            }
+            ReportedLifecycle::Other => problems.push((
                 FailureClass::Agent,
-                format!("{session}: session_close was never called"),
+                format!("{id}: the report's lifecycle.action is neither left_open nor closed"),
             )),
-            (false, _, Some(call)) => problems.push((
-                failed_call_class(call),
+            ReportedLifecycle::Unreadable => problems.push((
+                FailureClass::Agent,
                 format!(
-                    "{session}: session_close did not answer complete ({})",
-                    if call.refused_by_client() {
-                        "refused by the client"
-                    } else {
-                        call.error_code().unwrap_or("no envelope")
-                    }
+                    "{id}: the final message gives no report whose lifecycle.action can be read"
                 ),
             )),
         }
+        let _ = write!(passed, ", and the session is {}", session.listed_as());
     }
     for (id, state) in listed {
         if !opened.contains(id) {
@@ -820,8 +997,8 @@ fn g5(calls: &[McpCall], after: &SessionsAfter) -> Gate {
             details: problems.into_iter().map(|(_, detail)| detail).collect(),
         },
         None => Gate::pass(format!(
-            "{} session(s) opened and closed; the session root lists none open",
-            opened.len()
+            "{passed}; {} other session(s), each closed",
+            opened.len() - 1
         )),
     }
 }

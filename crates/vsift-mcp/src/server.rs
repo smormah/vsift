@@ -22,24 +22,27 @@ use crate::{
 /// The method an MCP-only client needs, in a few lines (ADR 0039 section 3).
 /// The skill stays the full method.
 pub const INSTRUCTIONS: &str = "VSift turns a local recording into cited evidence. The method: \
-open_recording with the absolute path the person gave; start_transcription, which answers at once; \
-while it runs, search and transcript_get read what is already transcribed (a partial answer lists \
-what is pending, which is not silence; since reads on from an earlier answer), and job_status says \
-how far it is; frame_get shows the frames you will cite. In a watched run the transcript runs \
-first and is published in parts as it goes: until its first part is published a read is refused \
-naming the job, which is not your mistake: call job_status and read again once its transcript \
-stream shows published_until_us. The video's visual index is built after the transcript. Cite every claim by segment ids and times, \
-or by evidence ids, never without them. Set a visual citation's pixels_inspected to true only for a \
-frame whose image you looked at; handoff_check rests on that declaration. Start the report with \
-handoff_skeleton, whose answer shows a check image: if you can see it, state image_access verified \
-with the code it shows; if not, unavailable. Check the report with handoff_check. Your final message \
-is the report: your own account of the findings, then, at its very end, exactly one fenced \
-vsift-handoff block holding the JSON that handoff_check last found valid, unchanged, as its answer \
-gives it; never a summary or a rewrite in its place, and check again after any change. If you will \
-close the session, set lifecycle.action to closed before that check, then close it with \
-session_close, which ends it for good. Run ocr only when the person asked for on-screen text, speakers only when the question is who said \
-what, and name_speaker only with a name the person gave you. Every answer is VSift's v1 JSON envelope; a \
-failure carries a code and a remediation to follow or relay. MCP tool contract 1.";
+open_recording with the absolute path the person gave; start_transcription, which answers at \
+once; while it runs, search and transcript_get read what is already transcribed (a partial answer \
+lists what is pending, which is not silence; since reads on from an earlier answer), and \
+job_status says how far it is; frame_get shows the frames you will cite. In a watched run the \
+transcript runs before the visual index and is published in parts: until the first part is out, a \
+read is refused naming the job, which is not your mistake: call job_status and read again once \
+its transcript stream shows published_until_us. Cite every claim by segment ids and times, or by \
+evidence ids. Set a visual citation's pixels_inspected to true only for a frame whose image you \
+looked at; handoff_check rests on that. Start the report with handoff_skeleton, whose answer \
+shows a check image: if you can see it, state image_access verified with the code it shows; if \
+not, unavailable. Check the report with handoff_check. Leave the session open, lifecycle.action \
+left_open, so the person can check the citations and ask more. Close it only if the person asks: \
+set lifecycle.action to closed before the last check, call session_close once that check is \
+valid, then write your final message. That message is the report: your own account of the \
+findings, then, at its very end, exactly one fenced vsift-handoff block holding the JSON that \
+handoff_check last found valid, unchanged, as its answer gives it; never a summary or a rewrite \
+in its place, and check again after any change. If a transcription is still running, say how far \
+it got, and do not say it will finish. Run ocr only if the person asked for on-screen text, \
+speakers only if the question is who said what, and name_speaker only with a name the person gave \
+you. Answers are VSift's v1 JSON envelope; a failure carries a code and a remediation to follow \
+or relay. MCP tool contract 1.";
 
 /// What `vsift mcp` serves with: the executable each tool runs, and the
 /// operator options every command receives.
@@ -172,5 +175,49 @@ impl ServerHandler for Server {
             )
             .await;
         Ok(answer::finished(call.tool, finished, sent.as_deref()).into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::INSTRUCTIONS;
+
+    /// Clients cut long server instructions (some at 2,048 characters), and
+    /// what is cut is lost without a word.
+    #[test]
+    fn the_instructions_stay_under_two_thousand_characters() {
+        let length = INSTRUCTIONS.chars().count();
+        assert!(length < 2_000, "{length} characters");
+    }
+
+    /// The maintainer's decision of 2026-12-22, as the skill has it: the
+    /// session stays open unless the person asks. The closing steps are told
+    /// once, in the order they are done, before the final message is described.
+    #[test]
+    fn the_instructions_leave_the_session_open_unless_the_person_asks() {
+        let steps = [
+            "Check the report with handoff_check.",
+            "Leave the session open, lifecycle.action left_open",
+            "Close it only if the person asks",
+            "set lifecycle.action to closed before the last check",
+            "call session_close once that check is valid",
+            "then write your final message",
+            "That message is the report",
+        ];
+        let places: Vec<Option<usize>> = steps.iter().map(|step| INSTRUCTIONS.find(step)).collect();
+        assert!(places.iter().all(Option::is_some), "{places:?}");
+        assert!(places.is_sorted(), "{places:?}");
+        assert_eq!(INSTRUCTIONS.matches("session_close").count(), 1);
+    }
+
+    /// A client may end the background transcription when it exits (L-220),
+    /// so a report of an open session must not promise the rest of it.
+    #[test]
+    fn the_instructions_ask_for_no_promise_about_a_running_transcription() {
+        let message = INSTRUCTIONS.find("That message is the report");
+        let promise = INSTRUCTIONS.find(
+            "If a transcription is still running, say how far it got, and do not say it will finish.",
+        );
+        assert!(message.is_some() && promise > message, "{promise:?}");
     }
 }

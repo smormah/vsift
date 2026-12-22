@@ -191,7 +191,7 @@ A typical investigation (every command takes --json):
        plain-text report needs no check (a draft without a vsift-handoff block
        is reported as missing one).
   7. vsift session close <session> --json
-       When you are done.
+       Optional, when nobody needs the session any more. It expires by itself.
 
 Small numbers can be misread. In a compressed recording, a frame taken while
 the screen moves can turn a digit into a different one, and enlarging the

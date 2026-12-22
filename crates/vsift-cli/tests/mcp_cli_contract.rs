@@ -472,6 +472,49 @@ fn session_and_handoff_tools_answer_what_their_commands_answer() -> TestResult {
     Ok(())
 }
 
+/// A report must not say "closed" of a session that is open: a valid draft
+/// that says so is handed back with the close asked for first, until the
+/// session is closed; a second close would only fail.
+#[test]
+fn a_valid_closed_draft_asks_for_the_close_until_the_session_is_closed() -> TestResult {
+    let root = OwnedRoot::new()?;
+    seed_session(&root)?;
+    let mut client = root.client()?;
+    let skeleton = client.envelope(
+        "handoff_skeleton",
+        json!({"session": SESSION, "question": "What does the recording show?"}),
+    )?;
+    let mut draft = skeleton["data"]["handoff"].clone();
+    draft["lifecycle"]["action"] = json!("closed");
+    let arguments = json!({"session": SESSION, "draft": draft});
+    let asks_for_the_close = |result: &Value| -> Built<bool> {
+        assert_eq!(
+            result["structuredContent"]["data"]["valid"], true,
+            "{result}"
+        );
+        let texts = text_blocks(result)?;
+        let handed_back = texts.get(1).ok_or("no checked block handed back")?;
+        assert!(handed_back.contains("```vsift-handoff\n"), "{handed_back}");
+        Ok(handed_back.contains("Call session_close now"))
+    };
+
+    let checked = client.call("handoff_check", arguments.clone())?;
+    assert!(asks_for_the_close(&checked)?, "{checked}");
+    let closed = client.envelope("session_close", json!({"session": SESSION}))?;
+    assert_eq!(closed["status"], "complete", "{closed}");
+
+    let again = client.call("handoff_check", arguments)?;
+    assert_eq!(
+        again["structuredContent"]["data"]["session"]["gap"], "session_closed",
+        "{again}"
+    );
+    assert!(!asks_for_the_close(&again)?, "{again}");
+    let second = client.envelope("session_close", json!({"session": SESSION}))?;
+    assert_eq!(second["status"], "failed", "{second}");
+    assert!(client.close()?.success());
+    Ok(())
+}
+
 /// The session ids `session list` shows.
 fn listed(root: &OwnedRoot) -> Built<Vec<String>> {
     let list = root.cli(&["session", "list"])?;

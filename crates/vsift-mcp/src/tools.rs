@@ -345,17 +345,19 @@ impl ToolName {
                  write around the block is not checked, so keep local paths, links and hidden characters \
                  out of it too. image_check_code is the code shown in the check image that \
                  handoff_skeleton attaches. Fix what it reports and check again. When the draft is \
-                 valid, the answer gives the exact block it checked: end your final message with that \
-                 block, unchanged, after your own account of the findings, never a summary or a \
-                 rewrite in its place; check again after any change. Read-only."
+                 valid, the answer gives the exact block it checked. If the draft says the session is \
+                 closed, call session_close next. Then end your final message with that block, \
+                 unchanged, after your own account of the findings, never a summary or a rewrite in \
+                 its place; check again after any change. Read-only."
             }
             Self::SessionStatus => {
                 "The session's state, its source, its transcript revisions and its jobs. Call it first \
                  after a context reset to find your place again. Read-only."
             }
             Self::SessionClose => {
-                "Close the session you opened with open_recording when the investigation is done, \
-                 after handoff_check found your report valid. Closing stops any transcription still \
+                "Close the session you opened with open_recording. Do this only when the person asks \
+                 you to; otherwise leave it open, so they can check the citations and ask more. Close \
+                 it after handoff_check found your report valid. Closing stops any transcription still \
                  running in it and ends the session for good: no tool can read it again. Its files \
                  stay on the disk until the person runs vsift session clean; the recording itself is \
                  never touched. Close only your own session."
