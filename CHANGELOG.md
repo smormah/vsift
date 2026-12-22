@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Testing only: the MCP agent trial's fifth check follows the session's real state** (story Q16; nothing that ships changes). It passes when the assistant's report says truly whether it left its session open or closed it; before, it asked for a close. The maintainer decided on 2026-12-22 that an assistant leaves its session open by default (ADR 0039, amended). The check was changed after `0.4.1-rc.1` failed it: that trial stays on record as a failure, and a new one decides. `docs/agents/mcp.md` says what `0.4.1` does, and L-306 that its texts disagree.
+
 ## [0.4.1-rc.1] - 2026-12-18
 
 **This is a release candidate, under qualification.** It is the first candidate for `0.4.1`, the patch release after `0.4.0`, cut from `main` at `20c585e9` once every story planned for it was merged and the Nightly on that commit passed. It is cut in this change and is **not tagged or published here**: when the maintainer publishes it, it goes to npm under the tag `next` and never under `latest` (`latest` stays `0.4.0` on all four packages, so `npm install vsift-cli` with no tag still installs `0.4.0`), the release branch `release/0.4.x` is made again at this cut's merge commit (the tags `v0.4.0-rc.1`, `v0.4.0-rc.2` and `v0.4.0` keep their commits), and nothing is announced. The plan is [`docs/planning/release-0.4.1.md`](docs/planning/release-0.4.1.md) and the runbook [`docs/operations/release.md`](docs/operations/release.md) 6.32.

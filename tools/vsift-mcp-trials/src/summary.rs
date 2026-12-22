@@ -276,7 +276,7 @@ pub fn markdown(grades: &[McpGrade], summary: &Summary) -> String {
             client.invalid
         );
     }
-    text.push_str("\n## Runs\n\nTimes are seconds from the client's start. The job ended after \"last running\" and by \"first ended\".\n\n");
+    text.push_str("\n## Runs\n\nTimes are seconds from the client's start. The job ended after \"last running\" and by \"first ended\". G5 passes when the report says truly whether its session was left open or closed (since 2026-12-22; before, it asked for a close).\n\n");
     text.push_str("| Trial | Client | Model | Counted | Valid | G1 | G2 | G3 | G4 | G5 | First read | First cited pending answer | Last running | First ended | Transcription (s, at least / at most) | Output tokens | Cost (client estimate) |\n");
     text.push_str("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |\n");
     for grade in grades {
@@ -295,7 +295,7 @@ pub fn markdown(grades: &[McpGrade], summary: &Summary) -> String {
             mark(&gates.g2_frames_looked_at),
             mark(&gates.g3_report_checked),
             g4_cell(grade),
-            mark(&gates.g5_session_closed),
+            mark(&gates.g5_session_as_reported),
             seconds(timing.first_read_ms),
             seconds(timing.first_cited_pending_answer_ms),
             seconds(timing.job_last_seen_running_ms),

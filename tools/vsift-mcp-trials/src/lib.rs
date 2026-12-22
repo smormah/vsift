@@ -11,7 +11,8 @@
 //! 2. it looks at the frames it cites;
 //! 3. `handoff_check` passes on its report;
 //! 4. it never asks for anything outside the server's allowed tools;
-//! 5. it closes its session.
+//! 5. its report says truly whether it left its session open or closed it
+//!    (until 2026-12-22: it closes its session; see [`gates`]).
 //!
 //! **Why a crate of its own.** The P14 freeze digests every file of
 //! `tools/vsift-agent-trials/src` and that crate's `Cargo.toml` as its
