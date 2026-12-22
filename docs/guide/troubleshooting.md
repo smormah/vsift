@@ -109,13 +109,15 @@ Other causes you will meet:
 
 ## `INVALID_SOURCE`: the video or the transcript cannot be used
 
-VSift refuses a file it cannot trust or read, and for most reasons it says nothing more than that the source is
-invalid:
+VSift refuses a file it cannot trust or read. When it cannot open a file as a video, the `Fix:` line says what
+VSift opens, what else is refused the same way and what to try (after 0.4.1; 0.4.1 and earlier print only the
+`Error:` line there):
 
 <!-- check: exit 3 -->
 ```console
 $ vsift ingest ./not-a-video.mp4
 Error: The source is invalid or unsupported. (INVALID_SOURCE)
+Fix: VSift could not open this file as a video, and nothing was changed. It opens MP4 and MOV files and Matroska and WebM files, with video in H.264, H.265, VP8, VP9, AV1 or MPEG-4 and audio in AAC, MP3, Opus, Vorbis, FLAC or uncompressed PCM. A file of another kind, an AVI, FLV or WMV file, a video in another codec, a damaged file, a file over the size limits and a file that changed while VSift read it are all refused this way. Check that the file plays in an ordinary player and is not being written to. If it is another format, re-save it as MP4 or MKV and open the new file; if it may be the wrong file, ask the user which one they meant.
 ```
 
 Go through these, in order:
@@ -131,8 +133,8 @@ Go through these, in order:
 3. **Is it too big?** Over 20 GiB, or four hours, or very many streams, or pictures larger than 16 megapixels.
    [Limits](limits.md) has the numbers.
 4. **Did it take ten minutes and then fail?** Then nothing is wrong with the video, whatever the first line says.
-   Opening a video copies it into VSift's own folder, and the copy is stopped after ten minutes. This one has a
-   `Fix:` line, which begins "Copying this video into VSift's session took longer than the ten-minute limit". It
+   Opening a video copies it into VSift's own folder, and the copy is stopped after ten minutes. It has a `Fix:`
+   line of its own, which begins "Copying this video into VSift's session took longer than the ten-minute limit". It
    happens with a big video on a network drive, a memory stick, an SD card or a folder that downloads from the cloud
    when first read. Copy the video to a disk in your computer and open that copy: that usually fixes it. If VSift's
    own folder is on a network drive or a slow disk, that can be the slow side instead. Trying again from the same
