@@ -15,7 +15,16 @@
 //! splicing it into the revision it supersedes when the run covered only part
 //! of the source (decision D3, ADR 0017).
 
-use std::{error::Error, fmt, future::Future, num::NonZeroU16, num::NonZeroU32, time::Duration};
+use std::{
+    error::Error,
+    fmt,
+    future::{Future, poll_fn},
+    num::NonZeroU16,
+    num::NonZeroU32,
+    pin::pin,
+    task::Poll,
+    time::Duration,
+};
 
 use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile,
@@ -467,7 +476,9 @@ pub struct AsrTranscription {
 /// chunk it answered, and must equal `expected` each time, so a model or
 /// binary swapped during the run fails it at the first answer after the swap
 /// rather than mixing outputs, and no answer is kept (or checkpointed) that
-/// another model gave (#361). A chunk whose decoded
+/// another model gave (#361). The read after an answer runs beside the next
+/// chunk's recognition, and the answer waits for it before it is kept, so the
+/// read costs the run no time of its own (story Q21). A chunk whose decoded
 /// audio is silent, or shorter than 100 ms
 /// ([`MIN_RECOGNITION_SAMPLES`](vsift_domain::MIN_RECOGNITION_SAMPLES)), is
 /// recorded as a silent gap without running the recognizer, so a recognizer
@@ -506,14 +517,16 @@ where
     R: SpeechRecognizer,
     C: AsrCancellation,
 {
-    run_chunks(
+    // The run is on the heap: every job and engine future above this one would
+    // otherwise hold it whole (clippy's `large_futures`).
+    Box::pin(run_chunks(
         request,
         None::<CheckpointScope<'_, NoCheckpoints>>,
         &NoObserver,
         audio,
         recognizer,
         cancellation,
-    )
+    ))
     .await
     .map(|(transcription, _)| transcription)
     .map_err(|failure| failure.failure)
@@ -633,10 +646,12 @@ impl std::fmt::Debug for SeedPort<'_> {
 }
 
 /// Told after every finished chunk of a run what the run has so far (ADR
-/// 0033), between chunks, on the run's own task.
+/// 0033), on the run's own task, while the next chunk may already be in the
+/// recognizer (story Q21).
 ///
-/// It must return promptly: the next chunk waits for it. A job publishes the
-/// settled part of the run from it ([`RunSoFar::open`]).
+/// It must return promptly: the run's task, and so its next chunk, waits for
+/// it. A job publishes the settled part of the run from it
+/// ([`RunSoFar::open`]).
 pub trait RunObserver: Send + Sync {
     /// Receives the run after one more chunk.
     fn chunk_finished(&self, run: &RunSoFar<'_>);
@@ -839,12 +854,13 @@ impl From<AsrFailure> for AsrRunFailure {
 /// is unreadable, of another run, or whose output the rules reject is removed
 /// and the chunk done again; it is counted in [`CheckpointUse::discarded`],
 /// never guessed at (S-08). After a chunk is done fresh its outcome is stored
-/// before the next chunk starts: the raw output once it has passed validation,
-/// a gap as recorded, or the verdict on an unusable answer; a checkpoint that
-/// cannot be stored costs only the redo. An answer is stored only after the
-/// recognizer's identity, read again once it answered, is still the one the
-/// recognition key names (#361): the key says which model gave every answer
-/// stored under it.
+/// before the chunk after the next starts: the raw output once it has passed
+/// validation, a gap as recorded, or the verdict on an unusable answer; a
+/// checkpoint that cannot be stored costs only the redo. An answer is stored
+/// only after the recognizer's identity, read again once it answered, is still
+/// the one the recognition key names (#361): the key says which model gave
+/// every answer stored under it. That read runs beside the next chunk, so a chunk's
+/// checkpoint is stored while the next chunk is being recognised.
 ///
 /// # Errors
 ///
@@ -862,14 +878,16 @@ where
     C: AsrCancellation,
     K: ChunkCheckpoints,
 {
-    run_chunks(
+    // The run is on the heap: every job and engine future above this one would
+    // otherwise hold it whole (clippy's `large_futures`).
+    Box::pin(run_chunks(
         request,
         Some(scope),
         scope.observer,
         audio,
         recognizer,
         cancellation,
-    )
+    ))
     .await
 }
 
@@ -890,10 +908,6 @@ enum ChunkResult {
     },
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "Each chunk's order (reuse, recognise, identity check, checkpoint, publish, verdict) is the run's contract; keep it in one place"
-)]
 async fn run_chunks<A, R, C, K>(
     request: TranscribeRangeRequest<'_>,
     scope: Option<CheckpointScope<'_, K>>,
@@ -912,55 +926,62 @@ where
     let overlap = request.plan.overlap_us();
     let chunks = plan_run(&request)?;
     ensure_identity(recognizer, request.expected).await?;
-    let total = u64::try_from(chunks.len()).ok();
-    let mut meter = scope
-        .as_ref()
-        .map(|scope| Meter::started(request.range, scope.stopwatch));
-    let report = |completed: u64, meter: Option<&Meter<'_>>| {
-        if let Some(scope) = &scope {
-            scope.progress.report(ProgressUpdate {
-                stage: ProgressStage::RecognisingSpeech,
-                completed,
-                total,
-                media: meter.map(Meter::figures),
-            });
-        }
+    let mut keeper = Keeper {
+        request: &request,
+        scope: scope.as_ref(),
+        observer,
+        planned: &chunks,
+        meter: scope
+            .as_ref()
+            .map(|scope| Meter::started(request.range, scope.stopwatch)),
+        gathered: Gathered::with_capacity(chunks.len()),
+        completed: 0,
+        // Only a run whose every finished chunk is kept in a checkpoint may
+        // publish (ADR 0033): see [`RunSoFar::all_checkpointed`].
+        all_checkpointed: scope.is_some(),
     };
-    report(0, meter.as_ref());
-    let mut completed = 0_u64;
+    keeper.report();
     let mut usage = CheckpointUse::default();
-    let planned = u32::try_from(chunks.len()).unwrap_or(u32::MAX);
-    let mut gathered = Gathered::with_capacity(chunks.len());
-    // Only a run whose every finished chunk is kept in a checkpoint may
-    // publish (ADR 0033): see [`RunSoFar::all_checkpointed`].
-    let mut all_checkpointed = scope.is_some();
+    // The chunk the recognizer last answered, while the identity read that
+    // must follow it (#361) has not finished: it is kept only after that read,
+    // which runs beside the next chunk's recognition.
+    let mut unchecked: Option<Answered> = None;
     for (position, chunk) in chunks.iter().cloned().enumerate() {
         let at_chunk = failure_at(chunk.index());
-        ready_for_chunk(scope.as_ref(), cancellation, completed)
-            .await
-            .map_err(at_chunk)?;
         // It ends the part only this chunk hears: its wordless tail's (Q19).
         let next = chunks.get(position.saturating_add(1));
-        let reused = scope
-            .as_ref()
-            .and_then(|scope| reuse_checkpoint(scope, &chunk, next, bounds, &mut usage));
-        let fresh = reused.is_none();
-        let result = if let Some((result, outcome)) = reused {
-            keep_answer(scope.as_ref(), &chunk, &outcome);
-            result
-        } else {
-            // Boxed so the run's own future, held by every caller, stays small.
-            let (result, checkpoint) = Box::pin(fresh_chunk(
-                &chunk,
-                next,
-                overlap,
-                bounds,
-                audio,
-                recognizer,
-                cancellation,
-            ))
-            .await
-            .map_err(at_chunk)?;
+        let started = u64::try_from(position).unwrap_or(u64::MAX);
+        let step = async {
+            ready_for_chunk(scope.as_ref(), cancellation, started).await?;
+            let reused = scope
+                .as_ref()
+                .and_then(|scope| reuse_checkpoint(scope, &chunk, next, bounds, &mut usage));
+            match reused {
+                Some((result, outcome)) => Ok(Step::Reused(result, outcome)),
+                // Boxed so the run's own future, held by every caller, stays
+                // small: it holds this chunk's work beside the identity read.
+                None => Box::pin(fresh_chunk(
+                    &chunk,
+                    next,
+                    overlap,
+                    bounds,
+                    audio,
+                    recognizer,
+                    cancellation,
+                ))
+                .await
+                .map(|(result, outcome)| Step::Fresh(result, outcome)),
+            }
+        };
+        let step = match unchecked.take() {
+            None => step.await,
+            Some(answered) => {
+                beside_the_identity_read(answered, step, recognizer, request.expected, &mut keeper)
+                    .await?
+            }
+        };
+        match step.map_err(at_chunk)? {
+            Step::Reused(result, outcome) => keeper.keep(chunk, result, outcome, false)?,
             // The recognizer's identity is read again after every chunk it
             // answered and before that answer is kept (#361): a checkpoint is
             // stored under the recognition key only when the model and the
@@ -969,46 +990,22 @@ where
             // the resumed run. It is also why a swap that makes the recognizer
             // answer with garbage is reported as `model_changed`, not as
             // unusable answers.
-            if answered_by_the_recognizer(&checkpoint) {
-                ensure_identity(recognizer, request.expected).await?;
+            Step::Fresh(result, outcome) if answered_by_the_recognizer(&outcome) => {
+                unchecked = Some(Answered {
+                    chunk,
+                    result,
+                    outcome,
+                });
             }
-            keep_answer(scope.as_ref(), &chunk, &checkpoint);
-            if let Some(scope) = &scope {
-                // Best effort by design: see the port's documentation. A
-                // checkpoint that could not be stored stops the run publishing.
-                let stored = scope.checkpoints.store(&ChunkCheckpoint::new(
-                    scope.key.clone(),
-                    &chunk,
-                    checkpoint,
-                ));
-                all_checkpointed &= stored.is_ok();
-            }
-            result
-        };
-        let reached = chunk.window().end();
-        gathered.take(chunk, result);
-        completed = completed.saturating_add(1);
-        if let Some(meter) = &mut meter {
-            meter.finished(reached, fresh);
-        }
-        report(completed, meter.as_ref());
-        observer.chunk_finished(&RunSoFar {
-            request: &request,
-            planned: &chunks,
-            gathered: &gathered,
-            all_checkpointed,
-        });
-        // The verdict is a share of the answered chunks, so it is known as soon
-        // as no chunk still to come could change it. A recognizer that answers
-        // with garbage is therefore not run to the end of a long recording.
-        let done = u32::try_from(completed).unwrap_or(u32::MAX);
-        // No identity check is needed before the verdict or after the last
-        // chunk: every answer of this run was followed by one (above), and a
-        // reused checkpoint was stored only after one.
-        if let Some(failure) = gathered.failure(planned, done) {
-            return Err(failure);
+            Step::Fresh(result, outcome) => keeper.keep(chunk, result, outcome, true)?,
         }
     }
+    // The last answer has nothing to run beside its identity read.
+    if let Some(answered) = unchecked {
+        ensure_identity(recognizer, request.expected).await?;
+        keeper.keep_answered(answered)?;
+    }
+    let Keeper { mut gathered, .. } = keeper;
     gathered.count_gaps();
 
     let merged = merge_chunks(&gathered.merge_input);
@@ -1035,6 +1032,155 @@ where
         },
         usage,
     ))
+}
+
+/// A chunk the recognizer answered, waiting for the identity read that
+/// follows its answer before it is kept (#361).
+struct Answered {
+    chunk: PlannedChunk,
+    result: ChunkResult,
+    outcome: CheckpointOutcome,
+}
+
+/// What one chunk of a run brought: an answer stored before, or one found now.
+enum Step {
+    /// A checkpoint or a seeded answer: no recognizer ran.
+    Reused(ChunkResult, CheckpointOutcome),
+    /// Decoded, and recognised unless it had nothing to recognise.
+    Fresh(ChunkResult, CheckpointOutcome),
+}
+
+/// Waits for the identity read that follows `answered`'s answer while the
+/// next chunk (`step`) is being worked on, and keeps `answered` once that read
+/// finds the expected recognizer (#361).
+///
+/// The read and the next chunk run together on the run's task. A chunk's
+/// answer is therefore kept, checkpointed and published (ADR 0033) only after
+/// an identity read that finished after the recognizer answered it, as
+/// before, but the read (a hash of the model file, about 1.3 s for `small` on
+/// a six-core machine) no longer holds up the next chunk: the next chunk's
+/// answer waits for a read of its own.
+///
+/// The read is polled first, so a recognizer whose read answers at once is
+/// asked about no further chunk once that read refuses the model. A read that
+/// refuses the model, or a verdict that ends the run once `answered` is kept,
+/// ends the run at once: the next chunk is dropped unfinished, and its
+/// recognizer's own process handling ends its work. When the next chunk ends
+/// first, its outcome, a failure included, waits for the read, so an answered
+/// chunk is still kept (and checkpointed for a resume) before a later chunk's
+/// failure is returned.
+async fn beside_the_identity_read<R, K, S>(
+    answered: Answered,
+    step: S,
+    recognizer: &R,
+    expected: &RecognizerIdentity,
+    keeper: &mut Keeper<'_, '_, K>,
+) -> Result<Result<Step, AsrFailure>, AsrRunFailure>
+where
+    R: SpeechRecognizer,
+    K: ChunkCheckpoints,
+    S: Future<Output = Result<Step, AsrFailure>>,
+{
+    let mut read = pin!(ensure_identity(recognizer, expected));
+    let mut step = pin!(step);
+    // `None` when the read ended first and found the expected recognizer; the
+    // next chunk's outcome when that ended first. A refused read ends the run.
+    let ended_first = poll_fn(|context| {
+        if let Poll::Ready(read) = read.as_mut().poll(context) {
+            return Poll::Ready(read.map(|()| None));
+        }
+        step.as_mut().poll(context).map(|stepped| Ok(Some(stepped)))
+    })
+    .await?;
+    if let Some(stepped) = ended_first {
+        read.await?;
+        keeper.keep_answered(answered)?;
+        Ok(stepped)
+    } else {
+        keeper.keep_answered(answered)?;
+        Ok(step.await)
+    }
+}
+
+/// Keeps a run's finished chunks in plan order: in its seed, its checkpoints,
+/// its progress and what its observer is told, and judges the run after each.
+struct Keeper<'r, 'a, K> {
+    request: &'r TranscribeRangeRequest<'a>,
+    scope: Option<&'r CheckpointScope<'a, K>>,
+    observer: &'r dyn RunObserver,
+    planned: &'r [PlannedChunk],
+    meter: Option<Meter<'a>>,
+    gathered: Gathered,
+    completed: u64,
+    all_checkpointed: bool,
+}
+
+impl<K: ChunkCheckpoints> Keeper<'_, '_, K> {
+    fn report(&self) {
+        if let Some(scope) = self.scope {
+            scope.progress.report(ProgressUpdate {
+                stage: ProgressStage::RecognisingSpeech,
+                completed: self.completed,
+                total: u64::try_from(self.planned.len()).ok(),
+                media: self.meter.as_ref().map(Meter::figures),
+            });
+        }
+    }
+
+    /// Keeps an answer whose identity read found the expected recognizer.
+    fn keep_answered(&mut self, answered: Answered) -> Result<(), AsrRunFailure> {
+        self.keep(answered.chunk, answered.result, answered.outcome, true)
+    }
+
+    /// Keeps one finished chunk, the next of the plan. A fresh chunk's outcome
+    /// is stored as its checkpoint before the run goes on; a checkpoint that
+    /// cannot be stored costs only the redo, and stops the run publishing.
+    ///
+    /// # Errors
+    ///
+    /// The run's failure once it is known: the verdict is a share of the
+    /// answered chunks, so it is known as soon as no chunk still to come could
+    /// change it, and a recognizer that answers with garbage is not run to the
+    /// end of a long recording.
+    fn keep(
+        &mut self,
+        chunk: PlannedChunk,
+        result: ChunkResult,
+        outcome: CheckpointOutcome,
+        fresh: bool,
+    ) -> Result<(), AsrRunFailure> {
+        keep_answer(self.scope, &chunk, &outcome);
+        if fresh && let Some(scope) = self.scope {
+            // Best effort by design: see the port's documentation.
+            let stored =
+                scope
+                    .checkpoints
+                    .store(&ChunkCheckpoint::new(scope.key.clone(), &chunk, outcome));
+            self.all_checkpointed &= stored.is_ok();
+        }
+        let reached = chunk.window().end();
+        self.gathered.take(chunk, result);
+        self.completed = self.completed.saturating_add(1);
+        if let Some(meter) = &mut self.meter {
+            meter.finished(reached, fresh);
+        }
+        self.report();
+        self.observer.chunk_finished(&RunSoFar {
+            request: self.request,
+            planned: self.planned,
+            gathered: &self.gathered,
+            all_checkpointed: self.all_checkpointed,
+        });
+        // No identity check is needed before the verdict: every answer kept
+        // was followed by one, and a reused checkpoint was stored only after
+        // one.
+        let planned = u32::try_from(self.planned.len()).unwrap_or(u32::MAX);
+        let done = u32::try_from(self.completed).unwrap_or(u32::MAX);
+        match self.gathered.failure(planned, done) {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
 }
 
 /// Times a run's chunks for its media progress (ADR 0033, D8): where they
@@ -2157,3 +2303,6 @@ mod chain_tests;
 
 #[cfg(test)]
 mod loop_retry_tests;
+
+#[cfg(test)]
+mod identity_read_tests;
