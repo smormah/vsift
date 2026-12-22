@@ -135,6 +135,11 @@ These are not decided by this page or the cut. Each needs the maintainer's word 
 
 **The bytes.** The cut #737 merged to `main` as `1637cd766f4d` on 2026-12-18 at 03:00 UTC. The Nightly on exactly that commit passed (50213910207, 03:01 to 03:47 UTC), and so did `CI` on `main` (50213812015) and on `release/0.4.x`, made again at that commit (50504505724, 2026-12-19, 15:23 to 15:53 UTC). The annotated tag `v0.4.1-rc.1` (tag object `d7f2f95c`) names it. The Release dry run 50505191014 (15:30 UTC) passed; the publish, Release run 50512540613, started at 16:41 UTC and its publish job ended at 19:07 UTC, on the maintainer's approval, at the first attempt.
 
+**The outside check (step 7), by the coordinator on 2026-12-19, from a shell with no npm login: passed.** That check is the coordinator's report to this change, read against its two logs, and not a hosted run.
+
+- **From 19:22 to 19:26 UTC:** `next` `0.4.1-rc.1` and `latest` `0.4.0` on all four packages, and `npm view vsift-cli version` prints `0.4.0`; the 97 earlier integrity values and the 23 earlier tag commits unchanged; `v0.4.1-rc.1` names `1637cd766f4d`; the GitHub release is a pre-release and not a draft, with ten assets, and GitHub's latest release is still `v0.4.0`.
+- **From 20:29 to 20:31 UTC,** with the maintainer's yes to the downloads: `npm install vsift-cli@next` on Windows x64 gives `vsift 0.4.1-rc.1 (1637cd766f4d)`; `npm audit signatures` reports 2 packages with verified registry signatures and 2 with verified attestations; the installed skill is the same as the tag's; the attestations of all 14 files verify (ten release files, four npm tarballs), and their hashes match the publish run's plan.
+
 ### The hosted runs
 
 Every run below is on the tag, at its first and only attempt. **Results were read from the job logs; no artifact was downloaded.**
