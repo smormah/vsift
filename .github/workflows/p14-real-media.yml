@@ -478,6 +478,7 @@ jobs:
           # (same names, versions and relative paths, older files) as already built.
           CARGO_TARGET_DIR="$RUNNER_TEMP/q25/control-target" cargo build --release --locked -p vsift-cli --manifest-path q25-control/Cargo.toml
           cp "$RUNNER_TEMP/q25/control-target/release/vsift" "$RUNNER_TEMP/q25/before"
+          sha256sum "$RUNNER_TEMP/q25/before" "$RUNNER_TEMP/q25/after"
           if cmp -s "$RUNNER_TEMP/q25/before" "$RUNNER_TEMP/q25/after"; then echo "both binaries are the same"; exit 1; fi
           model="$VSIFT_TEST_WHISPER_MODEL"
           if [ "$PROFILE" = small ]; then model="$VSIFT_TEST_WHISPER_MODEL_SMALL"; fi
