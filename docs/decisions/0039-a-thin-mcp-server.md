@@ -910,3 +910,18 @@ record as a failure, and a new one decides ([`trials.md`](../agents/trials.md#g5
 `session_close`'s description says to close the session when the investigation is done, and the server's
 instructions say "If you will close the session" ([L-306](../planning/known-limits.md#l-306)). The texts follow this
 decision in the release after `0.4.1`.
+
+### Note, 2026-12-22: the trial under the changed G5
+
+**The new trial passed: 5 of 5 counted runs on the published `0.4.1-rc.1`,** G1 to G5, with no G4 failure. Three runs left
+their session open and two closed it, and every report said so truly. Section 16's condition is met for one client, Claude
+Code, on one recording; Codex was not tried.
+
+**Read it with three things beside it** ([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)):
+
+- **The gate changed, not the product.** Under the old G5 three of the five runs would have failed, and the trial with them.
+  The trial of 2026-12-20 on the same bytes stays on record as a failure, beside this one.
+- **The three reports that left the session open also said the transcription would go on, or was going on.** It had stopped with
+  the client ([L-220](../planning/known-limits.md#l-220)). No gate checks that. The release after `0.4.1` adds a sentence
+  to the server's instructions ([L-306](../planning/known-limits.md#l-306)).
+- **The five records' `vsift_commit` names the harness's checkout,** not the build under test; the reading gives the build's.

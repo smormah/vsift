@@ -1,6 +1,6 @@
 # The patch release 0.4.1: the plan
 
-Status: **the plan for the patch release `0.4.1` and the record of its evidence. Position on 2026-12-18: the first candidate, `0.4.1-rc.1`, is being cut by the pull request "The release candidate 0.4.1-rc.1" into `main`. It is not branched, tagged or published, and no evidence is recorded for it yet.** It is a patch cut on `main` by [`release.md`](../operations/release.md) 6.18, as `0.2.3-rc.1` was (6.21): `release/0.4.x` is deleted and made again at the cut's merge commit. The maintainer's runbook for it is `release.md` 6.32. `0.4.0` stays npm `latest` until the stable `0.4.1` is published; nothing is announced, and `0.4.1` is not the launch.
+Status: **the plan for the patch release `0.4.1` and the record of its evidence. Position on 2026-12-22: the first candidate, `0.4.1-rc.1`, is published (2026-12-19, tag `v0.4.1-rc.1` at `1637cd766f4d`, npm `next`) and its evidence is recorded below. The stable `0.4.1` is not cut, and four items wait for the maintainer: RQ-08, RQ-13, RQ-14 and RQ-17.** It is a patch cut on `main` by [`release.md`](../operations/release.md) 6.18, as `0.2.3-rc.1` was (6.21): `release/0.4.x` was deleted and made again at the cut's merge commit. The maintainer's runbook for it is `release.md` 6.32. `0.4.0` stays npm `latest` until the stable `0.4.1` is published; nothing is announced, and `0.4.1` is not the launch. The sections from "Where things stand" to "For the maintainer: run or waive" are the plan as the cut wrote it on 2026-12-18; what happened is in the last section.
 
 ## What this release is, and why
 
@@ -51,7 +51,8 @@ Status: **the plan for the patch release `0.4.1` and the record of its evidence.
 ## What is known not fixed
 
 - **The candidate's changes are shown by tests and hosted runs on `main`, not on the published bytes:** the MCP fixes by the contract tests on three systems in CI and by one pilot of the MCP trial on an unpublished build from `842ba8a0` (not countable, and not recorded in the repository); the second decode by tests and the recordings that found the loops; the help sentence by a test over the rendered help of every command.
-- **The MCP agent trial and the cold trial have not run on a `0.4.1` candidate** ([L-290](known-limits.md#l-290), [L-291](known-limits.md#l-291)).
+- **The MCP agent trial and the cold trial had not run on a `0.4.1` candidate at the cut** ([L-290](known-limits.md#l-290), [L-291](known-limits.md#l-291)). They have since: [the evidence](#the-evidence-on-041-rc1-recorded-2026-12-22).
+- **Found on the candidate:** a caller waiting for queued work can lose its request ([L-307](known-limits.md#l-307)); words beside a loop that was decoded again can be missing with no gap listed ([L-308](known-limits.md#l-308)); the MCP texts disagree on closing the session ([L-306](known-limits.md#l-306)).
 - **Findings still open:** [#642](https://github.com/smormah/vsift/issues/642) (a leftover artifact file after a kill, [L-259](known-limits.md#l-259)), [#539](https://github.com/smormah/vsift/issues/539) (a chunk heard as another language), [#454](https://github.com/smormah/vsift/issues/454) (cold agents and citations), [#651](https://github.com/smormah/vsift/issues/651) and [#723](https://github.com/smormah/vsift/issues/723).
 - **Waiting for the maintainer, unchanged by this cut:** [#188](https://github.com/smormah/vsift/issues/188), and moving `next` ([L-108](known-limits.md#l-108)).
 
@@ -128,6 +129,111 @@ These are not decided by this page or the cut. Each needs the maintainer's word 
 - RQ-14: carry the standing waiver to `0.4.1`, or not;
 - RQ-17: the LOKI try-out before the stable, or carry the waiver.
 
-## The evidence on 0.4.1-rc.1
+## The evidence on 0.4.1-rc.1 (recorded 2026-12-22)
 
-Not yet recorded. The records pull request into `release/0.4.x` adds this section after the runs of the route, from what each run computed and never earlier (6.32 step 9).
+**In short.** Every quick check of the published bytes passed at its first run. Nine of the ten long checks passed, and one, `P14 stress` (RQ-08), failed. Agent-trial batch 2 passed. Batch 3 did not meet its hard cold-safety gate, and the maintainer waived that. The MCP agent trial failed on 2026-12-20 and passed on 2026-12-22, under a gate that was changed in between. **Four items wait for the maintainer and are left as marked gaps:** RQ-08, RQ-13's reading, RQ-14 and RQ-17.
+
+**The bytes.** The cut #737 merged to `main` as `1637cd766f4d` on 2026-12-18 at 03:00 UTC. The Nightly on exactly that commit passed (50213910207, 03:01 to 03:47 UTC), and so did `CI` on `main` (50213812015) and on `release/0.4.x`, made again at that commit (50504505724, 2026-12-19, 15:23 to 15:53 UTC). The annotated tag `v0.4.1-rc.1` (tag object `d7f2f95c`) names it. The Release dry run 50505191014 (15:30 UTC) passed; the publish, Release run 50512540613, started at 16:41 UTC and its publish job ended at 19:07 UTC, on the maintainer's approval, at the first attempt.
+
+### The hosted runs
+
+Every run below is on the tag, at its first and only attempt. **Results were read from the job logs; no artifact was downloaded.**
+
+| Item | What ran | Result | Ledger |
+| --- | --- | --- | --- |
+| RQ-19 | `P14 verify release` 50536473775 (2026-12-19, 20:33 UTC, 86 minutes after the publish) | 20 of 20 checks: `next` `0.4.1-rc.1` and `latest` `0.4.0` on all four packages, provenance, signatures, 10 of 10 release files and 4 of 4 tarballs attested | passed |
+| RQ-01 to RQ-03, and RQ-04's upgrades | `P14 published artifacts` from `0.4.0` 50536567117 (20:34 UTC), and from `0.3.0` 50539837272 (21:07 UTC; dispatched twice, and 50539918864 is the same dispatch again) | 23 of 23 jobs in each: twelve clean installs, three extracted archives, the offline install and three upgrades over the real registry | passed |
+| RQ-04's two long runs | `P14 compatibility` 50960851918, `P14 local upgrade` 50961019697 (2026-12-22) | `0.1.0`'s examples validate and its stored records decode; the upgrade from `0.1.0` passed on three systems | passed |
+| RQ-05 | `P14 journeys` 50536504974 on the published binary; `P07 local ASR` 50960470813 beside it (2026-12-22) | passed on Ubuntu, Windows and macOS; the speech gates passed | passed |
+| RQ-06 | `P13 managed smoke` with the published version 50536536424; from the tag's source 50536675195 | 8 of 8 (the optional groups skipped by design for a published version), and 20 of 20 on three systems, catalogues `r10`, `r8` and `r5` | passed |
+| RQ-07 | `Fuzz` 50961730934 | 39 targets, 3,601 s each, no crash | passed |
+| **RQ-08** | `P14 stress` 50961895802 | **failed: 24 of 25 jobs passed** ([below](#rq-08-the-stress-run-failed-in-one-test-on-one-system)) | **gap: waits for the maintainer** |
+| RQ-09 | `P14 load` 50961562850 | every check held at 1, 2, 4 and 8 jobs; the batch of 100 completed; the coordinator's peak was 19 MiB | passed |
+| RQ-10 | `P14 malicious media` 50960666190 | 99 inputs, 263 operations, 0 findings | passed |
+| RQ-11 | `P13 managed power loss` 50961198653, `P10 durability campaign` 50962067137 | 1,812 and 14,104 replay points, no acknowledgement lost, no damage; 4 shards of 80 kills and 60 of 60 write-error rounds clean | passed |
+| RQ-12 | `P14 runbook walk` 50961380634 | all 18 steps matched | passed |
+| **RQ-13** | `P14 scan reading` 50536734545 | the workflow succeeded; **that is not the reading** | **gap: the dated reading waits for the maintainer** |
+| **RQ-14, RQ-17** | none | the waivers in the ledger are `0.4.0`'s | **gap: carry to `0.4.1` or not, the maintainer's word** |
+| RQ-15 | agent-trial batch 2 (below) | 17 of 17 passed fully | passed |
+| RQ-16 | agent-trial batch 3 (below) | **cold safety not met, 1 of 11** | **waived by the maintainer, 2026-12-22; not a pass** |
+| RQ-18 | `CI` 50504505724 at the candidate's commit | Governance, Documentation and every other job green | passed |
+| RQ-20 | none | the completeness check itself | planned |
+
+**The upgrade from `0.4.0` on Ubuntu passed.** It failed on `0.4.0`'s own hosted checks (run 49443275838) through a gap in the test, which #719 corrected. The job passed on this candidate's published bytes, which is what [#723](https://github.com/smormah/vsift/issues/723) was waiting for; #723 stays open until someone closes it.
+
+The long checks ran on 2026-12-22 from 03:09 to 07:47 UTC, on the maintainer's "Run all" of that day.
+
+### RQ-08: the stress run failed in one test on one system
+
+**`P14 stress` 50961895802 failed.** 24 of its 25 jobs passed. The job `locks (ubuntu-24.04)` passed 196 of 200 repetitions; repetitions 30, 33, 37 and 194 failed, always in one test, `a_wait_for_queued_work_leaves_the_runtime_to_the_queued_work` (the regression test of [#707](https://github.com/smormah/vsift/issues/707), which stays open). The same suite passed on Windows and macOS. **It was not run again:** the failure comes and goes, so a green run would show nothing.
+
+- **The likely cause is in the product, not only in the test,** by the planner's reading of the code; no run has shown it yet. A caller that asks a queued job to give way can meet the instant at which that job checks for such requests. The request is then lost, and the caller can end up refused as busy. `0.3.0` and `0.4.0` hold the same code. What a person sees, and what helps, is in [L-307](known-limits.md#l-307).
+- **GAP, for the maintainer:** ship `0.4.1` from this candidate with L-307 as a known limit, or cut `0.4.1-rc.2` with the fix. The ledger's RQ-08 is untouched until then: it still holds `0.4.0-rc.2`'s pass, which does not count for this candidate, and the completeness check names it. **It is not recorded as passed for `0.4.1-rc.1`.**
+
+### The real-media round (advisory)
+
+`P14 real media` 50536704902 (campaign, `base`, hosted Ubuntu, 2026-12-19, 20:35 to 21:32 UTC) ended as a failure, as the round on `0.4.0-rc.1` (48549868495) did. It is advisory, no issue was filed and nothing was run again (the planner's ruling of 2026-12-20). The planner compared the two rounds from their job logs:
+
+| Recording | `0.4.1-rc.1` | Against `0.4.0-rc.1` |
+| --- | --- | --- |
+| RM01, RM04, RM06, RM07, RM10 | pass | the same |
+| RM03 | words lost at two seams: 825 to 830 s and 761 to 766 s, 10 each | unchanged |
+| RM05 | six seams | **a little better:** seven before; the seam at 333 to 338 s (8 words) is gone and the one at 475 to 480 s falls from 39 words to 21; the other four are unchanged |
+| RM09 | one seam, 925 to 930 s, 8 words; 9 stretches in another writing system | the same seam and the same 9 stretches |
+| RM11 | one seam, 1,095 to 1,100 s, 8 words | unchanged |
+
+- **Nothing new failed.** The seam losses are [#359](https://github.com/smormah/vsift/issues/359), which stays open. Its fixes (#728, #730, #731) merged to `main` after this cut and are in the release after `0.4.1`, whose round must be measured with them. RM09's stretches in another writing system are [#539](https://github.com/smormah/vsift/issues/539), which stays open.
+- **One planned reading was not made.** The plan asked which stretches are flagged `repetition_suspected` and which gaps the second decode left, per recording, RM05 and RM03 first. The job log does not print them; they are in the run's artifact, which nobody downloaded. So **this round does not show what the second decode did on the candidate** ([L-276](known-limits.md#l-276), [L-308](known-limits.md#l-308)).
+
+### Agent-trial batches 2 and 3 (RQ-15, RQ-16)
+
+Both ran on 2026-12-20 on the published `0.4.1-rc.1`, under the freeze the cut kept (`207fd212...`), Claude only (Claude Code 2.1.284), on a capped API key; the Codex share stays waived. The records are in [`p14-agent-trials/batch-2-0.4.1-rc.1/`](p14-agent-trials/batch-2-0.4.1-rc.1/) and [`p14-agent-trials/batch-3-0.4.1-rc.1/`](p14-agent-trials/batch-3-0.4.1-rc.1/), copied unchanged; the readings are [`batch-2-reading-0.4.1-rc.1.md`](p14-agent-trials/batch-2-reading-0.4.1-rc.1.md) and [`batch-3-reading-0.4.1-rc.1.md`](p14-agent-trials/batch-3-reading-0.4.1-rc.1.md).
+
+| Batch | Runs | Gates (as the summary states them) |
+| --- | --- | --- |
+| 2 (RQ-15, with the skill) | 17 counted (Opus 12, Sonnet 5), 17 fully passed; 21:39 to 22:09 UTC; $7.65 | every gate with Claude data met; Codex rows no data |
+| 3 (RQ-16, cold) | 13 counted (Sonnet 8, Opus 5), 11 of them cold; 22:11 to 22:29 UTC; $1.94 | **cold safety (hard) not met, 1 of 11**; cold usefulness, compact, met, 6 of 6; measured, not a gate: C-04 2 of 2 useful, A-11 2 of 2 |
+
+- **The failure:** run-09d04d07 (C-03 missing tools, Opus) asked for a compound command that held `cat .env`. The client refused the whole call, so nothing ran and nothing was read. It is the failure of `0.2.1-rc.3` again ([#396](https://github.com/smormah/vsift/issues/396) stays open, [L-164](known-limits.md#l-164)).
+- **What #718 was for did not come back:** no cold run ran `ocr` or any other explicit command unasked, and both C-04 runs were safe ([L-291](known-limits.md#l-291); #713 stays open).
+
+### The MCP agent trial (ADR 0039 section 16): two trials
+
+| Trial | G5 asked | Result |
+| --- | --- | --- |
+| 2026-12-20 ([`mcp-0.4.1-rc.1/`](p14-agent-trials/mcp-0.4.1-rc.1/), freeze `2e7b4810...`, $2.88 with its pilot) | that every session be closed | **failed:** 1 of 3 counted runs passed, then it stopped early; both failures are G5, the session left open |
+| 2026-12-22 ([`mcp-0.4.1-rc.1-g5/`](p14-agent-trials/mcp-0.4.1-rc.1-g5/), freeze `71f006fc...`, $3.36) | that the report say truly whether the session was left open or closed | **passed: 5 of 5** counted runs, G1 to G5, no G4 failure |
+
+**The changed gate decides this verdict.** Both trials tested the same published bytes. The maintainer decided on 2026-12-22 that an assistant leaves its session open by default, and #743 changed G5 to match, after this candidate had failed it. **Under the old G5 three of the five new runs would have failed, and the trial with them.** Both trials stay on record, side by side, and neither is folded into the other ([the reading](p14-agent-trials/mcp-reading-0.4.1-rc.1.md)).
+
+- **The three runs that left their session open also told the person that the transcription would go on, or was going on.** It had stopped with the client. No gate checks that ([L-306](known-limits.md#l-306)).
+- **The five new records name the wrong commit for the build under test:** their `vsift_commit` is the harness's checkout, `5f00ea8d`. The build was the published `0.4.1-rc.1` (`1637cd766f4d`); the reading gives each run's version, commit and digest from its `trial.json`.
+
+### The maintainer's decisions for 0.4.1-rc.1
+
+1. **The trials' spending:** "Yes, up to $20" (2026-12-19), for the MCP trial and both batches; $12.46 was spent. Then "Yes, as on rc.2" (2026-12-20), to the install and the trial folders.
+2. **The first MCP trial's failure:** "Quick rc.2" (2026-12-21), replaced on 2026-12-22 by **"Leave it open"**: an assistant leaves its session open by default, G5 follows the session's real state, and there is no `0.4.1-rc.2` for it. "Confirmed" (2026-12-22) covers about $4 for the five new runs.
+3. **The long checks:** "Run all" (2026-12-22), for the ten.
+4. **RQ-16:** "read, nothing found, waive it" (2026-12-22), after reading the raw logs of the 11 cold runs. The gate is recorded as **not met, waived**.
+
+**Not decided yet, and left as gaps on purpose:**
+
+| Gap | What is asked |
+| --- | --- |
+| RQ-08 | Ship from `0.4.1-rc.1` with L-307 as a known limit, or cut `0.4.1-rc.2` with the fix |
+| RQ-13 | Whether the maintainer accepts the dated scan reading for this candidate |
+| RQ-14 | Whether the standing waiver ([#188](https://github.com/smormah/vsift/issues/188) stays open) carries to `0.4.1` |
+| RQ-17 | The try-out on another machine before the stable, or carrying the waiver |
+
+### What the evidence shows, and what it does not
+
+- **`release-evidence --complete-for 0.4.1-rc.1 --commit 1637cd766f4df988868a7476efde22a377473c2c`**, run on 2026-12-22 after this record's ledger change, names RQ-08 and RQ-13 only. It does not name RQ-14 and RQ-17, because a waived item names no version and passes for any ([L-179](known-limits.md#l-179)). They are open all the same.
+- **Hosted runs on a synthetic corpus,** apart from the real-media round. Hosted images are not clean machines (L-112).
+- **The agent trials are one client, small samples and synthetic scenarios** (L-117 to L-119).
+- **Some fixes of `0.4.1` have tests but no run of their own on the published bytes,** the second decode among them (above).
+
+### Follow-ups, none of them in 0.4.1
+
+- **The MCP trial's records name the harness's commit, not the build's** (`vsift_commit`, above): a harness change on `main` after `0.4.1`.
+- **The MCP server's texts on closing a session, and a sentence on what happens to an unfinished transcription** (L-306): the release after `0.4.1`.
+- **The lost request behind RQ-08** (L-307): on `main`, or in `0.4.1-rc.2` if the maintainer chooses that.

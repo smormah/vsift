@@ -2225,3 +2225,14 @@ This note records the evidence on the two candidates of `0.4.0` (`0.4.0-rc.1`, t
 RQ-13 is `passed` for `0.4.0-rc.2` on the dated reading of 2026-12-14 ([`p14-scan-reading-2026-12-14.md`](../planning/p14-scan-reading-2026-12-14.md)): no finding, the Node.js pins an observation by the planner's ruling. **The maintainer's acceptance of the reading is pending.**
 
 **What is weaker than it sounds.** Three of the twenty items are `waived` for `0.4.0` (RQ-14, RQ-16, RQ-17), and none of them is a pass; RQ-16's waiver records a failed hard gate. The long runs ran on `0.4.0-rc.1`'s tree, not on the stable's: they count by a reading of the diff, not by a run. The completeness check passes a waived item for any version (L-179), so each decision's text, not the check, limits it, and the cut of the next release sets each item back to `planned`.
+
+## Implementation note, 2026-12-22 (the patch release `0.4.1`: the evidence on `0.4.1-rc.1`)
+
+This note records the evidence on the first candidate of `0.4.1` (tag `v0.4.1-rc.1` at `1637cd766f4d`, published 2026-12-19 by Release run 50512540613) and the maintainer's decisions about it so far, relayed by the planner and the coordinator; the full texts are in [`release-0.4.1.md`](../planning/release-0.4.1.md) ("The evidence on 0.4.1-rc.1") and in the ledger. It is work record only, recorded by a pull request to `release/0.4.x`. The stable `0.4.1` is not cut.
+
+1. "Yes, up to $20" (2026-12-19), "Yes, as on rc.2" (2026-12-20) and "Confirmed" (2026-12-22): the MCP agent trial and batches 2 and 3 ran on the published candidate. Batch 2 passed (RQ-15 `passed`, 17 of 17).
+2. "read, nothing found, waive it" (2026-12-22): batch 3 did not meet its hard cold-safety gate (1 of 11: a refused command that would have read a `.env` file, L-164). RQ-16 is `waived` for `0.4.1` only, with the failure stated in its text; it is not a pass.
+3. "Leave it open" (2026-12-22): the MCP agent trial failed on 2026-12-20 and passed on 2026-12-22 under a gate changed on that decision (ADR 0039's amendment and note of 2026-12-22).
+4. "Run all" (2026-12-22): the ten long checks ran on the tag. Nine passed. **`P14 stress` (RQ-08) failed** and was not run again ([L-307](../planning/known-limits.md#l-307)).
+
+**Open, for the maintainer:** RQ-08 (ship with the known limit, or a second candidate with the fix), the acceptance of RQ-13's dated reading, and whether the waivers of RQ-14 and RQ-17 carry to `0.4.1`. This note is amended when they are answered. The completeness check names only RQ-08 and RQ-13, because it passes a waived item for any version (L-179).
