@@ -30,7 +30,7 @@ vsift ./your-video.mp4
 [![Licence](https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue)](#licence)
 ![Status](https://img.shields.io/badge/status-early%20(0.x)-orange)
 
-[**Uses**](#what-people-use-it-for) · [**See it work**](#see-it-work) · [**Checking a report**](#a-claim-with-no-evidence-behind-it-is-refused) · [**Why**](#why) · [**Speed and accuracy**](#speed-and-accuracy) · [**How it works**](#how-it-works) · [**Limits**](#what-it-cant-do-yet) · [**Help**](#help-and-reference)
+[**What it can do**](#what-vsift-can-do) · [**Uses**](#what-people-use-it-for) · [**See it work**](#see-it-work) · [**Checking a report**](#a-claim-with-no-evidence-behind-it-is-refused) · [**Why**](#why) · [**Speed and accuracy**](#speed-and-accuracy) · [**How it works**](#how-it-works) · [**Limits**](#what-it-cant-do-yet) · [**Help**](#help-and-reference)
 
 </div>
 
@@ -41,6 +41,36 @@ vsift ./your-video.mp4
 </p>
 
 Only want a transcript? Stop there: no AI and no account needed. This command closes its session when it finishes, and the files and their hashes stay. To search a recording, or to cite it in a report, open a session that stays open, with the commands [below](#see-it-work).
+
+## What VSift can do
+
+**Find what was said**
+
+- **Transcribe on your own machine,** or bring the SRT or WebVTT file you already have.
+- **Read it while it's still working.** On a long recording, search the finished part while the rest is being transcribed, or ask for the stretch you care about first.
+- **Search by phrase, by words in any order, or by part of an identifier:** `ZX` finds `ZX-5`.
+- **Tell the voices apart,** search by speaker, and add names yourself. *([extra](#optional-extras))*
+
+**Find what was shown**
+
+- **List the moments the screen changed,** with the frames before and after and the area that changed.
+- **Get the exact frame,** the frames around it, a full-size crop or a short audio clip.
+- **Read the text on screen,** and find it in the same search as the speech. *([extra](#optional-extras))*
+- **Read the clocks on screen,** and see where they jump, freeze or disagree. *([extra](#optional-extras))*
+
+**Use it your way**
+
+- **On its own,** with one command and no AI.
+- **With an AI assistant,** through a ready-made skill or an MCP server.
+- **From a script,** with versioned JSON from every command, and batches of recordings.
+- **From a link** to a video file, or a public web page. *([extra](#optional-extras) for web pages)*
+
+**Rely on it**
+
+- **Stop and carry on.** An interrupted transcription continues from where it stopped.
+- **Keep what matters.** Save a recording's evidence and search across everything you've kept.
+- **Check a report.** Every piece of evidence has an id and a time, and a report that cites something that isn't there is refused.
+- **Stay private.** Everything runs on your machine, and VSift itself uploads nothing.
 
 ## What people use it for
 
@@ -128,7 +158,7 @@ Add `--json` to any of these for output a program can read. The frames at full s
 
 **On a long recording** `vsift job start <session>` works in the background. You can search and read the finished part of the transcript while the rest is still being heard, and every answer read early says what is still pending. Know where to look? `--first <from>:<to>` transcribes that stretch first.
 
-VSift also cuts short audio clips, matches moments to the clock, lists what changed on screen in a stretch, and searches across the recordings you keep. The [user guide](docs/guide/index.md) goes through it step by step.
+The [user guide](docs/guide/index.md) goes through it step by step.
 
 ## With your AI assistant
 
