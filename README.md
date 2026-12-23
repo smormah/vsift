@@ -48,7 +48,8 @@ Only want a transcript? Stop there: no AI and no account needed. This command cl
 
 - **Transcribe on your own machine,** or bring the SRT or WebVTT file you already have.
 - **Read it while it's still working.** On a long recording, search the finished part while the rest is being transcribed, or ask for the stretch you care about first.
-- **Search by phrase, by words in any order, or by part of an identifier:** `ZX` finds `ZX-5`.
+- **Search by phrase, by words in any order, or by part of a hyphenated identifier:** `ZX` finds `ZX-5`.
+- **Choose a larger speech model** when accuracy matters more than speed. *([extra](#optional-extras))*
 - **Tell the voices apart,** search by speaker, and add names yourself. *([extra](#optional-extras))*
 
 **Find what was shown**
@@ -57,20 +58,21 @@ Only want a transcript? Stop there: no AI and no account needed. This command cl
 - **Get the exact frame,** the frames around it, a full-size crop or a short audio clip.
 - **Read the text on screen,** and find it in the same search as the speech. *([extra](#optional-extras))*
 - **Read the clocks on screen,** and see where they jump, freeze or disagree. *([extra](#optional-extras))*
+- **Say when it really happened,** by date and time, when VSift knows when the recording started.
 
 **Use it your way**
 
 - **On its own,** with one command and no AI.
 - **With an AI assistant,** through a ready-made skill or an MCP server.
-- **From a script,** with versioned JSON from every command, and batches of recordings.
-- **From a link** to a video file, or a public web page. *([extra](#optional-extras) for web pages)*
+- **From a script,** with versioned JSON output, and batch runs on a worker host.
+- **From a link** to a video file, or a public web page. *(web pages need an [extra](#optional-extras), installed for you on Ubuntu)*
 
 **Rely on it**
 
 - **Stop and carry on.** An interrupted transcription continues from where it stopped.
-- **Keep what matters.** Save a recording's evidence and search across everything you've kept.
-- **Check a report.** Every piece of evidence has an id and a time, and a report that cites something that isn't there is refused.
-- **Stay private.** Everything runs on your machine, and VSift itself uploads nothing.
+- **Keep what matters.** Save a recording's evidence and search across the recordings you've kept.
+- **Check a report.** Every piece of evidence has an id and a time. Ask VSift to check a report, and it refuses one that cites something that isn't there.
+- **Stay private.** VSift runs on your machine and uploads nothing itself.
 
 ## What people use it for
 
