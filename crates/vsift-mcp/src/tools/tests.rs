@@ -166,6 +166,56 @@ fn start_transcription_takes_the_persons_terms_as_one_flag() -> TestResult {
     Ok(())
 }
 
+/// The recording's language and the quick reading are the CLI's flags, and
+/// neither is there unless the caller gave it. A language is checked by the
+/// command; a reading is one of two words here.
+#[test]
+fn language_and_reading_are_flags_only_when_given() -> TestResult {
+    let started = line(
+        ToolName::StartTranscription,
+        json!({"session": "ses_x", "language": "de"}),
+    )?;
+    assert!(started.contains(&"--language=de".to_owned()), "{started:?}");
+    let plain = line(ToolName::StartTranscription, json!({"session": "ses_x"}))?;
+    assert!(
+        plain
+            .iter()
+            .all(|argument| !argument.starts_with("--language")),
+        "{plain:?}"
+    );
+    for reading in ["complete", "quick"] {
+        let read = line(
+            ToolName::Ocr,
+            json!({"session": "ses_x", "reading": reading}),
+        )?;
+        assert!(read.contains(&format!("--reading={reading}")), "{read:?}");
+    }
+    let plain = line(ToolName::Ocr, json!({"session": "ses_x"}))?;
+    assert!(
+        plain
+            .iter()
+            .all(|argument| !argument.starts_with("--reading")),
+        "{plain:?}"
+    );
+    for refused in [json!("fast"), json!(true)] {
+        assert_eq!(
+            line(
+                ToolName::Ocr,
+                json!({"session": "ses_x", "reading": refused})
+            ),
+            Err(Refusal::Schema)
+        );
+    }
+    assert_eq!(
+        line(
+            ToolName::StartTranscription,
+            json!({"session": "ses_x", "language": 7})
+        ),
+        Err(Refusal::Schema)
+    );
+    Ok(())
+}
+
 #[test]
 fn reads_default_to_the_brief_view_and_keep_full_on_request() -> TestResult {
     let built = line(

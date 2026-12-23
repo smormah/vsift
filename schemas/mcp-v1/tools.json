@@ -66,6 +66,10 @@
           "maxItems": 32,
           "minItems": 1,
           "type": "array"
+        },
+        "language": {
+          "type": "string",
+          "description": "The language spoken in the recording, a lower-case code such as en, de or pt, or auto. Give it only when the person said which language it is."
         }
       },
       "required": [
@@ -103,7 +107,7 @@
   },
   {
     "name": "transcript_get",
-    "description": "Read transcript segments between from_us and to_us (microseconds of the recording), pages of 20 by default and 100 at most (limit); follow data.next_cursor as cursor. Run search first and read around its hits. While the transcription runs the answer is partial: pending_ranges are not yet transcribed and are not silence, and data.since.since_token (on the last page) passed as since returns only what was published after it. Before the transcript's first part is published the read answers BUSY, \"The transcript is not available yet.\", naming the job in affected_ids: that is waiting, not a failure; call job_status and read again, no sooner than retry_after_ms. view defaults to brief (each segment's ids, times and text); view full adds every field. Cite segments by their ids and times.",
+    "description": "Read transcript segments between from_us and to_us (microseconds of the recording), pages of 20 by default and 100 at most (limit); follow data.next_cursor as cursor. Run search first and read around its hits. While the transcription runs the answer is partial: pending_ranges are not yet transcribed and are not silence, and data.since.since_token (on the last page) passed as since returns only what was published after it. Before the transcript's first part is published the read answers BUSY, \"The transcript is not available yet.\", naming the job in affected_ids: that is waiting, not a failure; call job_status and read again, no sooner than retry_after_ms. view defaults to brief (each segment's ids, times and text); view full adds every field. Cite segments by their ids and times. A segment marked language_suspected, repetition_suspected or prompt_flags may be wrong: say so when you use it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -162,7 +166,7 @@
   },
   {
     "name": "search",
-    "description": "Search the transcript for literal words (at most 256 bytes; never a pattern). Whole words match first, then part of a hyphenated name or code (ZX finds ZX-5, match part), then part of a word (inves finds investigation: match word_start, inside_word, or inside_number for part of a number, last). A part-word hit is not the word asked for: quote the segment's own word. Pages of 20 by default and 100 at most (limit), followed by cursor; an optional from_us and to_us range; since follows a transcription that is still running (the answer is then partial), and before its first part is published the search answers BUSY as transcript_get does. view defaults to brief. Read the hits' surroundings with transcript_get before citing them.",
+    "description": "Search the transcript for literal words (at most 256 bytes; never a pattern). Whole words match first, then part of a hyphenated name or code (ZX finds ZX-5, match part), then part of a word (inves finds investigation: match word_start, inside_word, or inside_number for part of a number, last). A part-word hit is not the word asked for: quote the segment's own word. Pages of 20 by default and 100 at most (limit), followed by cursor; an optional from_us and to_us range; since follows a transcription that is still running (the answer is then partial), and before its first part is published the search answers BUSY as transcript_get does. view defaults to brief. Read the hits' surroundings with transcript_get before citing them. Hits carry the same marks as transcript_get's segments.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -298,6 +302,15 @@
           "description": "Exclusive end of the range read; needs from_us.",
           "minimum": 0,
           "type": "integer"
+        },
+        "reading": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "quick"
+          ],
+          "default": "complete",
+          "description": "complete reads every line. quick may miss a small change such as one digit: use it only when the person asked for a quicker look."
         }
       },
       "required": [
@@ -313,7 +326,7 @@
   },
   {
     "name": "ocr_search",
-    "description": "Search the on-screen text that ocr has read, for literal words, matched as search matches the transcript: whole words first, then part of a hyphenated name or code (match part), then part of a word (match word_start, inside_word, inside_number). Each hit cites its frame, time and region. The answer is partial, and says how much was read, until ocr has read every planned frame: text on a frame not read cannot be found. Pages with limit and cursor. Read-only.",
+    "description": "Search the on-screen text that ocr has read, for literal words, matched as search matches the transcript: whole words first, then part of a hyphenated name or code (match part), then part of a word (match word_start, inside_word, inside_number). Each hit cites its frame, time and region. read_on is the frame a hit's text was read on; with reuse similar or frames_similar above 0 it may be out of date: open the hit's frame (frame_get) before stating a number or a name. The answer is partial, and says how much was read, until ocr has read every planned frame: text on a frame not read cannot be found. After a quick reading it stays partial (frames_read_quickly): read again with reading complete only if the person needs exact text. Pages with limit and cursor. Read-only.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

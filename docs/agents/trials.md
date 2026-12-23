@@ -1271,6 +1271,18 @@ candidate's batches do not run against this freeze: they run against Q16's `207f
 This freeze is for the release after `0.4.1`.** Q18's #729 merged first, so this pull request was rebased after it and
 the freeze written again.
 
+### The skill batch's change and freeze (after `0.4.1`, 2026-12-22)
+
+**The skill learns the release's new options and marks, so the freeze moves once more.** It says when to give
+`--terms`, `--language` and `ocr --reading quick`, and has a new section on the marks of doubtful text
+([`skill.md`](skill.md), "The change for the release after 0.4.1"). The two MCP arguments and the descriptions that
+came with it change `schemas/mcp-v1/tools.json`, which is not part of the P14 freeze; the MCP trial's own freeze is
+written for the candidate. Only the `skill` component moves: `cb5a43c8...` to `b051154c...`, and the whole-freeze
+digest `58209aa5...` to `f4f3ca31...` (written on `main` at `280d6292`, after Q22's #759, with
+`freeze write --commit 5cec22ca`; both batch files the same bytes, `CUT_FREEZE_SHA256` in `committed_freeze` with
+them). No scenario covers the new text ([L-319](../planning/known-limits.md#l-319)). **This freeze is for the release
+after `0.4.1`;** the `0.4.1` candidate's batches ran against Q16's `207fd212...`.
+
 ## The MCP agent trial (0.4.0, ADR 0039 section 16)
 
 ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. The trial ran on both candidates of `0.4.0` and did not pass** (on the published `0.4.0-rc.2`, Claude Code passed 0 of 5 counted runs and Codex was not measurable; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and [`mcp-0.4.0-rc.2/`](../planning/p14-agent-trials/mcp-0.4.0-rc.2/)). **On the published `0.4.1-rc.1` it failed on 2026-12-20 (1 of 3 counted runs) and passed on 2026-12-22 (5 of 5), under the G5 changed in between;** only Claude Code was tried. A trial runs only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.

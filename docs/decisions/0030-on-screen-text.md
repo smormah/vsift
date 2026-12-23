@@ -566,6 +566,7 @@ out-of-date text for a moment is not counted; and the time is the runner's alone
 - **Record version 2 gains the member,** because no release has written version 2 yet. A quick reading in a release after
   version 2 has shipped would have needed version 3.
 - **No new `stopped` value and no MCP argument.** The MCP tool `ocr` reads completely until its tool list can change.
+  (Added 2026-12-22: the list changed before the same release. `ocr` takes `reading`, `complete` by default.)
 
 ## Consequences
 

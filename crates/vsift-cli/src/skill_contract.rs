@@ -67,7 +67,7 @@ const MAX_RESUME_BYTES: usize = 2 * 1024;
 /// Placeholders the skill's command lines use, with a value the parser
 /// accepts. An unknown placeholder fails the guard, so a new one is added here
 /// deliberately.
-const PLACEHOLDERS: [(&str, &str); 28] = [
+const PLACEHOLDERS: [(&str, &str); 30] = [
     ("namespace", "session"),
     ("operation", "retain"),
     ("video", "recording.mp4"),
@@ -96,6 +96,8 @@ const PLACEHOLDERS: [(&str, &str); 28] = [
     ("skill-file", "references/commands.md"),
     ("recorded-at", "2026-10-21T14:03:12+01:00"),
     ("link", "https://media.example/recording.mp4"),
+    ("terms", "ZX-5, Lexeme Forms"),
+    ("code", "de"),
 ];
 
 /// Commands the skill must never run. Changing this set is a reviewed safety
@@ -1851,6 +1853,75 @@ fn field_and_reason_names_resolve_in_the_schemas() -> Result<(), String> {
                 "CLI gap reason {reason} is not published in the v1 contract"
             ));
         }
+    }
+    problems.into_result()
+}
+
+/// The backticked names a text calls a gap's reason: those after a "reason"
+/// that stands within one clause after "gap", as in "a `transcript` gap,
+/// reason `x`" and "a gap with reason `x` or `y`".
+fn gap_reasons_named(text: &str) -> Vec<String> {
+    let mut named = Vec::new();
+    for after_gap in text.split("gap").skip(1) {
+        let Some(at) = after_gap.find("reason").filter(|at| *at <= 40) else {
+            continue;
+        };
+        let mut rest = &after_gap[at + "reason".len()..];
+        while let Some((before, after)) = rest.split_once('`') {
+            // The next name belongs to the list only when nothing but a
+            // joining word stands before it.
+            if !["", "is", "or", ",", "s"].contains(&before.trim()) {
+                break;
+            }
+            let Some((name, tail)) = after.split_once('`') else {
+                break;
+            };
+            // What stands between two other code spans is prose, not a name.
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
+                break;
+            }
+            named.push(name.to_owned());
+            rest = tail;
+        }
+    }
+    named
+}
+
+/// A mark on a segment or a hit is not a gap, and no gap reason was added for
+/// one: every reason the skill gives a gap is one the handoff schema lists, so
+/// an assistant that follows the text writes a report `handoff check` accepts.
+#[test]
+fn the_skill_names_no_gap_reason_the_schema_lacks() -> Result<(), String> {
+    let schema = read_json(&skill_directory().join("handoff.schema.json"))?;
+    let listed: BTreeSet<&str> = ["cli_gap_reason", "skill_gap_reason"]
+        .iter()
+        .filter_map(|list| schema["$defs"][*list]["enum"].as_array())
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut problems = Problems::default();
+    let mut seen = 0_usize;
+    for path in skill_text_files()? {
+        let flat = read_text(&path)?
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for reason in gap_reasons_named(&flat) {
+            seen += 1;
+            if !listed.contains(reason.as_str()) {
+                problems.add(format!(
+                    "{}: gap reason {reason:?} is not in handoff.schema.json",
+                    path.display()
+                ));
+            }
+        }
+    }
+    if seen < 10 {
+        problems.add(format!("only {seen} gap reasons were found in the skill"));
+    }
+    let probe = "a `transcript` gap, reason `language_suspected`, or `x`";
+    if gap_reasons_named(probe) != ["language_suspected"] {
+        problems.add("the gap reason scan misses a reason".to_owned());
     }
     problems.into_result()
 }

@@ -276,7 +276,8 @@ impl ToolName {
                  waiting, not a failure; call job_status and read again, no sooner than retry_after_ms. \
                  view defaults \
                  to brief (each segment's ids, times and text); view full adds every field. Cite \
-                 segments by their ids and times."
+                 segments by their ids and times. A segment marked language_suspected, \
+                 repetition_suspected or prompt_flags may be wrong: say so when you use it."
             }
             Self::Search => {
                 "Search the transcript for literal words (at most 256 bytes; never a pattern). Whole \
@@ -287,7 +288,8 @@ impl ToolName {
                  100 at most (limit), followed by cursor; an optional from_us and to_us range; since follows a \
                  transcription that is still running (the answer is then partial), and before its first \
                  part is published the search answers BUSY as transcript_get does. view defaults to brief. \
-                 Read the hits' surroundings with transcript_get before citing them."
+                 Read the hits' surroundings with transcript_get before citing them. Hits carry the \
+                 same marks as transcript_get's segments."
             }
             Self::FrameGet => {
                 "Get the exact video frame at at_us (microseconds; select at-or-after, the default, or \
@@ -309,9 +311,12 @@ impl ToolName {
                 "Search the on-screen text that ocr has read, for literal words, matched as search \
                  matches the transcript: whole words first, then part of a hyphenated name or code \
                  (match part), then part of a word (match word_start, inside_word, inside_number). \
-                 Each hit cites its frame, time and region. The answer is partial, and says how much was read, until ocr \
-                 has read every planned frame: text on a frame not read cannot be found. Pages with \
-                 limit and cursor. Read-only."
+                 Each hit cites its frame, time and region. read_on is the frame a hit's text was \
+                 read on; with reuse similar or frames_similar above 0 it may be out of date: open the \
+                 hit's frame (frame_get) before stating a number or a name. The answer is partial, and says how much was read, until ocr \
+                 has read every planned frame: text on a frame not read cannot be found. After a \
+                 quick reading it stays partial (frames_read_quickly): read again with reading complete \
+                 only if the person needs exact text. Pages with limit and cursor. Read-only."
             }
             Self::Speakers => {
                 "Label the transcript's segments by voice (S1, S2...) between from_us and to_us, at \
@@ -396,7 +401,8 @@ impl ToolName {
                     "mode": {"type": "string", "enum": ["watched", "queued"], "default": "watched", "description": "watched runs now in the background; queued waits its turn behind other recordings."},
                     "first_from_us": {"type": "integer", "minimum": 0, "description": "Start of a moment to transcribe first; needs first_to_us."},
                     "first_to_us": {"type": "integer", "minimum": 0, "description": "End of that moment, at most 30 minutes after first_from_us."},
-                    "terms": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 32, "description": "Names and words the person said the recording uses (product names, people, technical terms), each its own string, to spell them right. Give them only when the person named them and expects them to be said: a term never said can turn a nearby ordinary word into one of its words, unmarked. A whole term can also appear where nobody said it; such parts are marked prompt_flags. At most 32 terms, 64 bytes each, 200 bytes in all."}
+                    "terms": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 32, "description": "Names and words the person said the recording uses (product names, people, technical terms), each its own string, to spell them right. Give them only when the person named them and expects them to be said: a term never said can turn a nearby ordinary word into one of its words, unmarked. A whole term can also appear where nobody said it; such parts are marked prompt_flags. At most 32 terms, 64 bytes each, 200 bytes in all."},
+                    "language": {"type": "string", "description": "The language spoken in the recording, a lower-case code such as en, de or pt, or auto. Give it only when the person said which language it is."}
                 }),
                 vec!["session"],
             ),
@@ -449,7 +455,8 @@ impl ToolName {
                     "session": session_property(),
                     "from_us": {"type": "integer", "minimum": 0, "description": "Inclusive start of the range read; needs to_us."},
                     "to_us": {"type": "integer", "minimum": 0, "description": "Exclusive end of the range read; needs from_us."},
-                    "max_frames": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Most frames this call reads; defaults to 40."}
+                    "max_frames": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Most frames this call reads; defaults to 40."},
+                    "reading": {"type": "string", "enum": ["complete", "quick"], "default": "complete", "description": "complete reads every line. quick may miss a small change such as one digit: use it only when the person asked for a quicker look."}
                 }),
                 vec!["session"],
             ),
@@ -746,6 +753,7 @@ struct StartTranscription {
     first_from_us: Option<u64>,
     first_to_us: Option<u64>,
     terms: Option<Vec<String>>,
+    language: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -824,6 +832,14 @@ struct Ocr {
     from_us: Option<u64>,
     to_us: Option<u64>,
     max_frames: Option<u16>,
+    reading: Option<Reading>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Reading {
+    Complete,
+    Quick,
 }
 
 #[derive(Deserialize)]
@@ -934,6 +950,10 @@ pub(crate) fn invocation(
                 }
                 line.flag("terms", &terms.join(", "))?;
             }
+            // The command checks the code and refuses another word.
+            if let Some(language) = &request.language {
+                line.flag("language", language)?;
+            }
             line.positional(&request.session)?;
             line
         }
@@ -995,6 +1015,15 @@ pub(crate) fn invocation(
             line.optional_number("from", request.from_us);
             line.optional_number("to", request.to_us);
             line.optional_number("max-frames", request.max_frames);
+            if let Some(reading) = request.reading {
+                line.number(
+                    "reading",
+                    match reading {
+                        Reading::Complete => "complete",
+                        Reading::Quick => "quick",
+                    },
+                );
+            }
             line.positional(&request.session)?;
             line
         }

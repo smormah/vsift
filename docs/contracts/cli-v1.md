@@ -1408,7 +1408,8 @@ never one that was only heard, and only when that run covered the whole range no
 given for a part holds inside the part and never becomes the whole recording's. The revision's own run
 decides when it covers the range, otherwise the runs its kept text comes from; where those were given
 different languages, or one of them none, nothing is kept. `auto` drops it. `vsift <video>`, a `job run`
-request and the MCP tools have no such option ([L-311](../planning/known-limits.md#l-311)). A given language is part of
+request and the MCP tools have no such option ([L-311](../planning/known-limits.md#l-311)). (Added 2026-12-22: before `--language`
+was first released, MCP's `start_transcription` gained it, as `language`.) A given language is part of
 the recognition, seed and operation keys, the request digests and the revision id, and is stored with the
 job, so a resume uses it and the same `--operation-id` with another language is `IDEMPOTENCY_CONFLICT`;
 without one every key and id is computed as if the option did not exist.

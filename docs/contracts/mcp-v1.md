@@ -32,12 +32,12 @@ tool runs one CLI command with `--json`:
 | Tool | Command it runs | Arguments (input schema members) |
 | --- | --- | --- |
 | `open_recording` | `ingest -- <path>` | `path` (absolute, required), `transcript` (absolute), `transcript_offset_us` |
-| `start_transcription` | `job start --mode=<mode> -- <session>` | `session`, `mode` (`watched`, the default, or `queued`), `first_from_us` and `first_to_us` (both or neither; `--first`), and since the release after `0.4.1` `terms` (1 to 32 strings, each a term without a comma; `--terms`, joined by `, `; [ADR 0040](../decisions/0040-the-users-terms.md)) |
+| `start_transcription` | `job start --mode=<mode> -- <session>` | `session`, `mode` (`watched`, the default, or `queued`), `first_from_us` and `first_to_us` (both or neither; `--first`), and since the release after `0.4.1` `terms` (1 to 32 strings, each a term without a comma; `--terms`, joined by `, `; [ADR 0040](../decisions/0040-the-users-terms.md)) and `language` (`--language`: a lower-case code or `auto`) |
 | `job_status` | `job status -- <job>` | `job` |
 | `transcript_get` | `transcript get --view=<view> -- <session>` | `session`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `view` (`brief`, the default here, or `full`) |
 | `search` | `search --query=<query> --view=<view> -- <session>` | `session`, `query`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `speaker`, `view` |
 | `frame_get` | `frame get -- <session>` | `session`, `at_us` or `candidate`, `select` (`at-or-after` or `displayed-at`), `tolerance_us` |
-| `ocr` | `ocr -- <session>` | `session`, `from_us`, `to_us`, `max_frames` |
+| `ocr` | `ocr -- <session>` | `session`, `from_us`, `to_us`, `max_frames`, and since the release after `0.4.1` `reading` (`complete`, the default, or `quick`; `--reading`) |
 | `ocr_search` | `ocr search --query=<query> -- <session>` | `session`, `query`, `from_us`, `to_us`, `cursor`, `limit` |
 | `speakers` | `transcript speakers --from=<from_us> --to=<to_us> -- <session>` | `session`, `from_us` and `to_us` (both required, at most 60 minutes apart), `speakers` (1 to 16), `revision` |
 | `name_speaker` | `transcript name-speaker --label=<label> (--name=<name> \| --clear) -- <session>` | `session`, `label`, either `name` or `clear` `true` (exactly one), `revision` |
@@ -97,6 +97,19 @@ the managed install, as `ocr` does.
   right: a term never said can turn a nearby ordinary word into one of its words, unmarked. A segment that
   may come from the terms carries `prompt_flags` in `transcript_get` and `search`, and the answer the
   warning `PROMPTED_TERMS_IN_RESULT`: listen to it before quoting.
+
+### The language and the quick reading (`language`, `reading`, the release after `0.4.1`)
+
+- **`language` is the CLI's `--language`** ([`cli-v1.md`](cli-v1.md), "The recording's language"): pass it only
+  when the person said which language. The server passes the string through; the command refuses another
+  word with its own `INVALID_ARGUMENT`.
+- **`reading` is the CLI's `--reading`:** `complete` reads every line; `quick` may miss a small change such
+  as one digit, so pass it only when the person asked for a quicker look. Another value is refused by the
+  server as arguments that do not match the schema. With an OCR runner older than `0.2.0`, `quick` reads every
+  line too, and the answer carries the command's warning that says so.
+- **The descriptions name the marks** an assistant must not read past: `language_suspected`,
+  `repetition_suspected` and `prompt_flags` on a segment or a hit, and `reuse` and `frames_similar` on an
+  on-screen hit.
 
 ## Results
 

@@ -686,6 +686,28 @@ more). The plugin copy and the fuzz seed `fuzz/seeds/handoff_check/SKILL.md` wer
 wording in REPORT, CLOSE_OR_RETAIN, both references and every workflow, and the old wording's absence. The `skill` freeze component moved ([trials.md](trials.md),
 "The freeze of `0.3.0-rc.3`"). No agent has run this text.
 
+## The change for the release after 0.4.1: terms, language, quick reading and marks (2026-12-22)
+
+The release adds options and marks that the skill did not name, so it names them in one change, and the MCP
+tools' descriptions with it.
+
+- **The options follow the person's own words.** `references/commands.md` allows `--terms` only with words the
+  user named and expects to be said, `--language` only when the user says which language, and `ocr --reading
+  quick` only when the user asks for a quicker look.
+- **One new section, "Marks on a segment or a hit"**, in `commands.md`, which an assistant opens before any
+  command `SKILL.md` does not show and on every failure; `resume.md` is read only for long or resumed runs.
+  It covers `language_suspected`, `prompt_echo`, `holds_prompted_term`, `repetition_suspected`, a part-word
+  `match` and on-screen text kept from an earlier frame.
+- **A mark is not a gap**, and no gap reason was added. A mark alone does not make a report `partial`; a
+  question that turns on doubtful marked text does, with no gap and no resume card. `handoff check` already
+  accepted that, and no rule of it changed.
+- **`SKILL.md`** points to the section where it explains a `partial` read, and says "retry at most once (except
+  as it says)", because `commands.md` follows a pending transcript further. `meeting-notes` and
+  `workshop-spec` may still say "read all" when a read is `partial` only for a mark.
+
+How assistants follow this is untried until the candidate's trials
+([L-319](../planning/known-limits.md#l-319)).
+
 ## Keeping it in step with the CLI
 
 `crates/vsift-cli/src/skill_contract.rs` (unit tests of the CLI crate, run by `cargo
