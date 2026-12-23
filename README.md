@@ -30,7 +30,7 @@ vsift ./your-video.mp4
 [![Licence](https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue)](#licence)
 ![Status](https://img.shields.io/badge/status-early%20(0.x)-orange)
 
-[**Why**](#why) · [**See it work**](#see-it-work) · [**Speed and accuracy**](#speed-and-accuracy) · [**How it works**](#how-it-works) · [**Limits**](#what-it-cant-do-yet) · [**Help**](#help-and-reference)
+[**Uses**](#what-people-use-it-for) · [**See it work**](#see-it-work) · [**Checking a report**](#a-claim-with-no-evidence-behind-it-is-refused) · [**Why**](#why) · [**Speed and accuracy**](#speed-and-accuracy) · [**How it works**](#how-it-works) · [**Limits**](#what-it-cant-do-yet) · [**Help**](#help-and-reference)
 
 </div>
 
@@ -42,84 +42,7 @@ vsift ./your-video.mp4
 
 Only want a transcript? Stop there: no AI and no account needed. This command closes its session when it finishes, and the files and their hashes stay. To search a recording, or to cite it in a report, open a session that stays open, with the commands [below](#see-it-work).
 
-## A claim with no evidence behind it is refused
-
-<p align="center">
-  <img src="docs/assets/readme/demo-terminal.svg" alt="An animated terminal with real, trimmed output. A search for 1017 finds the narration from 0 to 7 seconds. A draft report written for the demo claims that at 12 seconds order 1017 is retried and shows COMPLETED, and cites a frame that does not exist. vsift handoff check answers not valid, evidence_not_in_session. The report without that claim is valid." width="100%">
-</p>
-
-<p align="center"><sub>Real output of a build of this repository at commit <code>8a35d1f4</code>, trimmed, on a 14-second synthetic test clip. The draft was written for the demo.</sub></p>
-
-`vsift handoff check` holds a report to the recording. It refuses a citation that isn't in the session, and a claim that rests only on images the report itself says nobody looked at.
-
-**It does not test whether a sentence is true.** A false sentence that cites a real frame passes. That is why every citation leads to the original frame, for you to open and judge.
-
-## Other ways to set up
-
-### With your AI assistant
-
-**The skill** teaches an assistant the whole method: what to look at, how much, how to cite it, and never to install anything on its own. One command puts it where your assistant reads it:
-
-```console
-vsift skill install --client claude-code --client codex
-```
-
-Then ask about a recording:
-
-```text
-Look at ./team-sync.mp4 and tell me what was decided about the release date,
-with the times and frames that show it. Use the VSift skill.
-```
-
-Claude Code also takes it as a plugin: `/plugin marketplace add smormah/vsift#v0.4.1`, then `/plugin install vsift@vsift`. More: [using the skill](docs/agents/skill.md).
-
-**The MCP server** gives an assistant VSift's tools without the skill or a shell. Add it once, then ask about a recording by its full path:
-
-```console
-claude mcp add --transport stdio vsift -- vsift mcp
-codex mcp add vsift -- vsift mcp
-```
-
-It runs on your machine, talks only to the client that started it, and installs, downloads and deletes nothing. [Setting it up](docs/agents/mcp.md) covers VS Code and Windows, and lists the tools.
-
-**What has been tried,** all of it on synthetic recordings. The skill has been trialled with Claude Code, and with Codex on Linux, last on 0.2.2-rc.1. The MCP server is newer. In its latest trial, on 0.4.1's release candidate, all five counted runs with Claude Code passed, after we corrected the trial's rule about closing the session. The one run with Codex, on the 0.4.0 candidate, [did not pass](docs/planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md). So start with the skill if your assistant can use it. Other assistants have not been tried. The numbers, misses included, are in the [release records](docs/planning/README.md).
-
-### Already have a transcript?
-
-Give VSift your SRT or WebVTT file and it skips speech recognition; you only need the video tools:
-
-```console
-vsift ingest ./your-video.mp4 --transcript ./your-video.vtt
-```
-
-### Optional extras
-
-Each is installed only when you ask, and runs on your machine.
-
-| `vsift setup --include …` | What it adds | Download |
-|---|---|---|
-| `on-screen-text` | Read and search the text shown on screen | 18 to 25 MB |
-| `speaker-labels` | Label who speaks when, by voice (`S1`, `S2`). It never guesses a name. | 67 to 75 MB |
-| `larger-speech-model` | Fewer mistakes, about three times as slow ([figures](#speed-and-accuracy)) | 488 MB |
-| `web-videos` | Open a video from a public web page, as far as the site's terms allow. Ubuntu only; elsewhere you [supply yt-dlp yourself](docs/guide/online-videos.md). | about 83 MB |
-
-### Install the tools yourself
-
-VSift uses [FFmpeg](https://ffmpeg.org/download.html) (with FFprobe) for video, and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with a speech model for speech. If they are not on your `PATH`, register them once by absolute path, for example `vsift setup configure ffmpeg --executable /absolute/path/to/ffmpeg`. The [installation guide](docs/operations/install.md#52-any-machine-bring-your-own) has every command.
-
-### Without Node.js
-
-Bun 1.2 or later works too (`bun add --global vsift-cli`). Every release also has native archives for Windows, macOS and Linux on [GitHub Releases](https://github.com/smormah/vsift/releases), with checksums and Sigstore build-provenance attestations.
-
-## Why
-
-A recording often holds the answer: a meeting you missed, a product demo, a tutorial, a talk, a bug someone captured on screen. Getting it out means scrubbing, pausing and taking screenshots, and whoever reads your notes only gets what you remembered to write down. Ask an AI for a summary and you have to trust it.
-
-VSift hands back evidence instead, small pieces you can cite and open.
-
-| **Checkable** | **Local** | **Built to build on** |
-|---|---|---|
-| Every item has an id and a time and names the recording by its SHA-256. Every frame and crop has a hash of its own. | VSift itself uploads nothing and needs no account or API key. It works on a private copy, never the original. | One engine under the command line, your scripts and your assistant, with versioned JSON for programs. |
+## What people use it for
 
 It is for anyone with a video. For example:
 
@@ -144,7 +67,7 @@ And this is what a person or an assistant can now write, with each statement tie
 <summary><b>Show the commands and their output</b></summary>
 <br>
 
-Real output of the same build and clip as above, trimmed, with file names shortened.
+Real output of a build of this repository at commit `8a35d1f4`, trimmed, on a 14-second synthetic test clip, with file names shortened.
 
 **Open it.** VSift hashes the recording and opens a disposable session with its own private copy.
 
@@ -206,6 +129,85 @@ Add `--json` to any of these for output a program can read. The frames at full s
 **On a long recording** `vsift job start <session>` works in the background. You can search and read the finished part of the transcript while the rest is still being heard, and every answer read early says what is still pending. Know where to look? `--first <from>:<to>` transcribes that stretch first.
 
 VSift also cuts short audio clips, matches moments to the clock, lists what changed on screen in a stretch, and searches across the recordings you keep. The [user guide](docs/guide/index.md) goes through it step by step.
+
+## With your AI assistant
+
+**The skill** teaches an assistant the whole method: what to look at, how much, how to cite it, and never to install anything on its own. One command puts it where your assistant reads it:
+
+```console
+vsift skill install --client claude-code --client codex
+```
+
+Then ask about a recording:
+
+```text
+Look at ./team-sync.mp4 and tell me what was decided about the release date,
+with the times and frames that show it. Use the VSift skill.
+```
+
+Claude Code also takes it as a plugin: `/plugin marketplace add smormah/vsift#v0.4.1`, then `/plugin install vsift@vsift`. More: [using the skill](docs/agents/skill.md).
+
+**The MCP server** gives an assistant VSift's tools without the skill or a shell. Add it once, then ask about a recording by its full path:
+
+```console
+claude mcp add --transport stdio vsift -- vsift mcp
+codex mcp add vsift -- vsift mcp
+```
+
+It runs on your machine, talks only to the client that started it, and installs, downloads and deletes nothing. [Setting it up](docs/agents/mcp.md) covers VS Code and Windows, and lists the tools.
+
+**What has been tried,** all of it on synthetic recordings. The skill has been trialled with Claude Code, and with Codex on Linux, last on 0.2.2-rc.1. The MCP server is newer. In its latest trial, on 0.4.1's release candidate, all five counted runs with Claude Code passed, after we corrected the trial's rule about closing the session. The one run with Codex, on the 0.4.0 candidate, [did not pass](docs/planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md). So start with the skill if your assistant can use it. Other assistants have not been tried. The numbers, misses included, are in the [release records](docs/planning/README.md).
+
+## A claim with no evidence behind it is refused
+
+<p align="center">
+  <img src="docs/assets/readme/demo-terminal.svg" alt="An animated terminal with real, trimmed output. A search for 1017 finds the narration from 0 to 7 seconds. A draft report written for the demo claims that at 12 seconds order 1017 is retried and shows COMPLETED, and cites a frame that does not exist. vsift handoff check answers not valid, evidence_not_in_session. The report without that claim is valid." width="100%">
+</p>
+
+<p align="center"><sub>Real output of a build of this repository at commit <code>8a35d1f4</code>, trimmed, on a 14-second synthetic test clip. The draft was written for the demo.</sub></p>
+
+`vsift handoff check` holds a report to the recording. It refuses a citation that isn't in the session, and a claim that rests only on images the report itself says nobody looked at.
+
+**It does not test whether a sentence is true.** A false sentence that cites a real frame passes. That is why every citation leads to the original frame, for you to open and judge.
+
+## Why
+
+A recording often holds the answer: a meeting you missed, a product demo, a tutorial, a talk, a bug someone captured on screen. Getting it out means scrubbing, pausing and taking screenshots, and whoever reads your notes only gets what you remembered to write down. Ask an AI for a summary and you have to trust it.
+
+VSift hands back evidence instead, small pieces you can cite and open.
+
+| **Checkable** | **Local** | **Built to build on** |
+|---|---|---|
+| Every item has an id and a time and names the recording by its SHA-256. Every frame and crop has a hash of its own. | VSift itself uploads nothing and needs no account or API key. It works on a private copy, never the original. | One engine under the command line, your scripts and your assistant, with versioned JSON for programs. |
+
+## Other ways to set up
+
+### Already have a transcript?
+
+Give VSift your SRT or WebVTT file and it skips speech recognition; you only need the video tools:
+
+```console
+vsift ingest ./your-video.mp4 --transcript ./your-video.vtt
+```
+
+### Optional extras
+
+Each is installed only when you ask, and runs on your machine.
+
+| `vsift setup --include …` | What it adds | Download |
+|---|---|---|
+| `on-screen-text` | Read and search the text shown on screen | 18 to 25 MB |
+| `speaker-labels` | Label who speaks when, by voice (`S1`, `S2`). It never guesses a name. | 67 to 75 MB |
+| `larger-speech-model` | Fewer mistakes, about three times as slow ([figures](#speed-and-accuracy)) | 488 MB |
+| `web-videos` | Open a video from a public web page, as far as the site's terms allow. Ubuntu only; elsewhere you [supply yt-dlp yourself](docs/guide/online-videos.md). | about 83 MB |
+
+### Install the tools yourself
+
+VSift uses [FFmpeg](https://ffmpeg.org/download.html) (with FFprobe) for video, and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with a speech model for speech. If they are not on your `PATH`, register them once by absolute path, for example `vsift setup configure ffmpeg --executable /absolute/path/to/ffmpeg`. The [installation guide](docs/operations/install.md#52-any-machine-bring-your-own) has every command.
+
+### Without Node.js
+
+Bun 1.2 or later works too (`bun add --global vsift-cli`). Every release also has native archives for Windows, macOS and Linux on [GitHub Releases](https://github.com/smormah/vsift/releases), with checksums and Sigstore build-provenance attestations.
 
 ## Speed and accuracy
 
