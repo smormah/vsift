@@ -92,7 +92,7 @@ jobs:
 
       - name: Fetch the pinned yt-dlp.exe and check its size
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30 \
             --output "$RUNNER_TEMP/yt-dlp.exe" \
             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.exe"
           test "$(wc -c < "$RUNNER_TEMP/yt-dlp.exe")" -eq 17840399
@@ -120,7 +120,7 @@ jobs:
 
       - name: Fetch the pinned yt-dlp_macos and check its size
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30 \
             --output "$RUNNER_TEMP/yt-dlp_macos" \
             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_macos"
           test "$(wc -c < "$RUNNER_TEMP/yt-dlp_macos" | tr -d ' ')" -eq 37146048
@@ -181,7 +181,7 @@ jobs:
 
       - name: Fetch the pinned yt-dlp and check its size and digest
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2             --output "$RUNNER_TEMP/yt-dlp"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux"
           test "$(wc -c < "$RUNNER_TEMP/yt-dlp")" -eq 40446224
           echo "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a  $RUNNER_TEMP/yt-dlp" | sha256sum --check
           chmod 755 "$RUNNER_TEMP/yt-dlp"

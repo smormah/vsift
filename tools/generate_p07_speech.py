@@ -45,11 +45,13 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from typing import Iterable, Protocol, Sequence
-import urllib.error
 import urllib.parse
 import urllib.request
 import wave
+
+from p06_windows_candidate_smoke import CandidateRejected, retried_download
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -813,25 +815,20 @@ def verified_file(root: Path, pin: PinnedFile) -> tuple[Path, str]:
     return path, sha256
 
 
-def download(root: Path, pin: PinnedFile) -> str:
-    """Stream at most the reviewed byte count over HTTPS, then check the pin."""
+def download(root: Path, pin: PinnedFile, *, opener=None, sleep=time.sleep) -> str:
+    """Stream at most the reviewed byte count over HTTPS, then check the pin.
+
+    A network or server failure is tried again, with the limits of
+    `p06_windows_candidate_smoke.retried_download`; wrong bytes are not.
+    """
     destination = root / pin.path
     destination.parent.mkdir(parents=True, exist_ok=True)
-    opener = urllib.request.build_opener(HttpsOnlyRedirects())
-    request = urllib.request.Request(pin.url, headers={"User-Agent": "vsift-p07-speech-fixtures/1"})
-    received = 0
     try:
-        with opener.open(request, timeout=60) as response, destination.open("xb") as sink:
-            if urllib.parse.urlparse(response.geturl()).scheme != "https":
-                raise GenerationError("download ended outside HTTPS")
-            while chunk := response.read(1024 * 1024):
-                received += len(chunk)
-                if received > pin.size:
-                    raise GenerationError(f"{pin.path} exceeds its reviewed size")
-                sink.write(chunk)
-    except urllib.error.URLError as error:
-        raise GenerationError(f"HTTPS transfer of {pin.path} failed") from error
-    return verified_file(root, pin)[1]
+        return retried_download(pin.url, destination, pin.size, lambda _digest: verified_file(root, pin),
+                                user_agent="vsift-p07-speech-fixtures/1", sleep=sleep,
+                                opener=opener or urllib.request.build_opener(HttpsOnlyRedirects()))
+    except CandidateRejected as error:
+        raise GenerationError(f"the download of {pin.path} failed: {error}") from error
 
 
 def fetch(assets: Path) -> dict:
