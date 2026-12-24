@@ -97,11 +97,13 @@ test('a wrong digest, a wrong size, an off-route redirect and an HTTP error leav
 /** A stand-in that answers each request with the next of `outcomes`, each a function of the request's signal. */
 function sequence(...outcomes) {
   const calls = [];
+  const signals = [];
   const fetchImpl = async (requested, options) => {
     calls.push(requested);
+    signals.push(options.signal);
     return outcomes.shift()(options.signal);
   };
-  return { calls, fetchImpl };
+  return { calls, signals, fetchImpl };
 }
 
 const answer = (body = BODY, status = 200, headers = {}) => async () => ({
@@ -139,7 +141,7 @@ const dropped = async () => ({
 /** One download against the stand-in, with the waits and the log recorded instead of spent. */
 async function attempted(t, outcomes, options = {}) {
   const destination = path.join(scratch(t), 'artifact.bin');
-  const { calls, fetchImpl } = sequence(...outcomes);
+  const { calls, signals, fetchImpl } = sequence(...outcomes);
   const waits = [];
   const lines = [];
   let error = null;
@@ -159,6 +161,8 @@ async function attempted(t, outcomes, options = {}) {
     error = caught;
   }
   const content = fs.existsSync(destination) ? fs.readFileSync(destination) : null;
+  // Every try lets go of its connection, whether or not anything read the body.
+  assert.ok(signals.every((signal) => signal.aborted), 'a try left its request open');
   return { error, content, calls: calls.length, waits, log: lines.join('\n') };
 }
 

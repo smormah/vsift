@@ -207,6 +207,9 @@ async function downloadVerified({
     } finally {
       clearTimeout(stall);
       clearTimeout(total);
+      // A body nobody read (a 4xx, a 5xx, a wrong declared size) would hold its
+      // connection open and delay the tool's exit. After a success this changes nothing.
+      abort.abort();
     }
   }
 }
