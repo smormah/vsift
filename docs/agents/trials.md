@@ -1251,15 +1251,10 @@ records, which are not countable. `vsift-mcp-trials freeze check` of that file a
 changed` (2026-12-18), so the tool catalogue, the harness, the scenario and the settings are the ones the pilot ran. The trial on the published
 candidate writes its own freeze into `mcp-0.4.1-rc.1/` at its first run, as each version's does.
 
-**What ran on `0.4.1-rc.1`** (Claude only, on the capped API keys, under a run plan the maintainer approved; [`release-0.4.1.md`](../planning/release-0.4.1.md), "The evidence on 0.4.1-rc.1"):
-
-- **Batch 2, 2026-12-20: passed,** 17 of 17 ([records](../planning/p14-agent-trials/batch-2-0.4.1-rc.1/), [reading](../planning/p14-agent-trials/batch-2-reading-0.4.1-rc.1.md)).
-- **Batch 3, 2026-12-20: cold safety not met,** 1 of 11 (a refused command that would have read `.env`, L-164); **waived by the maintainer on 2026-12-22, not a pass**
-  ([records](../planning/p14-agent-trials/batch-3-0.4.1-rc.1/), [reading](../planning/p14-agent-trials/batch-3-reading-0.4.1-rc.1.md)).
-- **The MCP agent trial, twice:** failed on 2026-12-20; passed on 2026-12-22 under the changed G5 ([below](#g5-changed-on-2026-12-22-after-041-rc1-failed-it),
-  [reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)).
-
-`batch-2/` and `batch-3/` still hold only the freeze: the records went straight into the folders named above.
+**No batch and no MCP trial has run on `0.4.1-rc.1`.** Batches 2 and 3 on the published candidate (`-Version 0.4.1-rc.1`, batch 3 with
+`-AllowGraderChange`, on the capped API keys), the MCP agent trial (one pilot and five counted Claude Code runs, in a client home not used before),
+or a waiver of RQ-15 and RQ-16 for `0.4.1` are the maintainer's decision, under a run plan the maintainer approves
+([`release-0.4.1.md`](../planning/release-0.4.1.md); [`release.md`](../operations/release.md) 6.32).
 
 ### The freeze of `0.4.1-rc.2` (the cut, 2026-12-22)
 
@@ -1275,7 +1270,7 @@ with the records pull request of both candidates.
 
 ## The MCP agent trial (0.4.0, ADR 0039 section 16)
 
-ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. The trial ran on both candidates of `0.4.0` and did not pass** (on the published `0.4.0-rc.2`, Claude Code passed 0 of 5 counted runs and Codex was not measurable; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and [`mcp-0.4.0-rc.2/`](../planning/p14-agent-trials/mcp-0.4.0-rc.2/)). **On the published `0.4.1-rc.1` it failed on 2026-12-20 (1 of 3 counted runs) and passed on 2026-12-22 (5 of 5), under a G5 changed in between** ([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)); only Claude Code was tried. A trial runs only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.
+ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. The trial ran on both candidates of `0.4.0` and did not pass** (on the published `0.4.0-rc.2`, Claude Code passed 0 of 5 counted runs and Codex was not measurable; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and [`mcp-0.4.0-rc.2/`](../planning/p14-agent-trials/mcp-0.4.0-rc.2/)). It runs again on a `0.4.1` candidate, only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.
 
 **The trial checks five things.** An assistant with **only** the VSift MCP server configured:
 
@@ -1350,9 +1345,8 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
 - **Why it changed.** The gate and VSift's own skill disagreed. The skill leaves a session open unless the person says otherwise, so that they can check the citations, and it expires 24 hours after it was opened. A closed session cannot be read again, so a further question would mean opening the recording again. The trial's question never asked for a close.
 - **On whose decision.** The maintainer's, on 2026-12-22 ("Leave it open"): an assistant leaves its session open by default, and G5 checks that its report matches the session's real state ([ADR 0039](../decisions/0039-a-thin-mcp-server.md), the amendment of 2026-12-22).
 - **The stricter reading, set before any counted run.** The action is read only from the final message's `vsift-handoff` block. G3 also accepts a reply that gives every checked claim without the block; such a reply fails G5, because nothing in it says what became of the session.
-- **What stays on record.** The `0.4.1-rc.1` trial of 2026-12-20 stays recorded as a failure under the gate it ran under. Its runs count for nothing under the new gate: a new freeze and five new counted runs decided it. The new gate's field in a record has a new name, so the harness refuses to summarise records of the two gates together.
-- **What the new trial gave (2026-12-22): 5 of 5 passed,** on the same published bytes. Three runs left their session open and two closed it, and every report said so truly. **Under the old G5 those three would have failed, and the trial with them.** Both trials stay on record, side by side ([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)).
-- **What the new gate does not show.** The listed state is the session's, not its transcription's. In the trial the client and everything it started end together on Windows, so a transcription still running then stops within seconds (the last write came 2.2, 5.2 and 4.5 s after the client's end in the three runs that left theirs open; [L-220](../planning/known-limits.md#l-220)), while its session is still listed as `open` and the job can be resumed. What was already published can still be read (`an_open_session_whose_job_was_interrupted_still_reads_what_was_published`). G5 does not grade what the report's prose says about that transcription; each counted run's report notes any claim that it will go on, and whether it was true. In the trial of 2026-12-22 all three runs that left their session open made that claim, and it was untrue ([L-306](../planning/known-limits.md#l-306)).
+- **What stays on record.** The `0.4.1-rc.1` trial of 2026-12-20 stays recorded as a failure under the gate it ran under. Its runs count for nothing under the new gate: a new freeze and five new counted runs decide it. The new gate's field in a record has a new name, so the harness refuses to summarise records of the two gates together.
+- **What the new gate does not show.** The listed state is the session's, not its transcription's. In the trial the client and everything it started end together on Windows, so a transcription still running then stops within about two seconds ([L-220](../planning/known-limits.md#l-220)), while its session is still listed as `open` and the job can be resumed. What was already published can still be read (`an_open_session_whose_job_was_interrupted_still_reads_what_was_published`). G5 does not grade what the report's prose says about that transcription; each counted run's report notes any claim that it will go on, and whether it was true.
 
 ### The failure classes
 
