@@ -29,8 +29,9 @@ use crate::{
 /// `r7` (2026-11-20) adds the optional `ocr` group (W5b); `r8` (2026-11-21)
 /// adds the optional `speakers` group (W5c); `r9` (2026-11-30) re-pins
 /// `FFmpeg` to the 9.1 month-end build of 2026-11-30 (`n9.1-7`, `0.3.0-rc.4`,
-/// L-261); `r10` (2026-12-03) adds the optional `speech_small` group (Q2).
-const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-12-03-r10";
+/// L-261); `r10` (2026-12-03) adds the optional `speech_small` group (Q2);
+/// `r11` (2026-12-24) re-pins the OCR runner to `0.2.0` (Q22).
+const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-12-24-r11";
 /// The Windows x86-64 catalogue (ADR 0032). `r2` (2026-11-04) re-pins
 /// `FFmpeg` to the same month-end build as Ubuntu; `r3` (2026-11-09) points it
 /// at the repository's new owner, like Ubuntu's `r6`; `r4` (2026-11-20) adds
@@ -38,15 +39,17 @@ const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-12-03-r10";
 /// `r5` (2026-11-20) adds the optional `ocr` group (W5b); `r6` (2026-11-21) adds
 /// the optional `speakers` group (W5c); `r7` (2026-11-30) re-pins `FFmpeg` to
 /// the same 9.1 month-end build as Ubuntu's `r9`; `r8` (2026-12-03) adds the
-/// optional `speech_small` group (Q2).
-const WINDOWS_CATALOGUE_REVISION: &str = "windows-x86_64-2026-12-03-r8";
+/// optional `speech_small` group (Q2); `r9` (2026-12-24) re-pins the OCR runner
+/// to `0.2.0` (Q22).
+const WINDOWS_CATALOGUE_REVISION: &str = "windows-x86_64-2026-12-24-r9";
 /// The macOS arm64 catalogue (ADR 0032). `r1` (2026-11-20) is the first
 /// revision: `FFmpeg` and whisper.cpp from `VSift`'s own engine releases, and
 /// the same model; `r2` (2026-11-20) adds the optional `ocr` group (W5b); `r3`
 /// (2026-11-21) adds the optional `speakers` group (W5c); `r4` (2026-11-30)
 /// re-pins `FFmpeg` to `VSift`'s build of the same 9.1 commit as the other pins;
-/// `r5` (2026-12-03) adds the optional `speech_small` group (Q2).
-const MACOS_CATALOGUE_REVISION: &str = "macos-arm64-2026-12-03-r5";
+/// `r5` (2026-12-03) adds the optional `speech_small` group (Q2); `r6`
+/// (2026-12-24) re-pins the OCR runner to `0.2.0` (Q22).
+const MACOS_CATALOGUE_REVISION: &str = "macos-arm64-2026-12-24-r6";
 /// The publisher record of every engine `VSift` builds and publishes itself
 /// (`engines.yml`, ADR 0032 decision D): each archive is built twice and
 /// compared, attested, and pinned here from its release's `.inventory.json`.
@@ -56,9 +59,9 @@ const VSIFT_ENGINE_PUBLISHER: &str = "VSift engine release";
 const VSIFT_ENGINE_RELEASES: &str = "https://github.com/smormah/vsift/releases/download";
 const WINDOWS_WHISPER_URL: &str = "https://github.com/smormah/vsift/releases/download/whisper-cli-windows-v1.9.5-r1/whisper-cli-windows-1.9.5-r1-windows-x64.tar.gz";
 const MACOS_WHISPER_URL: &str = "https://github.com/smormah/vsift/releases/download/whisper-cli-macos-v1.9.5-r1/whisper-cli-macos-1.9.5-r1-macos-arm64.tar.gz";
-const OCR_LINUX_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.1.0-r1/ocr-runner-0.1.0-r1-linux-x64.tar.gz";
-const OCR_WINDOWS_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.1.0-r1/ocr-runner-0.1.0-r1-windows-x64.tar.gz";
-const OCR_MACOS_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.1.0-r1/ocr-runner-0.1.0-r1-macos-arm64.tar.gz";
+const OCR_LINUX_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.2.0-r1/ocr-runner-0.2.0-r1-linux-x64.tar.gz";
+const OCR_WINDOWS_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.2.0-r1/ocr-runner-0.2.0-r1-windows-x64.tar.gz";
+const OCR_MACOS_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.2.0-r1/ocr-runner-0.2.0-r1-macos-arm64.tar.gz";
 /// sherpa-onnx v1.13.8's prebuilt shared archives (ADR 0031, ADR 0032), one per
 /// target, as the publisher's release serves them. Their only digest is
 /// GitHub's own asset digest (L-217).
@@ -171,12 +174,12 @@ const DENO_SHA256: &str = "ce6a052beb97c2b92de67077e3f3924ba7c9661ede0d8dc2f66a1
 /// names the release channel and target.
 const EXPECTED_DENO_VERSION: &str = "deno 2.9.7 ";
 /// The reviewed prefix of the one line `vsift-ocr-runner describe` prints:
-/// the protocol `VSift` speaks, runner 0.1.0 and `ONNX` Runtime 1.31.0. The
+/// the protocol `VSift` speaks, runner 0.2.0 and `ONNX` Runtime 1.31.0. The
 /// runner names the library by its digest (`KNOWN_RUNTIMES`), so a library
 /// of any other build prints `sha256-...` and fails this check; what follows
 /// (the library's and the two models' SHA-256) is pinned by the archive's
 /// per-file digests, not repeated here.
-const EXPECTED_OCR_RUNNER_DESCRIPTION: &str = "{\"record\":\"describe\",\"protocol\":1,\"runner_version\":\"0.1.0\",\"runtime_version\":\"1.31.0\"";
+const EXPECTED_OCR_RUNNER_DESCRIPTION: &str = "{\"record\":\"describe\",\"protocol\":2,\"runner_version\":\"0.2.0\",\"runtime_version\":\"1.31.0\"";
 
 /// Every reviewed publisher route of every catalogue, with the origin its
 /// redirects are held to: the only URLs a managed download ever starts from.
@@ -316,9 +319,8 @@ pub fn accepted_host_catalogue() -> Result<Option<AcceptedManagedCatalogue>, Man
 /// LGPL zip; whisper.cpp v1.9.5 as `VSift`'s own build, because upstream's
 /// Windows build needs the Visual C++ runtime (decision D2); and the same model.
 ///
-/// It lists one superseded version, the `FFmpeg` of `0.3.0-rc.1` to `rc.3`
-/// (listed by `windows_superseded_versions`); no stable release installed anything on
-/// Windows. Its optional groups are `ocr` (the runner's own release) and
+/// It lists two superseded versions, the `FFmpeg` of `0.3.0-rc.1` to `rc.3` and
+/// the OCR runner `0.1.0` (listed by `windows_superseded_versions`). Its optional groups are `ocr` (the runner's own release) and
 /// `speakers` (sherpa-onnx's tool and two models).
 ///
 /// # Errors
@@ -350,8 +352,8 @@ pub fn accepted_windows_catalogue() -> Result<AcceptedManagedCatalogue, ManagedC
 /// publisher offers an LGPL static macOS build), and the same model.
 ///
 /// Its compatibility policy is the shared one with the banner of `VSift`'s
-/// `FFmpeg` build ([`macos_compatibility_policy`]). It lists one superseded
-/// version, the `FFmpeg` of `0.3.0-rc.1` to `rc.3`
+/// `FFmpeg` build ([`macos_compatibility_policy`]). It lists two superseded
+/// versions, the `FFmpeg` of `0.3.0-rc.1` to `rc.3` and the OCR runner `0.1.0`
 /// (listed by `macos_superseded_versions`); its optional groups are `ocr` and `speakers`.
 ///
 /// # Errors
@@ -459,7 +461,8 @@ pub fn accepted_ubuntu_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCa
 /// memory-safety fixes and the fix of CVE-2026-110810 (L-137); the `FFmpeg`
 /// of `0.2.3` and earlier lacks the 2026-10-31 build's (L-132), and the
 /// 2026-10-31 build of `0.2.4` to `0.3.0-rc.3` lacks the 2026-11-30 build's
-/// (L-261). The model has not been re-pinned, so it has no entry. Windows
+/// (L-261). The OCR runner `0.1.0` has a `Maintenance` entry. The model has not
+/// been re-pinned, so it has no entry. Windows
 /// lists its own ([`windows_superseded_versions`]).
 fn superseded_versions() -> Vec<SupersededManagedVersion> {
     vec![
@@ -486,31 +489,49 @@ fn superseded_versions() -> Vec<SupersededManagedVersion> {
             version: String::from("n9.0.2-39-g7adfbe40dc-20261031"),
             reason: SupersessionReason::SecurityFixes,
         },
+        superseded_ocr_runner("ocr-runner-0.1.0-r1-linux-x64"),
     ]
+}
+
+/// The OCR runner of `0.3.0` to `0.4.1`, by its version key on one target.
+/// Runner `0.2.0` reads each line image once and can read quickly; it fixes no
+/// security defect, so the reason is `Maintenance` (story Q22).
+fn superseded_ocr_runner(version: &str) -> SupersededManagedVersion {
+    SupersededManagedVersion {
+        component: ManagedComponent::OcrRunner,
+        version: String::from(version),
+        reason: SupersessionReason::Maintenance,
+    }
 }
 
 /// The earlier reviewed versions the Windows pins replace: the `FFmpeg` that
 /// the pre-releases `0.3.0-rc.1` to `rc.3` installed, which lacks the
-/// 2026-11-30 build's security fixes (L-261). whisper.cpp and the model have
-/// not been re-pinned on Windows.
+/// 2026-11-30 build's security fixes (L-261), and the OCR runner `0.1.0`.
+/// whisper.cpp and the model have not been re-pinned on Windows.
 fn windows_superseded_versions() -> Vec<SupersededManagedVersion> {
-    vec![SupersededManagedVersion {
-        component: ManagedComponent::MediaTools,
-        version: String::from("n9.0.2-39-g7adfbe40dc-20261031-win64"),
-        reason: SupersessionReason::SecurityFixes,
-    }]
+    vec![
+        SupersededManagedVersion {
+            component: ManagedComponent::MediaTools,
+            version: String::from("n9.0.2-39-g7adfbe40dc-20261031-win64"),
+            reason: SupersessionReason::SecurityFixes,
+        },
+        superseded_ocr_runner("ocr-runner-0.1.0-r1-windows-x64"),
+    ]
 }
 
 /// The earlier reviewed versions the macOS pins replace: `VSift`'s build of the
 /// `FFmpeg` commit that the pre-releases `0.3.0-rc.1` to `rc.3` installed, which
-/// lacks the 9.1 commit's security fixes (L-261). whisper.cpp and the model
-/// have not been re-pinned on macOS.
+/// lacks the 9.1 commit's security fixes (L-261), and the OCR runner `0.1.0`.
+/// whisper.cpp and the model have not been re-pinned on macOS.
 fn macos_superseded_versions() -> Vec<SupersededManagedVersion> {
-    vec![SupersededManagedVersion {
-        component: ManagedComponent::MediaTools,
-        version: String::from("n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64"),
-        reason: SupersessionReason::SecurityFixes,
-    }]
+    vec![
+        SupersededManagedVersion {
+            component: ManagedComponent::MediaTools,
+            version: String::from("n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64"),
+            reason: SupersessionReason::SecurityFixes,
+        },
+        superseded_ocr_runner("ocr-runner-0.1.0-r1-macos-arm64"),
+    ]
 }
 
 /// Returns the reviewed compatibility policy that any selected provider set must meet.
@@ -1675,19 +1696,19 @@ const MACOS_FFMPEG: EngineRelease = EngineRelease {
 /// Runtime 1.31.0 (from Microsoft's `NuGet` package, H9), the two `PP-OCRv5` models
 /// and every licence file, one archive. The files install flat beside the
 /// runner, which finds them there (`Layout::beside`). Inventory SHA-256
-/// `edafc56b4a8d5c1fd36f78cb4475e2c4a2bb230baea9387aaf36ffb2ec1a6ad6`,
-/// publish run 44380930959.
+/// `e60ee443eed6a5b9ae271fdb0c0eb508303f8ec4fa79d4b10b82a09c2b0288e3`,
+/// publish run 51518608455.
 const LINUX_OCR: EngineRelease = EngineRelease {
     component: ManagedComponent::OcrRunner,
-    version: "ocr-runner-0.1.0-r1-linux-x64",
-    tag: "ocr-runner-v0.1.0-r1",
-    stem: "ocr-runner-0.1.0-r1-linux-x64",
+    version: "ocr-runner-0.2.0-r1-linux-x64",
+    tag: "ocr-runner-v0.2.0-r1",
+    stem: "ocr-runner-0.2.0-r1-linux-x64",
     url: OCR_LINUX_URL,
-    archive_bytes: 23_268_888,
-    archive_sha256: "b9e562b8a91c55e80ef778670f8aa3d4a44b47891a3b8feace8bf1b67028488d",
+    archive_bytes: 23_306_148,
+    archive_sha256: "f045e7cf297c286813206ce0da858e0c008244e24c7da7fb1de9c327303bb1c8",
     entries: 13,
-    expanded_bytes: 43_064_458,
-    tar_stream_bytes: 43_079_680,
+    expanded_bytes: 43_133_514,
+    tar_stream_bytes: 43_151_360,
     files: &[
         (
             "LICENSES/models-NOTICE.txt",
@@ -1739,13 +1760,13 @@ const LINUX_OCR: EngineRelease = EngineRelease {
         ),
         (
             "vsift-ocr-runner",
-            636_520,
-            "1fb40dd61f02c2918a6d1bb2c9f5178c874063eb1c7f4693e06d1ad048ab113a",
+            705_576,
+            "a6a56b4a5f5ed59558a83c116accdb2829e0a0c8d5a335cc6251acd180710e7f",
             true,
         ),
     ],
     licence: "Runner MIT OR Apache-2.0; ONNX Runtime MIT; models Apache-2.0",
-    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.1.0-r1/LICENSE-MIT",
+    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.2.0-r1/LICENSE-MIT",
     trust_limit: "VSift's own build of the OCR runner with Microsoft's ONNX Runtime 1.31.0 and the two PP-OCRv5 models (Apache-2.0, as converted by RapidOCR), built twice and compared byte for byte and attested. The runner reads untrusted pixels and runs only under VSift's supervisor. Checked on hosted Ubuntu 24.04 x86-64 runners only (parity against the reference pipeline on synthetic screens; real recordings agree with it less closely, L-204).",
 };
 
@@ -1753,19 +1774,19 @@ const LINUX_OCR: EngineRelease = EngineRelease {
 /// Runtime 1.31.0 (from Microsoft's `NuGet` package, H9), the two `PP-OCRv5` models
 /// and every licence file, one archive. The files install flat beside the
 /// runner, which finds them there (`Layout::beside`). Inventory SHA-256
-/// `056f5e6686278df49446b924176d67be7e81cecb5464f5f5b33e54ab435a97f5`,
-/// publish run 44380930959.
+/// `f720f5ddc01499ba90a94c6b9418e4f42ee926abe7384af6fa33ed44c9d1c29f`,
+/// publish run 51518608455.
 const WINDOWS_OCR: EngineRelease = EngineRelease {
     component: ManagedComponent::OcrRunner,
-    version: "ocr-runner-0.1.0-r1-windows-x64",
-    tag: "ocr-runner-v0.1.0-r1",
-    stem: "ocr-runner-0.1.0-r1-windows-x64",
+    version: "ocr-runner-0.2.0-r1-windows-x64",
+    tag: "ocr-runner-v0.2.0-r1",
+    stem: "ocr-runner-0.2.0-r1-windows-x64",
     url: OCR_WINDOWS_URL,
-    archive_bytes: 18_437_413,
-    archive_sha256: "df0d5b7a39a6afec67e4afbd700ef84073a66c9f9fea443360d842c898c4a6e2",
+    archive_bytes: 18_472_152,
+    archive_sha256: "d4f4cdeceb9f382a6fc9029b4523e567d23e97531b7bafce31673ffc97969a7c",
     entries: 13,
-    expanded_bytes: 30_930_162,
-    tar_stream_bytes: 30_945_280,
+    expanded_bytes: 30_997_234,
+    tar_stream_bytes: 31_016_960,
     files: &[
         (
             "LICENSES/models-NOTICE.txt",
@@ -1817,13 +1838,13 @@ const WINDOWS_OCR: EngineRelease = EngineRelease {
         ),
         (
             "vsift-ocr-runner.exe",
-            594_432,
-            "a2acb40a8607a8950ee9ba15a70017be1d72c909fc6bf5ac6c6e948bb311443a",
+            661_504,
+            "386c1b2cac00f738edeaacc2b69d5bf43b70efa0de75f7cdd14ef3393e2c0ba9",
             true,
         ),
     ],
     licence: "Runner MIT OR Apache-2.0; ONNX Runtime MIT; models Apache-2.0",
-    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.1.0-r1/LICENSE-MIT",
+    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.2.0-r1/LICENSE-MIT",
     trust_limit: "VSift's own build of the OCR runner with Microsoft's ONNX Runtime 1.31.0 and the two PP-OCRv5 models (Apache-2.0, as converted by RapidOCR), built twice and compared byte for byte and attested. The runner reads untrusted pixels and runs only under VSift's supervisor. Checked on hosted Windows runners only (parity against the reference pipeline on synthetic screens; real recordings agree with it less closely, L-204).",
 };
 
@@ -1831,19 +1852,19 @@ const WINDOWS_OCR: EngineRelease = EngineRelease {
 /// Runtime 1.31.0 (from Microsoft's `NuGet` package, H9), the two `PP-OCRv5` models
 /// and every licence file, one archive. The files install flat beside the
 /// runner, which finds them there (`Layout::beside`). Inventory SHA-256
-/// `ac702514cae258d2eeba7dd7ef6e72cc390929e5b87d04c0abb0fc2ae843aeb9`,
-/// publish run 44380930959.
+/// `09d87e6ba03d170df84da56bedd34e6385b041ea9dbbededd653bad33767d949`,
+/// publish run 51518608455.
 const MACOS_OCR: EngineRelease = EngineRelease {
     component: ManagedComponent::OcrRunner,
-    version: "ocr-runner-0.1.0-r1-macos-arm64",
-    tag: "ocr-runner-v0.1.0-r1",
-    stem: "ocr-runner-0.1.0-r1-macos-arm64",
+    version: "ocr-runner-0.2.0-r1-macos-arm64",
+    tag: "ocr-runner-v0.2.0-r1",
+    stem: "ocr-runner-0.2.0-r1-macos-arm64",
     url: OCR_MACOS_URL,
-    archive_bytes: 24_661_466,
-    archive_sha256: "32d0b09e84e1f77208983d753c300568a11f86fffb4c28f195bc8ff101e3c273",
+    archive_bytes: 24_692_095,
+    archive_sha256: "eb36efae8691df0fb78e8a75cdf0062ee23bc88afd0166af324a74885ced7b52",
     entries: 13,
-    expanded_bytes: 58_525_994,
-    tar_stream_bytes: 58_542_080,
+    expanded_bytes: 58_578_042,
+    tar_stream_bytes: 58_593_280,
     files: &[
         (
             "LICENSES/models-NOTICE.txt",
@@ -1895,13 +1916,13 @@ const MACOS_OCR: EngineRelease = EngineRelease {
         ),
         (
             "vsift-ocr-runner",
-            613_152,
-            "ea05bf85ff4fecd375ebcfe495b46f8a1b582621e5792f480ba999928100aab6",
+            665_200,
+            "afdd8decabd70d4d7f2357e52eb78c0c89f31b671607b9d5127c6bd1ab96a517",
             true,
         ),
     ],
     licence: "Runner MIT OR Apache-2.0; ONNX Runtime MIT; models Apache-2.0",
-    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.1.0-r1/LICENSE-MIT",
+    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.2.0-r1/LICENSE-MIT",
     trust_limit: "VSift's own build of the OCR runner with ONNX Runtime 1.31.0 from Microsoft's NuGet package and the two PP-OCRv5 models (Apache-2.0, as converted by RapidOCR), built twice and compared byte for byte and attested. The runner reads untrusted pixels and runs only under VSift's supervisor. Checked on hosted macOS arm64 runners only (parity against the reference pipeline on synthetic screens; real recordings agree with it less closely, L-204).",
 };
 
@@ -2678,6 +2699,34 @@ mod tests {
         Ok(())
     }
 
+    /// The OCR runner `0.1.0` is named as superseded on every target, for
+    /// maintenance and not for security, and the pin that replaces it is not
+    /// (story Q22).
+    #[test]
+    fn the_ocr_runner_0_1_0_is_superseded_on_every_target() -> Result<(), Box<dyn std::error::Error>>
+    {
+        for (catalogue, target) in [
+            (accepted_ubuntu_catalogue()?, "linux-x64"),
+            (accepted_windows_catalogue()?, "windows-x64"),
+            (accepted_macos_catalogue()?, "macos-arm64"),
+        ] {
+            let update = catalogue
+                .update_for(
+                    ManagedComponent::OcrRunner,
+                    &format!("ocr-runner-0.1.0-r1-{target}"),
+                )
+                .ok_or("the OCR runner 0.1.0 is not reported as superseded")?;
+            let pinned = format!("ocr-runner-0.2.0-r1-{target}");
+            assert_eq!(update.reviewed_version, pinned);
+            assert_eq!(update.reason, SupersessionReason::Maintenance);
+            assert_eq!(
+                catalogue.update_for(ManagedComponent::OcrRunner, &pinned),
+                None
+            );
+        }
+        Ok(())
+    }
+
     /// The archive bounds of the reviewed `FFmpeg` archive. The `0.2.4` re-pin
     /// raised the XZ compressed ceiling and the tar stream cap for the build of
     /// 2026-10-31 (`n9.0.2-39`); the `0.3.0-rc.4` re-pin to the 9.1 build of
@@ -2948,11 +2997,11 @@ mod tests {
             accepted_catalogue(ManagedTarget::WindowsX86_64)?.ok_or("no Windows catalogue")?;
         assert_eq!(windows, accepted_windows_catalogue()?);
         assert_eq!(windows.target, ManagedTarget::WindowsX86_64);
-        assert_eq!(windows.revision, "windows-x86_64-2026-12-03-r8");
+        assert_eq!(windows.revision, "windows-x86_64-2026-12-24-r9");
         let macos = accepted_catalogue(ManagedTarget::MacOsArm64)?.ok_or("no macOS catalogue")?;
         assert_eq!(macos, accepted_macos_catalogue()?);
         assert_eq!(macos.target, ManagedTarget::MacOsArm64);
-        assert_eq!(macos.revision, "macos-arm64-2026-12-03-r5");
+        assert_eq!(macos.revision, "macos-arm64-2026-12-24-r6");
         for catalogue in [&windows, &macos] {
             let components: Vec<ManagedComponent> = catalogue
                 .artifacts
@@ -2997,7 +3046,7 @@ mod tests {
             "n9.1-7-gb19b76de55-20261130-win64"
         );
         assert_eq!(superseded.reason, SupersessionReason::SecurityFixes);
-        assert_eq!(windows.superseded.len(), 1);
+        assert_eq!(windows.superseded.len(), 2);
         // macOS names its FFmpeg build of `0.3.0-rc.1` to `rc.3` as superseded.
         let superseded = macos
             .update_for(
@@ -3010,7 +3059,7 @@ mod tests {
             "n9.1-7-gb19b76de55-vsift-r1-macos-arm64"
         );
         assert_eq!(superseded.reason, SupersessionReason::SecurityFixes);
-        assert_eq!(macos.superseded.len(), 1);
+        assert_eq!(macos.superseded.len(), 2);
         let ffmpeg = &windows.artifacts[0];
         assert_eq!(ffmpeg.format, vsift_domain::ManagedArtifactFormat::Zip);
         assert_eq!(ffmpeg.integrity.bytes(), 178_485_182);
@@ -3324,10 +3373,10 @@ mod tests {
             );
         }
         // The reviewed `describe` prefix names the runner version the tables pin.
-        assert!(super::EXPECTED_OCR_RUNNER_DESCRIPTION.contains("\"runner_version\":\"0.1.0\""));
+        assert!(super::EXPECTED_OCR_RUNNER_DESCRIPTION.contains("\"runner_version\":\"0.2.0\""));
         for release in [&LINUX_OCR, &WINDOWS_OCR, &MACOS_OCR] {
-            assert_eq!(release.tag, "ocr-runner-v0.1.0-r1");
-            assert!(release.stem.starts_with("ocr-runner-0.1.0-r1-"));
+            assert_eq!(release.tag, "ocr-runner-v0.2.0-r1");
+            assert!(release.stem.starts_with("ocr-runner-0.2.0-r1-"));
         }
         Ok(())
     }

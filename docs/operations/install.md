@@ -509,7 +509,7 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
   megabyte, 24, 19 and 25). It is offered on all three systems. The
   runner is MIT OR Apache-2.0, ONNX Runtime is MIT and the models are Apache-2.0 (PaddleOCR's, converted to ONNX
   by RapidOCR); the archive carries every licence file beside them. Everything runs on your machine and nothing is
-  sent anywhere. The archive is one of VSift's own engine releases (`ocr-runner-v0.1.0-r1`), built twice and
+  sent anywhere. The archive is one of VSift's own engine releases (`ocr-runner-v0.2.0-r1`; releases up to `0.4.1` install `ocr-runner-v0.1.0-r1`), built twice and
   compared byte for byte and attested like the other engines
   ([`engines.md`](engines.md)); the ONNX Runtime library is already inside it (taken from Microsoft's NuGet
   package since the GitHub archives went away, [L-254](../planning/known-limits.md#l-254)), so the group pins
@@ -687,6 +687,13 @@ folder.
   vsift setup install --plan plan.json --accept-plan <the plan digest>
   vsift setup check                                        # no update line is left for a tool that has a newer reviewed version
   ```
+
+  **An optional tool is planned only when you include it.** The release after `0.4.1` pins the OCR runner `0.2.0`, which reads each
+  identical line once and is needed for `vsift ocr --reading quick`. If you added on-screen text with an earlier release, `vsift setup check`
+  prints `Update available: ocr_runner is on ocr-runner-0.1.0-r1-...`, and the plan needs the option:
+  `vsift setup plan --profile desktop --include ocr --json > plan.json`. `vsift setup --include on-screen-text` does not update it: it finds
+  the tool installed. Until then `vsift ocr` keeps working with `0.1.0`. After it, `vsift ocr` on a session you still have open starts a new index and
+  reads its frames again.
 
   Only what changed is downloaded (for `0.2.3`, the 10.4 MB whisper.cpp build; for `0.2.4`, the 136 MB FFmpeg build; for `0.3.0` on Ubuntu, the 59 MB FFmpeg build). The old version
   stays installed as the previous version: `vsift setup rollback whisper_cli` selects it again,

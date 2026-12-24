@@ -43,7 +43,7 @@
       "maximum": 200
     },
     "frames_reused": {
-      "description": "Since the release after 0.4.1 (story Q22): how many of the frames read had exactly the pixels of the frame the call read just before, whose whole reading they took. Always 0 with OCR runner 0.1.0, which reuses nothing and is the one VSift still installs; a later change pins 0.2.0.",
+      "description": "Since the release after 0.4.1 (story Q22): how many of the frames read had exactly the pixels of the frame the call read just before, whose whole reading they took. Always 0 with OCR runner 0.1.0, which reuses nothing.",
       "type": "integer",
       "minimum": 0,
       "maximum": 200
@@ -55,7 +55,7 @@
       "maximum": 51200
     },
     "lines_reused": {
-      "description": "Since the release after 0.4.1 (story Q22): lines of the frames this call read that took the reading of a line image of the same size and bytes on another frame, named by the hit's read_on. The reading is the one the engine would give again. Always 0 with OCR runner 0.1.0, which reuses nothing and is the one VSift still installs; a later change pins 0.2.0.",
+      "description": "Since the release after 0.4.1 (story Q22): lines of the frames this call read that took the reading of a line image of the same size and bytes on another frame, named by the hit's read_on. The reading is the one the engine would give again. Always 0 with OCR runner 0.1.0, which reuses nothing.",
       "type": "integer",
       "minimum": 0,
       "maximum": 51200
@@ -311,7 +311,7 @@
           "$ref": "#/$defs/frame"
         },
         "read_on": {
-          "description": "Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0, the one VSift still installs, never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same.",
+          "description": "Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0 never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same.",
           "$ref": "#/$defs/frame"
         },
         "reuse": {
