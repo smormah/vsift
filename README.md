@@ -283,6 +283,7 @@ The [architecture overview](docs/architecture.md) explains each layer and the bo
 
 VSift is early (0.x). These are the limits you are most likely to meet; the [limits page](docs/guide/limits.md) has the rest in plain words, and the [register](docs/planning/known-limits.md) has all of them.
 
+- **Known problem in 0.4.1:** the FFmpeg it installs lacks six memory-safety fixes that FFmpeg made on 15 December 2026. Two of them are in the decoder for HEVC (H.265) video, which VSift uses. No severity is published, and nobody has shown that a crafted video does harm through VSift. The next release brings a newer FFmpeg. Until then, open videos only from sources you trust.
 - **It can miss words without saying so.** A stretch VSift knows it could not transcribe is listed as a gap. The recogniser can also miss words [without saying so](https://github.com/smormah/vsift/issues/359), so check the audio for anything that matters.
 - **Noise and mixed languages make it worse.** On noisy recordings the recogniser can write words nobody said. Sentences it repeats are flagged; [other invented words are not](docs/planning/known-limits.md#l-199).
 - **Reading on-screen text is slow** on dense screens: about [1 to 2.5 seconds a frame](docs/planning/known-limits.md#l-271) on hosted machines.

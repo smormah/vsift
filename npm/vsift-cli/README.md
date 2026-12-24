@@ -8,12 +8,9 @@ agent skill that teaches Claude Code or Codex to use it.
 
 ```console
 npm install --global vsift-cli
-vsift setup
-vsift ./your-video.mp4
+vsift --version
+vsift setup check
 ```
-
-`vsift setup` checks what your computer has, shows what it would download and installs nothing until you say yes.
-`vsift ./your-video.mp4` writes a transcript, subtitles and the screen changes, with a picture of each, beside the video.
 
 One-shot use works too: `npx vsift-cli`, `pnpm dlx vsift-cli`,
 `yarn dlx --package vsift-cli vsift` or `bunx vsift-cli`. Node.js 22 or later,
