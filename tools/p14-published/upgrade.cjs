@@ -9,7 +9,8 @@
 //     --from-version <published> --from-commit <its tag's 40 hex digits> \
 //     --to-version <version to install> --to-version-line "vsift 0.1.0 (<12 hex>)" \
 //     --work <scratch folder> --repo <checkout> \
-//     [--ffmpeg-bin <folder with ffmpeg and ffprobe>] [--packages <four tarballs> --verdaccio <bin/verdaccio>]
+//     [--ffmpeg-bin <folder with ffmpeg and ffprobe>] [--packages <four tarballs> --verdaccio <bin/verdaccio>] \
+//     [--include-ocr]
 //
 // Two modes, and what each proves is not the same thing:
 //
@@ -34,6 +35,13 @@
 // configuration unchanged, the bundle valid and a new session possible, and
 // walk install.md section 8: managed tools, the package, then VSift's own
 // folders, requiring that nothing is left but what the guide names.
+//
+// --include-ocr (Ubuntu, a from-version of 0.3.0 or later) also follows on-screen
+// text: the from-version installs its OCR runner and reads F05; after the upgrade
+// `setup check` must pass and name the runner's update, `vsift ocr` must still read
+// with the old runner, and the step `setup check` gives must install the new one,
+// which reads the same words. Both versions pinning the same runner is a failure,
+// because nothing would have been checked (lib/ocr-upgrade.cjs).
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -60,6 +68,7 @@ const { compareVersions, npmView, parseVersion } = require('./lib/release.cjs');
 const { describeResolution, namesOf, scrubbedEnvironment } = require('./lib/scrub.cjs');
 const { findVsiftEntries, measured, mustWriteConfiguration, subsetProblems, vsiftFolders } = require('./lib/upgrade.cjs');
 const { fetchPlanArtifacts, plansAMovedAddress } = require('./lib/plan-artifacts.cjs');
+const ocr = require('./lib/ocr-upgrade.cjs');
 
 const MODES = ['registry', 'local'];
 
@@ -67,6 +76,7 @@ async function main() {
   const options = parseArguments(process.argv.slice(2), {
     required: ['mode', 'from-version', 'from-commit', 'to-version', 'to-version-line', 'work', 'repo'],
     optional: ['ffmpeg-bin', 'packages', 'verdaccio'],
+    flags: ['include-ocr'],
   });
   expect(MODES.includes(options.mode), `--mode must be one of ${MODES.join(', ')}`);
   const local = options.mode === 'local';
@@ -80,6 +90,9 @@ async function main() {
   }
   const target = currentTarget();
   const managed = process.platform === 'linux';
+  const withOcr = options['include-ocr'] === true;
+  expect(!withOcr || managed, '--include-ocr needs a system where this check installs the managed tools (Ubuntu)');
+  expect(!withOcr || compareVersions(fromVersion, '0.3.0-0') >= 0, `--include-ocr needs a from-version of 0.3.0 or later: ${fromVersion} has no on-screen text to install`);
   if (!managed) {
     expect(options['ffmpeg-bin'], '--ffmpeg-bin is required where VSift does not install its own tools');
   }
@@ -88,6 +101,7 @@ async function main() {
   fs.mkdirSync(work, { recursive: true });
   const repo = path.resolve(options.repo);
   const video = path.join(repo, 'fixtures', 'corpus', 'generated', 'F10.mp4');
+  const screenVideo = path.join(repo, 'fixtures', 'corpus', 'generated', 'F05.mp4');
   const srt = path.join(repo, 'fixtures', 'corpus', 'transcripts', 'F10.srt');
   const vtt = path.join(repo, 'fixtures', 'corpus', 'transcripts', 'F10.vtt');
   const fromLine = `vsift ${fromVersion} (${options['from-commit'].slice(0, 12)})`;
@@ -181,30 +195,55 @@ async function main() {
       return result.stdout.trim();
     });
 
+    // ---------------------------------------------------------- on-screen text (--include-ocr)
+    /** Reads F05's on-screen text in `session`, to the end, and searches it for the fixture's words. */
+    const readScreenText = (session) => {
+      let answer = json(['ocr', session]);
+      for (let call = 1; call < 5 && answer.status === 'partial'; call += 1) {
+        answer = json(['ocr', session]);
+      }
+      expect(answer.status === 'complete', `ocr: ${JSON.stringify(answer.error || answer.data.coverage)}`);
+      const words = ocr.WORDS.filter((word) => {
+        const found = json(['ocr', 'search', session, `--query=${word}`]);
+        expect(found.status === 'complete', `ocr search ${word}: ${JSON.stringify(found.error || found.status)}`);
+        return ocr.holdsWord(found, word);
+      });
+      return { ...ocr.readingOf(answer), words };
+    };
+    const describeReading = (reading) => `runner ${reading.runner} (${reading.digest.slice(0, 12)}) read ${reading.readNow} frames, ${reading.lines} lines; found ${reading.words.join(' and ')}`;
+    const ingestScreenVideo = () => {
+      const document = json(['ingest', screenVideo]);
+      expect(document.status === 'complete', `ingest F05: ${JSON.stringify(document.error || document.status)}`);
+      return document.data.session_id;
+    };
+
     // ---------------------------------------------------------- tools and configuration
     if (managed) {
-      await recorder.check('managed tools: the installed version plans and installs the reviewed tools (Ubuntu 24.04)', async () => {
-        const plan = vsift(['setup', 'plan', '--profile', 'desktop', '--json']);
+      const planArguments = ['setup', 'plan', '--profile', 'desktop', ...(withOcr ? ['--include', ocr.GROUP] : [])];
+      await recorder.check(`managed tools: the installed version plans and installs the reviewed tools (Ubuntu 24.04)${withOcr ? ', on-screen text included' : ''}`, async () => {
+        const plan = vsift([...planArguments, '--json']);
         const document = parseJson(plan);
         expect(document.data.managed_install === 'catalogue_accepted', `managed_install ${document.data.managed_install}`);
         const planFile = path.join(work, 'plan.json');
         fs.writeFileSync(planFile, plan.stdout);
+        const actions = [...document.data.actions, ...(withOcr ? document.data.optional_components.flatMap((group) => group.actions) : [])];
         // L-254: a published version that pins an address that has since moved refuses its own
         // download, and it cannot be changed. This scenario needs it only as the starting point,
         // so it is handed the files its own plan names, fetched here and checked against that plan
         // (lib/plan-artifacts.cjs). The redirect policy of VSift is not involved.
         const extra = [];
         let handedOver = '';
-        if (plansAMovedAddress(document.data.actions)) {
+        if (plansAMovedAddress(actions)) {
           const folder = path.join(work, 'plan-files');
-          const notes = await fetchPlanArtifacts({ actions: document.data.actions, folder });
+          const notes = await fetchPlanArtifacts({ actions, folder });
           extra.push('--artifact-dir', folder);
           handedOver = ` (the plan's files fetched here and passed with --artifact-dir, L-254: ${notes.join('; ')})`;
         }
         const result = vsift(['setup', 'install', '--plan', planFile, '--accept-plan', document.data.plan_digest, ...extra, '--json'], { timeout: 1_800_000 });
         const installedDocument = parseJson(result);
         expect(result.status === 0 && installedDocument.status === 'complete', `${describeStatus(result)} ${JSON.stringify(installedDocument.error)}`);
-        return `${installedDocument.data.components.map((component) => `${component.component} ${component.status}`).join(', ')}${handedOver}`;
+        const components = [...installedDocument.data.components, ...(withOcr ? installedDocument.data.optional_components : [])];
+        return `${components.map((component) => `${component.component} ${component.status}`).join(', ')}${handedOver}`;
       });
     } else {
       await recorder.check('tools: ffmpeg and ffprobe registered with setup configure', () => {
@@ -320,6 +359,20 @@ async function main() {
       });
     }
 
+    const screen = {};
+    if (withOcr) {
+      await recorder.check(`on-screen text: ${fromVersion} reads F05 with the runner it installed, and names no update`, () => {
+        const check = json(['setup', 'check']);
+        screen.oldRunner = ocr.installedRunner(check);
+        expect(ocr.runnerUpdates(check).length === 0, `it already names an update: ${JSON.stringify(ocr.runnerUpdates(check))}`);
+        const reading = readScreenText(ingestScreenVideo());
+        ocr.requireRunner(reading, screen.oldRunner);
+        expect(reading.words.length > 0, `ocr search found none of ${ocr.WORDS.join(', ')}`);
+        screen.before = reading;
+        return `${screen.oldRunner}: ${describeReading(reading)}`;
+      });
+    }
+
     // ---------------------------------------------------------- the upgrade
     before.list = listAll();
     recorder.observe('sessions listed before the upgrade', before.list.map((item) => `${item.session_id} ${item.state}`).join(', ') || 'none');
@@ -409,10 +462,59 @@ async function main() {
       return document.data.session_id;
     });
 
+    if (withOcr) {
+      await recorder.check("on-screen text: setup check still passes, and names the runner's update with the step that installs it", () => {
+        const result = vsift(['setup', 'check', '--json']);
+        const check = parseJson(result);
+        expect(result.status === 0, describeStatus(result));
+        const installedNow = ocr.installedRunner(check);
+        expect(installedNow === measured(screen.oldRunner), `the upgrade changed the runner from ${screen.oldRunner} to ${installedNow}`);
+        screen.update = ocr.namedUpdate(check, installedNow);
+        return `${installedNow} to ${screen.update.to}: ${screen.update.step}`;
+      });
+      await recorder.check('on-screen text: the upgraded version reads F05 in a new session with the old runner, and finds the same words', () => {
+        const old = measured(screen.before);
+        screen.session = ingestScreenVideo();
+        const reading = readScreenText(screen.session);
+        expect(reading.digest === old.digest, `another runner read: ${reading.digest}, before the upgrade ${old.digest}`);
+        expect(JSON.stringify(reading.words) === JSON.stringify(old.words), `found ${reading.words.join(', ') || 'none'}; before the upgrade ${old.words.join(', ')}`);
+        screen.kept = reading;
+        return describeReading(reading);
+      });
+      await recorder.check('on-screen text: the step setup check gave installs the new runner, and no update is named any more', () => {
+        const update = measured(screen.update);
+        const plan = vsift([...update.plan, '--json']);
+        const document = parseJson(plan);
+        expect(plan.status === 0, `${update.plan.join(' ')}: ${describeStatus(plan)} ${JSON.stringify(document.error)}`);
+        const planned = ocr.plannedRunner(document);
+        expect(planned === update.to, `the plan installs ${planned}, setup check named ${update.to}`);
+        const planFile = path.join(work, 'update-plan.json');
+        fs.writeFileSync(planFile, plan.stdout);
+        const result = vsift(['setup', 'install', '--plan', planFile, '--accept-plan', document.data.plan_digest, '--json'], { timeout: 1_800_000 });
+        const updated = parseJson(result);
+        expect(result.status === 0 && updated.status === 'complete', `${describeStatus(result)} ${JSON.stringify(updated.error)}`);
+        const check = json(['setup', 'check']);
+        const installedNow = ocr.installedRunner(check);
+        expect(installedNow === update.to, `setup check says the runner is ${installedNow}`);
+        expect(ocr.runnerUpdates(check).length === 0, `an update is still named: ${JSON.stringify(ocr.runnerUpdates(check))}`);
+        screen.newRunner = installedNow;
+        return `${update.plan.join(' ')}; ${[...updated.data.components, ...updated.data.optional_components].map((component) => `${component.component} ${component.status}`).join(', ')}`;
+      });
+      await recorder.check('on-screen text: the same session is read again with the new runner, in a new index, and holds the same words', () => {
+        const old = measured(screen.kept);
+        const reading = readScreenText(screen.session);
+        ocr.requireRunner(reading, measured(screen.newRunner));
+        expect(reading.digest !== old.digest && reading.index !== old.index, `the old runner's index answered: ${reading.index}, ${reading.digest}`);
+        expect(JSON.stringify(reading.words) === JSON.stringify(old.words), `found ${reading.words.join(', ') || 'none'}; with the old runner ${old.words.join(', ')}`);
+        return describeReading(reading);
+      });
+    }
+
     // ---------------------------------------------------------- install.md section 8
     if (managed) {
+      const components = ['ffmpeg_ffprobe', 'whisper_cli', 'whisper_model', ...(withOcr ? [ocr.COMPONENT] : [])];
       await recorder.check('uninstall 1: vsift setup remove for each managed component, then --stale-stages', () => {
-        for (const component of ['ffmpeg_ffprobe', 'whisper_cli', 'whisper_model']) {
+        for (const component of components) {
           const result = vsift(['setup', 'remove', component, '--json']);
           expect(result.status === 0, `setup remove ${component}: ${describeStatus(result)} ${result.stdout.slice(0, 400)}`);
         }
@@ -420,7 +522,7 @@ async function main() {
         expect(stale.status === 0, `setup remove --stale-stages: ${describeStatus(stale)} ${stale.stdout.slice(0, 400)}`);
         const listed = json(['setup', 'list']);
         expect(listed.data.components.every((component) => component.selection === 'none'), JSON.stringify(listed.data.components.map((component) => component.selection)));
-        return 'all three components removed; nothing selected';
+        return `${components.join(', ')} removed; nothing selected`;
       });
     }
     await recorder.check('uninstall 2: npm uninstall --global vsift-cli removes the launcher, the platform package and the command', () => {
