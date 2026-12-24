@@ -167,8 +167,14 @@ fn run() -> io::Result<ExitCode> {
         }
         "newdecoders" => refuse_decoders(&executable, &arguments, &["next_video", "next.audio-2"]),
         "blockeddecoder" => refuse_decoders(&executable, &arguments, &["libaribb24"]),
-        // More refusals than the diagnostics bound holds, at 1 KiB each.
-        "manydecoders" => refuse_decoders(&executable, &arguments, &["next_video"; 80]),
+        // More refusals than the diagnostics bound holds, at 1 KiB each. It then
+        // waits to be stopped, so the bound always decides how the run ends and
+        // never meets the program's own exit.
+        "manydecoders" => {
+            let refused = refuse_decoders(&executable, &arguments, &["next_video"; 80]);
+            thread::sleep(Duration::from_secs(300));
+            refused
+        }
         _ => Ok(ExitCode::from(64)),
     }
 }
