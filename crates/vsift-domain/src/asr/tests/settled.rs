@@ -463,11 +463,14 @@ fn merge_rules_digest() -> Built<u64> {
 /// would not have settled.
 #[test]
 fn the_merge_rules_version_names_what_the_merge_makes() -> TestResult {
-    const VERSION_2_DIGEST: u64 = 9_263_716_986_213_698_812;
-    assert_eq!(crate::asr::MERGE_RULES_VERSION, 2);
+    // Version 3 (story Q25) lists the time of words lost beside a dropped loop,
+    // which is judged before the merge from a chunk's two answers; the sweep
+    // has no such chunk, so the digest is version 2's.
+    const VERSION_3_DIGEST: u64 = 9_263_716_986_213_698_812;
+    assert_eq!(crate::asr::MERGE_RULES_VERSION, 3);
     assert_eq!(
         merge_rules_digest()?,
-        VERSION_2_DIGEST,
+        VERSION_3_DIGEST,
         "the merge rules changed: bump MERGE_RULES_VERSION and record the new digest"
     );
     Ok(())

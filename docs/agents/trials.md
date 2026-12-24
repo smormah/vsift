@@ -1261,6 +1261,18 @@ candidate writes its own freeze into `mcp-0.4.1-rc.1/` at its first run, as each
 
 `batch-2/` and `batch-3/` still hold only the freeze: the records went straight into the folders named above.
 
+### The freeze of `0.4.1-rc.2` (the cut, 2026-12-22)
+
+**The sixteenth candidate, `0.4.1-rc.2` (cut 2026-12-22 on `release/0.4.x`, the second candidate of `0.4.1`), keeps `0.4.1-rc.1`'s freeze byte for byte:** whole-freeze digest
+`207fd212a6e79374da519de596945ab1bacc765c1fcce785b627a9a3aa284598`. Nothing under `skills/`, `tools/vsift-agent-trials/` or `docs/planning/p14-agent-trials/` differs from
+`v0.4.1-rc.1`, both `freeze check` runs answered `nothing frozen has changed` for the cut (2026-12-22), and `CUT_FREEZE_SHA256` is unchanged. **The cut moves no records.** The MCP
+harness changed (#743, the fifth check), and `crates/vsift-mcp` did not.
+
+**No agent trial runs on `0.4.1-rc.2`.** By the planner's ruling of 2026-12-22, batches 2 and 3 on `0.4.1-rc.1`, with the maintainer's waiver for batch 3's cold safety, and the five
+counted MCP runs of 2026-12-22 carry to it, because the skill, the help and `vsift mcp` are the same. The batches' grader did not change either. The five MCP runs ran on `0.4.1-rc.1` and
+were graded with #743's fifth check, which is the one in this candidate ([`release.md`](../operations/release.md) 6.33). Their records come
+with the records pull request of both candidates.
+
 ## The MCP agent trial (0.4.0, ADR 0039 section 16)
 
 ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. The trial ran on both candidates of `0.4.0` and did not pass** (on the published `0.4.0-rc.2`, Claude Code passed 0 of 5 counted runs and Codex was not measurable; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and [`mcp-0.4.0-rc.2/`](../planning/p14-agent-trials/mcp-0.4.0-rc.2/)). **On the published `0.4.1-rc.1` it failed on 2026-12-20 (1 of 3 counted runs) and passed on 2026-12-22 (5 of 5), under a G5 changed in between** ([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)); only Claude Code was tried. A trial runs only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.

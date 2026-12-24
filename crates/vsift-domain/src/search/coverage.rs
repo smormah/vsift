@@ -60,8 +60,9 @@
 //! supersedes did, by the same record as a part some run could not read
 //! ([`TranscriptRevision::carried_untranscribed`]). Since decoding profile
 //! `r0-v2` (#678) such a stretch can also be a suspected loop that a chunk's
-//! second decoding dropped without writing words there: a gap, not a flagged
-//! stretch, because nothing is left there to quote.
+//! second decoding dropped without writing words there, and other words that
+//! went with it: a gap, not a flagged stretch, because nothing is left there to
+//! quote.
 //!
 //! No-speech ranges never contain a segment of the revision.
 //!

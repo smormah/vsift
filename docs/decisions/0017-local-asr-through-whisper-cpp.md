@@ -1227,3 +1227,69 @@ The order of 2026-12-03 stands: a model registered with `setup configure-model` 
 - **One rule, in the application crate** (`SpeechModelInUse::resolve`): the tier the model comes from (`registered`, `managed_small`, `managed_base`), and whether a registration hides the installed larger model. A registration of the `small` profile itself is the larger model in use; any other registration, `small_q5_1` included, hides it. The engine feeds the rule from the same lookups a transcription uses (`ManagedLookup::model_tier`, or beside a registration only whether the larger model verifies; the registration as `read_model` gives it), so what `setup` says cannot drift from what runs.
 - **`setup check`** names the model in use on a `Speech model:` line and in `local_asr.model.source`; **`setup install`** and the setup door's unattended result say so when the larger model they installed or found current is hidden. Both name the registered file by its name only, never its folder, rendered by the contract as untrusted text (control characters as U+FFFD, hidden characters as `<U+XXXX>`, then at most 255 characters, so JSON and text show the same value), and give one step that an existing command supports: register a small model file in its place with `setup configure-model --file`. No command removes a registration (L-263); adding one is a decision for the maintainer, not taken here.
 - **Not changed:** the order of the tiers, an existing registration (never removed or replaced without being asked), and the `Setup complete` verdict, which is about whether speech recognition works, not which model it uses.
+
+## 2026-12-22 note: the time of words lost beside a dropped loop is listed; two guards against loops over noise tried and not taken (0.4.1, story Q25)
+
+Amends the 2026-12-05 note on `r0-v2`. The decoding does not change: the arguments and the choice between the two answers are the
+same, and so is every word, with one exception. Where part of the gap cannot be recorded, the first answer now stays, flagged, and
+`0.4.1-rc.1` kept the second. That takes a flagged stretch that lies wholly outside the chunk's window. VSift's own decoder cuts the
+start of the audio to the sample, so before the window it is not expected; after the window's end it is not ruled out when a
+recording's audio starts late, because the length is counted from the first sample decoded (from reading the code; never seen).
+
+**The fault.** When a chunk's second answer replaced a looping first one, only the loop's stretch was listed. Words the first
+answer had written beside the loop, which the second did not have, were gone, and their time counted as transcribed. The candidate
+`0.4.1-rc.1` has the fault; `0.4.0` decodes nothing twice. Under rc.1's rule (hosted `P14 real media` run 51036551043,
+ubuntu-24.04, a build of `main`, whose rules for a chunk's last words differ from this branch's):
+
+| Model and recordings | Chunks that kept a second answer | Lost beside the loop | Listed |
+|---|---|---|---|
+| `base`, RM03, RM05, RM09 and RM11, about 81 minutes | 4 | 14.50 s, 60 words | none |
+| `small`, RM05 and RM09 | 3, all on RM05 | 46.04 s, 64 words | 3.00 s |
+
+Whether those words were spoken is not known. **The change lists their time; it does not bring the words back.**
+
+**The decision (the planner's rulings of 2026-12-22 on story Q25).** The gap holds the loop's stretch and every stretch where the first
+answer had unflagged words and the kept answer has none (`ChunkLoops::stretches_lost_to`). It is judged by time: a second answer
+that writes the same words with an earlier end lists the difference, unless it is half a second or less. If any stretch of the gap
+cannot be recorded, none is: the chunk keeps its whole first answer, loop flagged (`ValidatedChunk::with_dropped_loop` returns
+nothing); a stored chunk in that state is recognised again.
+
+Stretches beside the loop are cut to the chunk's window, because a chunk's rules accept audio that reaches a little outside it, and the
+chunk's coverage claims only the window. A sliver before it lies in the window of the chunk before, and one after it in the next
+chunk's; neighbours overlap by five seconds and answer for it. A whole recording has no sliver at its two ends, because a segment is
+kept only inside the recording. At the ends of a part (`--from`, `--to`) the sliver is outside the requested range, and the run claims
+nothing there.
+
+**Which stored identifier changes.** `MERGE_RULES_VERSION` goes from 2 to 3 on this branch, and the decoding profile stays `r0-v2`.
+- The profile names how the text was decoded, and no word differs. The rules version names what a run makes of its chunks'
+  answers, and time that counted as transcribed is now listed.
+- Every published version from `0.3.0` to `0.4.1-rc.1` has 2. `main` used 3 to 5 between releases and has 6 for its rules with this
+  change; the number is compared for equality only, and no two published versions share one under different rules.
+- An open revision published under version 2 is sealed as stopped with what it published, never extended under other rules.
+- A job interrupted under `0.4.0` or `0.4.1-rc.1` is refused by `job resume` before that, because its recognition key binds the
+  setup's verification, which binds the VSift version; `job cancel` then seals what it published. That does not depend on this change.
+- A finished revision does not record the rules version, so one made by `0.4.1-rc.1` cannot be told from a later one: a recording
+  transcribed with that candidate has to be transcribed again.
+
+**Tried and not taken: whisper.cpp's no-speech guard.** `-nth 0 -lpt -1.0` makes whisper.cpp write nothing for a pass it is very
+unsure of. Over stretches with sound and no speech it writes words nobody said, most of them loops (L-199).
+- **On every chunk** (run 50956577166, `base`): the words went from 2,860 to 2,804 on RM03, 1,340 to 1,190 on RM05, 3,918 to 3,788 on
+  RM09 and 1,111 to 1,101 on RM11. It lost real speech: on RM11, the only recording with a reference, chunk 23 went from
+  18 words to none, and the reference has a speaker there.
+- **As a third decoding, only for a loop the second leaves standing** (run 51036551043): the loop was dropped when the third
+  answer had no words over it, and no text of that answer was kept. With `base` it ran on seven chunks of the four recordings and
+  dropped one loop (RM05, 0 to 28 s, 112 flagged words); RM03 from 80 to 100 s kept its 30 words. With `small` it ran on one chunk each
+  of RM05 and RM09 and dropped nothing; over the five noise-only clips it dropped both loops (149 words became 3). It repairs clips of
+  pure noise and too little of real recordings, for one more decoding of each such chunk.
+- **The cause** (read in whisper.cpp v1.9.5's source; its effect on the clips is inferred, not traced): a pass under `-lpt` is retried
+  only while its no-speech probability is under `-nth`, so `-nth 0` ends the retry and the pass is dropped. That probability is read
+  from a row of the logits that only the first pass writes, so after a retry it is left over and close to zero, which is why the
+  default guard does not hold either. Nothing whisper.cpp reports tells speech from invention: in run 50956577166 three words over music
+  had a confidence of 100% and confirmed speech 97%.
+- **Left for later:** a corrected no-speech probability in VSift's own whisper.cpp builds, which would let every chunk have the guard and
+  the retry together. What remains until then is [L-305](../planning/known-limits.md#l-305).
+
+**Tests:** the domain's `asr/tests/loop_retry.rs` (`a_kept_second_answer_reports_every_stretch_only_the_first_had_words_for`,
+`a_sliver_before_the_window_is_not_a_lost_stretch`, `an_answer_whose_gap_cannot_be_recorded_is_not_kept`); the application's
+`asr/loop_retry_tests.rs` (`words_a_kept_second_answer_lost_beside_the_loop_are_a_gap_too`, `a_resume_keeps_the_gap_of_a_dropped_loop`) and
+`job/tests.rs` (`a_resume_over_parts_published_under_other_merge_rules_fails_loudly`); `the_merge_rules_version_names_what_the_merge_makes`.
