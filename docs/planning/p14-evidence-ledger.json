@@ -5168,11 +5168,12 @@
         "limits": [
           "L-122",
           "L-132",
-          "L-137"
+          "L-137",
+          "L-321"
         ]
       },
       "proves": "The state of what was read on the day: no unresolved high or critical finding in a supported path across Cargo, GitHub alerts, the native tools, the runtime and build, and the SBOM inventory.",
-      "does_not_prove": "Unknown vulnerabilities; undiscovered bugs in FFmpeg or whisper.cpp. CVE-2026-38350 (High, libswscale): its fix is tied to the record by elimination only, not by name, and the maintainer accepted that residual on 2026-10-05 (L-122, #272); if the record describes another site, nothing in the reading covers it. For 0.2.0 (2026-10-10): an unfixed FFmpeg record that VSift's MP4 demuxer can reach exists and is accepted for R0, not fixed (CVE-2026-107678, Medium, register L-144, issue #351, the maintainer's decision of 2026-10-10: fix after the stable); nothing was run on a crafted file, so whether the 5 MB probe is enough to trigger it is not shown; the project's code host (code.ffmpeg.org) was not read and its pull request 24593 is unread, so the fix state rests on the GitHub mirror's history; the records are a sample and the nine of 2026-10-08, two days old, are the least analysed (\"Undergoing Analysis\" at the database, the reporter's scores). For 0.2.1-rc.3 (2026-10-15, docs/planning/p14-scan-reading-2026-10-15.md): two findings were named and the maintainer decided both on 2026-10-15, so the item is passed with them in this entry. (1) CVE-2026-110810 (Low; published 2026-10-15, \"Received\" at the database, the reporter's scores; issue #399): the pinned whisper.cpp v1.9.2 is in its range and lacks the fix of v1.9.5 (an out-of-bounds read on a bad tensor type in the model loader); ACCEPTED for 0.2.1 under L-137 because only a reviewed pinned model is loaded (the engine refuses any other, so the loader runs on the two pinned models; the local swap between hashing and loading is L-137's residual), to be fixed with the planned whisper.cpp re-pin; the issue stays open until then; nothing was run on a crafted model file. (2) CVE-2026-109311 (filed against vLLM; CVSS 4.0 7.1 High, 3.1 6.5; \"Received\"; issue #400): a heap overflow in FFmpeg's IAMF parser that the MP4 demuxer can reach; it names no FFmpeg commit; CLOSED AS FIXED BY INFERENCE beside L-122: the check at the named site is present in the shipped snapshot and f8e6f8f0a2 is an ancestor (libavformat 63.1.101 is outside the advisory's own version gate), and the residual that the fix is tied to the record by inference and not by name, with nothing run on a crafted IAMF file, is accepted as L-122's is (the 2026-10-31 re-pin strengthens it); if the record describes another site in the IAMF parser, nothing in the reading covers it. The acceptances of 2026-10-10 (CVE-2026-107678, L-144, #351; CVE-2026-38350, L-122, #272; the pinned whisper.cpp, L-137, #322) stand unchanged; for CVE-2026-107678 the fix proposed upstream (pull request 24593 on code.ffmpeg.org, read on 2026-10-15) is open and not merged, so it is still unfixed in the shipped snapshot and in the mirror's history. The records are a sample and the two new ones are the least analysed; the hosted run's artifact was not downloaded (its verdicts were read from the log and cargo deny was re-run by hand); the worker image's packages and the Windows and macOS executables' system libraries are not scanned. For 0.2.2-rc.1 (2026-10-18, docs/planning/p14-scan-reading-2026-10-18.md): no new finding; the standing acceptances (L-144 / #351, L-122 / #272, L-137 / #322) and #399 (Low, accepted for 0.2.1 under L-137, fixed with the re-pin) stand unchanged; CVE-2026-96611 moved to High and its fix is an ancestor of the shipped snapshot; nothing was run on a crafted file, and the image packages and the Windows and macOS executables' system libraries were not read. For 0.2.4-rc.1 (2026-11-04, docs/planning/p14-scan-reading-2026-11-04.md): no new finding in anything that ships; the standing acceptances (L-144 / #351, L-122 / #272, L-137 / #322) and L-227 (the five records of 2026-11-01 the pinned build does not fix) stand unchanged, the reading changing none of the five; nothing was run on a crafted file, so that an ARIB caption stream in a Matroska file reaches the libaribb24 code (the build very probably links it, inferred from BtbN's script and not from the build's configure line) is shown by tables and source only; the worker image's packages and the Windows and macOS executables' system libraries were not read. For 0.3.0-rc.4 (2026-12-02, docs/planning/p14-scan-reading-2026-12-02.md): no new finding; L-261's four High records are fixed in the pinned FFmpeg b19b76de5528 (by ancestry, the addendum of 2026-11-30) and the published candidate installs that build, but nothing ran a crafted LCEVC, FLIC or ARIB stream; the build's configure line was read before the pin (P06 smoke runs 46456681933 and 46456689497), not on the tag; that VSift cannot reach the new libcurl protocol rests on VSift's own arguments (-protocol_whitelist file on every FFmpeg input; yt-dlp with its native downloader) read from the source, not on a refused request observed; OpenSSL 3.6, which the build links, is out of OpenSSL's support; the window is four days; the worker image's packages and the Windows and macOS executables' system libraries were not read. The maintainer accepted the reading on 2026-12-02 (\"Accept the reading\"). For 0.3.0 (2026-12-02, release-0.3.0.md, \"RQ-13: the stable's reading\"): no new finding; the hosted run's figures equal the candidate's but for one warning, pin-project-lite 0.2.17 yanked with no advisory (an observation, not checked against the forms 0.2.19 now refuses in the crates that use it); the by-hand sources cover only 2026-12-02, and the engines' pages, Node.js, Rust, npm and the Docker registry were not read again. L-261 and L-144 leave the register with these records. For 0.4.0 (2026-12-15, release-0.4.0.md, \"RQ-13: the stable's reading\"): no new finding; the hosted run's figures equal the candidate's but the version line; the by-hand sources cover 2026-12-14 to 2026-12-15, and the engines' pages, Rust, npm and the Docker registry were not read again; nothing was run on a crafted file; the worker image's packages and the Windows and macOS executables' system libraries were not read.",
+      "does_not_prove": "Unknown vulnerabilities; undiscovered bugs in FFmpeg or whisper.cpp. CVE-2026-38350 (High, libswscale): its fix is tied to the record by elimination only, not by name, and the maintainer accepted that residual on 2026-10-05 (L-122, #272); if the record describes another site, nothing in the reading covers it. For 0.2.0 (2026-10-10): an unfixed FFmpeg record that VSift's MP4 demuxer can reach exists and is accepted for R0, not fixed (CVE-2026-107678, Medium, register L-144, issue #351, the maintainer's decision of 2026-10-10: fix after the stable); nothing was run on a crafted file, so whether the 5 MB probe is enough to trigger it is not shown; the project's code host (code.ffmpeg.org) was not read and its pull request 24593 is unread, so the fix state rests on the GitHub mirror's history; the records are a sample and the nine of 2026-10-08, two days old, are the least analysed (\"Undergoing Analysis\" at the database, the reporter's scores). For 0.2.1-rc.3 (2026-10-15, docs/planning/p14-scan-reading-2026-10-15.md): two findings were named and the maintainer decided both on 2026-10-15, so the item is passed with them in this entry. (1) CVE-2026-110810 (Low; published 2026-10-15, \"Received\" at the database, the reporter's scores; issue #399): the pinned whisper.cpp v1.9.2 is in its range and lacks the fix of v1.9.5 (an out-of-bounds read on a bad tensor type in the model loader); ACCEPTED for 0.2.1 under L-137 because only a reviewed pinned model is loaded (the engine refuses any other, so the loader runs on the two pinned models; the local swap between hashing and loading is L-137's residual), to be fixed with the planned whisper.cpp re-pin; the issue stays open until then; nothing was run on a crafted model file. (2) CVE-2026-109311 (filed against vLLM; CVSS 4.0 7.1 High, 3.1 6.5; \"Received\"; issue #400): a heap overflow in FFmpeg's IAMF parser that the MP4 demuxer can reach; it names no FFmpeg commit; CLOSED AS FIXED BY INFERENCE beside L-122: the check at the named site is present in the shipped snapshot and f8e6f8f0a2 is an ancestor (libavformat 63.1.101 is outside the advisory's own version gate), and the residual that the fix is tied to the record by inference and not by name, with nothing run on a crafted IAMF file, is accepted as L-122's is (the 2026-10-31 re-pin strengthens it); if the record describes another site in the IAMF parser, nothing in the reading covers it. The acceptances of 2026-10-10 (CVE-2026-107678, L-144, #351; CVE-2026-38350, L-122, #272; the pinned whisper.cpp, L-137, #322) stand unchanged; for CVE-2026-107678 the fix proposed upstream (pull request 24593 on code.ffmpeg.org, read on 2026-10-15) is open and not merged, so it is still unfixed in the shipped snapshot and in the mirror's history. The records are a sample and the two new ones are the least analysed; the hosted run's artifact was not downloaded (its verdicts were read from the log and cargo deny was re-run by hand); the worker image's packages and the Windows and macOS executables' system libraries are not scanned. For 0.2.2-rc.1 (2026-10-18, docs/planning/p14-scan-reading-2026-10-18.md): no new finding; the standing acceptances (L-144 / #351, L-122 / #272, L-137 / #322) and #399 (Low, accepted for 0.2.1 under L-137, fixed with the re-pin) stand unchanged; CVE-2026-96611 moved to High and its fix is an ancestor of the shipped snapshot; nothing was run on a crafted file, and the image packages and the Windows and macOS executables' system libraries were not read. For 0.2.4-rc.1 (2026-11-04, docs/planning/p14-scan-reading-2026-11-04.md): no new finding in anything that ships; the standing acceptances (L-144 / #351, L-122 / #272, L-137 / #322) and L-227 (the five records of 2026-11-01 the pinned build does not fix) stand unchanged, the reading changing none of the five; nothing was run on a crafted file, so that an ARIB caption stream in a Matroska file reaches the libaribb24 code (the build very probably links it, inferred from BtbN's script and not from the build's configure line) is shown by tables and source only; the worker image's packages and the Windows and macOS executables' system libraries were not read. For 0.3.0-rc.4 (2026-12-02, docs/planning/p14-scan-reading-2026-12-02.md): no new finding; L-261's four High records are fixed in the pinned FFmpeg b19b76de5528 (by ancestry, the addendum of 2026-11-30) and the published candidate installs that build, but nothing ran a crafted LCEVC, FLIC or ARIB stream; the build's configure line was read before the pin (P06 smoke runs 46456681933 and 46456689497), not on the tag; that VSift cannot reach the new libcurl protocol rests on VSift's own arguments (-protocol_whitelist file on every FFmpeg input; yt-dlp with its native downloader) read from the source, not on a refused request observed; OpenSSL 3.6, which the build links, is out of OpenSSL's support; the window is four days; the worker image's packages and the Windows and macOS executables' system libraries were not read. The maintainer accepted the reading on 2026-12-02 (\"Accept the reading\"). For 0.3.0 (2026-12-02, release-0.3.0.md, \"RQ-13: the stable's reading\"): no new finding; the hosted run's figures equal the candidate's but for one warning, pin-project-lite 0.2.17 yanked with no advisory (an observation, not checked against the forms 0.2.19 now refuses in the crates that use it); the by-hand sources cover only 2026-12-02, and the engines' pages, Node.js, Rust, npm and the Docker registry were not read again. L-261 and L-144 leave the register with these records. For 0.4.0 (2026-12-15, release-0.4.0.md, \"RQ-13: the stable's reading\"): no new finding; the hosted run's figures equal the candidate's but the version line; the by-hand sources cover 2026-12-14 to 2026-12-15, and the engines' pages, Rust, npm and the Docker registry were not read again; nothing was run on a crafted file; the worker image's packages and the Windows and macOS executables' system libraries were not read. For 0.4.1-rc.2 (2026-12-24, docs/planning/p14-scan-reading-2026-12-24.md): THE READING IS NOT CLEAN. Finding 1 is a known and unfixed fault on a path VSift uses: the pinned FFmpeg b19b76de5528 lacks six memory-safety fixes in the HEVC (two) and VVC (four) decoders (L-321, #773). No severity is published and \"High\" is our own caution. The maintainer accepted it for 0.4.1 only (\"Ship 0.4.1\"), stated openly, to be fixed by a new pin in the release after it. The faults are read from FFmpeg's source at the pinned commit; nothing was run on a crafted file, so that such a file reaches them through VSift, and whether the probe opens the VVC decoder, are not shown. The run was read through its job log, which does not name the crates behind its warnings; the worker image's packages and the Windows and macOS executables' system libraries were not read.",
       "producer": {
         "kind": "review",
         "p14_pr": 4,
@@ -5187,10 +5188,46 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.0",
-        "commit": "7a5ea05fef22419db7625e9a09bff213ec325a25"
+        "version": "0.4.1-rc.2",
+        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 scan reading",
+            "run_id": 51328391546
+          },
+          "date": "2026-12-23",
+          "note": "The run of record for 0.4.1-rc.2: dispatched on the tag v0.4.1-rc.2 (8e024c84, the merge of the cut #755; tag object 98624571), 12:08 to 12:10 UTC, success at the first attempt; read through its job log, no artifact downloaded: cargo deny 0.20.2 says advisories ok, bans ok, licenses ok, sources ok for both lockfiles; the published Linux executable (vsift 0.4.1-rc.2 (8e024c8488d0)) needs GLIBC_2.34 at most; the SBOM lists 186 components against 187 resolved crates, the root package the only difference. The run does not look at FFmpeg's history, so it does not show finding 1 of the dated reading."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/p14-scan-reading-2026-12-24.md"
+          },
+          "date": "2026-12-24",
+          "note": "The dated reading by hand for both candidates of 0.4.1, against the accepted reading of 2026-12-14. ONE NEW FINDING, NOT FIXED IN 0.4.1 (finding 1; L-321, #773): six memory-safety fixes that FFmpeg's release/9.1 took on 2026-12-15 are not in the pinned build b19b76de5528, two in the HEVC decoder (on VSift's frame path) and four in the VVC decoder (reached at most through the probe, not tested). No CVE and no severity is published; it is treated as High, which is our own caution. The published 0.4.0 has the same build. No other finding; the planner read and accepted the rest of the reading on 2026-12-24."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-24",
+          "note": "ACCEPTANCE OF A KNOWN FAULT, NOT A CLEAN READING. The maintainer accepted finding 1 for 0.4.1 only on 2026-12-24, in the coordinator's chat: \"Ship 0.4.1\", in answer to \"'Ship 0.4.1', with the FFmpeg faults stated openly and fixed in the launch release, or 'Skip 0.4.1', with everything going into the launch release?\". The item is passed with that finding open and named. The acceptance covers no later version. The section \"RQ-13: the dated reading, and the fault accepted with it\"."
+        }
+      ],
+      "issues": [
+        272,
+        322,
+        351,
+        399,
+        400,
+        645,
+        773
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -5215,17 +5252,7 @@
           },
           "date": "2026-12-15",
           "note": "Acceptance by the maintainer, 2026-12-14 (recorded in the entry for 0.4.0-rc.2 and carried here): \"Accept it\", for the dated reading of 2026-12-14 and the hosted P14 scan reading 48994504951, for 0.4.0-rc.2 and the stable 0.4.0 cut from it. The stable's own run found no new High or critical finding on a path VSift uses, so no new acceptance is asked for it."
-        }
-      ],
-      "issues": [
-        272,
-        322,
-        351,
-        399,
-        400,
-        645
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -5672,7 +5699,7 @@
           "note": "The same candidate through the local-ASR adapter, the CLI checkpoint and the T-04 gates on Ubuntu 24.04 and Windows."
         }
       ],
-      "date": "2026-12-15"
+      "date": "2026-12-24"
     },
     {
       "id": "RQ-14",

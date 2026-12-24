@@ -2235,7 +2235,8 @@ This note records the evidence on the two candidates of `0.4.1` (`0.4.1-rc.1`, t
 3. "Leave it open" (2026-12-22): the MCP agent trial failed on 2026-12-20 and passed on 2026-12-22 under a gate changed on that decision (ADR 0039's amendment and note of 2026-12-22).
 4. "Run all" (2026-12-22): the ten long checks ran on `v0.4.1-rc.1`. Nine passed; `P14 stress` (RQ-08) failed.
 5. "Fix both in rc.2" (2026-12-22): the fault that run led to, and a second one, are fixed in `0.4.1-rc.2` (#752, #750). RQ-08 is `passed` on that candidate's own run, and the failed run stays recorded as `0.4.1-rc.1`'s.
+6. "Ship 0.4.1" (2026-12-24), in answer to "'Ship 0.4.1', with the FFmpeg faults stated openly and fixed in the launch release, or 'Skip 0.4.1', with everything going into the launch release?" RQ-13 is `passed` with that finding named: the pinned FFmpeg lacks six memory-safety fixes in its HEVC and VVC decoders (L-321, [#773](https://github.com/smormah/vsift/issues/773); the reading of 2026-12-24). It is the acceptance of a known fault for `0.4.1` only, not a clean reading.
 
 **Carried from `0.4.1-rc.1` to `0.4.1-rc.2`, by the planner's ruling of 2026-12-22 and not by a run:** `P14 local upgrade`, `P13 managed power loss`, batches 2 and 3 with the waiver of point 2, and the MCP agent trial. Every other item with a hosted run was run again on `0.4.1-rc.2`.
 
-**Open:** RQ-13's dated reading and its acceptance, and whether the waivers of RQ-14 and RQ-17 carry to `0.4.1`. This note is amended when they are answered. The completeness check names only RQ-13, because it passes a waived item for any version (L-179).
+**Open:** whether the waivers of RQ-14 and RQ-17 carry to `0.4.1`. This note is amended when they are answered. The completeness check names neither, because it passes a waived item for any version (L-179).
