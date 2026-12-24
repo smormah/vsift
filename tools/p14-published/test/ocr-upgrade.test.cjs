@@ -85,12 +85,33 @@ test('a reading names the engine that made it; a partial or empty one is a failu
   assert.throws(() => ocr.readingOf(answer), /read no line/);
 });
 
-test('a word counts only when a hit\'s own text holds it', () => {
-  const search = example('ocr-search.json');
-  assert.equal(ocr.holdsWord(search, 'dialog'), true);
-  assert.equal(ocr.holdsWord(search, '4407'), false);
-  search.data.hits = [];
-  assert.equal(ocr.holdsWord(search, 'dialog'), false);
+/** One page of `ocr search` hits, each the committed example's with the changes given. */
+function search(...changes) {
+  const document = example('ocr-search.json');
+  const [hit] = document.data.hits;
+  document.data.hits = changes.map((change) => ({ ...hit, ...change }));
+  document.data.next_cursor = null;
+  return document;
+}
+
+test('a whole-word hit is its text and its time; part-word hits and unknown match values are not counted', () => {
+  const hits = ocr.wholeWordHits(search({}, { match: 'part', text: 'E-R17' }, { match: 'word_start' }, { match: 'inside_word' }, { match: 'inside_number' }, { match: 'later' }), 'r17');
+  assert.deepEqual(hits, ['r17: "Dialog R-17" at 5000000-6000000 us', 'r17: "E-R17" at 5000000-6000000 us']);
+  assert.deepEqual(ocr.wholeWordHits(search(), 'r17'), []);
+  assert.throws(() => ocr.wholeWordHits(example('ocr-search.json'), 'r17'), /more than one page/);
+  assert.throws(() => ocr.wholeWordHits({ status: 'failed', error: { code: 'NOT_FOUND' }, data: null }, 'r17'), /NOT_FOUND/);
+});
+
+test('a lost or moved whole-word hit is a failure; added hits and added members are not', () => {
+  const before = ocr.wholeWordHits(search({}), 'r17');
+  const same = (...changes) => () => ocr.requireSameHits(before, ocr.wholeWordHits(search(...changes), 'r17'));
+  const { frame } = example('ocr-search.json').data.hits[0];
+  assert.doesNotThrow(same({ added: true, read_on: null, match: 'all_terms' }, { text: 'another R17' }, { match: 'word_start' }));
+  assert.throws(same(), /lost or moved: r17: "Dialog R-17".*Found: none/);
+  assert.throws(same({ text: 'Dialog R-I7' }), /lost or moved/);
+  assert.throws(same({ frame: { ...frame, time_us: 4_000_000 } }), /lost or moved/);
+  assert.throws(same({ last_time_us: 5_000_000 }), /lost or moved/);
+  assert.throws(same({ match: 'word_start' }), /lost or moved/);
 });
 
 test('F05 is the fixture the words come from', () => {

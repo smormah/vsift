@@ -91,9 +91,28 @@ function readingOf(answer) {
   };
 }
 
-/** Whether a search's answer holds a hit whose text contains the word. */
-function holdsWord(search, word) {
-  return search.data.hits.some((hit) => hit.text.toLowerCase().includes(word));
+/**
+ * The `match` values of a whole-word hit (docs/contracts/cli-v1.md). Later versions add part-word
+ * tiers (`word_start` and others) and may add more, so any other value is not a whole word.
+ */
+const WHOLE_WORD = Object.freeze(['phrase', 'all_terms', 'part']);
+
+/**
+ * The whole-word hits of one word's `ocr search`, each as its recognised text and its time: what an
+ * upgrade must not change. Every other member may differ between versions and is not compared.
+ */
+function wholeWordHits(search, word) {
+  expect(['complete', 'partial'].includes(search.status), `ocr search ${word}: ${JSON.stringify(search.error || search.status)}`);
+  expect(search.data.next_cursor === null, `ocr search ${word} has more than one page of hits, and only the first is read here`);
+  return search.data.hits
+    .filter((hit) => WHOLE_WORD.includes(hit.match))
+    .map((hit) => `${word}: ${JSON.stringify(hit.text)} at ${hit.frame.time_us}-${hit.last_time_us} us`);
+}
+
+/** Requires every whole-word hit of `before` in `after`, with the same text and time; `after` may hold more. */
+function requireSameHits(before, after) {
+  const lost = before.filter((hit) => !after.includes(hit));
+  expect(lost.length === 0, `lost or moved: ${lost.join('; ')}. Found: ${after.join('; ') || 'none'}`);
 }
 
 /** Requires that a read was made by the runner of a managed version such as `ocr-runner-0.1.0-r1-linux-x64`. */
@@ -101,4 +120,4 @@ function requireRunner(reading, version) {
   expect(version.startsWith(`ocr-runner-${reading.runner}-`), `the runner that read says ${reading.runner}, the installed one is ${version}`);
 }
 
-module.exports = { COMPONENT, GROUP, WORDS, holdsWord, installedRunner, namedUpdate, plannedRunner, readingOf, requireRunner, runnerUpdates };
+module.exports = { COMPONENT, GROUP, WORDS, installedRunner, namedUpdate, plannedRunner, readingOf, requireRunner, requireSameHits, runnerUpdates, wholeWordHits };

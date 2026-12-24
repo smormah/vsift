@@ -40,12 +40,14 @@ person who added on-screen text then meets:
 
 1. the from-version installs its runner (`setup plan --include ocr`) and reads the fixture F05;
 2. after the upgrade `setup check` still passes and names the runner's update, with `setup plan --include ocr` in the step;
-3. `vsift ocr` still reads a new session with the old runner;
-4. the plan and install that the step names bring the new runner, and `setup check` names no update any more;
-5. the session of step 3 is read again with the new runner, in a new index.
+3. the session read before the upgrade still answers a search (the report says if `vsift ocr` read its frames again);
+4. `vsift ocr` still reads a new session with the old runner;
+5. the plan and install that the step names bring the new runner, and `setup check` names no update any more;
+6. the session of step 4 is read again with the new runner, in a new index.
 
-Each read must find the same of the words `4407` and `invoice`, and at least one of them. Which runner read comes
-from the answer's own version and digest. **It needs a from-version of `0.3.0` or later whose runner is older than the
+The words are `4407` and `invoice`. Every whole-word hit of step 1 must be in each later search with the same text and
+time; added members, part-word hits and other added hits are allowed. Which runner read comes from the answer's own
+version and digest. **It needs a from-version of `0.3.0` or later whose runner is older than the
 upgraded version's**, and fails when both pin the same one, because nothing would have been checked.
 
 It is off unless a dispatch asks for it, and adds steps to the Ubuntu upgrade job only:

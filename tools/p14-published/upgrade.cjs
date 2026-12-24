@@ -40,8 +40,8 @@
 // text: the from-version installs its OCR runner and reads F05; after the upgrade
 // `setup check` must pass and name the runner's update, `vsift ocr` must still read
 // with the old runner, and the step `setup check` gives must install the new one,
-// which reads the same words. Both versions pinning the same runner is a failure,
-// because nothing would have been checked (lib/ocr-upgrade.cjs).
+// which finds the same whole-word hits. Both versions pinning the same runner is a
+// failure, because nothing would have been checked (lib/ocr-upgrade.cjs).
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -196,21 +196,20 @@ async function main() {
     });
 
     // ---------------------------------------------------------- on-screen text (--include-ocr)
+    /** The whole-word hits of the fixture's words in what `session` has read; a search reads nothing. */
+    const searchScreenText = (session) => ocr.WORDS.flatMap((word) => ocr.wholeWordHits(json(['ocr', 'search', session, `--query=${word}`]), word));
     /** Reads F05's on-screen text in `session`, to the end, and searches it for the fixture's words. */
     const readScreenText = (session) => {
-      let answer = json(['ocr', session]);
-      for (let call = 1; call < 5 && answer.status === 'partial'; call += 1) {
+      let readNow = 0;
+      let answer;
+      for (let call = 0; call < 5 && (answer === undefined || answer.status === 'partial'); call += 1) {
         answer = json(['ocr', session]);
+        readNow += answer.data ? answer.data.read_now : 0;
       }
       expect(answer.status === 'complete', `ocr: ${JSON.stringify(answer.error || answer.data.coverage)}`);
-      const words = ocr.WORDS.filter((word) => {
-        const found = json(['ocr', 'search', session, `--query=${word}`]);
-        expect(found.status === 'complete', `ocr search ${word}: ${JSON.stringify(found.error || found.status)}`);
-        return ocr.holdsWord(found, word);
-      });
-      return { ...ocr.readingOf(answer), words };
+      return { ...ocr.readingOf(answer), readNow, hits: searchScreenText(session) };
     };
-    const describeReading = (reading) => `runner ${reading.runner} (${reading.digest.slice(0, 12)}) read ${reading.readNow} frames, ${reading.lines} lines; found ${reading.words.join(' and ')}`;
+    const describeReading = (reading) => `runner ${reading.runner} (${reading.digest.slice(0, 12)}) read ${reading.readNow} frames, ${reading.lines} lines; ${reading.hits.join('; ')}`;
     const ingestScreenVideo = () => {
       const document = json(['ingest', screenVideo]);
       expect(document.status === 'complete', `ingest F05: ${JSON.stringify(document.error || document.status)}`);
@@ -365,9 +364,10 @@ async function main() {
         const check = json(['setup', 'check']);
         screen.oldRunner = ocr.installedRunner(check);
         expect(ocr.runnerUpdates(check).length === 0, `it already names an update: ${JSON.stringify(ocr.runnerUpdates(check))}`);
-        const reading = readScreenText(ingestScreenVideo());
+        screen.earlier = ingestScreenVideo();
+        const reading = readScreenText(screen.earlier);
         ocr.requireRunner(reading, screen.oldRunner);
-        expect(reading.words.length > 0, `ocr search found none of ${ocr.WORDS.join(', ')}`);
+        expect(reading.hits.length > 0, `ocr search found none of ${ocr.WORDS.join(', ')} as a whole word`);
         screen.before = reading;
         return `${screen.oldRunner}: ${describeReading(reading)}`;
       });
@@ -472,12 +472,24 @@ async function main() {
         screen.update = ocr.namedUpdate(check, installedNow);
         return `${installedNow} to ${screen.update.to}: ${screen.update.step}`;
       });
-      await recorder.check('on-screen text: the upgraded version reads F05 in a new session with the old runner, and finds the same words', () => {
+      await recorder.check('on-screen text: the session read before the upgrade still answers with the same whole-word hits', () => {
+        const old = measured(screen.before);
+        const found = searchScreenText(screen.earlier);
+        ocr.requireSameHits(old.hits, found);
+        // Reading the frames again would be allowed (the plan is the new version's), so it is
+        // reported and never a failure.
+        const again = readScreenText(screen.earlier);
+        ocr.requireSameHits(old.hits, again.hits);
+        return again.readNow === 0
+          ? `the stored reading answered, no frame was read again; ${found.join('; ')}`
+          : { verdict: 'pass, but read again', detail: `search answered from the stored reading; vsift ocr then read ${again.readNow} frames again` };
+      });
+      await recorder.check('on-screen text: the upgraded version reads F05 in a new session with the old runner, with the same whole-word hits', () => {
         const old = measured(screen.before);
         screen.session = ingestScreenVideo();
         const reading = readScreenText(screen.session);
         expect(reading.digest === old.digest, `another runner read: ${reading.digest}, before the upgrade ${old.digest}`);
-        expect(JSON.stringify(reading.words) === JSON.stringify(old.words), `found ${reading.words.join(', ') || 'none'}; before the upgrade ${old.words.join(', ')}`);
+        ocr.requireSameHits(old.hits, reading.hits);
         screen.kept = reading;
         return describeReading(reading);
       });
@@ -500,12 +512,12 @@ async function main() {
         screen.newRunner = installedNow;
         return `${update.plan.join(' ')}; ${[...updated.data.components, ...updated.data.optional_components].map((component) => `${component.component} ${component.status}`).join(', ')}`;
       });
-      await recorder.check('on-screen text: the same session is read again with the new runner, in a new index, and holds the same words', () => {
+      await recorder.check('on-screen text: the same session is read again with the new runner, in a new index, with the same whole-word hits', () => {
         const old = measured(screen.kept);
         const reading = readScreenText(screen.session);
         ocr.requireRunner(reading, measured(screen.newRunner));
         expect(reading.digest !== old.digest && reading.index !== old.index, `the old runner's index answered: ${reading.index}, ${reading.digest}`);
-        expect(JSON.stringify(reading.words) === JSON.stringify(old.words), `found ${reading.words.join(', ') || 'none'}; with the old runner ${old.words.join(', ')}`);
+        ocr.requireSameHits(old.hits, reading.hits);
         return describeReading(reading);
       });
     }
