@@ -24,6 +24,11 @@ where a stable version's two extra checks register), `release.cjs`, `download.cj
 `archive.cjs`, `managers.cjs`, `local-registry.cjs`, `plan-artifacts.cjs`, `registry-wait.cjs` (the decisions of the wait, tested with a virtual clock),
 `npm-signatures.cjs` (the npm signature check, below), `common.cjs`.
 
+`download.cjs` tries a download again (three times in all, 10 and 30 s apart, ten minutes for one file) when
+the connection fails or brings nothing for 30 s, the server answers 5xx or the download ends early, and logs
+each retry. Wrong bytes, a 4xx answer and a bad certificate fail at once (#761). `verified_download` in
+`tools/p06_windows_candidate_smoke.py`, which stages the pinned tools and models, keeps the same limits.
+
 ```console
 node --test "tools/p14-published/test/*.test.cjs"
 ```
