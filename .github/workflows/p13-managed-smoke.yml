@@ -306,6 +306,14 @@ jobs:
           sysctl -n hw.ncpu
           system_profiler SPDisplaysDataType | grep -E 'Chipset Model|Metal' || echo "no display adapter or Metal support reported"
 
+      # The macOS build links neither ARIB caption library, so what matters here
+      # is that VSift's decoder list leaves out nothing it has (L-227). The P06
+      # smokes check the Linux and Windows builds, the block included.
+      - name: Compare the pinned macOS FFmpeg's decoders with VSift's list
+        run: |
+          python3 -m unittest discover -s tools -p test_p13_macos_decoder_check.py
+          python3 tools/p13_macos_decoder_check.py
+
       - name: Smoke the pinned macOS tools before activation
         env:
           VSIFT_P13_REAL_TOOL_SMOKE: "1"

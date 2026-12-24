@@ -19,7 +19,10 @@
 //! a name that is a command line (#256); `scribble` writes a file into its own
 //! directory, then behaves as `good`; `templeft` (the optional tools) leaves a
 //! file in its temporary folder, as a one-file build that fails to clean up
-//! would, then behaves as `good`. For any other argument list it writes
+//! would, then behaves as `good`. `newdecoders`, `blockeddecoder` and
+//! `manydecoders` are an `FFprobe` that refuses decoders `-codec_whitelist`
+//! leaves out (`tests/decoder_list.rs`): each run adds a line to a file in its
+//! own directory, and a run that refuses nothing prints a small probe. For any other argument list it writes
 //! nothing and exits successfully, so a real fixture check sees output that
 //! is not the fixture's truth.
 //!
@@ -49,6 +52,10 @@ const FIXTURE_BUILD: &str = "vsift-smoke-fixture";
 const SCRIBBLE_FILE: &str = "vsift-smoke-scribble";
 /// The file `templeft` leaves in its temporary folder.
 const TEMP_LEFT_FILE: &str = "_MEI-left-behind";
+/// The file the decoder behaviours add one line to for each run.
+const RUNS_FILE: &str = "vsift-smoke-runs";
+/// What the decoder behaviours print once every decoder they need is allowed.
+const PROBE: &str = r#"{"streams":[{"index":0,"codec_type":"video","codec_name":"h264","time_base":"1/1000","start_pts":0,"width":64,"height":48}],"format":{"start_time":"0.000000","duration":"1.000000"}}"#;
 /// The first words of the diarizer's configuration line.
 const DIARIZER_CONFIG: &str = "OfflineSpeakerDiarizationConfig(fixture)";
 
@@ -158,8 +165,50 @@ fn run() -> io::Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        "newdecoders" => refuse_decoders(&executable, &arguments, &["next_video", "next.audio-2"]),
+        "blockeddecoder" => refuse_decoders(&executable, &arguments, &["libaribb24"]),
+        // More refusals than the diagnostics bound holds, at 1 KiB each.
+        "manydecoders" => refuse_decoders(&executable, &arguments, &["next_video"; 80]),
         _ => Ok(ExitCode::from(64)),
     }
+}
+
+/// Answers a probe as `FFprobe` does when it needs `decoders`: it names each one
+/// the `-codec_whitelist` value leaves out in a log line cut at 1,024 bytes, as
+/// `FFmpeg`'s logger cuts it, and fails; with none left out it prints a probe.
+fn refuse_decoders(
+    executable: &std::path::Path,
+    arguments: &[String],
+    decoders: &[&str],
+) -> io::Result<ExitCode> {
+    let directory = executable
+        .parent()
+        .ok_or_else(|| io::Error::other("no parent folder"))?;
+    let mut runs = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(directory.join(RUNS_FILE))?;
+    writeln!(runs, "run")?;
+    let list = arguments
+        .iter()
+        .position(|argument| argument == "-codec_whitelist")
+        .and_then(|index| arguments.get(index + 1))
+        .ok_or_else(|| io::Error::other("no decoder list"))?;
+    let mut refused = false;
+    for decoder in decoders {
+        if list.split(',').any(|name| name == *decoder) {
+            continue;
+        }
+        refused = true;
+        let mut line = format!("[{decoder} @ 0x1] Codec ({decoder}) not on whitelist '{list}'");
+        line.truncate(1_023);
+        writeln!(io::stderr(), "{line}")?;
+    }
+    if refused {
+        return Ok(ExitCode::from(1));
+    }
+    writeln!(io::stdout(), "{PROBE}")?;
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Whether `arguments` are the diarization run the smoke must make: both model

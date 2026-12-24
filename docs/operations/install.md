@@ -609,6 +609,12 @@ vsift setup configure-model --file /absolute/path/to/ggml-base.bin
 vsift setup check
 ```
 
+**Videos with Japanese (ARIB) captions need the right FFmpeg (after `0.4.1`).** FFmpeg can read such captions
+with either of two libraries, `libaribcaption` or `libaribb24`. VSift never lets FFmpeg open `libaribb24`,
+because it has two known security flaws and no fix ([L-227](../planning/known-limits.md#l-227)). If your own FFmpeg has only that
+one, VSift refuses a video that carries an ARIB caption track with `INVALID_SOURCE`. Let VSift install its own FFmpeg
+(section 5.1 or 5.1b), or use a build that has `libaribcaption`; `ffmpeg -decoders` lists what yours has.
+
 On Windows use paths such as `"C:\tools\ffmpeg\bin\ffmpeg.exe"`. The default reviewed model is the
 multilingual `base` model, `ggml-base.bin`, 147,951,465 bytes, SHA-256
 `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`; `setup check` reports

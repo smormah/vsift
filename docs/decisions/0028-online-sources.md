@@ -356,6 +356,7 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
 
   - The demuxer comes from the magic, `mp4` output for `ftyp` inputs and `matroska` for EBML ones.
     No filter, no re-encode, no other input or protocol.
+    (Since 2026-12-24 each input also names the decoders it may open: ADR 0012's note of that date.)
   - The join runs under the same time and size caps. The slot is written only by FFmpeg, and is
     then hashed like any source.
   - The threat review records that FFmpeg demuxes two hostile inputs, the same exposure as any
@@ -641,6 +642,7 @@ evidence goes back to the planner.
   Windows `SystemRoot`, as W4a's identification does.
 - **The join:** `-protocol_whitelist file` on each input, because it is an input option and section 4.7's line covers
   only the first; MOV inputs also get `-enable_drefs 0 -use_absolute_path 0`, as every other read does.
+  Since 2026-12-24 each input also gets the decoder list of [ADR 0012](0012-p04-source-media-profile.md)'s note of that date.
 - **A new reason, `media_tools_missing`:** a pair with no verified FFmpeg, refused before the download.
 - **The stall:** 120 s to the first byte, because phase 2 reads the page again, then 30 s without growth in the total
   across both streams, with no second allowance.

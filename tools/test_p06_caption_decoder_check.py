@@ -16,6 +16,7 @@ MEDIA = (SOURCES / "ffmpeg_media.rs").read_text(encoding="utf-8")
 EVIDENCE = (SOURCES / "ffmpeg_media/evidence.rs").read_text(encoding="utf-8")
 PAGES = (SOURCES / "page_acquisition.rs").read_text(encoding="utf-8")
 SOURCE = Path("source.mkv")
+LIST = "h264,aac"
 
 
 def rust_literals(code: str, function: str, start: str, end: str) -> list[str]:
@@ -51,10 +52,10 @@ class ArgumentSetTests(unittest.TestCase):
 
     def test_the_whole_commands_built_in_one_function(self) -> None:
         for function, arguments in (
-            ("probe", check.probe_arguments(SOURCE)),
-            ("frame", check.frame_arguments(SOURCE)),
-            ("visual_samples", check.candidate_arguments(SOURCE)),
-            ("decode_pcm", check.audio_arguments(SOURCE)),
+            ("probe", check.probe_arguments(SOURCE, LIST)),
+            ("frame", check.frame_arguments(SOURCE, LIST)),
+            ("visual_samples", check.candidate_arguments(SOURCE, LIST)),
+            ("decode_pcm", check.audio_arguments(SOURCE, LIST)),
         ):
             with self.subTest(function=function):
                 self.assertEqual(rust_literals(MEDIA, function, "Self::request(", ".run_provider("),
@@ -62,30 +63,52 @@ class ArgumentSetTests(unittest.TestCase):
 
     def test_the_evidence_commands(self) -> None:
         self.assertEqual(rust_literals(EVIDENCE, "evidence_request", "Self::request(", "\n    }\n"),
-                         fixed(check.evidence_head(SOURCE)))
+                         fixed(check.evidence_head(SOURCE, LIST)))
         for function, tail in (("list_frame_times", check.listing_tail()), ("extract", check.image_tail())):
             with self.subTest(function=function):
                 self.assertEqual(rust_literals(EVIDENCE, function, "evidence_request(", ".run_provider("),
                                  fixed(tail))
 
     def test_the_page_join(self) -> None:
-        one_input = ["-protocol_whitelist", "file", "-f",
+        one_input = ["-protocol_whitelist", "file", "-codec_whitelist", "-f",
                      "-enable_drefs", "0", "-use_absolute_path", "0", "-i", "mp4", "matroska"]
         self.assertEqual(rust_literals(PAGES, "join_arguments", "{", "\n}\n"),
                          [*check.JOIN_HEAD, *one_input, *check.JOIN_TAIL])
-        self.assertEqual(fixed(check.join_arguments(SOURCE, Path("out"))).count("-i"), 2)
+        self.assertEqual(check.join_arguments(SOURCE, Path("out"), LIST).count("-i"), 2)
 
     def test_no_other_input_exists_in_the_adapter(self) -> None:
         # A new command must be added to `argument_sets` before this number changes.
         self.assertEqual([code.count('"-i"') for code in (MEDIA, EVIDENCE, PAGES)], [4, 1, 1])
-        self.assertEqual(len(check.argument_sets(SOURCE, Path("out"))), 7)
+        self.assertEqual(len(check.argument_sets(SOURCE, Path("out"), LIST)), 7)
 
     def test_an_option_goes_before_every_input(self) -> None:
         self.assertEqual(check.before_each_input(["-a", "-i", "x", "-i", "y"], ["-o", "1"]),
                          ["-a", "-o", "1", "-i", "x", "-o", "1", "-i", "y"])
 
-    def test_the_list_holds_neither_arib_decoder(self) -> None:
-        self.assertNotIn("arib", check.ALLOWED)
+    def test_the_shared_restriction_is_the_one_the_adapter_adds(self) -> None:
+        for demuxer in ("mov", "matroska"):
+            with self.subTest(demuxer=demuxer):
+                literals = rust_literals(MEDIA, "restrict_input", "{", "\n}\n")
+                self.assertEqual(literals, ["-codec_whitelist", "-enable_drefs", "0", "-use_absolute_path", "0"])
+                expected = ["-codec_whitelist", LIST, *(literals[1:] if demuxer == "mov" else [])]
+                self.assertEqual(check.restricted(LIST, demuxer), expected)
+
+    def test_every_input_of_every_set_carries_the_list_before_it(self) -> None:
+        for name, (_, arguments) in check.argument_sets(SOURCE, Path("out"), LIST).items():
+            with self.subTest(name=name):
+                inputs = [at for at, value in enumerate(arguments) if value == "-i"]
+                lists = [at for at, value in enumerate(arguments) if value == "-codec_whitelist"]
+                self.assertEqual(len(lists), len(inputs))
+                self.assertTrue(all(before < at for before, at in zip(lists, inputs)))
+                self.assertTrue(all(arguments[at + 1] == LIST for at in lists))
+
+    def test_the_list_is_read_from_the_rust_code_without_the_affected_library(self) -> None:
+        names = check.allowed_decoders().split(",")
+        self.assertEqual(len(names), len(set(names)))
+        self.assertGreater(len(names), 600)
+        self.assertNotIn(check.AFFECTED, names)
+        self.assertIn(check.OTHER, names)
+        self.assertTrue(all(re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name) for name in names))
 
 
 class SyntheticFileTests(unittest.TestCase):
@@ -102,10 +125,14 @@ class SyntheticFileTests(unittest.TestCase):
         captions = [payload[4:] for payload in blocks if payload[0] == 0x83]
         self.assertEqual(captions, [bytes(16)] * check.FRAMES)
 
+    def test_the_second_file_differs_only_in_the_caption_tracks_type(self) -> None:
+        subtitle, metadata = check.caption_matroska(), check.caption_matroska(check.METADATA_TRACK)
+        self.assertEqual(len(subtitle), len(metadata))
+        changed = [(a, b) for a, b in zip(subtitle, metadata) if a != b]
+        self.assertEqual(changed, [(0x11, 0x21)])
+
 
 class VerdictTests(unittest.TestCase):
-    CONTROLS = {"ffprobe": ["libaribb24"], "ffmpeg": ["libaribb24"]}
-
     def test_names_come_from_the_refusal_message_only(self) -> None:
         log = ("[libaribcaption @ 0x1] Codec (libaribcaption) not on whitelist 'rawvideo,pcm_s16le'\n"
                "libaribb24 mentioned elsewhere\n"
@@ -113,53 +140,77 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(check.refused_decoders(log), ["libaribcaption"])
         self.assertEqual(check.refused_decoders("nothing"), [])
 
-    def test_passes_only_when_the_other_library_is_named_and_the_controls_name_this_one(self) -> None:
-        self.assertEqual(check.problems({"probe": ["libaribcaption"]}, self.CONTROLS), [])
+    def test_the_decoders_a_build_prints_are_the_second_column(self) -> None:
+        printed = "Decoders:\n V..... = Video\n ------\n V....D 012v   Uncompressed 4:2:2 10-bit\n S..... srt  SubRip\n"
+        self.assertEqual(check.listed_decoders(printed), ["012v", "srt"])
+        self.assertEqual(check.listed_decoders("no table"), [])
 
-    def test_fails_when_an_argument_set_picks_the_affected_library(self) -> None:
-        found = check.problems({"probe": ["libaribcaption"], "audio": ["libaribb24"]}, self.CONTROLS)
-        self.assertEqual(found, ["VSift's audio arguments pick libaribb24"])
+    def test_only_the_affected_library_may_be_missing(self) -> None:
+        self.assertEqual(check.missing_decoders(["h264", "libaribb24"], "h264,aac"), [])
+        self.assertEqual(check.missing_decoders(["h264", "newer"], "h264,aac"), ["newer"])
 
-    def test_fails_when_nothing_was_named(self) -> None:
-        self.assertEqual(len(check.problems({"probe": []}, self.CONTROLS)), 1)
+    def test_a_choice_must_be_named_and_must_not_be_the_affected_library(self) -> None:
+        self.assertEqual(check.choice_problems({"probe": ["libaribcaption"]}), [])
+        self.assertEqual(check.choice_problems({"audio": ["libaribb24"]}),
+                         ["VSift's audio arguments would pick libaribb24 without the block"])
+        self.assertEqual(len(check.choice_problems({"probe": []})), 1)
 
-    def test_fails_when_a_control_does_not_name_the_affected_library(self) -> None:
-        for decoders in ([], ["libaribcaption"], ["libaribb24", "libaribcaption"]):
-            with self.subTest(decoders=decoders):
-                self.assertEqual(len(check.problems({"probe": ["libaribcaption"]},
-                                                    {"ffprobe": decoders, "ffmpeg": ["libaribb24"]})), 1)
+    def test_a_block_must_refuse_the_affected_library_by_name(self) -> None:
+        self.assertEqual(check.block_problems({"probe": ("ffprobe", 1, ["libaribb24"]),
+                                               "frame": ("ffmpeg", 0, ["libaribb24"])}), [])
+        for control in (("ffprobe", 0, ["libaribb24"]), ("ffmpeg", 0, []), ("ffmpeg", 0, ["libaribcaption"])):
+            with self.subTest(control=control):
+                self.assertEqual(len(check.block_problems({"set": control})), 1)
 
 
 class WholeCheckTests(unittest.TestCase):
-    """The check over a stand-in for FFmpeg, which picks what `picks` says unless a decoder is named."""
+    """The check over a stand-in for a build, which picks `picks` for captions unless one is named."""
 
-    def outcome(self, picks: str, codec: str = "arib_caption") -> tuple[list[str], list[list[str]]]:
+    def outcome(self, picks: str = "libaribcaption", built: str = "h264 libaribcaption libaribb24",
+                codecs: str = "arib_caption prores ac3 mov_text mpeg4 subrip aac mjpeg",
+                blocks: bool = True) -> tuple[list[str], list[list[str]]]:
         calls: list[list[str]] = []
 
-        def stand_in(_tool, arguments, _work):
-            calls.append([str(value) for value in arguments])
+        def stand_in(tool, arguments, _work):
+            arguments = [str(value) for value in arguments]
+            calls.append(arguments)
+            if "-decoders" in arguments:
+                return 0, (" ------\n" + "".join(f" V..... {name} x\n" for name in built.split())).encode(), ""
+            answer = ('{"streams": [%s]}' % ", ".join('{"codec_name": "%s"}' % name for name in codecs.split())).encode()
+            if "-codec_whitelist" not in arguments or not any("arib-" in value for value in arguments):
+                return 0, answer, ""
             named = arguments[arguments.index("-c:s") + 1] if "-c:s" in arguments else picks
-            log = f"Codec ({named}) not on whitelist 'x'" if "-codec_whitelist" in arguments else ""
-            return 0, '{"streams": [{"codec_name": "%s"}]}' % codec, log
+            allowed = arguments[arguments.index("-codec_whitelist") + 1].split(",")
+            if named in allowed or not blocks:
+                return 0, answer, ""
+            return int(tool.name == "ffprobe"), answer, f"Codec ({named}) not on whitelist 'x'"
 
         with tempfile.TemporaryDirectory() as temporary, mock.patch.object(check, "_run", stand_in), \
                 mock.patch("builtins.print"):
             return check.check_caption_decoder(Path("ffmpeg"), Path("ffprobe"), Path(temporary)), calls
 
-    def test_a_build_that_prefers_the_other_library_passes(self) -> None:
-        found, calls = self.outcome("libaribcaption")
+    def test_a_build_the_list_covers_passes(self) -> None:
+        found, calls = self.outcome()
         self.assertEqual(found, [])
-        # Seven sets, each as VSift runs it and restricted, and two controls.
-        self.assertEqual(len(calls), 16)
-        self.assertEqual(sum("-c:s" in call for call in calls), 2)
-        self.assertTrue(all("-codec_whitelist" in call for call in calls if "-c:s" in call),
+        named = [call for call in calls if "-c:s" in call and check.AFFECTED in call]
+        self.assertEqual(len(named), 7)
+        self.assertTrue(all("-codec_whitelist" in call for call in named),
                         "no run may open the affected library")
 
-    def test_a_build_that_prefers_the_affected_library_fails_for_every_set(self) -> None:
-        self.assertEqual(len(self.outcome("libaribb24")[0]), 7)
+    def test_a_build_that_prefers_the_affected_library_fails_for_every_set_and_file(self) -> None:
+        # Refused as VSift runs it, so the list changes the run, and named as the choice.
+        self.assertEqual(sum("would pick libaribb24" in problem for problem in self.outcome("libaribb24")[0]), 14)
 
-    def test_a_file_whose_caption_stream_was_not_read_fails(self) -> None:
-        self.assertEqual(len(self.outcome("libaribcaption", codec="subrip")[0]), 1)
+    def test_a_block_that_does_not_hold_fails(self) -> None:
+        found = self.outcome(blocks=False)[0]
+        self.assertEqual(sum("control names libaribb24" in problem for problem in found), 8)
+
+    def test_a_decoder_the_list_leaves_out_fails_for_both_programs(self) -> None:
+        found = self.outcome(built="h264 newer libaribb24")[0]
+        self.assertEqual(found, [f"VSift's list leaves out newer, which {tool} has" for tool in ("ffmpeg", "ffprobe")])
+
+    def test_files_whose_streams_were_not_read_fail(self) -> None:
+        self.assertEqual(len(self.outcome(codecs="h264")[0]), 5)
 
 
 if __name__ == "__main__":

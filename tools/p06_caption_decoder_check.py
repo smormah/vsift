@@ -1,22 +1,35 @@
-"""Which decoder the pinned FFmpeg builds pick for an ARIB caption stream (L-227).
+"""VSift's decoder list against a real FFmpeg build, and the library it blocks (L-227).
 
-The Linux and Windows builds link two decoders for that codec: `libaribcaption`,
+The Linux and Windows builds link two decoders for ARIB captions: `libaribcaption`,
 and `libaribb24`, the library two records without a fix name. FFmpeg opens a
 decoder for every subtitle stream while it reads an input's stream information,
 in `ffprobe` and in `ffmpeg` alike, so a Matroska file that declares an
-`S_ARIBSUB` track makes it choose one of the two.
+`S_ARIBSUB` track makes it choose one of the two. VSift therefore gives every
+input `-codec_whitelist` with every known decoder but `libaribb24`
+(`ffmpeg_media/decoder_list.rs`, which this check reads).
 
-How the choice is seen without running either library: with `-codec_whitelist`,
-FFmpeg refuses a decoder outside the list before that decoder's own code runs,
-and its message names the decoder it had picked. Each argument set VSift starts
-FFmpeg or FFprobe with is run with a list that holds neither ARIB decoder, and
-the name is read from the message. Two controls name `libaribb24` themselves;
-unless the message then changes to that name, the check proves nothing.
+What it shows on one build:
 
-Both P06 candidate smokes call `check_caption_decoder` on their pinned build.
-The file is made here, by code, and is harmless: grey frames, silence and
-captions of zero bytes. The argument sets repeat what the Rust adapter builds;
-`test_p06_caption_decoder_check.py` reads that code and fails when they part.
+- **nothing is missing:** every decoder the build has is in the list, except the
+  blocked one;
+- **the block holds:** each argument set VSift uses, with `libaribb24` named on
+  the command line, is refused with that name;
+- **the build's own choice:** with neither ARIB decoder allowed, the refusal
+  names the one FFmpeg had picked, for a caption track and for one that declares
+  another track type;
+- **nothing else changes:** VSift's argument sets give the same exit code and the
+  same output with and without the list, and so does the probe of ordinary files
+  with other kinds of streams.
+
+`-codec_whitelist` refuses a decoder before that decoder's own code runs, so no
+run here opens `libaribb24`.
+
+Both P06 candidate smokes call `check_caption_decoder` on their pinned build, and
+`p13_macos_decoder_check.py` runs the parts that apply to the macOS one, which
+links neither library. The caption file is made here, by code, and is harmless:
+grey frames, silence and captions of zero bytes. The argument sets repeat what
+the Rust adapter builds; `test_p06_caption_decoder_check.py` reads that code and
+fails when they part.
 """
 
 from __future__ import annotations
@@ -29,9 +42,10 @@ import subprocess
 
 
 AFFECTED = "libaribb24"
+OTHER = "libaribcaption"
 CAPTION_CODEC = "arib_caption"
-#: What the synthetic file's own video and audio need, and neither ARIB decoder.
-ALLOWED = "rawvideo,pcm_s16le"
+DECODER_LIST = (Path(__file__).resolve().parents[1]
+                / "crates/vsift-infrastructure/src/ffmpeg_media/decoder_list.rs")
 TIMEOUT_SECONDS = 30
 MAX_LOG_BYTES = 1_000_000
 
@@ -40,6 +54,19 @@ WIDTH, HEIGHT, FRAMES, FRAME_MILLIS, SAMPLE_RATE = 64, 48, 10, 100, 16_000
 
 class Computed(str):
     """An argument VSift works out at run time, so its Rust code holds no literal of it."""
+
+
+def allowed_decoders() -> str:
+    """The value of `-codec_whitelist` in VSift's own code, its only home."""
+    code = DECODER_LIST.read_text(encoding="utf-8")
+    start = code.index("pub(crate) const ALLOWED_DECODERS: &str = concat!(")
+    lines = code[start:code.index("\n);", start)].splitlines()[1:]
+    return "".join(line.strip().removesuffix(",").strip('"') for line in lines
+                   if not line.strip().startswith("//"))
+
+
+def without(decoders: str, *names: str) -> str:
+    return ",".join(name for name in decoders.split(",") if name not in names)
 
 
 # --- The argument sets, as crates/vsift-infrastructure/src builds them ---
@@ -56,35 +83,44 @@ IMAGE_TAIL = ["-f", "image2pipe", "-vcodec", "png", "pipe:1"]
 VIDEO_ONLY = ["-an", "-sn", "-dn", "-vf"]
 
 
-def forced_input(source: Path) -> list[str]:
-    return ["-protocol_whitelist", "file", "-f", Computed("matroska"), "-i", Computed(source)]
+def restricted(decoders: str | None, demuxer: str) -> list[str]:
+    """What `restrict_input` adds; no decoder list when `decoders` is `None`, for comparison."""
+    options = [] if decoders is None else ["-codec_whitelist", decoders]
+    if demuxer == "mov":
+        options += ["-enable_drefs", "0", "-use_absolute_path", "0"]
+    return [Computed(option) for option in options]
 
 
-def probe_arguments(source: Path) -> list[str]:
+def forced_input(source: Path, decoders: str | None) -> list[str]:
+    return ["-protocol_whitelist", "file", *restricted(decoders, "matroska"),
+            "-f", Computed("matroska"), "-i", Computed(source)]
+
+
+def probe_arguments(source: Path, decoders: str | None, demuxer: str = "matroska") -> list[str]:
     return ["-v", "error", "-hide_banner", "-max_alloc", "67108864",
             "-protocol_whitelist", "file", "-probesize", "5000000",
-            "-analyzeduration", "5000000", "-f", Computed("matroska"),
+            "-analyzeduration", "5000000", *restricted(decoders, demuxer), "-f", Computed(demuxer),
             "-show_entries", PROBE_ENTRIES, "-of", "json", "-i", Computed(source)]
 
 
-def frame_arguments(source: Path) -> list[str]:
-    return [*READ_HEAD, "-copyts", "-ss", Computed("0.000000"), *forced_input(source),
+def frame_arguments(source: Path, decoders: str | None) -> list[str]:
+    return [*READ_HEAD, "-copyts", "-ss", Computed("0.000000"), *forced_input(source, decoders),
             "-map", Computed("0:0"), *VIDEO_ONLY,
             Computed("select='gte(pts\\,0)*isnan(prev_selected_t)',showinfo"),
             "-frames:v", "1", "-fps_mode", "passthrough", *IMAGE_TAIL]
 
 
-def candidate_arguments(source: Path) -> list[str]:
+def candidate_arguments(source: Path, decoders: str | None) -> list[str]:
     return [*READ_HEAD, "-copyts", "-ss", Computed("0.000000"), "-t", Computed("1.000000"),
-            *forced_input(source), "-map", Computed("0:0"), *VIDEO_ONLY,
+            *forced_input(source, decoders), "-map", Computed("0:0"), *VIDEO_ONLY,
             Computed("select='gte(t\\,0)*lt(t\\,1)',scale=64:36:flags=area,format=gray,showinfo"),
             "-fps_mode", "passthrough", "-frames:v", Computed("10"),
             "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"]
 
 
-def evidence_head(source: Path) -> list[str]:
+def evidence_head(source: Path, decoders: str | None) -> list[str]:
     return [*READ_HEAD, "-copyts", "-ss", Computed("0.000000"), "-t", Computed("2.000000"),
-            *forced_input(source), "-map", Computed("0:0")]
+            *forced_input(source, decoders), "-map", Computed("0:0")]
 
 
 def listing_tail() -> list[str]:
@@ -97,8 +133,8 @@ def image_tail() -> list[str]:
             "-fps_mode", "passthrough", "-frames:v", Computed("1"), *IMAGE_TAIL]
 
 
-def audio_arguments(source: Path) -> list[str]:
-    return [*READ_HEAD, *forced_input(source), "-map", Computed("0:1"),
+def audio_arguments(source: Path, decoders: str | None) -> list[str]:
+    return [*READ_HEAD, *forced_input(source, decoders), "-map", Computed("0:1"),
             "-vn", "-sn", "-dn", "-t", Computed("1.000000"), "-af",
             Computed("aresample=16000,atrim=start=0:duration=1,ashowinfo"),
             "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"]
@@ -108,21 +144,21 @@ JOIN_HEAD = ["-nostdin", "-hide_banner", "-loglevel", "error"]
 JOIN_TAIL = ["-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-map_metadata", "-1", "-f"]
 
 
-def join_arguments(source: Path, output: Path) -> list[str]:
-    return [*JOIN_HEAD, *forced_input(source), *forced_input(source), *JOIN_TAIL,
+def join_arguments(source: Path, output: Path, decoders: str | None) -> list[str]:
+    return [*JOIN_HEAD, *forced_input(source, decoders), *forced_input(source, decoders), *JOIN_TAIL,
             Computed("matroska"), Computed(output)]
 
 
-def argument_sets(source: Path, output: Path) -> dict[str, tuple[str, list[str]]]:
+def argument_sets(source: Path, output: Path, decoders: str | None) -> dict[str, tuple[str, list[str]]]:
     """Every way VSift starts a media tool on a source: a name, the tool, its arguments."""
     return {
-        "probe": ("ffprobe", probe_arguments(source)),
-        "frame": ("ffmpeg", frame_arguments(source)),
-        "candidates": ("ffmpeg", candidate_arguments(source)),
-        "frame listing": ("ffmpeg", [*evidence_head(source), *listing_tail()]),
-        "evidence images": ("ffmpeg", [*evidence_head(source), *image_tail()]),
-        "audio": ("ffmpeg", audio_arguments(source)),
-        "page join": ("ffmpeg", join_arguments(source, output)),
+        "probe": ("ffprobe", probe_arguments(source, decoders)),
+        "frame": ("ffmpeg", frame_arguments(source, decoders)),
+        "candidates": ("ffmpeg", candidate_arguments(source, decoders)),
+        "frame listing": ("ffmpeg", [*evidence_head(source, decoders), *listing_tail()]),
+        "evidence images": ("ffmpeg", [*evidence_head(source, decoders), *image_tail()]),
+        "audio": ("ffmpeg", audio_arguments(source, decoders)),
+        "page join": ("ffmpeg", join_arguments(source, output, decoders)),
     }
 
 
@@ -162,8 +198,14 @@ def _block(track: int, millis: int, payload: bytes) -> bytes:
     return _element("a3", bytes([0x80 | track]), struct.pack(">hB", millis, 0x80), payload)
 
 
-def caption_matroska() -> bytes:
+SUBTITLE_TRACK, METADATA_TRACK = 0x11, 0x21
+
+
+def caption_matroska(caption_track_type: int = SUBTITLE_TRACK) -> bytes:
     """One second of grey raw video, silence and an ARIB caption track, as Matroska.
+
+    A track that declares another type than its codec's keeps that codec, and a
+    decoder option for subtitles only (`-codec_whitelist:s`) would not cover it.
 
     The caption track's three private bytes (component tag 0x30, data component
     0x0008) say "profile A", without which neither ARIB decoder would open.
@@ -183,7 +225,7 @@ def caption_matroska() -> bytes:
         _track(2, 2, "A_PCM/INT/LIT",
                _element("e1", _element("b5", struct.pack(">d", SAMPLE_RATE)),
                         _element("9f", _number(1)), _element("6264", _number(16)))),
-        _track(3, 17, "S_ARIBSUB", _element("63a2", bytes([0x30, 0x00, 0x08]))),
+        _track(3, caption_track_type, "S_ARIBSUB", _element("63a2", bytes([0x30, 0x00, 0x08]))),
     )
     picture = bytes([128]) * (WIDTH * HEIGHT * 3 // 2)
     silence = bytes(2 * SAMPLE_RATE * FRAME_MILLIS // 1000)
@@ -195,6 +237,33 @@ def caption_matroska() -> bytes:
     return header + _element("18538067", info, tracks, cluster)
 
 
+# --- Ordinary files, which the list must not change ---
+
+CAPTION_TEXT = "1\n00:00:00,000 --> 00:00:00,900\nA line\n"
+
+
+def ordinary_files(work: Path) -> dict[str, tuple[str, list[str], set[str]]]:
+    """Small files with other kinds of streams, as one build makes them itself.
+
+    A name: the demuxer VSift forces for it, the arguments that make it, and the
+    codecs its probe must name.
+    """
+    picture = ["-f", "lavfi", "-i", "testsrc=size=64x48:rate=10:duration=1"]
+    tone = ["-f", "lavfi", "-i", "sine=duration=1"]
+    captions = ["-i", str(work / "ordinary.srt")]
+    cover = ["-f", "lavfi", "-i", "color=c=gray:size=32x32:rate=1:duration=1"]
+    first_three = ["-map", "0:v", "-map", "1:a", "-map", "2:s"]
+    return {
+        "ordinary.mov": ("mov", [*picture, *tone, *captions, *first_three, "-c:v", "prores_ks",
+                                 "-c:a", "ac3", "-c:s", "mov_text"], {"prores", "ac3", "mov_text"}),
+        "ordinary.mkv": ("matroska", [*picture, *tone, *captions, *first_three, "-c:v", "mpeg4",
+                                      "-c:a", "ac3", "-c:s", "subrip"], {"mpeg4", "ac3", "subrip"}),
+        "cover.mp4": ("mov", [*picture, *tone, *cover, "-map", "0:v", "-map", "1:a", "-map", "2:v",
+                              "-c:v:0", "mpeg4", "-c:a", "aac", "-c:v:1", "mjpeg", "-pix_fmt:v:1", "yuvj420p",
+                              "-frames:v:1", "1", "-disposition:v:1", "attached_pic"], {"mpeg4", "aac", "mjpeg"}),
+    }
+
+
 # --- Running and judging ---
 
 def refused_decoders(log: str) -> list[str]:
@@ -202,64 +271,153 @@ def refused_decoders(log: str) -> list[str]:
     return sorted(set(re.findall(r"Codec \(([A-Za-z0-9_.-]{1,64})\) not on whitelist", log)))
 
 
-def problems(picked: dict[str, list[str]], controls: dict[str, list[str]]) -> list[str]:
-    """What is wrong with the names seen; empty when no argument set picks the affected library."""
+def listed_decoders(output: str) -> list[str]:
+    """The names in what `-decoders` prints: the second column under its rule."""
+    _, _, table = output.partition(" ------")
+    return [line.split()[1] for line in table.splitlines() if len(line.split()) > 1]
+
+
+def missing_decoders(built: list[str], allowed: str) -> list[str]:
+    """What a build can decode and the list leaves out, beside the blocked library."""
+    return sorted(set(built) - set(allowed.split(",")) - {AFFECTED})
+
+
+def choice_problems(picked: dict[str, list[str]]) -> list[str]:
+    """What is wrong with the names a build chose with neither ARIB decoder allowed."""
     found = []
     for name, decoders in picked.items():
         if AFFECTED in decoders:
-            found.append(f"VSift's {name} arguments pick {AFFECTED}")
+            found.append(f"VSift's {name} arguments would pick {AFFECTED} without the block")
         elif not decoders:
             found.append(f"no decoder was named for VSift's {name} arguments")
-    for name, decoders in controls.items():
-        if decoders != [AFFECTED]:
-            found.append(f"the {name} control names {AFFECTED} and the message names "
-                         f"{', '.join(decoders) or 'nothing'}")
     return found
 
 
-def _run(tool: Path, arguments: list[str], work: Path) -> tuple[int, str, str]:
+def block_problems(controls: dict[str, tuple[str, int, list[str]]]) -> list[str]:
+    """What is wrong with the runs that name the affected library under VSift's own list."""
+    found = []
+    for name, (tool, exit_code, decoders) in controls.items():
+        if decoders != [AFFECTED]:
+            found.append(f"the {name} control names {AFFECTED} and the refusal names "
+                         f"{', '.join(decoders) or 'nothing'}")
+        if tool == "ffprobe" and exit_code == 0:
+            found.append(f"the {name} control names {AFFECTED} and the probe succeeded")
+    return found
+
+
+def _run(tool: Path, arguments: list[str], work: Path) -> tuple[int, bytes, str]:
     """One bounded run without a shell: its exit code, and the start of its output and its log."""
     output, log = work / "caption-output.bin", work / "caption-log.txt"
     with output.open("wb") as out, log.open("wb") as err:
         done = subprocess.run([str(tool), *map(str, arguments)], cwd=work, stdin=subprocess.DEVNULL,
                               stdout=out, stderr=err, timeout=TIMEOUT_SECONDS, shell=False, check=False)
-    texts = []
+    kept = []
     for path in (output, log):
         with path.open("rb") as stream:
-            texts.append(stream.read(MAX_LOG_BYTES).decode("utf-8", errors="replace"))
-    return done.returncode, texts[0], texts[1]
+            kept.append(stream.read(MAX_LOG_BYTES))
+    return done.returncode, kept[0], kept[1].decode("utf-8", errors="replace")
+
+
+def _codecs(probe: bytes) -> set[str]:
+    streams = json.loads(probe or b"{}").get("streams", [])
+    return {stream.get("codec_name") for stream in streams}
+
+
+def check_names(tools: dict[str, Path], work: Path) -> list[str]:
+    """Every decoder of both programs is in VSift's list, except the blocked one."""
+    allowed, found = allowed_decoders(), []
+    for tool, path in tools.items():
+        built = listed_decoders(_run(path, ["-hide_banner", "-decoders"], work)[1].decode("utf-8", "replace"))
+        missing = missing_decoders(built, allowed)
+        print(f"decoder list, {tool}: the build has {len(built)} decoders, {AFFECTED} "
+              f"{'among them' if AFFECTED in built else 'not among them'}; "
+              f"missing from VSift's {len(allowed.split(','))}: {', '.join(missing) or 'none'}")
+        if not built:
+            found.append(f"{tool} listed no decoders")
+        if missing:
+            found.append(f"VSift's list leaves out {', '.join(missing)}, which {tool} has")
+    return found
+
+
+def check_ordinary_files(tools: dict[str, Path], work: Path) -> list[str]:
+    """The probe of files with other kinds of streams is the same with and without the list."""
+    allowed, found = allowed_decoders(), []
+    (work / "ordinary.srt").write_text(CAPTION_TEXT, encoding="utf-8")
+    for name, (demuxer, making, codecs) in ordinary_files(work).items():
+        source = work / name
+        made, _, log = _run(tools["ffmpeg"], ["-hide_banner", "-nostdin", "-v", "error", *making, str(source)], work)
+        if made != 0:
+            found.append(f"{name} could not be made: {log[:300]!r}")
+            continue
+        plain, expected, _ = _run(tools["ffprobe"], probe_arguments(source, None, demuxer), work)
+        listed, output, log = _run(tools["ffprobe"], probe_arguments(source, allowed, demuxer), work)
+        same = (plain, expected) == (0, output) and listed == 0
+        print(f"decoder list, {name} ({', '.join(sorted(codecs))}): exit {plain} without the list and "
+              f"{listed} with it; the probe's answer is {'the same' if same else 'NOT the same'}")
+        if not same or refused_decoders(log):
+            found.append(f"the probe of {name} changes with VSift's list")
+        elif not codecs <= _codecs(output):
+            found.append(f"the probe of {name} does not name {', '.join(sorted(codecs - _codecs(output)))}")
+    return found
+
+
+def _check_argument_sets(tools: dict[str, Path], work: Path, label: str, track_type: int) -> list[str]:
+    """Each argument set on one synthetic caption file: the same with the list, and what it picks."""
+    allowed, found = allowed_decoders(), []
+    neither = without(allowed, OTHER)
+    source, joined = work / f"arib-{track_type}.mkv", work / "arib-joined.mkv"
+    source.write_bytes(caption_matroska(track_type))
+    picked: dict[str, list[str]] = {}
+
+    def run(name: str, decoders: str | None) -> tuple[int, bytes, str]:
+        tool, arguments = argument_sets(source, joined, decoders)[name]
+        joined.unlink(missing_ok=True)
+        exit_code, output, log = _run(tools[tool], arguments, work)
+        if name == "page join" and exit_code == 0:
+            # The file it writes holds random track numbers, so its probe is compared.
+            output = _run(tools["ffprobe"], probe_arguments(joined, None), work)[1]
+        return exit_code, output, log
+
+    for name in argument_sets(source, joined, None):
+        plain, expected, _ = run(name, None)
+        listed, output, log = run(name, allowed)
+        picked[name] = refused_decoders(run(name, neither)[2])
+        same = (plain, expected) == (listed, output)
+        print(f"{label}, {name}: exit {plain} without the list and {listed} as VSift runs it, "
+              f"{'the same' if same else 'NOT the same'} output; with neither ARIB decoder allowed "
+              f"the refusal names {', '.join(picked[name]) or 'none'}")
+        if not same or listed != 0 or refused_decoders(log):
+            found.append(f"VSift's list changes {name} on the {label}")
+        if name == "probe" and CAPTION_CODEC not in _codecs(output):
+            found.append(f"the caption stream of the {label} was not read as ARIB captions")
+    return [*found, *choice_problems(picked)]
+
+
+def _check_the_block(tools: dict[str, Path], work: Path) -> list[str]:
+    """Each argument set, as VSift runs it, with the affected library named for the captions."""
+    source, joined = work / f"arib-{SUBTITLE_TRACK}.mkv", work / "arib-blocked.mkv"
+    controls = {}
+    for name, (tool, arguments) in argument_sets(source, joined, allowed_decoders()).items():
+        joined.unlink(missing_ok=True)
+        exit_code, _, log = _run(tools[tool], before_each_input(arguments, ["-c:s", AFFECTED]), work)
+        controls[name] = (tool, exit_code, refused_decoders(log))
+        print(f"naming {AFFECTED}, {name}: exit {exit_code}, "
+              f"refused {', '.join(controls[name][2]) or 'nothing'}")
+    return block_problems(controls)
 
 
 def check_caption_decoder(ffmpeg: Path, ffprobe: Path, work: Path) -> list[str]:
-    """Runs the check on one build, prints what each run named, and returns the problems found."""
-    source, joined = work / "arib-caption.mkv", work / "arib-joined.mkv"
-    source.write_bytes(caption_matroska())
+    """Runs the whole check on one build that links both libraries, and returns the problems found."""
     tools = {"ffmpeg": ffmpeg, "ffprobe": ffprobe}
-    restriction = ["-codec_whitelist", ALLOWED]
-    picked: dict[str, list[str]] = {}
-    controls: dict[str, list[str]] = {}
-    found: list[str] = []
     try:
-        for name, (tool, arguments) in argument_sets(source, joined).items():
-            # As VSift runs it, for whether a file with such a track is read at all.
-            joined.unlink(missing_ok=True)
-            plain, output, _ = _run(tools[tool], arguments, work)
-            if name == "probe":
-                codecs = [stream.get("codec_name") for stream in json.loads(output or "{}").get("streams", [])]
-                if CAPTION_CODEC not in codecs:
-                    found.append("the synthetic file's caption stream was not read as ARIB captions")
-            joined.unlink(missing_ok=True)
-            exit_code, _, log = _run(tools[tool], before_each_input(arguments, restriction), work)
-            picked[name] = refused_decoders(log)
-            print(f"arib caption decoder, {name} ({tool}): picks {', '.join(picked[name]) or 'none named'}; "
-                  f"exit {plain} as VSift runs it, {exit_code} with both ARIB decoders refused")
-        for tool, arguments in (("ffprobe", probe_arguments(source)), ("ffmpeg", frame_arguments(source))):
-            named = before_each_input(arguments, ["-c:s", AFFECTED, *restriction])
-            controls[tool] = refused_decoders(_run(tools[tool], named, work)[2])
-            print(f"arib caption decoder, control naming {AFFECTED} ({tool}): "
-                  f"picks {', '.join(controls[tool]) or 'none named'}")
+        return [
+            *check_names(tools, work),
+            *check_ordinary_files(tools, work),
+            *_check_argument_sets(tools, work, "caption track", SUBTITLE_TRACK),
+            *_check_argument_sets(tools, work, "caption codec on a metadata track", METADATA_TRACK),
+            *_check_the_block(tools, work),
+        ]
     except subprocess.TimeoutExpired:
-        return [*found, f"a caption decoder run did not end within {TIMEOUT_SECONDS} s"]
+        return [f"a decoder run did not end within {TIMEOUT_SECONDS} s"]
     except ValueError:
-        return [*found, "the probe's answer about the synthetic file was not JSON"]
-    return [*found, *problems(picked, controls)]
+        return ["a probe's answer was not JSON"]
