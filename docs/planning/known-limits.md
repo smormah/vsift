@@ -4763,10 +4763,11 @@ that week.**
   - **A caption codec on a track that is not declared as subtitles reaches a caption decoder too, and the list covers that path.** The `matroska` demuxer leaves the type and the ARIB profile of such a track (a metadata track, say) unknown, and FFmpeg
     then opens the decoder it prefers, whose own code runs. Up to `0.4.1` only that preference keeps `libaribb24` out of it. With the managed builds that decoder is `libaribcaption`, which stops with "Unknown or unsupported profile set", so FFprobe
     fails and VSift refuses such a file, with the list and without it (seen on 2026-12-24; the reason read in `libavformat/matroskadec.c` and `libavcodec/avcodec.c` at the pinned commit).
-  - **Seen on the pinned Ubuntu and Windows builds on 2026-12-24** (P06 candidate smokes [51595429367](https://github.com/smormah/vsift/actions/runs/51595429367) and [51595429327](https://github.com/smormah/vsift/actions/runs/51595429327)): with
-    `libaribb24` named, all seven argument sets are refused by that name under the list, and none is without it. The list lacks no other decoder of either build, and ordinary files and a caption track read the same with it and without it.
-    Both runs ended as failed, because the check expected another reason for the metadata track's failure; it is corrected. **Not run yet:** the corrected check, and the macOS build's comparison in `P13 managed smoke`.
-- **Next step:** the hosted runs above, then the release after `0.4.1`. A later story could give each read a much shorter list, because a read needs only the decoder of the stream it decodes; no issue yet.
+  - **Seen on the pinned builds on 2026-12-24.** Ubuntu and Windows (P06 candidate smokes [51599467142](https://github.com/smormah/vsift/actions/runs/51599467142) and [51599467620](https://github.com/smormah/vsift/actions/runs/51599467620)): with `libaribb24` named, all seven argument sets are
+    refused by that name under the list, and a probe without the list opens it. The list lacks no other decoder of either build (551 and 542), and ordinary files and a caption track read the same with it and without it.
+    macOS (`P13 managed smoke` [51599467503](https://github.com/smormah/vsift/actions/runs/51599467503)): the list lacks none of the build's 519 decoders, `libaribb24` is not among them, and the ordinary files read the same. In the same run VSift installed its tools on all three systems, then took frames and transcribed with the list in place.
+  - **Not seen on a real build:** the second run for a decoder the list does not know, and a person's own FFmpeg that has only `libaribb24`. Both are tested with stand-in programs (`crates/vsift-infrastructure/tests/decoder_list.rs`).
+- **Next step:** the release after `0.4.1`. A later story could give each read a much shorter list, because a read needs only the decoder of the stream it decodes; no issue yet.
 - **Owner:** the release after `0.4.1` (the five FFmpeg records were `0.3.0`'s and are fixed in it). **Issue:** [#272](https://github.com/smormah/vsift/issues/272). **Status:** open. **Review:** pending.
 
 ### L-146
