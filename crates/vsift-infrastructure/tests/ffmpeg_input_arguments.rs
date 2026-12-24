@@ -112,11 +112,12 @@ fn files_with_an_input(
             files_with_an_input(&path, crates, found)?;
             continue;
         }
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
+        let stem = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
             .unwrap_or("");
-        if !name.ends_with(".rs") || name == "tests.rs" || name.ends_with("_tests.rs") {
+        let is_rust = path.extension().is_some_and(|extension| extension == "rs");
+        if !is_rust || stem == "tests" || stem.ends_with("_tests") {
             continue;
         }
         let code = fs::read_to_string(&path).map_err(|error| error.to_string())?;

@@ -288,9 +288,10 @@ mod tests {
 
     #[test]
     fn the_names_added_are_capped() {
-        let log: String = (0..MAX_ADDED_DECODERS + 8)
+        let log = (0..MAX_ADDED_DECODERS + 8)
             .map(|index| format!("Codec (made_up_{index}) not on whitelist 'x'\n"))
-            .collect();
+            .collect::<Vec<_>>()
+            .concat();
         let added = with_refused_decoders(log.as_bytes())
             .map(|list| list.split(',').count() - ALLOWED_DECODERS.split(',').count());
         assert_eq!(added, Some(MAX_ADDED_DECODERS));
