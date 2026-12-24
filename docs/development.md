@@ -140,10 +140,11 @@ minutes and `P14 local upgrade` 13 to 15 on a code pull request, so neither is p
   in parallel with the full lane); and **on demand**, `gh workflow run p14-local-upgrade.yml --ref
   <ref>`. The build is of the ref the run is on, so for a release the evidence is the run on the
   candidate's tag in the weekly window (`gh workflow run p14-local-upgrade.yml --repo smormah/vsift
-  --ref v<candidate>`; the optional `from_version` input defaults to `0.1.0`). Changing the
-  workflow (the full lane) or `tools/p14-published/` (the docs lane) does not run it on the pull
-  request unless the label is on; use the label, or dispatch it from the branch, when you change
-  the upgrade check itself.
+  --ref v<candidate>`; the optional `from_version` input defaults to `0.1.0`, and `include_ocr=true`
+  with a `from_version` of `0.3.0` or later also follows an install with on-screen text on Ubuntu,
+  see `tools/p14-published/README.md`). Changing the workflow (the full lane) or
+  `tools/p14-published/` (the docs lane) does not run it on the pull request unless the label is on;
+  use the label, or dispatch it from the branch, when you change the upgrade check itself.
 
 **The full run on a pull request (hot fixes).** Add the label `full-ci` to the pull request. The
 label starts a new run at once (the workflow listens for `labeled`) and every push afterwards runs
