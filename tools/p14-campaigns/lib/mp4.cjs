@@ -154,4 +154,42 @@ function nestedBytes(type, depth) {
   return inner;
 }
 
-module.exports = { CONTAINERS, parse, serialize, find, findAll, make, setMovieDuration, setTrackDurations, setDimensions, appendChild, nested, nestedBytes };
+/**
+ * The samples of one track of `file`, in decoding order, with their decoding and display times in milliseconds: enough to
+ * put a fixture's own video or audio into another container (32-bit chunk offsets, the first edit only).
+ * @param {Buffer} file the whole file `trak` was parsed from
+ * @param {Box} trak
+ * @returns {{ decoded: number, at: number, key: boolean, data: Buffer }[]}
+ */
+function samples(file, trak) {
+  const table = (type) => (find(trak.children, ['mdia', 'minf', 'stbl', type]) || {}).payload;
+  const timescale = find(trak.children, ['mdia', 'mdhd']).payload.readUInt32BE(12);
+  // Rows of a full box: a count at 4, then `width` 32-bit numbers each.
+  const rows = (payload, width) => Array.from({ length: payload ? payload.readUInt32BE(4) : 0 }, (_, row) => Array.from({ length: width }, (__, column) => payload.readUInt32BE(8 + 4 * (row * width + column))));
+  const repeated = (payload) => rows(payload, 2).flatMap(([count, value]) => Array.from({ length: count }, () => value | 0));
+  const durations = repeated(table('stts'));
+  const shifts = repeated(table('ctts'));
+  const keys = table('stss') ? new Set(rows(table('stss'), 1).map(([number]) => number)) : null;
+  const chunks = rows(table('stco'), 1).map(([offset]) => offset);
+  const runs = rows(table('stsc'), 3);
+  const edits = find(trak.children, ['edts', 'elst']);
+  const origin = edits ? edits.payload.readInt32BE(12) : 0;
+  const sizes = table('stsz');
+  const found = [];
+  let time = 0;
+  chunks.forEach((start, chunk) => {
+    const run = runs.filter(([first]) => first <= chunk + 1).pop();
+    let offset = start;
+    for (let index = 0; index < run[1]; index += 1) {
+      const number = found.length;
+      const size = sizes.readUInt32BE(4) || sizes.readUInt32BE(12 + 4 * number);
+      const millis = (value) => Math.round(((value - origin) * 1000) / timescale);
+      found.push({ decoded: millis(time), at: millis(time + (shifts[number] || 0)), key: !keys || keys.has(number + 1), data: file.subarray(offset, offset + size) });
+      offset += size;
+      time += durations[number];
+    }
+  });
+  return found;
+}
+
+module.exports = { samples, CONTAINERS, parse, serialize, find, findAll, make, setMovieDuration, setTrackDurations, setDimensions, appendChild, nested, nestedBytes };

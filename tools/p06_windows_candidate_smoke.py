@@ -21,6 +21,8 @@ import urllib.error
 import urllib.request
 import zipfile
 
+from p06_caption_decoder_check import check_caption_decoder
+
 
 FFMPEG_URL = (
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
@@ -250,6 +252,10 @@ def main() -> None:
         if not wav.is_file() or wav.stat().st_size < 44:
             raise CandidateRejected("FFmpeg did not produce PCM input")
         print("ffmpeg: F01 audio extraction passed")
+        # Which ARIB caption decoder this build picks for VSift's own arguments (L-227).
+        caption_problems = check_caption_decoder(ffmpeg, ffprobe, work)
+        if caption_problems:
+            raise CandidateRejected("ARIB caption decoder check: " + "; ".join(caption_problems))
         output = work / "candidate-transcript"
         excerpt = run_bounded([str(whisper), "-m", str(model), "-f", str(wav),
                                "-otxt", "-of", str(output)],

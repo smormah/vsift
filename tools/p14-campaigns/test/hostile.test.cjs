@@ -224,6 +224,38 @@ test('materialising writes bytes, a sparse file, a link, a fifo-less folder and 
   }
 });
 
+test('the caption case holds the whole fixture video and audio in decoding order beside a seeded S_ARIBSUB track', () => {
+  const build = hostile.cases({ fixture: () => base }).find((entry) => entry.id === 'mkv-aribsub').build;
+  const file = build();
+  assert.equal(Buffer.compare(file, build()), 0, 'the caption bytes are seeded');
+  const segment = readElements(readElements(file)[1].payload);
+  const fields = readElements(segment.find((element) => element.id === '1654ae6b').payload).map((entry) => Object.fromEntries(readElements(entry.payload).map((field) => [field.id, field.payload])));
+  assert.deepEqual(fields.map((field) => field['86'].toString('latin1')), ['V_MPEG4/ISO/AVC', 'A_AAC', 'S_ARIBSUB']);
+  assert.deepEqual(fields.map((field) => field['83'][0]), [1, 2, 17]);
+  assert.equal(fields[0]['63a2'][0], 1, 'an avcC record starts with version 1');
+  assert.equal(fields[1]['63a2'].toString('hex'), '140856e500', 'the AAC decoder-specific info of the fixture');
+  assert.equal(fields[2]['63a2'].toString('hex'), '300008', 'caption profile A');
+  assert.ok(!fields[2].e0 && !fields[2].e1, 'a caption track has neither video nor audio fields');
+
+  const blocks = segment.filter((element) => element.id === '1f43b675').flatMap((cluster) => {
+    const inside = readElements(cluster.payload);
+    const start = inside[0].payload.readUIntBE(0, inside[0].payload.length);
+    return inside.slice(1).map(({ payload }) => ({ track: payload[0] & 0x7f, at: start + payload.readInt16BE(1), data: payload.subarray(4) }));
+  });
+  const boxes = mp4.parse(base);
+  for (const [track, kind] of [[1, 'vide'], [2, 'soun']]) {
+    const trak = mp4.findAll(boxes, ['moov', 'trak']).find((entry) => mp4.find(entry.children, ['mdia', 'hdlr']).payload.toString('latin1', 8, 12) === kind);
+    const expected = mp4.samples(base, trak).filter((sample) => sample.at >= 0);
+    const written = blocks.filter((block) => block.track === track);
+    assert.deepEqual(written.map((block) => block.at), expected.map((sample) => sample.at));
+    assert.ok(written.every((block, index) => block.data.equals(expected[index].data)));
+  }
+  const pictures = blocks.filter((block) => block.track === 1);
+  assert.equal(pictures.length, 120);
+  assert.deepEqual(pictures.map((block) => block.at).sort((one, other) => one - other), Array.from({ length: 120 }, (_, index) => index * 50), 'six seconds at 20 frames a second');
+  assert.deepEqual(blocks.filter((block) => block.track === 3).map((block) => [block.at, block.data.length]), Array.from({ length: 6 }, (_, second) => [second * 1000, 512]));
+});
+
 test('the protection-system and Video for Windows cases carry what they say', () => {
   const cases = hostile.cases({ fixture: () => base });
   const build = (id) => cases.find((entry) => entry.id === id).build();
