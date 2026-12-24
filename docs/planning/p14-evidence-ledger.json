@@ -5740,15 +5740,23 @@
       },
       "status": "waived",
       "decision": {
-        "statement": "Decision of the maintainer, 2026-12-07 00:25 UTC (in the planner's session): to \"Carry the standing waivers for RQ-14 and RQ-17 into 0.4.0?\" they answered \"Yes, carry both\". RQ-14 is WAIVED for 0.4.0: 0.4.0 makes no claim that the strict worker profile contains a hostile decoder or provider, and the adversarial evidence (L-068) is still required for 1.0.0. It does not cover a claim of containment. It covers 0.4.0 (the candidates 0.4.0-rc.1 and 0.4.0-rc.2, and the stable 0.4.0 cut from rc.2) and nothing later: a waived item names no version, so this text, not the completeness check, limits it (L-179), and the cut of the next release sets the item back to planned. It is not a pass. The texts of the earlier carries, back to the first decision, are kept in prior.",
+        "statement": "Decision of the maintainer, 2026-12-24 (typed in the planner's chat, relayed by the planner): to \"The two untested items: may 0.4.1 ship with them, as 0.4.0 did? They are containing a hostile video tool, and trying VSift by hand on fresh Windows and Mac machines.\" they answered \"Yes\". RQ-14 is WAIVED for 0.4.1: that the strict worker profile contains a hostile decoder or provider was not tested. 0.4.1 makes no claim that it does, and the adversarial evidence (L-068) is still required for 1.0.0; #188 stays open. It does not cover a claim of containment. It covers 0.4.1 (the candidates 0.4.1-rc.1 and 0.4.1-rc.2, and the stable 0.4.1 cut from rc.2) and nothing later: the release after 0.4.1 gets no waiver from it. A waived item names no version, so this text, not the completeness check, limits it (L-179), and the cut of the next release sets the item back to planned. It is not a pass. The texts of the earlier waivers, back to the first decision, are kept in prior.",
         "reference": {
           "type": "record",
-          "path": "docs/planning/release-0.4.0.md"
+          "path": "docs/planning/release-0.4.1.md"
         },
-        "date": "2026-12-07"
+        "date": "2026-12-24"
       },
       "reason": "The adversarial half of SEC-T01 is still not produced. The strict profile is attested and shown present (the non-adversarial evidence in prior); the claims registry keeps BAN-02, so no public text says the profile contains hostile media.",
       "prior": [
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.0.md"
+          },
+          "date": "2026-12-07",
+          "note": "NOT COUNTED for 0.4.1, kept as a record: the waiver that was this item's status until the records of 0.4.1-rc.1 and 0.4.1-rc.2 (2026-12-24), covering 0.4.0. The decision, as recorded: Decision of the maintainer, 2026-12-07 00:25 UTC (in the planner's session): to \"Carry the standing waivers for RQ-14 and RQ-17 into 0.4.0?\" they answered \"Yes, carry both\". RQ-14 is WAIVED for 0.4.0: 0.4.0 makes no claim that the strict worker profile contains a hostile decoder or provider, and the adversarial evidence (L-068) is still required for 1.0.0. It does not cover a claim of containment. It covers 0.4.0 (the candidates 0.4.0-rc.1 and 0.4.0-rc.2, and the stable 0.4.0 cut from rc.2) and nothing later: a waived item names no version, so this text, not the completeness check, limits it (L-179), and the cut of the next release sets the item back to planned. It is not a pass. The texts of the earlier carries, back to the first decision, are kept in prior."
+        },
         {
           "reference": {
             "type": "record",
@@ -5766,7 +5774,7 @@
           "note": "Non-adversarial evidence accepted by the maintainer for P11: strict-Linux attestation passes inside the hardened strict-worker-boundary container. Adversarial containment is open (L-068, #188)."
         }
       ],
-      "date": "2026-12-14"
+      "date": "2026-12-24"
     },
     {
       "id": "RQ-15",
@@ -6376,15 +6384,23 @@
       },
       "status": "waived",
       "decision": {
-        "statement": "Decision of the maintainer, 2026-12-07 00:25 UTC (in the planner's session): to \"Carry the standing waivers for RQ-14 and RQ-17 into 0.4.0?\" they answered \"Yes, carry both\". RQ-17 is WAIVED for 0.4.0: no Smart App Control or SmartScreen try-out, no clean-machine install and no Mac Gatekeeper try-out is recorded for 0.4.0, which ships documented as untried under decision H of ADR 0024 (L-098, L-143). It covers 0.4.0 (the candidates 0.4.0-rc.1 and 0.4.0-rc.2, and the stable 0.4.0 cut from rc.2) and nothing later: a waived item names no version, so this text, not the completeness check, limits it (L-179), and the cut of the next release sets the item back to planned. It is not a pass. The texts of the earlier carries, back to the first decision, are kept in prior.",
+        "statement": "Decision of the maintainer, 2026-12-24 (typed in the planner's chat, relayed by the planner): to \"The two untested items: may 0.4.1 ship with them, as 0.4.0 did? They are containing a hostile video tool, and trying VSift by hand on fresh Windows and Mac machines.\" they answered \"Yes\". RQ-17 is WAIVED for 0.4.1: no Smart App Control or SmartScreen try-out, no clean-machine install and no Mac Gatekeeper try-out was done for 0.4.1, which ships documented as untried under decision H of ADR 0024 (L-098, L-143). It does not cover a claim that VSift runs on such a machine. It covers 0.4.1 (the candidates 0.4.1-rc.1 and 0.4.1-rc.2, and the stable 0.4.1 cut from rc.2) and nothing later: the release after 0.4.1 gets no waiver from it. A waived item names no version, so this text, not the completeness check, limits it (L-179), and the cut of the next release sets the item back to planned. It is not a pass. The texts of the earlier waivers, back to the first decision, are kept in prior.",
         "reference": {
           "type": "record",
-          "path": "docs/planning/release-0.4.0.md"
+          "path": "docs/planning/release-0.4.1.md"
         },
-        "date": "2026-12-07"
+        "date": "2026-12-24"
       },
       "reason": "No try-out observation is recorded, so the item's pass rule is not met and it is waived, not passed. The public statement that depends on it (CL-201) requires it to be passed and stays unused.",
       "prior": [
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.0.md"
+          },
+          "date": "2026-12-07",
+          "note": "NOT COUNTED for 0.4.1, kept as a record: the waiver that was this item's status until the records of 0.4.1-rc.1 and 0.4.1-rc.2 (2026-12-24), covering 0.4.0. The decision, as recorded: Decision of the maintainer, 2026-12-07 00:25 UTC (in the planner's session): to \"Carry the standing waivers for RQ-14 and RQ-17 into 0.4.0?\" they answered \"Yes, carry both\". RQ-17 is WAIVED for 0.4.0: no Smart App Control or SmartScreen try-out, no clean-machine install and no Mac Gatekeeper try-out is recorded for 0.4.0, which ships documented as untried under decision H of ADR 0024 (L-098, L-143). It covers 0.4.0 (the candidates 0.4.0-rc.1 and 0.4.0-rc.2, and the stable 0.4.0 cut from rc.2) and nothing later: a waived item names no version, so this text, not the completeness check, limits it (L-179), and the cut of the next release sets the item back to planned. It is not a pass. The texts of the earlier carries, back to the first decision, are kept in prior."
+        },
         {
           "reference": {
             "type": "record",
@@ -6402,7 +6418,7 @@
           "note": "Smart App Control was read as Off on the maintainer's Windows 11 Pro machine, so the 0.1.0 install and run there says nothing about it."
         }
       ],
-      "date": "2026-12-14"
+      "date": "2026-12-24"
     },
     {
       "id": "RQ-18",

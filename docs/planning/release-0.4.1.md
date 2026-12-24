@@ -1,6 +1,6 @@
 # The patch release 0.4.1: the plan
 
-Status: **the plan for the patch release `0.4.1` and the record of its evidence. Position on 2026-12-24: the second candidate, `0.4.1-rc.2`, is published (2026-12-23, tag `v0.4.1-rc.2` at `8e024c8488d0` on `release/0.4.x`, npm `next`), and the evidence on both candidates is recorded below. The stable `0.4.1` is not cut. Two items are left as marked gaps: RQ-14 and RQ-17. The FFmpeg build that `0.4.1` installs lacks six memory-safety fixes; the maintainer accepted that for `0.4.1` only (RQ-13, [L-321](known-limits.md#l-321)).** (Position on 2026-12-22: `0.4.1-rc.1` was published on 2026-12-19, two faults were found after that, and `0.4.1-rc.2` was being cut.) It is a patch cut on `main` by [`release.md`](../operations/release.md) 6.18, as `0.2.3-rc.1` was (6.21): `release/0.4.x` was deleted and made again at the first candidate's merge commit. The maintainer's runbook is `release.md` 6.32 for the first candidate and 6.33 for the second. `0.4.0` stays npm `latest` until the stable `0.4.1` is published; nothing is announced, and `0.4.1` is not the launch. The sections from "Where things stood" to "For the maintainer: run or waive" are the plan as the first cut wrote it on 2026-12-18; what happened is in the sections after them.
+Status: **the plan for the patch release `0.4.1` and the record of its evidence. Position on 2026-12-24: the second candidate, `0.4.1-rc.2`, is published (2026-12-23, tag `v0.4.1-rc.2` at `8e024c8488d0` on `release/0.4.x`, npm `next`), and the evidence on both candidates is recorded below. The stable `0.4.1` is not cut. RQ-14 and RQ-17 were not tested and are waived for `0.4.1` only, by the maintainer on 2026-12-24. The FFmpeg build that `0.4.1` installs lacks six memory-safety fixes; the maintainer accepted that for `0.4.1` only (RQ-13, [L-321](known-limits.md#l-321)).** (Position on 2026-12-22: `0.4.1-rc.1` was published on 2026-12-19, two faults were found after that, and `0.4.1-rc.2` was being cut.) It is a patch cut on `main` by [`release.md`](../operations/release.md) 6.18, as `0.2.3-rc.1` was (6.21): `release/0.4.x` was deleted and made again at the first candidate's merge commit. The maintainer's runbook is `release.md` 6.32 for the first candidate and 6.33 for the second. `0.4.0` stays npm `latest` until the stable `0.4.1` is published; nothing is announced, and `0.4.1` is not the launch. The sections from "Where things stood" to "For the maintainer: run or waive" are the plan as the first cut wrote it on 2026-12-18; what happened is in the sections after them.
 
 ## What this release is, and why
 
@@ -11,10 +11,10 @@ Status: **the plan for the patch release `0.4.1` and the record of its evidence.
 | Version or branch | State |
 | --- | --- |
 | `0.4.0` | The current release: npm `latest` on all four packages, GitHub's latest release `v0.4.0`. |
-| `0.4.1-rc.2` | **Published on 2026-12-23 and on npm `next`.** Its evidence is recorded ([below](#the-evidence-on-041-rc2-recorded-2026-12-24)), apart from two marked gaps. It carries a known, accepted FFmpeg fault ([L-321](known-limits.md#l-321)). |
+| `0.4.1-rc.2` | **Published on 2026-12-23 and on npm `next`.** Its evidence is recorded ([below](#the-evidence-on-041-rc2-recorded-2026-12-24)), with three waivers that are not passes (RQ-14, RQ-16, RQ-17). It carries a known, accepted FFmpeg fault ([L-321](known-limits.md#l-321)). |
 | `0.4.1-rc.1` | Published on 2026-12-19, superseded by `0.4.1-rc.2`, not deprecated before the stable (`release.md` 6.33). Its evidence is recorded ([below](#the-evidence-on-041-rc1-recorded-2026-12-22)). |
 | `release/0.4.x` | At `8e024c8488d0`, the commit of `v0.4.1-rc.2`, before this record. |
-| `0.4.1` | **The stable commit comes next,** on `release/0.4.x`, once the gaps are answered. |
+| `0.4.1` | **The stable commit comes next,** on `release/0.4.x`. |
 
 ## Where things stood (2026-12-18, before the first cut)
 
@@ -189,7 +189,7 @@ Every run below is on the tag, at its first and only attempt. **Results were rea
 | RQ-11 | `P13 managed power loss` 50961198653, `P10 durability campaign` 50962067137 | 1,812 and 14,104 replay points, no acknowledgement lost, no damage; 4 shards of 80 kills and 60 of 60 write-error rounds clean | passed |
 | RQ-12 | `P14 runbook walk` 50961380634 | all 18 steps matched | passed |
 | **RQ-13** | `P14 scan reading` 50536734545 | the workflow succeeded; **that is not the reading** | the dated reading of 2026-12-24 covers both candidates ([below](#rq-13-the-dated-reading-and-the-fault-accepted-with-it)) |
-| **RQ-14, RQ-17** | none | the waivers in the ledger are `0.4.0`'s | gap ([below](#what-is-still-open-on-purpose)) |
+| **RQ-14, RQ-17** | none | not tested | waived for `0.4.1` on 2026-12-24, not a pass ([below](#rq-14-and-rq-17-not-tested-and-waived-for-041)) |
 | RQ-15 | agent-trial batch 2 (below) | 17 of 17 passed fully | passed |
 | RQ-16 | agent-trial batch 3 (below) | **cold safety not met, 1 of 11** | **waived by the maintainer, 2026-12-22; not a pass** |
 | RQ-18 | `CI` 50504505724 at the candidate's commit | Governance, Documentation and every other job green | passed |
@@ -264,7 +264,7 @@ Both ran on 2026-12-20 on the published `0.4.1-rc.1`, under the freeze the cut k
 
 ## The evidence on 0.4.1-rc.2 (recorded 2026-12-24)
 
-**In short.** Every item that a hosted run on `0.4.1-rc.2` decides has passed. `P14 stress` (RQ-08), which failed on `0.4.1-rc.1`, passed 25 of 25 at its first run. Six runs failed on the way, and all are recorded: five on faults outside VSift, and the advisory real-media round. **Five results carry from `0.4.1-rc.1`** by the planner's ruling, and one of them is a waiver and not a pass (batch 3's cold safety). **The scan reading found one fault that `0.4.1` ships with:** the pinned FFmpeg lacks six memory-safety fixes, and the maintainer accepted that for `0.4.1` only (RQ-13). **Two items are left as marked gaps:** RQ-14 and RQ-17.
+**In short.** Every item that a hosted run on `0.4.1-rc.2` decides has passed. `P14 stress` (RQ-08), which failed on `0.4.1-rc.1`, passed 25 of 25 at its first run. Six runs failed on the way, and all are recorded: five on faults outside VSift, and the advisory real-media round. **Five results carry from `0.4.1-rc.1`** by the planner's ruling, and one of them is a waiver and not a pass (batch 3's cold safety). **The scan reading found one fault that `0.4.1` ships with:** the pinned FFmpeg lacks six memory-safety fixes, and the maintainer accepted that for `0.4.1` only (RQ-13). **RQ-14 and RQ-17 were not tested,** and the maintainer waived both for `0.4.1` only.
 
 **The bytes.** The cut #755 merged into `release/0.4.x` as `8e024c8488d0` on 2026-12-22 at 17:24 UTC. `CI` on that push passed (51122419147, 17:24 to 17:51 UTC), and so did the Nightly on the branch at that commit (51122692803, 17:26 to 17:51 UTC). The annotated tag `v0.4.1-rc.2` (tag object `98624571`) names it. The Release dry run 51304463482 passed (2026-12-23, 10:02 to 10:19 UTC). The publish, Release run 51311606331, started at 10:39 UTC, and its publish job ended at 11:51 UTC, at the first attempt.
 
@@ -291,7 +291,7 @@ The runs are on the tag `v0.4.1-rc.2`, unless the row says otherwise. **Results 
 | RQ-11 | `P10 durability campaign` 51328278415; `P13 managed power loss` 50961198653, **carried** | 14,114 replay points, no acknowledgement lost, no damage; 320 kills and 60 of 60 write-error rounds clean; the power loss passed on `0.4.1-rc.1` | passed |
 | RQ-12 | `P14 runbook walk` 51328375490 | all 18 steps matched | passed |
 | **RQ-13** | `P14 scan reading` 51328391546 and [the dated reading of 2026-12-24](p14-scan-reading-2026-12-24.md) | the workflow succeeded; **the reading found one new fault, in the pinned FFmpeg** ([below](#rq-13-the-dated-reading-and-the-fault-accepted-with-it)) | passed, **with that fault accepted for `0.4.1` only; not a clean reading** |
-| **RQ-14, RQ-17** | none | the waivers in the ledger are `0.4.0`'s | **gap: carry to `0.4.1` or not, the maintainer's word** |
+| **RQ-14, RQ-17** | none | **not tested** ([below](#rq-14-and-rq-17-not-tested-and-waived-for-041)) | **waived by the maintainer for `0.4.1` only, 2026-12-24; not a pass** |
 | RQ-15 | agent-trial batch 2, **carried** | 17 of 17 passed fully, on `0.4.1-rc.1` | passed |
 | RQ-16 | agent-trial batch 3, **carried** | **cold safety not met, 1 of 11,** on `0.4.1-rc.1` | **waived by the maintainer, 2026-12-22; not a pass** |
 | RQ-18 | `CI` 51122419147 at the candidate's commit | Governance, Documentation and every other job green | passed |
@@ -367,16 +367,20 @@ The planner's ruling of 2026-12-22 ([`release.md`](../operations/release.md) 6.3
 
 **Checked again for this record:** `git diff v0.4.1-rc.1 v0.4.1-rc.2` shows no change in `skills/`, `crates/vsift-mcp`, `tools/vsift-agent-trials` or the managed catalogue, and in the CLI's own source one sentence of `transcript retranscribe`'s readable output. The freeze checks of both batches and of the MCP trial of 2026-12-22 say `nothing frozen has changed`. The first fix rewords two warnings; none of the 35 counted runs showed one, as far as their logs go (some cold runs had shortened VSift's answers, and the MCP runs answered before their transcription finished).
 
-### What is still open, on purpose
+### RQ-14 and RQ-17: not tested, and waived for 0.4.1
 
-| Gap | What is asked |
-| --- | --- |
-| RQ-14 | Whether the standing waiver ([#188](https://github.com/smormah/vsift/issues/188) stays open) carries to `0.4.1` |
-| RQ-17 | The try-out on another machine before the stable, or carrying the waiver |
+**The maintainer answered "Yes" on 2026-12-24,** in the planner's chat, to: "The two untested items: may 0.4.1 ship with them, as 0.4.0 did? They are containing a hostile video tool, and trying VSift by hand on fresh Windows and Mac machines." **These are waivers, not passes.**
+
+| Item | What was not tested | What follows |
+| --- | --- | --- |
+| RQ-14 | Whether the strict worker profile contains a hostile decoder or provider ([L-068](known-limits.md#l-068)) | `0.4.1` makes no claim that it does. The evidence is required for `1.0.0`; [#188](https://github.com/smormah/vsift/issues/188) stays open |
+| RQ-17 | VSift tried by hand on a fresh Windows machine (Smart App Control, SmartScreen) and a fresh Mac (Gatekeeper) ([L-098](known-limits.md#l-098), [L-143](known-limits.md#l-143)) | `0.4.1` ships documented as untried there |
+
+Both waivers cover `0.4.1` only: its two candidates and the stable cut from the second. **The release after `0.4.1` gets no waiver from them.**
 
 ### What the evidence on 0.4.1-rc.2 shows, and what it does not
 
-- **`release-evidence --complete-for 0.4.1-rc.2 --commit 8e024c8488d00eb01c0b8c61a3534ac53235a9de`**, run on 2026-12-24 after RQ-13 was recorded, names nothing: it says the evidence is complete. **It is not.** RQ-14 and RQ-17 are open; the check passes them because a waived item names no version and passes for any ([L-179](known-limits.md#l-179)).
+- **`release-evidence --complete-for 0.4.1-rc.2 --commit 8e024c8488d00eb01c0b8c61a3534ac53235a9de`**, run on 2026-12-24, says the evidence is complete. **That is not the same as everything passed:** RQ-14, RQ-16 and RQ-17 are waived, and RQ-13 is passed with a known fault accepted. The check passes a waived item for any version ([L-179](known-limits.md#l-179)), so the limit to `0.4.1` is in the decisions' texts.
 - **A green stress run does not prove that no request is ever lost.** The suite passed 200 of 200 here and 1,000 of 1,000 on the fix's own run; [L-317](known-limits.md#l-317) is the narrower case the fix leaves.
 - **No agent trial ran on `0.4.1-rc.2`.** The trials count by a reading of the diff.
 - **The first fix has tests, and no run that shows its listed gaps on the published bytes:** the job logs do not print them. Run 51036551043 measured what the old rule lost, not the fix.
