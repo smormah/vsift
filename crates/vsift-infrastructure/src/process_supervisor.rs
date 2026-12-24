@@ -258,6 +258,24 @@ impl ProcessRequest {
         self
     }
 
+    /// Replaces every argument equal to `current`, for a second run that
+    /// differs from the first in that one value.
+    #[must_use]
+    pub(crate) fn replacing_argument(mut self, current: &str, replacement: &str) -> Self {
+        for argument in &mut self.arguments {
+            if *argument == current {
+                *argument = replacement.into();
+            }
+        }
+        self
+    }
+
+    /// The provider's running time, so that a second run can share it.
+    #[must_use]
+    pub(crate) const fn deadline(&self) -> Duration {
+        self.deadline
+    }
+
     /// Adds one explicitly allowlisted environment entry to the otherwise empty child environment.
     ///
     /// # Errors

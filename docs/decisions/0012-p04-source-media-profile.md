@@ -237,3 +237,39 @@ Tests, in `source_snapshot.rs`:
 - `a_copy_stopped_early_is_its_own_cause_and_not_an_invalid_source`.
 
 The CLI and contract tests hold the answer.
+
+## 2026-12-24 implementation note: every input names the decoders it may open (L-227)
+
+`FFmpeg` opens a decoder for every subtitle stream while it reads an input's stream
+information, whatever the command maps. The Linux and Windows builds `VSift` installs
+link `libaribb24`, a caption library with two published records and no fix, and a Matroska
+file can declare its codec. The pinned builds prefer another library for it, but nothing
+in the profile above required that. The fixed arguments now do.
+
+- **The rule:** every input carries `-codec_whitelist` with one fixed list: every decoder
+  `FFmpeg`'s source declares at the pinned commit, except `libaribb24`. `FFmpeg` refuses a
+  decoder outside the list before that decoder's code runs. The adapter's profile version
+  is `p04-r0-v2`.
+- **Why a list of everything else:** the option cannot exclude one name, and `FFprobe` fails
+  when any stream's decoder is refused. A shorter list, such as the reviewed codecs only,
+  would refuse files that are read today for the sake of a stream nobody asked for.
+- **Why no `:s`:** limiting the option to subtitle streams would not cover a Matroska track
+  that declares another type with the caption codec. `FFmpeg` leaves such a track's type
+  unknown and opens a caption decoder for it all the same (seen on the pinned Linux and
+  Windows builds).
+- **One more run, at most:** a person's own `FFmpeg` can have decoders the list does not
+  know. When a run fails and its log names some, all of them are added at once and the run is
+  repeated, inside the same deadline and admission. Names are taken only in a decoder name's
+  characters, at most 32, and never `libaribb24`. A name forged by the file costs that run and
+  allows nothing. The page join ([ADR 0028](0028-online-sources.md)) has no second run: it
+  copies, and a refused decoder there is only a warning.
+- **What it refuses:** a file with ARIB captions, on a person's own `FFmpeg` that has
+  `libaribb24` and not `libaribcaption`. That is the block itself. It ends as a refused file,
+  with no new code; the way out is the managed `FFmpeg`.
+- **Not chosen:** `VSift` looking for the track itself, which would refuse files the other
+  library reads safely; and asking each tool for its decoders first, which costs a process or a
+  cache for the same answer.
+
+Held by `tests/ffmpeg_input_arguments.rs` (every input in the code carries the list),
+`tests/decoder_list.rs` (the second run), and on real builds by the P06 candidate smokes and
+the macOS step of `P13 managed smoke`.

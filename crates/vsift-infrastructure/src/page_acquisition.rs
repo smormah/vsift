@@ -36,6 +36,7 @@ use vsift_domain::{DownloadLimits, PageJoin, PageToolRecord, Sha256Hex, SourceFe
 use crate::{
     HostIsolation, ProcessCancellation, ProcessOutcome, ProcessRequest, ProcessSupervisor,
     ProcessWorkingDirectory, SupervisorPolicy, TerminationReason, TrustedExecutable,
+    ffmpeg_media::decoder_list::ALLOWED_DECODERS,
     link_acquisition::{MAGIC_BYTES, is_internal_name},
     source_snapshot::{SourceContainer, container_of},
     ytdlp_info::{MAX_YTDLP_INFO_BYTES, SelectedFormat, YtDlpVideo, parse_ytdlp_info},
@@ -553,8 +554,11 @@ impl Run<'_> {
 }
 
 /// `FFmpeg`'s arguments for the join. Each input's options precede its own
-/// `-i`, because an input option applies to the next input only; a MOV input
-/// follows no external reference, as every other read does.
+/// `-i`, because an input option applies to the next input only; the decoders
+/// are the listed ones and a MOV input follows no external reference, as in
+/// every other read. A stream copy decodes nothing, but `FFmpeg` still opens a
+/// decoder for each subtitle stream while it reads an input. One it refuses here
+/// is only a warning, so the join has no second run.
 fn join_arguments(video: &ExpectedFile, audio: &ExpectedFile, slot: &Path) -> Vec<OsString> {
     let mut arguments: Vec<OsString> = ["-nostdin", "-hide_banner", "-loglevel", "error"]
         .into_iter()
@@ -565,6 +569,8 @@ fn join_arguments(video: &ExpectedFile, audio: &ExpectedFile, slot: &Path) -> Ve
             [
                 "-protocol_whitelist",
                 "file",
+                "-codec_whitelist",
+                ALLOWED_DECODERS,
                 "-f",
                 input.container.demuxer(),
             ]
@@ -893,11 +899,15 @@ mod tests {
         .into_iter()
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
+        let lists = arguments.iter().filter(|a| *a == ALLOWED_DECODERS);
+        assert_eq!(lists.count(), 2);
         assert_eq!(
-            arguments.join(" "),
+            arguments.join(" ").replace(ALLOWED_DECODERS, "LIST"),
             "-nostdin -hide_banner -loglevel error \
-             -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i /w/v.mp4 \
-             -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i /w/a.m4a \
+             -protocol_whitelist file -codec_whitelist LIST -f mov \
+             -enable_drefs 0 -use_absolute_path 0 -i /w/v.mp4 \
+             -protocol_whitelist file -codec_whitelist LIST -f mov \
+             -enable_drefs 0 -use_absolute_path 0 -i /w/a.m4a \
              -map 0:v:0 -map 1:a:0 -c copy -map_metadata -1 -f mp4 /s/source.media"
         );
     }
