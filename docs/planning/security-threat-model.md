@@ -613,7 +613,9 @@ source staging, byte-identified snapshots, forced local demuxers/protocol, disab
 MOV external references, bounded probe/extraction and actual presentation timestamps.
 Since 2026-12-24 every input also names the decoders FFmpeg may open: all of them except
 `libaribb24`, a caption library with two records and no fix that a file could otherwise
-reach ([L-227](known-limits.md#l-227)).
+reach ([L-227](known-limits.md#l-227)). That holds for a caption codec on any track: on one
+that is not declared as subtitles, such as a metadata track, FFmpeg opens the caption
+decoder it prefers as well, and that decoder's own code runs.
 The provider remains a native process with filesystem access in the desktop profile;
 these controls do not constitute a filesystem sandbox or a whole-process memory cap.
 P11/P14 retain strict decoder isolation and malicious-media release qualification.

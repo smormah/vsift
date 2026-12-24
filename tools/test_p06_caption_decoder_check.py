@@ -169,13 +169,15 @@ class VerdictTests(unittest.TestCase):
             with self.subTest(ending=ending):
                 self.assertEqual(len(check.control_problems(*ending)), 1)
 
-    def test_a_track_of_another_type_may_only_fail_because_the_types_differ(self) -> None:
-        differs = (1, f"[libaribcaption @ 0x1] {check.TYPE_MISMATCH}\nCould not open codec")
-        self.assertEqual(check.type_problems("probe", "file", [differs, differs]), [])
-        self.assertEqual(check.type_problems("audio", "file", [(0, ""), (0, "")]), [])
-        self.assertEqual(check.type_problems("probe", "file", [differs, (1, "Invalid data\n")]),
+    def test_the_metadata_track_may_only_fail_in_the_preferred_decoder_for_want_of_a_profile(self) -> None:
+        problems = check.metadata_track_problems
+        runs = [(1, f"[libaribcaption @ {address}] {check.NO_PROFILE}.\n") for address in ("0x55cf", "00000173AC01")]
+        self.assertEqual(problems("probe", "file", runs), [])
+        self.assertEqual(problems("audio", "file", [(0, ""), (0, "")]), [])
+        self.assertEqual(problems("probe", "file", [runs[0], (1, "Invalid data\n")]),
                          ["probe fails on the file for another reason: Invalid data"])
-        self.assertEqual(len(check.type_problems("probe", "file", [(0, ""), (0, "")])), 1)
+        self.assertEqual(len(problems("probe", "file", [runs[0], (1, f"[libaribb24 @ 0x1] {check.NO_PROFILE}")])), 1)
+        self.assertEqual(len(problems("probe", "file", [(0, ""), (0, "")])), 1)
 
 
 class WholeCheckTests(unittest.TestCase):
@@ -185,7 +187,7 @@ class WholeCheckTests(unittest.TestCase):
                 codecs: str = "arib_caption prores ac3 mov_text mpeg4 subrip aac mjpeg",
                 blocks: bool = True, unopened: str = f"arib-{check.METADATA_TRACK}.mkv",
                 list_opens_it: bool = False,
-                reason: str = check.TYPE_MISMATCH) -> tuple[list[str], list[list[str]]]:
+                reason: str = f"[libaribcaption @ 0x1] {check.NO_PROFILE}.") -> tuple[list[str], list[list[str]]]:
         calls: list[list[str]] = []
 
         def stand_in(tool, arguments, _work):

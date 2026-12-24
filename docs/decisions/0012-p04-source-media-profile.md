@@ -254,7 +254,9 @@ in the profile above required that. The fixed arguments now do.
   when any stream's decoder is refused. A shorter list, such as the reviewed codecs only,
   would refuse files that are read today for the sake of a stream nobody asked for.
 - **Why no `:s`:** limiting the option to subtitle streams would not cover a Matroska track
-  that declares another type with the caption codec.
+  that declares another type with the caption codec. `FFmpeg` leaves such a track's type
+  unknown and opens a caption decoder for it all the same (seen on the pinned Linux and
+  Windows builds).
 - **One more run, at most:** a person's own `FFmpeg` can have decoders the list does not
   know. When a run fails and its log names some, all of them are added at once and the run is
   repeated, inside the same deadline and admission. Names are taken only in a decoder name's

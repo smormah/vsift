@@ -23,9 +23,10 @@ What it shows on one build:
   with other kinds of streams.
 
 FFprobe itself cannot open the file whose caption codec sits on a metadata track
-(seen on both builds on 2026-12-24, with and without the list): a caption decoder
-does not fit the track's type. So there both runs have to fail for that reason and
-alike, and that file is no proof of the block.
+(seen on both builds on 2026-12-24, with and without the list). FFmpeg leaves the
+type and the ARIB profile of such a track unknown, so it does open the caption
+decoder it prefers, whose own code then stops for want of a profile. So there both
+runs have to fail for that reason and alike, and that file is no proof of the block.
 
 `-codec_whitelist` refuses a decoder before that decoder's own code runs, so only
 the control opens `libaribb24`: once, on the harmless file below. One is enough,
@@ -52,8 +53,8 @@ import subprocess
 AFFECTED = "libaribb24"
 OTHER = "libaribcaption"
 CAPTION_CODEC = "arib_caption"
-# How FFmpeg refuses a decoder on a track that declares another type.
-TYPE_MISMATCH = "Codec type or id mismatches"
+# How the preferred caption decoder stops on a track that does not declare subtitles.
+NO_PROFILE = "Unknown or unsupported profile set"
 DECODER_LIST = (Path(__file__).resolve().parents[1]
                 / "crates/vsift-infrastructure/src/ffmpeg_media/decoder_list.rs")
 TIMEOUT_SECONDS = 30
@@ -321,17 +322,22 @@ def control_problems(exit_code: int, refused: list[str]) -> list[str]:
     return [f"the control, a probe without VSift's list, did not open {AFFECTED}"]
 
 
-def type_problems(name: str, label: str, runs: list[tuple[int, str]]) -> list[str]:
-    """What is wrong with one command's two runs, by exit code and log, on a track of another type.
+def stopped_without_a_profile(log: str) -> bool:
+    """Whether the preferred decoder says so itself; the address in its brackets changes on every run."""
+    return re.search(rf"\[{re.escape(OTHER)} @ [^\]]*\] {re.escape(NO_PROFILE)}", log) is not None
 
-    FFprobe has to fail there, and a run that fails has to say that the types differ:
-    two runs that fail alike for another reason would show nothing.
+
+def metadata_track_problems(name: str, label: str, runs: list[tuple[int, str]]) -> list[str]:
+    """What is wrong with one command's two runs, by exit code and log, on the metadata track.
+
+    FFprobe has to fail there, and a run that fails has to do so in the preferred
+    decoder for want of a profile: two that fail alike for another reason show nothing.
     """
     found = []
     if name == "probe" and any(exit_code == 0 for exit_code, _ in runs):
         found.append(f"the probe opens the {label}, which it was seen to refuse")
     for exit_code, log in runs:
-        if exit_code != 0 and TYPE_MISMATCH not in log:
+        if exit_code != 0 and not stopped_without_a_profile(log):
             found.append(f"{name} fails on the {label} for another reason: {_last_line(log)}")
     return found
 
@@ -406,7 +412,7 @@ def _check_argument_sets(tools: dict[str, Path], work: Path, label: str, track_t
     """Each argument set on one synthetic caption file: the same with the list, and what it picks.
 
     A file that declares a caption track must also open and be read as one; on
-    another type of track a run may only fail because the types differ.
+    the metadata track a run may only fail in the preferred decoder, for want of a profile.
     """
     allowed, found = allowed_decoders(), []
     neither = without(allowed, OTHER)
@@ -436,7 +442,7 @@ def _check_argument_sets(tools: dict[str, Path], work: Path, label: str, track_t
         if not same or refused_decoders(log):
             found.append(f"VSift's list changes {name} on the {label}")
         if track_type != SUBTITLE_TRACK:
-            found.extend(type_problems(name, label, [(plain, plain_log), (listed, log)]))
+            found.extend(metadata_track_problems(name, label, [(plain, plain_log), (listed, log)]))
             continue
         if listed != 0:
             found.append(f"{name} does not open the {label}")
