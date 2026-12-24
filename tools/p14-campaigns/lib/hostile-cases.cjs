@@ -121,6 +121,44 @@ function mkvWithFourcc(fourcc, seed) {
   return ebml.file([ebml.info(1000), ebml.element(ebml.IDS.tracks, trackEntry), ebml.cluster(1, frame)]);
 }
 
+/**
+ * The fixture's own H.264 video and AAC audio in a Matroska file, beside an ARIB caption track (`S_ARIBSUB`) whose
+ * packets are seeded random bytes. The track's three private bytes (component tag 0x30, data component 0x0008) name
+ * caption profile A, without which no ARIB decoder opens and the case would test nothing.
+ */
+function mkvWithAribCaptions(base, seed) {
+  const boxes = mp4.parse(base);
+  const [video, audio] = ['vide', 'soun'].map((kind) => mp4.findAll(boxes, ['moov', 'trak']).find((trak) => mp4.find(trak.children, ['mdia', 'hdlr']).payload.toString('latin1', 8, 12) === kind));
+  const entry = (trak) => mp4.find(trak.children, ['mdia', 'minf', 'stbl', 'stsd']).payload;
+  const avc = entry(video);
+  const avcC = avc.indexOf('avcC');
+  const aac = entry(audio);
+  // The decoder-specific info (tag 5) follows the 13 bytes of the decoder configuration (tag 4).
+  const lengthAt = (at) => { let next = at; while (aac[next] & 0x80) next += 1; return next; };
+  const configuration = lengthAt(aac.indexOf('esds') + 8 + 1) + 1 + 3;
+  const specific = lengthAt(configuration + 1) + 1 + 13;
+  const specificLength = lengthAt(specific + 1);
+  if (avcC < 0 || aac[configuration] !== 4 || aac[specific] !== 5) throw new Error('the fixture does not hold H.264 and AAC as expected');
+  const random = new Random(seed);
+  const captions = Array.from({ length: 6 }, (_, second) => ({ track: 3, decoded: second * 1000, at: second * 1000, key: true, data: Buffer.from(Array.from({ length: 512 }, () => random.int(256))) }));
+  const blocks = [
+    ...captions,
+    ...mp4.samples(base, video).map((sample) => ({ track: 1, ...sample })),
+    ...mp4.samples(base, audio).map((sample) => ({ track: 2, ...sample })),
+  ].filter((block) => block.at >= 0).sort((one, other) => one.decoded - other.decoded);
+  // One cluster a second, by decoding time: a reordered frame must not move before the frame it is decoded after.
+  const clusters = captions.map((_, second) => ebml.clusterOf(second * 1000, blocks.filter((block) => Math.max(0, Math.floor(block.decoded / 1000)) === second)));
+  return ebml.file([
+    ebml.info(6000),
+    ebml.element(ebml.IDS.tracks, Buffer.concat([
+      ebml.track({ number: 1, type: 1, codec: 'V_MPEG4/ISO/AVC', width: avc.readUInt16BE(8 + 32), height: avc.readUInt16BE(8 + 34), codecPrivate: avc.subarray(avcC + 4, avcC - 4 + avc.readUInt32BE(avcC - 4)) }),
+      ebml.track({ number: 2, type: 2, codec: 'A_AAC', sampleRate: aac.readUInt16BE(8 + 32), channels: aac.readUInt16BE(8 + 24), codecPrivate: aac.subarray(specificLength + 1, specificLength + 1 + (aac[specificLength] & 0x7f)) }),
+      ebml.track({ number: 3, type: 17, codec: 'S_ARIBSUB', codecPrivate: Buffer.from([0x30, 0x00, 0x08]) }),
+    ])),
+    ...clusters,
+  ]);
+}
+
 /** Nested unknown-sized clusters: each opens another and never closes. */
 function mkvNestedUnknown(depth) {
   let body = Buffer.alloc(0);
@@ -229,6 +267,9 @@ function cases(context) {
   // open them; the frame and audio commands must refuse the stream, never decode it.
   add({ id: 'mkv-fourcc-huffyuv', group: 'streams', file: 'mkv-fourcc-huffyuv.mkv', description: 'a Huffyuv video track (by its Video for Windows tag) around one frame of random bytes', build: () => mkvWithFourcc('HFYU', 'hfyu') });
   add({ id: 'mkv-fourcc-g2m4', group: 'streams', file: 'mkv-fourcc-g2m4.mkv', description: 'a G2M4 video track (by its Video for Windows tag) around one frame of random bytes', build: () => mkvWithFourcc('G2M4', 'g2m4') });
+  // A caption codec whose second decoder in the Linux and Windows builds, libaribb24, has two records without a fix (L-227):
+  // FFmpeg opens a decoder for such a stream in every read of the file, and no VSift operation reads the captions.
+  add({ id: 'mkv-aribsub', group: 'streams', file: 'mkv-aribsub.mkv', description: 'an ARIB caption track (S_ARIBSUB) of random bytes beside the fixture\'s own video and audio', build: () => mkvWithAribCaptions(base, 'aribsub'), ops: ['ingest', 'candidates', 'frame', 'audio'] });
   add({ id: 'mkv-audio-absurd', group: 'declared', file: 'mkv-audio-absurd.mkv', description: 'an audio track of 255 channels at 3.4e38 Hz', build: () => ebml.file([ebml.info(1000), ebml.element(ebml.IDS.tracks, ebml.track({ number: 1, type: 2, codec: 'A_PCM/INT/LIT', sampleRate: 3.4e38, channels: 255 })), ebml.cluster(1, Buffer.alloc(256))]), ops: ['ingest', 'audio', 'recognise'] });
 
   // Size: a file above the limit, and one that does not fit the disk. These two cases are about which answer the

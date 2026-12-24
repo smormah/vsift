@@ -18,6 +18,7 @@ import tarfile
 import tempfile
 import time
 
+from p06_caption_decoder_check import check_caption_decoder
 from p06_windows_candidate_smoke import (
     CandidateRejected,
     MODEL_HASH,
@@ -198,6 +199,10 @@ def main() -> None:
                     work, 60, work / "ffmpeg.log")
         if not wav.is_file() or wav.stat().st_size < 44:
             raise CandidateRejected("FFmpeg did not produce PCM input")
+        # Which ARIB caption decoder this build picks for VSift's own arguments (L-227).
+        caption_problems = check_caption_decoder(ffmpeg, ffprobe, work)
+        if caption_problems:
+            raise CandidateRejected("ARIB caption decoder check: " + "; ".join(caption_problems))
         output = work / "candidate-transcript"
         inference_started = time.monotonic()
         run_bounded([str(whisper), "-m", str(model), "-f", str(wav),
