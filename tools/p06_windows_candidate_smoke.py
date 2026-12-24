@@ -129,8 +129,8 @@ def transfer_fault(error: Exception) -> Exception:
 
 
 def download_once(opener, request: urllib.request.Request, destination: Path, expected_size: int,
-                  expected_hash: str, deadline: float, clock) -> None:
-    """One try into a new file, which is removed again unless it is verified."""
+                  check, deadline: float, clock) -> str:
+    """One try into a new file, which is removed again unless it is verified; returns its SHA-256."""
     try:
         response = opener.open(request, timeout=DOWNLOAD_STALL_SECONDS)
     except (http.client.HTTPException, OSError) as error:
@@ -167,17 +167,20 @@ def download_once(opener, request: urllib.request.Request, destination: Path, ex
                     output.write(chunk)
             if received < expected_size:
                 raise DownloadInterrupted(f"the download ended early, at {received} of {expected_size} bytes")
-            if digest.hexdigest() != expected_hash:
-                raise CandidateRejected("download size or SHA-256 mismatch")
+            check(digest.hexdigest())
             verified = True
         finally:
             if not verified:
                 destination.unlink(missing_ok=True)
+    return digest.hexdigest()
 
 
-def verified_download(url: str, destination: Path, expected_size: int, expected_hash: str, *,
-                      opener=None, sleep=time.sleep, clock=time.monotonic) -> None:
-    """Stream no more than the reviewed byte count, then verify SHA-256.
+def retried_download(url: str, destination: Path, expected_size: int, check, *, user_agent: str,
+                     opener=None, sleep=time.sleep, clock=time.monotonic) -> str:
+    """Stream no more than `expected_size` bytes into a new file and return their SHA-256.
+
+    `check` is given that digest once the file is whole, and raises if the file is
+    not the pinned one.
 
     A lost or stalled connection, a 5xx answer and a download that ends early are
     tried again, `DOWNLOAD_TRIES` times in all, each into an empty file. A file
@@ -186,14 +189,13 @@ def verified_download(url: str, destination: Path, expected_size: int, expected_
     well inside a job's timeout.
     """
     opener = opener or urllib.request.build_opener(HttpsRedirectsOnly())
-    request = urllib.request.Request(url, headers={"User-Agent": "vsift-p06-candidate-smoke/1"})
+    request = urllib.request.Request(url, headers={"User-Agent": user_agent})
     # The last part of the path only: never the query string.
     name = safe_observed_line(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1], 120)
     deadline = clock() + DOWNLOAD_BUDGET_SECONDS
     for attempt in range(1, DOWNLOAD_TRIES + 1):
         try:
-            download_once(opener, request, destination, expected_size, expected_hash, deadline, clock)
-            return
+            return download_once(opener, request, destination, expected_size, check, deadline, clock)
         except DownloadInterrupted as fault:
             if attempt < DOWNLOAD_TRIES:
                 wait = DOWNLOAD_WAITS_SECONDS[attempt - 1]
@@ -205,6 +207,17 @@ def verified_download(url: str, destination: Path, expected_size: int, expected_
             raise CandidateRejected(
                 f"HTTPS transfer failed: {name}: {fault} (try {attempt} of {DOWNLOAD_TRIES}, the last)"
             ) from fault
+
+
+def verified_download(url: str, destination: Path, expected_size: int, expected_hash: str, *,
+                      opener=None, sleep=time.sleep, clock=time.monotonic) -> None:
+    """Download the reviewed byte count and verify its SHA-256, tried again as `retried_download` says."""
+    def check(digest: str) -> None:
+        if digest != expected_hash:
+            raise CandidateRejected("download size or SHA-256 mismatch")
+
+    retried_download(url, destination, expected_size, check, user_agent="vsift-p06-candidate-smoke/1",
+                     opener=opener, sleep=sleep, clock=clock)
 
 
 def validate_archive_path(name: str) -> PurePosixPath:
