@@ -13,8 +13,8 @@ What it shows on one build:
 - **nothing is missing:** every decoder the build has is in the list, except the
   blocked one;
 - **the block holds:** each argument set VSift uses, with `libaribb24` named on
-  the command line for a caption track, is refused with that name; the same
-  command without VSift's list, its control, runs and is not refused;
+  the command line for a caption track, is refused with that name; the probe
+  without VSift's list, their control, opens it;
 - **the build's own choice:** with neither ARIB decoder allowed, the refusal
   names the one FFmpeg had picked, for a caption track and for one that declares
   another track type;
@@ -28,7 +28,9 @@ does not fit the track's type. So there both runs have to fail for that reason a
 alike, and that file is no proof of the block.
 
 `-codec_whitelist` refuses a decoder before that decoder's own code runs, so only
-the controls open `libaribb24`, on the harmless file below.
+the control opens `libaribb24`: once, on the harmless file below. One is enough,
+because each refusal names the library its command had reached, and FFprobe, unlike
+`ffmpeg`, fails when a decoder does not open.
 
 Both P06 candidate smokes call `check_caption_decoder` on their pinned build, and
 `p13_macos_decoder_check.py` runs the parts that apply to the macOS one, which
@@ -301,22 +303,22 @@ def choice_problems(picked: dict[str, list[str]]) -> list[str]:
     return found
 
 
-def block_problems(name: str, tool: str, listed: tuple[int, list[str]], control: tuple[int, list[str]]) -> list[str]:
-    """What is wrong with one command that names the affected library.
-
-    `listed` is its exit code and refusals under VSift's list, `control` those of
-    the same command without it.
-    """
+def block_problems(name: str, tool: str, exit_code: int, refused: list[str]) -> list[str]:
+    """What is wrong with one command that names the affected library under VSift's own list."""
     found = []
-    exit_code, refused = listed
     if refused != [AFFECTED]:
         found.append(f"{name} names {AFFECTED} under VSift's list and the refusal names "
                      f"{', '.join(refused) or 'nothing'}")
     if tool == "ffprobe" and exit_code == 0:
         found.append(f"{name} names {AFFECTED} under VSift's list and the probe succeeded")
-    if control != (0, []):
-        found.append(f"the control of {name}, without VSift's list, did not open {AFFECTED}")
     return found
+
+
+def control_problems(exit_code: int, refused: list[str]) -> list[str]:
+    """What is wrong with the probe that names the affected library without VSift's list."""
+    if (exit_code, refused) == (0, []):
+        return []
+    return [f"the control, a probe without VSift's list, did not open {AFFECTED}"]
 
 
 def type_problems(name: str, label: str, runs: list[tuple[int, str]]) -> list[str]:
@@ -449,21 +451,22 @@ def _check_argument_sets(tools: dict[str, Path], work: Path, label: str, track_t
 def _check_the_block(tools: dict[str, Path], work: Path) -> list[str]:
     """Each argument set, as VSift runs it, with the affected library named for the captions."""
     source, joined = work / f"arib-{SUBTITLE_TRACK}.mkv", work / "arib-blocked.mkv"
-    with_list = argument_sets(source, joined, allowed_decoders())
-    without_list = argument_sets(source, joined, None)
     found = []
-    for name, (tool, _) in with_list.items():
-        ends = []
-        for _, arguments in (with_list[name], without_list[name]):
-            joined.unlink(missing_ok=True)
-            exit_code, _, log = _run(tools[tool], before_each_input(arguments, ["-c:s", AFFECTED]), work)
-            ends.append((exit_code, refused_decoders(log)))
-        listed, control = ends
-        print(f"naming {AFFECTED}, {name}: under VSift's list exit {listed[0]}, refused "
-              f"{', '.join(listed[1]) or 'nothing'}; without the list exit {control[0]}, refused "
-              f"{', '.join(control[1]) or 'nothing'}")
-        found.extend(block_problems(name, tool, listed, control))
-    return found
+
+    def naming_it(tool: str, arguments: list[str]) -> tuple[int, list[str]]:
+        joined.unlink(missing_ok=True)
+        exit_code, _, log = _run(tools[tool], before_each_input(arguments, ["-c:s", AFFECTED]), work)
+        return exit_code, refused_decoders(log)
+
+    for name, (tool, arguments) in argument_sets(source, joined, allowed_decoders()).items():
+        exit_code, refused = naming_it(tool, arguments)
+        print(f"naming {AFFECTED}, {name}, as VSift runs it: exit {exit_code}, "
+              f"refused {', '.join(refused) or 'nothing'}")
+        found.extend(block_problems(name, tool, exit_code, refused))
+    exit_code, refused = naming_it("ffprobe", probe_arguments(source, None))
+    print(f"naming {AFFECTED}, the control (a probe without VSift's list): exit {exit_code}, "
+          f"refused {', '.join(refused) or 'nothing'}")
+    return [*found, *control_problems(exit_code, refused)]
 
 
 def check_caption_decoder(ffmpeg: Path, ffprobe: Path, work: Path) -> list[str]:
