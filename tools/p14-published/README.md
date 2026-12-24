@@ -9,7 +9,7 @@ credential in reach is the job's default read-only GitHub token, which only `gh`
 | Script | Evidence | What it does |
 | --- | --- | --- |
 | `resolve-release.cjs` | | Chooses the versions (default: the highest published; upgrade baseline 0.1.0) and the tags' commits; job outputs |
-| `clean-install.cjs` | RQ-01 | One package manager on one system, from the real registry, in a scrubbed environment: global and one-shot installs, scripts disabled, optional dependencies omitted, hostile names and arguments through every shim, SEC-02 with planted tools, `npm audit signatures`, `gh attestation verify` |
+| `clean-install.cjs` | RQ-01 | One package manager on one system, from the real registry, in a scrubbed environment: global and one-shot installs, scripts disabled, optional dependencies omitted, hostile names and arguments through every shim, SEC-02 with planted tools, `npm audit signatures` (see [below](#the-npm-signature-check)), `gh attestation verify` |
 | `archive.cjs` | RQ-02 | The three release archives: checksums, attestations, extraction, `--version` and `setup check --json` with no Node.js on `PATH`, the shipped skill against the tag's |
 | `offline-install.cjs` | RQ-03 | The real reviewed artifacts fetched by the published binary's own plan, then `setup install --artifact-dir` in a container with no network; the tamper, missing-file and relative-folder refusals |
 | `upgrade.cjs` | RQ-04 | Install the from-version, make sessions and a configuration (on Ubuntu from `0.4.0` or later, `setup configure js-runtime`, the one write that needs no download or reviewed model), upgrade, compare, and walk `install.md` section 8. `--mode registry` (real registry) or `--mode local` (a loopback registry serving the pull request's own build) |
@@ -21,11 +21,43 @@ credential in reach is the job's default read-only GitHub token, which only `gh`
 `lib/` holds the shared pieces, each with a test: `scrub.cjs` (the scrubbed `PATH`), `hostile.cjs`
 (the hostile names and arguments), `sec02.cjs` (planted tools), `verify.cjs` (the rules of RQ-19 and
 where a stable version's two extra checks register), `release.cjs`, `download.cjs`, `upgrade.cjs`,
-`archive.cjs`, `managers.cjs`, `local-registry.cjs`, `plan-artifacts.cjs`, `registry-wait.cjs` (the decisions of the wait, tested with a virtual clock), `common.cjs`.
+`archive.cjs`, `managers.cjs`, `local-registry.cjs`, `plan-artifacts.cjs`, `registry-wait.cjs` (the decisions of the wait, tested with a virtual clock),
+`npm-signatures.cjs` (the npm signature check, below), `common.cjs`.
 
 ```console
 node --test "tools/p14-published/test/*.test.cjs"
 ```
+
+## The npm signature check
+
+`clean-install.cjs` and `verify-release.cjs` share `lib/npm-signatures.cjs` (#762,
+[L-320](../../docs/planning/known-limits.md#l-320)). It installs the published version, runs
+`npm audit signatures` and requires verified signatures and attestations for every installed package.
+
+**It records npm's answers, on a pass too.** For each installed package the job log has one line on what
+`registry.npmjs.org` answered: the HTTP status, the predicate types, the key ids, `last-modified`,
+`age`, `cf-cache-status` and the location that answered. An answer whose key ids are `none` lacks npm's
+own publish attestation. `registry.npmjs.com` is read, and recorded the same way, only after the
+failure below, because a read can leave a copy there for a year.
+
+**One failure may go on to npm's second host.** npm's CDN can keep a copy made before npm added that
+attestation, and `npm audit signatures` then fails on good packages. The whole audit runs again with
+`--registry https://registry.npmjs.com/` and a new, empty cache only if all of this holds:
+
+1. npm failed with `EMISSINGSIGNATUREKEY` and exactly "has attestations but no corresponding public
+   key(s) can be found", for a package this check installed;
+2. the recorded answer of `registry.npmjs.org` for that package has no attestation with a key id, and
+   that of `registry.npmjs.com` has npm's publish attestation;
+3. the provenance is the same in both;
+4. every key `registry.npmjs.com` lists is the same (id, key material, expiry) in the list npm took
+   from Sigstore's TUF repository in the failed run, and the key of the publish attestation is among
+   them. npm has no Sigstore list for this host and trusts the host's own.
+
+The second audit must verify every installed package too. The report then says `passed on npm's second
+host, registry.npmjs.com; the copy registry.npmjs.org served at <location> was incomplete`, never
+`pass`. **Anything else fails at once**, an incomplete answer from the second host included: that host
+keeps copies of its own for a year, so it is a second chance and not a source without copies. Do not
+read either host right after a publish, because the read itself can leave an incomplete copy there.
 
 The pins (Node.js, Bun, pnpm, Yarn, Verdaccio, the actions, the Ubuntu image) are the Release
 workflow's; `test/pins.test.cjs` holds them equal and holds every P14 workflow and tool to "cannot
