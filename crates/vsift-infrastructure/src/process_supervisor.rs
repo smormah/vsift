@@ -1174,20 +1174,12 @@ async fn terminate_and_reap(
 /// wait for, so the reap does not cover it, and only the group signal
 /// reaches it. On Windows the job's end covers the whole tree.
 ///
-/// **macOS only** (#436): a kill refused with `PermissionDenied` is not taken
-/// as a failure at once; the reap decides. A signal to a process group whose
-/// members have all exited but are not yet reaped is refused there with
-/// `EPERM` (XNU's `killpg1` leaves zombies out of the group it signals and
-/// answers `EPERM`, not `ESRCH`, when it found no one), so a provider that
-/// ended just as its deadline or cancellation came made the run fail with
-/// `Terminate(PermissionDenied)`. A provider reaped within the budget has
-/// ended, and its status is the answer; one that is not keeps the refusal as
-/// its failure, after the budget (up to 5 s by default) rather than at once.
-/// The same `EPERM` comes from a group with a live member `VSift` may not
-/// signal: if its leader has exited, the run is reported as ended while that
-/// member lives (L-177). Elsewhere a refused kill fails at once, as before:
-/// Linux signals zombies, so it never answers this way for a group that has
-/// ended.
+/// A provider can end by itself just as its deadline, a cancellation or an
+/// output limit stops it. The kill is then refused, and [`reap_decides`] says
+/// which refusals are not taken as a failure at once. A provider reaped within
+/// the budget has ended, and its status is the answer; one that is not keeps
+/// the refusal as its failure ([`ProcessError::Terminate`]), after the budget
+/// (up to 5 s by default) rather than at once. Any other refusal fails at once.
 async fn force_terminate_and_reap(
     child: &mut dyn ChildWrapper,
     forced_shutdown: Duration,
@@ -1202,14 +1194,39 @@ async fn force_terminate_and_reap(
         {
             None
         }
-        #[cfg(target_os = "macos")]
-        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => Some(error),
+        Err(error) if reap_decides(&error) => Some(error),
         Err(error) => return Err(ProcessError::Terminate(error)),
     };
     match timeout(forced_shutdown, child.wait()).await {
         Ok(result) => result.map_err(ProcessError::Wait),
         Err(_) => Err(refused.map_or(ProcessError::ReapDeadlineExceeded, ProcessError::Terminate)),
     }
+}
+
+/// Whether a refused kill can mean that the provider's group has already
+/// ended, so that its reap decides.
+///
+/// - **`ESRCH`, on every Unix** (#767): the group has no member left. Waiting
+///   for a provider reaps its leader before the wait has answered, so a stop
+///   that comes in between finds the group gone. The error has no
+///   [`std::io::ErrorKind`] of its own, so its number is compared.
+/// - **`EPERM`, on macOS only** (#436): XNU's `killpg1` leaves zombies out of
+///   the group it signals and answers `EPERM`, not `ESRCH`, when it found no
+///   one, so this is a group whose members have exited and are not yet reaped.
+///   The same `EPERM` comes from a group with a live member `VSift` may not
+///   signal: if its leader has exited, the run is reported as ended while that
+///   member lives (L-177). Linux signals zombies, so there `EPERM` is a real
+///   refusal.
+#[cfg(unix)]
+fn reap_decides(refusal: &std::io::Error) -> bool {
+    refusal.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error())
+        || (cfg!(target_os = "macos") && refusal.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
+/// Windows ends the provider's job, which has no such refusal.
+#[cfg(not(unix))]
+const fn reap_decides(_refusal: &std::io::Error) -> bool {
+    false
 }
 
 /// Why a provider that ended by itself stopped.
@@ -1855,7 +1872,7 @@ mod unix_tests {
 
     use tokio::time::Instant;
 
-    use process_wrap::tokio::{CommandWrap, KillOnDrop};
+    use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
     use rustix::process::{Pid, WaitId, WaitIdOptions, test_kill_process_group, waitid};
 
     use super::{
@@ -1874,16 +1891,7 @@ mod unix_tests {
     #[tokio::test]
     async fn a_group_whose_leader_has_exited_is_reaped_not_refused()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut command = tokio::process::Command::new("/bin/sh");
-        command
-            .args(["-c", "exit 7"])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        let mut wrapped = CommandWrap::from(command);
-        add_platform_containment(&mut wrapped);
-        wrapped.wrap(KillOnDrop);
-        let mut child = wrapped.spawn()?;
+        let mut child = start_a_leader_that_exits_with_seven()?;
         let pid = child
             .id()
             .and_then(|id| i32::try_from(id).ok())
@@ -1919,6 +1927,51 @@ mod unix_tests {
 
         assert_eq!(status.code(), Some(7));
         Ok(())
+    }
+
+    /// #767: a provider whose leader is already reaped when it is stopped has
+    /// ended, with the leader's own status. Its group has no member left, so
+    /// both signals are refused with `ESRCH` on every Unix, which made the run
+    /// fail with `Terminate` ("No such process").
+    #[tokio::test]
+    async fn a_group_whose_leader_is_already_reaped_is_ended_not_refused()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut child = start_a_leader_that_exits_with_seven()?;
+        let pid = child
+            .id()
+            .and_then(|id| i32::try_from(id).ok())
+            .and_then(Pid::from_raw)
+            .ok_or("the leader has no process id")?;
+        child.wait().await?;
+        // The scenario itself: no one is left to signal.
+        assert_eq!(
+            test_kill_process_group(pid),
+            Err(rustix::io::Errno::SRCH),
+            "the group of a reaped leader still has a member"
+        );
+        let limit = NonZeroUsize::new(1024).ok_or("test limit must be non-zero")?;
+        let policy =
+            SupervisorPolicy::new(limit, Duration::from_millis(100), Duration::from_secs(20));
+
+        let status =
+            terminate_and_reap(child.as_mut(), policy, &ProcessCancellation::new()).await?;
+
+        assert_eq!(status.code(), Some(7));
+        Ok(())
+    }
+
+    /// A provider in a group of its own that ends at once.
+    fn start_a_leader_that_exits_with_seven() -> std::io::Result<Box<dyn ChildWrapper>> {
+        let mut command = tokio::process::Command::new("/bin/sh");
+        command
+            .args(["-c", "exit 7"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        let mut wrapped = CommandWrap::from(command);
+        add_platform_containment(&mut wrapped);
+        wrapped.wrap(KillOnDrop);
+        wrapped.spawn()
     }
 
     /// SEC-04 with a second request: a provider tree that ignores `SIGTERM`
@@ -1959,7 +2012,7 @@ mod unix_tests {
     }
 }
 
-/// #436: a kill refused with `PermissionDenied` is decided by the reap.
+/// Which refused kills are decided by the reap ([`reap_decides`]).
 #[cfg(test)]
 mod refused_kill_tests {
     use std::{future::Future, io, pin::Pin, process::ExitStatus, time::Duration};
@@ -1968,12 +2021,25 @@ mod refused_kill_tests {
 
     use super::{ProcessError, force_terminate_and_reap};
 
-    /// A tree whose kill is refused with `PermissionDenied`, as macOS refuses
-    /// the kill of a process group whose members have all exited; `ended`
-    /// says whether its reap then finds it gone.
+    /// A tree whose kill is refused with `refusal`; `ended` says whether its
+    /// reap then finds it gone.
     #[derive(Debug)]
     struct RefusingTree {
+        refusal: fn() -> io::Error,
         ended: bool,
+    }
+
+    /// How macOS refuses the kill of a process group whose members have all
+    /// exited and are not yet reaped, and how every system refuses one it does
+    /// not allow.
+    fn not_permitted() -> io::Error {
+        io::Error::from(io::ErrorKind::PermissionDenied)
+    }
+
+    /// How a Unix system refuses the kill of a group with no member left.
+    #[cfg(unix)]
+    fn no_such_process() -> io::Error {
+        io::Error::from_raw_os_error(rustix::io::Errno::SRCH.raw_os_error())
     }
 
     impl ChildWrapper for RefusingTree {
@@ -1990,7 +2056,7 @@ mod refused_kill_tests {
         }
 
         fn start_kill(&mut self) -> io::Result<()> {
-            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            Err((self.refusal)())
         }
 
         fn wait(&mut self) -> Pin<Box<dyn Future<Output = io::Result<ExitStatus>> + Send + '_>> {
@@ -2025,7 +2091,10 @@ mod refused_kill_tests {
     #[tokio::test]
     async fn a_refused_kill_of_a_tree_that_has_ended_is_its_end_on_macos_only()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut tree = RefusingTree { ended: true };
+        let mut tree = RefusingTree {
+            refusal: not_permitted,
+            ended: true,
+        };
 
         let result = force_terminate_and_reap(&mut tree, Duration::from_secs(20)).await;
 
@@ -2048,7 +2117,10 @@ mod refused_kill_tests {
     /// spent, elsewhere at once.
     #[tokio::test]
     async fn a_refused_kill_of_a_tree_that_runs_on_stays_a_termination_failure() {
-        let mut tree = RefusingTree { ended: false };
+        let mut tree = RefusingTree {
+            refusal: not_permitted,
+            ended: false,
+        };
 
         let result = force_terminate_and_reap(&mut tree, Duration::from_millis(100)).await;
 
@@ -2057,6 +2129,71 @@ mod refused_kill_tests {
                 &result,
                 Err(ProcessError::Terminate(error))
                     if error.kind() == io::ErrorKind::PermissionDenied
+            ),
+            "{result:?}"
+        );
+    }
+
+    /// Outside macOS a kill that is not permitted is a real refusal: it fails
+    /// at once and does not spend the budget on a tree that runs on.
+    #[cfg(not(target_os = "macos"))]
+    #[tokio::test]
+    async fn a_kill_not_permitted_fails_at_once_elsewhere() {
+        let mut tree = RefusingTree {
+            refusal: not_permitted,
+            ended: false,
+        };
+
+        let result = tokio::time::timeout(
+            Duration::from_secs(20),
+            force_terminate_and_reap(&mut tree, Duration::from_secs(300)),
+        )
+        .await;
+
+        assert!(
+            matches!(
+                &result,
+                Ok(Err(ProcessError::Terminate(error)))
+                    if error.kind() == io::ErrorKind::PermissionDenied
+            ),
+            "{result:?}"
+        );
+    }
+
+    /// The provider ended by itself just as it was stopped: the reap's status
+    /// is the answer, not "No such process".
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_kill_that_finds_no_process_is_the_end_of_a_tree_that_has_ended()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut tree = RefusingTree {
+            refusal: no_such_process,
+            ended: true,
+        };
+
+        let status = force_terminate_and_reap(&mut tree, Duration::from_secs(20)).await?;
+
+        assert_eq!(status, exited_with_one());
+        Ok(())
+    }
+
+    /// A tree that is not reaped within the budget keeps the refusal as the
+    /// cause of its failure.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_kill_that_finds_no_process_stays_a_failure_without_a_reap() {
+        let mut tree = RefusingTree {
+            refusal: no_such_process,
+            ended: false,
+        };
+
+        let result = force_terminate_and_reap(&mut tree, Duration::from_millis(100)).await;
+
+        assert!(
+            matches!(
+                &result,
+                Err(ProcessError::Terminate(error))
+                    if error.raw_os_error() == no_such_process().raw_os_error()
             ),
             "{result:?}"
         );
