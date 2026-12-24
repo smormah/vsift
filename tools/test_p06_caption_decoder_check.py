@@ -168,7 +168,8 @@ class WholeCheckTests(unittest.TestCase):
 
     def outcome(self, picks: str = "libaribcaption", built: str = "h264 libaribcaption libaribb24",
                 codecs: str = "arib_caption prores ac3 mov_text mpeg4 subrip aac mjpeg",
-                blocks: bool = True) -> tuple[list[str], list[list[str]]]:
+                blocks: bool = True, unopened: str = f"arib-{check.METADATA_TRACK}.mkv",
+                list_opens_it: bool = False) -> tuple[list[str], list[list[str]]]:
         calls: list[list[str]] = []
 
         def stand_in(tool, arguments, _work):
@@ -177,7 +178,14 @@ class WholeCheckTests(unittest.TestCase):
             if "-decoders" in arguments:
                 return 0, (" ------\n" + "".join(f" V..... {name} x\n" for name in built.split())).encode(), ""
             answer = ('{"streams": [%s]}' % ", ".join('{"codec_name": "%s"}' % name for name in codecs.split())).encode()
-            if "-codec_whitelist" not in arguments or not any("arib-" in value for value in arguments):
+            listed = "-codec_whitelist" in arguments
+            if tool.name == "ffprobe" and arguments[-1].endswith(unopened) and not (listed and list_opens_it):
+                # A build that cannot open the file prints the start of an answer and fails.
+                log = "Could not open codec for input stream 2"
+                if listed and picks not in arguments[arguments.index("-codec_whitelist") + 1].split(","):
+                    log = f"Codec ({picks}) not on whitelist 'x'\n{log}"
+                return 1, b"{\n\n", log
+            if not listed or not any("arib-" in value for value in arguments):
                 return 0, answer, ""
             named = arguments[arguments.index("-c:s") + 1] if "-c:s" in arguments else picks
             allowed = arguments[arguments.index("-codec_whitelist") + 1].split(",")
@@ -209,8 +217,20 @@ class WholeCheckTests(unittest.TestCase):
         found = self.outcome(built="h264 newer libaribb24")[0]
         self.assertEqual(found, [f"VSift's list leaves out newer, which {tool} has" for tool in ("ffmpeg", "ffprobe")])
 
+    def test_a_file_ffprobe_cannot_open_either_way_is_no_problem_but_a_change_by_the_list_is(self) -> None:
+        self.assertEqual(self.outcome()[0], [])
+        self.assertEqual(self.outcome(list_opens_it=True)[0],
+                         ["VSift's list changes probe on the caption codec on a metadata track"])
+
+    def test_a_caption_track_that_does_not_open_fails_and_the_later_parts_still_run(self) -> None:
+        found, calls = self.outcome(unopened=f"arib-{check.SUBTITLE_TRACK}.mkv")
+        self.assertIn("probe does not open the caption track", found)
+        self.assertIn("the caption stream of the caption track was not read as ARIB captions", found)
+        self.assertTrue(any("-c:s" in call and check.AFFECTED in call for call in calls))
+
     def test_files_whose_streams_were_not_read_fail(self) -> None:
-        self.assertEqual(len(self.outcome(codecs="h264")[0]), 5)
+        # The three ordinary files, and the one that declares a caption track.
+        self.assertEqual(len(self.outcome(codecs="h264")[0]), 4)
 
 
 if __name__ == "__main__":

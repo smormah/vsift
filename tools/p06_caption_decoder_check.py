@@ -21,6 +21,10 @@ What it shows on one build:
   same output with and without the list, and so does the probe of ordinary files
   with other kinds of streams.
 
+FFprobe itself cannot open the file whose caption codec sits on a metadata track
+(seen on both builds on 2026-12-24, with and without the list), so there the two
+runs only have to end alike.
+
 `-codec_whitelist` refuses a decoder before that decoder's own code runs, so no
 run here opens `libaribb24`.
 
@@ -319,7 +323,11 @@ def _run(tool: Path, arguments: list[str], work: Path) -> tuple[int, bytes, str]
 
 
 def _codecs(probe: bytes) -> set[str]:
-    streams = json.loads(probe or b"{}").get("streams", [])
+    """The codecs a probe names; none when its answer is not JSON, as a failed FFprobe's is not."""
+    try:
+        streams = json.loads(probe or b"{}").get("streams", [])
+    except ValueError:
+        return set()
     return {stream.get("codec_name") for stream in streams}
 
 
@@ -361,8 +369,17 @@ def check_ordinary_files(tools: dict[str, Path], work: Path) -> list[str]:
     return found
 
 
+def _last_line(log: str) -> str:
+    """What a failed run said last, short enough for a report."""
+    lines = [line.strip() for line in log.splitlines() if line.strip()]
+    return lines[-1][:200] if lines else "nothing"
+
+
 def _check_argument_sets(tools: dict[str, Path], work: Path, label: str, track_type: int) -> list[str]:
-    """Each argument set on one synthetic caption file: the same with the list, and what it picks."""
+    """Each argument set on one synthetic caption file: the same with the list, and what it picks.
+
+    A file that declares a caption track must also open and be read as one.
+    """
     allowed, found = allowed_decoders(), []
     neither = without(allowed, OTHER)
     source, joined = work / f"arib-{track_type}.mkv", work / "arib-joined.mkv"
@@ -379,17 +396,26 @@ def _check_argument_sets(tools: dict[str, Path], work: Path, label: str, track_t
         return exit_code, output, log
 
     for name in argument_sets(source, joined, None):
-        plain, expected, _ = run(name, None)
+        plain, expected, plain_log = run(name, None)
         listed, output, log = run(name, allowed)
         picked[name] = refused_decoders(run(name, neither)[2])
         same = (plain, expected) == (listed, output)
         print(f"{label}, {name}: exit {plain} without the list and {listed} as VSift runs it, "
               f"{'the same' if same else 'NOT the same'} output; with neither ARIB decoder allowed "
               f"the refusal names {', '.join(picked[name]) or 'none'}")
-        if not same or listed != 0 or refused_decoders(log):
+        if plain != 0:
+            print(f"{label}, {name}: without the list it ends with: {_last_line(plain_log)}")
+        if not same or refused_decoders(log):
             found.append(f"VSift's list changes {name} on the {label}")
+        if track_type != SUBTITLE_TRACK:
+            continue
+        if listed != 0:
+            found.append(f"{name} does not open the {label}")
         if name == "probe" and CAPTION_CODEC not in _codecs(output):
             found.append(f"the caption stream of the {label} was not read as ARIB captions")
+    if track_type != SUBTITLE_TRACK and any(picked.values()):
+        # Which commands reach a decoder there is FFmpeg's affair; one that does must not pick it.
+        picked = {name: decoders for name, decoders in picked.items() if decoders}
     return [*found, *choice_problems(picked)]
 
 
@@ -409,15 +435,19 @@ def _check_the_block(tools: dict[str, Path], work: Path) -> list[str]:
 def check_caption_decoder(ffmpeg: Path, ffprobe: Path, work: Path) -> list[str]:
     """Runs the whole check on one build that links both libraries, and returns the problems found."""
     tools = {"ffmpeg": ffmpeg, "ffprobe": ffprobe}
-    try:
-        return [
-            *check_names(tools, work),
-            *check_ordinary_files(tools, work),
-            *_check_argument_sets(tools, work, "caption track", SUBTITLE_TRACK),
-            *_check_argument_sets(tools, work, "caption codec on a metadata track", METADATA_TRACK),
-            *_check_the_block(tools, work),
-        ]
-    except subprocess.TimeoutExpired:
-        return [f"a decoder run did not end within {TIMEOUT_SECONDS} s"]
-    except ValueError:
-        return ["a probe's answer was not JSON"]
+    parts = [
+        ("decoder names", lambda: check_names(tools, work)),
+        ("ordinary files", lambda: check_ordinary_files(tools, work)),
+        ("caption track", lambda: _check_argument_sets(tools, work, "caption track", SUBTITLE_TRACK)),
+        ("metadata track", lambda: _check_argument_sets(
+            tools, work, "caption codec on a metadata track", METADATA_TRACK)),
+        ("the block", lambda: _check_the_block(tools, work)),
+    ]
+    found = []
+    for part, run_part in parts:
+        try:
+            found.extend(run_part())
+        except subprocess.TimeoutExpired:
+            # The parts after it still run, so one report shows them all.
+            found.append(f"{part}: a decoder run did not end within {TIMEOUT_SECONDS} s")
+    return found
