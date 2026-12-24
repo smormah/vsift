@@ -13,7 +13,8 @@ What it shows on one build:
 - **nothing is missing:** every decoder the build has is in the list, except the
   blocked one;
 - **the block holds:** each argument set VSift uses, with `libaribb24` named on
-  the command line, is refused with that name;
+  the command line for a caption track, is refused with that name; the same
+  command without VSift's list, its control, runs and is not refused;
 - **the build's own choice:** with neither ARIB decoder allowed, the refusal
   names the one FFmpeg had picked, for a caption track and for one that declares
   another track type;
@@ -22,11 +23,12 @@ What it shows on one build:
   with other kinds of streams.
 
 FFprobe itself cannot open the file whose caption codec sits on a metadata track
-(seen on both builds on 2026-12-24, with and without the list), so there the two
-runs only have to end alike.
+(seen on both builds on 2026-12-24, with and without the list): a caption decoder
+does not fit the track's type. So there both runs have to fail for that reason and
+alike, and that file is no proof of the block.
 
-`-codec_whitelist` refuses a decoder before that decoder's own code runs, so no
-run here opens `libaribb24`.
+`-codec_whitelist` refuses a decoder before that decoder's own code runs, so only
+the controls open `libaribb24`, on the harmless file below.
 
 Both P06 candidate smokes call `check_caption_decoder` on their pinned build, and
 `p13_macos_decoder_check.py` runs the parts that apply to the macOS one, which
@@ -48,6 +50,8 @@ import subprocess
 AFFECTED = "libaribb24"
 OTHER = "libaribcaption"
 CAPTION_CODEC = "arib_caption"
+# How FFmpeg refuses a decoder on a track that declares another type.
+TYPE_MISMATCH = "Codec type or id mismatches"
 DECODER_LIST = (Path(__file__).resolve().parents[1]
                 / "crates/vsift-infrastructure/src/ffmpeg_media/decoder_list.rs")
 TIMEOUT_SECONDS = 30
@@ -297,16 +301,43 @@ def choice_problems(picked: dict[str, list[str]]) -> list[str]:
     return found
 
 
-def block_problems(controls: dict[str, tuple[str, int, list[str]]]) -> list[str]:
-    """What is wrong with the runs that name the affected library under VSift's own list."""
+def block_problems(name: str, tool: str, listed: tuple[int, list[str]], control: tuple[int, list[str]]) -> list[str]:
+    """What is wrong with one command that names the affected library.
+
+    `listed` is its exit code and refusals under VSift's list, `control` those of
+    the same command without it.
+    """
     found = []
-    for name, (tool, exit_code, decoders) in controls.items():
-        if decoders != [AFFECTED]:
-            found.append(f"the {name} control names {AFFECTED} and the refusal names "
-                         f"{', '.join(decoders) or 'nothing'}")
-        if tool == "ffprobe" and exit_code == 0:
-            found.append(f"the {name} control names {AFFECTED} and the probe succeeded")
+    exit_code, refused = listed
+    if refused != [AFFECTED]:
+        found.append(f"{name} names {AFFECTED} under VSift's list and the refusal names "
+                     f"{', '.join(refused) or 'nothing'}")
+    if tool == "ffprobe" and exit_code == 0:
+        found.append(f"{name} names {AFFECTED} under VSift's list and the probe succeeded")
+    if control != (0, []):
+        found.append(f"the control of {name}, without VSift's list, did not open {AFFECTED}")
     return found
+
+
+def type_problems(name: str, label: str, runs: list[tuple[int, str]]) -> list[str]:
+    """What is wrong with one command's two runs, by exit code and log, on a track of another type.
+
+    FFprobe has to fail there, and a run that fails has to say that the types differ:
+    two runs that fail alike for another reason would show nothing.
+    """
+    found = []
+    if name == "probe" and any(exit_code == 0 for exit_code, _ in runs):
+        found.append(f"the probe opens the {label}, which it was seen to refuse")
+    for exit_code, log in runs:
+        if exit_code != 0 and TYPE_MISMATCH not in log:
+            found.append(f"{name} fails on the {label} for another reason: {_last_line(log)}")
+    return found
+
+
+def _last_line(log: str) -> str:
+    """What a failed run said last, short enough for a report."""
+    lines = [line.strip() for line in log.splitlines() if line.strip()]
+    return lines[-1][:200] if lines else "nothing"
 
 
 def _run(tool: Path, arguments: list[str], work: Path) -> tuple[int, bytes, str]:
@@ -369,16 +400,11 @@ def check_ordinary_files(tools: dict[str, Path], work: Path) -> list[str]:
     return found
 
 
-def _last_line(log: str) -> str:
-    """What a failed run said last, short enough for a report."""
-    lines = [line.strip() for line in log.splitlines() if line.strip()]
-    return lines[-1][:200] if lines else "nothing"
-
-
 def _check_argument_sets(tools: dict[str, Path], work: Path, label: str, track_type: int) -> list[str]:
     """Each argument set on one synthetic caption file: the same with the list, and what it picks.
 
-    A file that declares a caption track must also open and be read as one.
+    A file that declares a caption track must also open and be read as one; on
+    another type of track a run may only fail because the types differ.
     """
     allowed, found = allowed_decoders(), []
     neither = without(allowed, OTHER)
@@ -408,6 +434,7 @@ def _check_argument_sets(tools: dict[str, Path], work: Path, label: str, track_t
         if not same or refused_decoders(log):
             found.append(f"VSift's list changes {name} on the {label}")
         if track_type != SUBTITLE_TRACK:
+            found.extend(type_problems(name, label, [(plain, plain_log), (listed, log)]))
             continue
         if listed != 0:
             found.append(f"{name} does not open the {label}")
@@ -422,18 +449,28 @@ def _check_argument_sets(tools: dict[str, Path], work: Path, label: str, track_t
 def _check_the_block(tools: dict[str, Path], work: Path) -> list[str]:
     """Each argument set, as VSift runs it, with the affected library named for the captions."""
     source, joined = work / f"arib-{SUBTITLE_TRACK}.mkv", work / "arib-blocked.mkv"
-    controls = {}
-    for name, (tool, arguments) in argument_sets(source, joined, allowed_decoders()).items():
-        joined.unlink(missing_ok=True)
-        exit_code, _, log = _run(tools[tool], before_each_input(arguments, ["-c:s", AFFECTED]), work)
-        controls[name] = (tool, exit_code, refused_decoders(log))
-        print(f"naming {AFFECTED}, {name}: exit {exit_code}, "
-              f"refused {', '.join(controls[name][2]) or 'nothing'}")
-    return block_problems(controls)
+    with_list = argument_sets(source, joined, allowed_decoders())
+    without_list = argument_sets(source, joined, None)
+    found = []
+    for name, (tool, _) in with_list.items():
+        ends = []
+        for _, arguments in (with_list[name], without_list[name]):
+            joined.unlink(missing_ok=True)
+            exit_code, _, log = _run(tools[tool], before_each_input(arguments, ["-c:s", AFFECTED]), work)
+            ends.append((exit_code, refused_decoders(log)))
+        listed, control = ends
+        print(f"naming {AFFECTED}, {name}: under VSift's list exit {listed[0]}, refused "
+              f"{', '.join(listed[1]) or 'nothing'}; without the list exit {control[0]}, refused "
+              f"{', '.join(control[1]) or 'nothing'}")
+        found.extend(block_problems(name, tool, listed, control))
+    return found
 
 
 def check_caption_decoder(ffmpeg: Path, ffprobe: Path, work: Path) -> list[str]:
-    """Runs the whole check on one build that links both libraries, and returns the problems found."""
+    """Runs the whole check on one build that links both libraries, and returns the problems found.
+
+    Its callers reject the build when there is any, so a failed part always fails the run.
+    """
     tools = {"ffmpeg": ffmpeg, "ffprobe": ffprobe}
     parts = [
         ("decoder names", lambda: check_names(tools, work)),
@@ -450,4 +487,6 @@ def check_caption_decoder(ffmpeg: Path, ffprobe: Path, work: Path) -> list[str]:
         except subprocess.TimeoutExpired:
             # The parts after it still run, so one report shows them all.
             found.append(f"{part}: a decoder run did not end within {TIMEOUT_SECONDS} s")
+    for problem in found:
+        print(f"FAILED: {problem}")
     return found

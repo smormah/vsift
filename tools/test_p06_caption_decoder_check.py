@@ -155,12 +155,24 @@ class VerdictTests(unittest.TestCase):
                          ["VSift's audio arguments would pick libaribb24 without the block"])
         self.assertEqual(len(check.choice_problems({"probe": []})), 1)
 
-    def test_a_block_must_refuse_the_affected_library_by_name(self) -> None:
-        self.assertEqual(check.block_problems({"probe": ("ffprobe", 1, ["libaribb24"]),
-                                               "frame": ("ffmpeg", 0, ["libaribb24"])}), [])
-        for control in (("ffprobe", 0, ["libaribb24"]), ("ffmpeg", 0, []), ("ffmpeg", 0, ["libaribcaption"])):
-            with self.subTest(control=control):
-                self.assertEqual(len(check.block_problems({"set": control})), 1)
+    def test_a_block_must_refuse_the_affected_library_by_name_and_its_control_must_not(self) -> None:
+        opened = (0, [])
+        self.assertEqual(check.block_problems("probe", "ffprobe", (1, ["libaribb24"]), opened), [])
+        self.assertEqual(check.block_problems("frame", "ffmpeg", (0, ["libaribb24"]), opened), [])
+        for tool, listed, control in (("ffprobe", (0, ["libaribb24"]), opened), ("ffmpeg", opened, opened),
+                                      ("ffmpeg", (0, ["libaribcaption"]), opened),
+                                      ("ffmpeg", (0, ["libaribb24"]), (0, ["libaribb24"])),
+                                      ("ffprobe", (1, ["libaribb24"]), (1, []))):
+            with self.subTest(tool=tool, listed=listed, control=control):
+                self.assertEqual(len(check.block_problems("set", tool, listed, control)), 1)
+
+    def test_a_track_of_another_type_may_only_fail_because_the_types_differ(self) -> None:
+        differs = (1, f"[libaribcaption @ 0x1] {check.TYPE_MISMATCH}\nCould not open codec")
+        self.assertEqual(check.type_problems("probe", "file", [differs, differs]), [])
+        self.assertEqual(check.type_problems("audio", "file", [(0, ""), (0, "")]), [])
+        self.assertEqual(check.type_problems("probe", "file", [differs, (1, "Invalid data\n")]),
+                         ["probe fails on the file for another reason: Invalid data"])
+        self.assertEqual(len(check.type_problems("probe", "file", [(0, ""), (0, "")])), 1)
 
 
 class WholeCheckTests(unittest.TestCase):
@@ -169,7 +181,8 @@ class WholeCheckTests(unittest.TestCase):
     def outcome(self, picks: str = "libaribcaption", built: str = "h264 libaribcaption libaribb24",
                 codecs: str = "arib_caption prores ac3 mov_text mpeg4 subrip aac mjpeg",
                 blocks: bool = True, unopened: str = f"arib-{check.METADATA_TRACK}.mkv",
-                list_opens_it: bool = False) -> tuple[list[str], list[list[str]]]:
+                list_opens_it: bool = False,
+                reason: str = check.TYPE_MISMATCH) -> tuple[list[str], list[list[str]]]:
         calls: list[list[str]] = []
 
         def stand_in(tool, arguments, _work):
@@ -181,7 +194,7 @@ class WholeCheckTests(unittest.TestCase):
             listed = "-codec_whitelist" in arguments
             if tool.name == "ffprobe" and arguments[-1].endswith(unopened) and not (listed and list_opens_it):
                 # A build that cannot open the file prints the start of an answer and fails.
-                log = "Could not open codec for input stream 2"
+                log = f"{reason}\nCould not open codec for input stream 2"
                 if listed and picks not in arguments[arguments.index("-codec_whitelist") + 1].split(","):
                     log = f"Codec ({picks}) not on whitelist 'x'\n{log}"
                 return 1, b"{\n\n", log
@@ -201,9 +214,9 @@ class WholeCheckTests(unittest.TestCase):
         found, calls = self.outcome()
         self.assertEqual(found, [])
         named = [call for call in calls if "-c:s" in call and check.AFFECTED in call]
-        self.assertEqual(len(named), 7)
-        self.assertTrue(all("-codec_whitelist" in call for call in named),
-                        "no run may open the affected library")
+        self.assertEqual(len(named), 14)
+        self.assertEqual(sum("-codec_whitelist" in call for call in named), 7,
+                         "each command that names the affected library has one control without the list")
 
     def test_a_build_that_prefers_the_affected_library_fails_for_every_set_and_file(self) -> None:
         # Refused as VSift runs it, so the list changes the run, and named as the choice.
@@ -211,7 +224,7 @@ class WholeCheckTests(unittest.TestCase):
 
     def test_a_block_that_does_not_hold_fails(self) -> None:
         found = self.outcome(blocks=False)[0]
-        self.assertEqual(sum("control names libaribb24" in problem for problem in found), 8)
+        self.assertEqual(sum("names libaribb24 under VSift's list" in problem for problem in found), 8)
 
     def test_a_decoder_the_list_leaves_out_fails_for_both_programs(self) -> None:
         found = self.outcome(built="h264 newer libaribb24")[0]
@@ -219,8 +232,12 @@ class WholeCheckTests(unittest.TestCase):
 
     def test_a_file_ffprobe_cannot_open_either_way_is_no_problem_but_a_change_by_the_list_is(self) -> None:
         self.assertEqual(self.outcome()[0], [])
+        label = "caption codec on a metadata track"
         self.assertEqual(self.outcome(list_opens_it=True)[0],
-                         ["VSift's list changes probe on the caption codec on a metadata track"])
+                         [f"VSift's list changes probe on the {label}",
+                          f"the probe opens the {label}, which it was seen to refuse"])
+        self.assertEqual(self.outcome(reason="Something else")[0],
+                         [f"probe fails on the {label} for another reason: Could not open codec for input stream 2"] * 2)
 
     def test_a_caption_track_that_does_not_open_fails_and_the_later_parts_still_run(self) -> None:
         found, calls = self.outcome(unopened=f"arib-{check.SUBTITLE_TRACK}.mkv")
