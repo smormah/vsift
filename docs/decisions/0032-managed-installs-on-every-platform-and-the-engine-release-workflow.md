@@ -557,3 +557,20 @@ contract only by values decision G already lets grow.
 - **Names:** `--include speech_small` on `setup plan`, the component `whisper_model_small` in `setup install`, `setup list`,
   `setup remove` and `setup rollback`, and at the setup door (ADR 0036) the extra `larger-speech-model`, part `larger_speech_model`, shown
   as "Larger speech model" (`small model`, "a larger, slower speech model (optional)"); the planner ruled on 2026-12-03 that the name claims no accuracy before the measurement does. All additive (decision G).
+
+## Implementation note, 2026-12-24 (the OCR runner `0.2.0`, story Q22)
+
+The `ocr` group is the first optional group whose pin moves. `ocr-runner-v0.2.0-r1` was published on 24 December 2026 from `26877440`
+(publish run 51518608455, built twice and compared, attested, approved by the maintainer, not marked latest). The file sizes and SHA-256s come from
+that run's log, the two VSift licences' from the tagged commit, and the archives' from the release; the archive and inventory SHA-256s agree in
+the log, the release and its `SHA256SUMS`. No archive was downloaded to a development machine. The library, the models and the licences are the bytes `0.1.0-r1`
+carried; only the runner changed.
+
+- **Revisions:** Ubuntu 24.04 x86-64 `ubuntu-24.04-x86_64-2026-12-24-r11`, Windows x86-64 `windows-x86_64-2026-12-24-r9`, macOS arm64
+  `macos-arm64-2026-12-24-r6`; no core entry changed. The archives are 23.3, 18.5 and 24.7 MB.
+- **The smoke** expects protocol 2 and runner `0.2.0` in `describe`.
+- **An installed `0.1.0` is listed as superseded, for `maintenance`,** on every target, so `setup check` reports it. `0.2.0` fixes no
+  security defect.
+- **The step for an optional component names it.** A plan holds an optional component only when it is included, so the old sentence ("review setup
+  plan") would have led to a plan without the runner. `next_step` now says `review setup plan --include ocr` (`the_step_for_an_optional_component_includes_it_in_the_plan`);
+  the core components' sentence is unchanged. The setup door does not offer the update: it treats an installed extra as done, as before.

@@ -109,7 +109,9 @@ impl ManagedUpdateResponse {
 /// The step is the ordinary managed install: the current plan proposes the
 /// new pin because the selected version is not the catalogue's, and
 /// accepting it installs and selects that pin; the earlier version stays
-/// installed, and `setup rollback` can select it again. Versions are
+/// installed, and `setup rollback` can select it again. A plan holds an optional
+/// component only when it is included by name, so for one of those the step
+/// names the option too. Versions are
 /// canonical managed keys of at most 64 bytes, so the text stays well under
 /// the 240-byte bound of a `next_step`.
 #[must_use]
@@ -120,9 +122,14 @@ pub fn managed_update_next_step(update: &ManagedUpdate) -> String {
         }
         SupersessionReason::Maintenance => "",
     };
+    // The option takes room, so that step ends shorter to stay within the bound.
+    let (include, effect) = OptionalComponent::of(update.component).map_or_else(
+        || (String::new(), "installs and selects"),
+        |group| (format!(" --include {}", group.identifier()), "selects"),
+    );
     format!(
-        "The reviewed build is now {}{why}: review setup plan, then accept it with setup \
-         install, which installs and selects it.",
+        "The reviewed build is now {}{why}: review setup plan{include}, then accept it with setup \
+         install, which {effect} it.",
         update.reviewed_version
     )
 }

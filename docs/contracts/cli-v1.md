@@ -2805,11 +2805,11 @@ has been read: ...`, exactly while a read is pending or failed or the candidates
 its `gaps` are the candidate gaps that can still be filled, as `"<from_us>-<to_us>"`, and its
 `reasons` name `frames_pending`, `frames_failed`, `frames_awaiting_analysis` and each of those gaps' reasons. A partial result exits 0.
 
-**Reused readings (since the release after `0.4.1`, story Q22).** **VSift still installs the OCR runner `0.1.0`, which reuses
-nothing, so for now `read_on` equals `frame` on every hit and `frames_reused` and `lines_reused` are 0.** What follows applies
-to runner `0.2.0`, which a later change pins once it is published. With it, a line image
+**Reused readings (since the release after `0.4.1`, story Q22).** With the OCR runner `0.2.0`, which that release installs, a line image
 of the same size and bytes as one already recognised in the call keeps that reading instead of being
-recognised again; the reading is the one the engine would give again. Nothing is reused from an earlier call. Every hit
+recognised again; the reading is the one the engine would give again. Nothing is reused from an earlier call. **Runner `0.1.0` reuses nothing:**
+a managed install made by an earlier release keeps it until the plan of `setup plan --include ocr` is installed (`setup check` says so in
+`managed_updates`), and with it `read_on` equals `frame` on every hit and `frames_reused` and `lines_reused` are 0. Every hit
 says so: `frame` is where the line is, and `read_on`, in the same terms, is the frame its text was recognised on. The two
 are equal unless the reading was reused; then `read_on` may be earlier or later in the video, because one call can read
 in several rounds. `frames_reused` counts the frames read whose pixels equal the frame read just before, `lines_recognised`
@@ -2824,8 +2824,8 @@ while `coverage.pending` is not 0; as always with pending reads, the result is `
 **The quick reading (`--reading quick`, since the release after `0.4.1`, story Q22).** It is asked for by name; `complete`
 is the default and is unchanged. A quick call reads the same planned frames, but a line that looks unchanged since the
 frame read just before keeps that line's text instead of being recognised again, within one run of at most eight images.
-**Its text can be wrong:** a small change, such as one digit, can be missed. **With OCR runner `0.1.0`, the one VSift still installs, a
-quick call reads every line and saves no time:** `reading` is `quick`, `lines_reused_similar` and `read_quickly` are 0, what
+**Its text can be wrong:** a small change, such as one digit, can be missed. It needs OCR runner `0.2.0`. **With runner `0.1.0`, which an
+earlier managed install keeps until it is updated, a quick call reads every line and saves no time:** `reading` is `quick`, `lines_reused_similar` and `read_quickly` are 0, what
 it read counts as completely read, and a call that read a frame says so with the fixed warning
 `This OCR runner cannot read quickly, ...`. The rest applies to runner `0.2.0`. Only a call that asks for it reads quickly:
 the engine's calls for ADR 0033's background `prepare` job and `clocks` read completely.
@@ -3624,8 +3624,8 @@ empty when there is nothing to say:
 
 - An entry is a managed version **this check opened** (the managed tier of a tool that no per-call
   or configured path selects, or the managed model when none is configured) that the release's
-  catalogue **lists as superseded**. `component` is `ffmpeg_ffprobe`, `whisper_cli` or
-  `whisper_model`; `selected_version` is the managed-version key the store selects now and
+  catalogue **lists as superseded**. `component` is a managed component's name, such as `ffmpeg_ffprobe`,
+  `whisper_cli` or, since the release after `0.4.1`, `ocr_runner`; `selected_version` is the managed-version key the store selects now and
   `reviewed_version` the one this release pins (the keys `setup list` shows).
 - `reason` is `security_fixes` when the catalogue records that the pin carries fixes for security
   defects of the selected version (whisper.cpp v1.9.2, which lacks the fixes of v1.9.3 to v1.9.5
@@ -3634,7 +3634,8 @@ empty when there is nothing to say:
 - `next_step` is the step in words, at most 240 bytes: review `setup plan`, then accept it with
   `setup install`. The plan proposes the pin because the selected version is not the catalogue's;
   installing it selects it, and the earlier version stays installed (`setup rollback` selects it
-  again, `setup remove --version` deletes it).
+  again, `setup remove --version` deletes it). A plan holds an optional component only when it is included, so for
+  one of those the step names the option (since the release after `0.4.1`): `review setup plan --include ocr, then ...`.
 - A version the catalogue does not list is never reported, even when it differs from the pin (one a
   later release installed before VSift itself was downgraded, say): nothing in this release says it
   is older. Human text prints `[update, security] <component>: the selected managed version is
@@ -3642,7 +3643,7 @@ empty when there is nothing to say:
 - **What it does not cover:** a version the check did not open (a tool the user configured instead
   is not looked at), `setup plan` and `setup list` (they show the selected versions and the plan's
   states, not the reason), and the earlier releases themselves, which have no such field. The
-  catalogue lists only whisper.cpp v1.9.2 today; FFmpeg's entry comes with its re-pin.
+  catalogue lists whisper.cpp v1.9.2, the earlier FFmpeg builds and, for `maintenance`, the OCR runner `0.1.0`.
 
 Schema [`setup-check-response.schema.json`](../../schemas/v1/setup-check-response.schema.json)
 (the object is optional for responses from earlier builds); examples

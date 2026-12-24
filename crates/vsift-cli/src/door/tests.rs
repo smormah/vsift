@@ -1156,9 +1156,9 @@ async fn an_included_on_screen_text_extra_is_offered_with_its_own_words() -> Tes
         "add_command": null,
         "actions": [action(
             "ocr_runner",
-            "ocr-runner-0.1.0-r1-linux-x64",
+            "ocr-runner-0.2.0-r1-linux-x64",
             "VSift engine release",
-            23_268_888
+            23_306_148
         )],
         "next_step": "Ask the operator before accepting."
     }]);
@@ -1278,9 +1278,9 @@ async fn a_failed_on_screen_text_test_points_to_the_visual_cpp_runtime_on_window
         "add_command": null,
         "actions": [action(
             "ocr_runner",
-            "ocr-runner-0.1.0-r1-windows-x64",
+            "ocr-runner-0.2.0-r1-windows-x64",
             "VSift engine release",
-            18_437_413
+            18_472_152
         )],
         "next_step": "Ask the operator before accepting."
     }]);
@@ -1334,9 +1334,9 @@ async fn a_non_smoke_on_screen_text_failure_gets_the_ordinary_advice() -> TestRe
         "add_command": null,
         "actions": [action(
             "ocr_runner",
-            "ocr-runner-0.1.0-r1-windows-x64",
+            "ocr-runner-0.2.0-r1-windows-x64",
             "VSift engine release",
-            18_437_413
+            18_472_152
         )],
         "next_step": "Ask the operator before accepting."
     }]);
@@ -1367,7 +1367,7 @@ async fn a_non_smoke_on_screen_text_failure_gets_the_ordinary_advice() -> TestRe
 async fn unattended_reports_the_on_screen_text_part() -> TestResult {
     let installed = OptionalCapability::Installed(vec![(
         ManagedComponent::OcrRunner,
-        String::from("ocr-runner-0.1.0-r1-linux-x64"),
+        String::from("ocr-runner-0.2.0-r1-linux-x64"),
     )]);
     let steps = ScriptedSteps::new(vec![with_on_screen_text(all_ready(), installed)]);
 

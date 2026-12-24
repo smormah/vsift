@@ -193,7 +193,7 @@ These files are the machine-readable public v1 boundary:
   result (0.3.0, ADR 0030): the range read, the session's newest screen-text `index`
   revision and the engine build that read it, the frames this call read (`read_now`),
   how it read (`reading`, since the release after 0.4.1), how much of them was reused (`frames_reused`, `lines_recognised`, `lines_reused`, `lines_reused_similar`, since the
-  release after 0.4.1; nothing is reused while VSift installs OCR runner 0.1.0), why it `stopped`, and `coverage` of the range's plan (scope `screen_text`: `planned`,
+  release after 0.4.1; OCR runner 0.1.0 reuses nothing), why it `stopped`, and `coverage` of the range's plan (scope `screen_text`: `planned`,
   `read` and the part of it `read_quickly`, `failed`, `unresolved`, `pending`, `period_us`, `candidates_complete`) with the
   visual index's `candidate_gaps`. Its envelope `coverage` is `truncated`, and its status
   `partial`, exactly while a planned frame is pending or failed or the candidates are not

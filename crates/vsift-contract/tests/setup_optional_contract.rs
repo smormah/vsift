@@ -232,15 +232,15 @@ fn online_links_pins() -> Result<Vec<AcceptedManagedArtifact>, Box<dyn std::erro
 /// W5b): `VSift`'s own OCR runner release, by its archive's size and SHA-256.
 /// The fixture keeps the real identity and a one-file review.
 fn ocr_pin() -> Result<Vec<AcceptedManagedArtifact>, Box<dyn std::error::Error>> {
-    let archive_sha = "b9e562b8a91c55e80ef778670f8aa3d4a44b47891a3b8feace8bf1b67028488d";
+    let archive_sha = "f045e7cf297c286813206ce0da858e0c008244e24c7da7fb1de9c327303bb1c8";
     Ok(vec![AcceptedManagedArtifact {
         component: ManagedComponent::OcrRunner,
-        version: String::from("ocr-runner-0.1.0-r1-linux-x64"),
+        version: String::from("ocr-runner-0.2.0-r1-linux-x64"),
         publisher: String::from("VSift engine release"),
         source_url: String::from(
-            "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.1.0-r1/ocr-runner-0.1.0-r1-linux-x64.tar.gz",
+            "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.2.0-r1/ocr-runner-0.2.0-r1-linux-x64.tar.gz",
         ),
-        integrity: integrity(23_268_888, archive_sha)?,
+        integrity: integrity(23_306_148, archive_sha)?,
         format: ManagedArtifactFormat::RawFile,
         archive_limits: None,
         selected_files: Vec::new(),
@@ -248,13 +248,13 @@ fn ocr_pin() -> Result<Vec<AcceptedManagedArtifact>, Box<dyn std::error::Error>>
         runtime_copies: Vec::new(),
         licence: String::from("Runner MIT OR Apache-2.0; ONNX Runtime MIT; models Apache-2.0"),
         notice_url: String::from(
-            "https://github.com/smormah/vsift/blob/ocr-runner-v0.1.0-r1/LICENSE-MIT",
+            "https://github.com/smormah/vsift/blob/ocr-runner-v0.2.0-r1/LICENSE-MIT",
         ),
         source_code_url: String::from(
-            "https://github.com/smormah/vsift/releases/tag/ocr-runner-v0.1.0-r1",
+            "https://github.com/smormah/vsift/releases/tag/ocr-runner-v0.2.0-r1",
         ),
         trust_limit: String::from("VSift's own build, pinned by the release inventory."),
-        files: vec![file("vsift-ocr-runner", 23_268_888, archive_sha)?],
+        files: vec![file("vsift-ocr-runner", 23_306_148, archive_sha)?],
     }])
 }
 
@@ -471,7 +471,7 @@ fn the_default_desktop_plan_offers_online_links_and_asks_for_the_operator() -> T
     assert_eq!(ocr["name"], "ocr");
     assert_eq!(ocr["status"], "not_included");
     assert_eq!(ocr["installs"], serde_json::json!(["ocr_runner"]));
-    assert_eq!(ocr["download_bytes"], 23_268_888);
+    assert_eq!(ocr["download_bytes"], 23_306_148);
     assert_eq!(
         ocr["add_command"],
         serde_json::json!({

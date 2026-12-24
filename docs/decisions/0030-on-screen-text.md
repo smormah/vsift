@@ -449,7 +449,8 @@ one-build-per-index (decision 7) its readings go to a new index and the frames a
 
 **Release.** The runner is released as `0.2.0` (recipe `0.2.0-r1`, tag `ocr-runner-v0.2.0-r1`, ADR 0032), and VSift
 pins it on every system in a later change (Q22 PR 1b). That change also reports reuse in the `ocr` result and records
-the timing. Until then the managed runner is `0.1.0` and nothing a user runs changes.
+the timing. Until then the managed runner is `0.1.0` and nothing a user runs changes. (Pinned on 2026-12-24: see the
+[note of 2026-12-24](#note-of-2026-12-24-vsift-installs-the-ocr-runner-020-story-q22).)
 
 ## Note of 2026-12-18: the runner can also reuse a line that looks unchanged, on request (story Q22 PR 1a-2)
 
@@ -493,7 +494,8 @@ development dependency only, and the built runner still links no VSift crate.
 ## Note of 2026-12-22: every line says on which frame its text was recognised (story Q22 PR 1b)
 
 **VSift still installs runner `0.1.0`, which reuses nothing: until a later change pins `0.2.0`, every line is recognised on
-its own frame and no reading is faster.** This change makes the index and the output ready for it.
+its own frame and no reading is faster.** This change makes the index and the output ready for it. (Pinned on 2026-12-24: see the
+[note of 2026-12-24](#note-of-2026-12-24-vsift-installs-the-ocr-runner-020-story-q22).)
 
 Why: with runner `0.2.0` a line can show text that was recognised on another frame. The reading is the one the engine
 would give again, but a hit is evidence, so it must say where its text comes from.
@@ -567,6 +569,18 @@ out-of-date text for a moment is not counted; and the time is the runner's alone
   version 2 has shipped would have needed version 3.
 - **No new `stopped` value and no MCP argument.** The MCP tool `ocr` reads completely until its tool list can change.
   (Added 2026-12-22: the list changed before the same release. `ocr` takes `reading`, `complete` by default.)
+
+## Note of 2026-12-24: VSift installs the OCR runner `0.2.0` (story Q22)
+
+The managed catalogues of all three systems pin `ocr-runner-v0.2.0-r1` (publish run 51518608455, built from `26877440`;
+[ADR 0032](0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md)'s note of the same day). With it the
+notes of 2026-12-18 and 2026-12-22 take effect: each identical line image is read once, and `--reading quick` can save time.
+The times and losses are the ones those notes give, measured on the runner alone; the whole command was not timed again.
+
+- **An earlier managed install keeps `0.1.0`** until its owner accepts a new plan, as for every pin. `vsift ocr` goes on
+  reading with it, protocol 1, and reuses nothing. `setup check` names it as superseded, for `maintenance`.
+- **After the update a session's index starts again.** Runner `0.2.0` is another engine build, so under one build per index
+  (decision 7) the next `ocr` call on an open session begins a new index and reads its frames again.
 
 ## Consequences
 
