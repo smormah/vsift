@@ -8,9 +8,11 @@ The workflow passes no repository secrets or checkout credentials to the process
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 from pathlib import Path, PurePosixPath
 import platform
+import ssl
 import stat
 import subprocess
 import sys
@@ -52,6 +54,14 @@ ARCHIVES = {
 }
 MODEL_SIZE = 147_951_465
 MODEL_HASH = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
+# A test tool's download is tried this often, with these waits between the tries.
+DOWNLOAD_TRIES = 3
+DOWNLOAD_WAITS_SECONDS = (10, 30)
+# How long connecting, or one read, may bring nothing.
+DOWNLOAD_STALL_SECONDS = 30
+# The most all the tries of one file may take. The largest pinned file is about
+# 490 MB, which needs under 1 MB/s to fit.
+DOWNLOAD_BUDGET_SECONDS = 600
 FFMPEG_FILES = {
     "LICENSE.txt": (7_651, "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"),
     "bin/ffmpeg.exe": (138_398_208, "4924d3c588793824472614caa2f081bdf59c76bcec7fd9f2943b5a70858f6722"),
@@ -78,6 +88,10 @@ class CandidateRejected(Exception):
     """A candidate failed its bounded qualification preconditions."""
 
 
+class DownloadInterrupted(Exception):
+    """A try failed in the network or at the server, so another try may succeed."""
+
+
 class HttpsRedirectsOnly(urllib.request.HTTPRedirectHandler):
     """Permit redirects only to HTTPS URLs without embedded credentials."""
 
@@ -94,30 +108,103 @@ def safe_observed_line(value: str, limit: int) -> str:
                    for character in value[:limit])
 
 
-def verified_download(url: str, destination: Path, expected_size: int, expected_hash: str) -> None:
-    """Stream no more than the reviewed byte count, then verify SHA-256."""
-    opener = urllib.request.build_opener(HttpsRedirectsOnly())
-    request = urllib.request.Request(url, headers={"User-Agent": "vsift-p06-candidate-smoke/1"})
+def transfer_fault(error: Exception) -> Exception:
+    """What a failed connection or read means: try again, or fail at once.
+
+    A lost or stalled connection and a 5xx answer are tried again. Any other
+    answer and a certificate that does not verify are not. The words carry no
+    URL, so no query string reaches a log.
+    """
+    if isinstance(error, urllib.error.HTTPError):
+        reason = f"the server answered HTTP {error.code}"
+        if error.code >= 500:
+            return DownloadInterrupted(reason)
+        return CandidateRejected(f"HTTPS transfer failed: {reason}")
+    cause = error.reason if isinstance(error, urllib.error.URLError) else error
+    if isinstance(cause, ssl.SSLCertVerificationError):
+        return CandidateRejected("HTTPS transfer failed: the certificate did not verify")
+    if isinstance(cause, TimeoutError):
+        return DownloadInterrupted("the connection timed out")
+    return DownloadInterrupted(f"the connection failed ({type(cause).__name__})")
+
+
+def download_once(opener, request: urllib.request.Request, destination: Path, expected_size: int,
+                  expected_hash: str, deadline: float, clock) -> None:
+    """One try into a new file, which is removed again unless it is verified."""
+    try:
+        response = opener.open(request, timeout=DOWNLOAD_STALL_SECONDS)
+    except (http.client.HTTPException, OSError) as error:
+        raise transfer_fault(error) from error
     digest = hashlib.sha256()
     received = 0
-    try:
-        with opener.open(request, timeout=30) as response, destination.open("xb") as output:
-            final = urllib.parse.urlparse(response.geturl())
-            if final.scheme != "https" or not final.hostname:
-                raise CandidateRejected("download ended outside HTTPS")
-            length = response.headers.get("Content-Length")
-            if length is not None and int(length) != expected_size:
-                raise CandidateRejected("unexpected Content-Length")
-            while chunk := response.read(1024 * 1024):
-                received += len(chunk)
-                if received > expected_size:
-                    raise CandidateRejected("download exceeds reviewed size")
-                digest.update(chunk)
-                output.write(chunk)
-    except urllib.error.URLError as error:
-        raise CandidateRejected("HTTPS transfer failed") from error
-    if received != expected_size or digest.hexdigest() != expected_hash:
-        raise CandidateRejected("download size or SHA-256 mismatch")
+    with response:
+        final = urllib.parse.urlparse(response.geturl())
+        if final.scheme != "https" or not final.hostname:
+            raise CandidateRejected("download ended outside HTTPS")
+        length = response.headers.get("Content-Length")
+        if length is not None and int(length) != expected_size:
+            raise CandidateRejected("unexpected Content-Length")
+        # Opened before the `try`: a file that was already there is not ours to remove.
+        output = destination.open("xb")
+        verified = False
+        try:
+            with output:
+                while True:
+                    if clock() >= deadline:
+                        raise CandidateRejected(
+                            f"HTTPS transfer failed: not finished within {DOWNLOAD_BUDGET_SECONDS} s")
+                    try:
+                        # `read1` returns what has arrived, so the deadline also ends a trickle.
+                        chunk = response.read1(1024 * 1024)
+                    except (http.client.HTTPException, OSError) as error:
+                        raise transfer_fault(error) from error
+                    if not chunk:
+                        break
+                    received += len(chunk)
+                    if received > expected_size:
+                        raise CandidateRejected("download exceeds reviewed size")
+                    digest.update(chunk)
+                    output.write(chunk)
+            if received < expected_size:
+                raise DownloadInterrupted(f"the download ended early, at {received} of {expected_size} bytes")
+            if digest.hexdigest() != expected_hash:
+                raise CandidateRejected("download size or SHA-256 mismatch")
+            verified = True
+        finally:
+            if not verified:
+                destination.unlink(missing_ok=True)
+
+
+def verified_download(url: str, destination: Path, expected_size: int, expected_hash: str, *,
+                      opener=None, sleep=time.sleep, clock=time.monotonic) -> None:
+    """Stream no more than the reviewed byte count, then verify SHA-256.
+
+    A lost or stalled connection, a 5xx answer and a download that ends early are
+    tried again, `DOWNLOAD_TRIES` times in all, each into an empty file. A file
+    that is too long, or has the right size and the wrong SHA-256, fails at once.
+    All tries of one file share `DOWNLOAD_BUDGET_SECONDS`, so an outage fails
+    well inside a job's timeout.
+    """
+    opener = opener or urllib.request.build_opener(HttpsRedirectsOnly())
+    request = urllib.request.Request(url, headers={"User-Agent": "vsift-p06-candidate-smoke/1"})
+    # The last part of the path only: never the query string.
+    name = safe_observed_line(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1], 120)
+    deadline = clock() + DOWNLOAD_BUDGET_SECONDS
+    for attempt in range(1, DOWNLOAD_TRIES + 1):
+        try:
+            download_once(opener, request, destination, expected_size, expected_hash, deadline, clock)
+            return
+        except DownloadInterrupted as fault:
+            if attempt < DOWNLOAD_TRIES:
+                wait = DOWNLOAD_WAITS_SECONDS[attempt - 1]
+                if clock() + wait < deadline:
+                    print(f"download retry: {name}: {fault}; try {attempt} of {DOWNLOAD_TRIES} failed, "
+                          f"next try in {wait} s", file=sys.stderr, flush=True)
+                    sleep(wait)
+                    continue
+            raise CandidateRejected(
+                f"HTTPS transfer failed: {name}: {fault} (try {attempt} of {DOWNLOAD_TRIES}, the last)"
+            ) from fault
 
 
 def validate_archive_path(name: str) -> PurePosixPath:
