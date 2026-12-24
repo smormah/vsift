@@ -165,17 +165,30 @@ fn run() -> io::Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
-        "newdecoders" => refuse_decoders(&executable, &arguments, &["next_video", "next.audio-2"]),
-        "blockeddecoder" => refuse_decoders(&executable, &arguments, &["libaribb24"]),
+        "newdecoders" | "blockeddecoder" | "manydecoders" => {
+            answer_needing_decoders(behaviour, &executable, &arguments)
+        }
+        _ => Ok(ExitCode::from(64)),
+    }
+}
+
+/// The three stand-ins for an `FFmpeg` whose decoders `VSift`'s list refuses.
+fn answer_needing_decoders(
+    behaviour: &str,
+    executable: &std::path::Path,
+    arguments: &[String],
+) -> io::Result<ExitCode> {
+    match behaviour {
+        "newdecoders" => refuse_decoders(executable, arguments, &["next_video", "next.audio-2"]),
+        "blockeddecoder" => refuse_decoders(executable, arguments, &["libaribb24"]),
         // More refusals than the diagnostics bound holds, at 1 KiB each. It then
         // waits to be stopped, so the bound always decides how the run ends and
         // never meets the program's own exit.
-        "manydecoders" => {
-            let refused = refuse_decoders(&executable, &arguments, &["next_video"; 80]);
+        _ => {
+            let refused = refuse_decoders(executable, arguments, &["next_video"; 80]);
             thread::sleep(Duration::from_secs(300));
             refused
         }
-        _ => Ok(ExitCode::from(64)),
     }
 }
 
