@@ -33,7 +33,7 @@
       ]
     },
     "reading": {
-      "description": "How the call read, its --reading (since the release after 0.4.1, story Q22). complete: every line was recognised, or took the reading of a line image of the same size and bytes. quick: a line that looked unchanged since the frame read just before could also keep that line's text, which may be wrong. A complete call reads the frames again on which that happened. A quick call to an OCR runner that cannot read quickly reads completely, and a fixed warning says so.",
+      "description": "How the call read, its --reading (since 0.5.0, story Q22). complete: every line was recognised, or took the reading of a line image of the same size and bytes. quick: a line that looked unchanged since the frame read just before could also keep that line's text, which may be wrong. A complete call reads the frames again on which that happened. A quick call to an OCR runner that cannot read quickly reads completely, and a fixed warning says so.",
       "enum": ["complete", "quick"]
     },
     "read_now": {
@@ -43,25 +43,25 @@
       "maximum": 200
     },
     "frames_reused": {
-      "description": "Since the release after 0.4.1 (story Q22): how many of the frames read had exactly the pixels of the frame the call read just before, whose whole reading they took. Always 0 with OCR runner 0.1.0, which reuses nothing.",
+      "description": "Since 0.5.0 (story Q22): how many of the frames read had exactly the pixels of the frame the call read just before, whose whole reading they took. Always 0 with OCR runner 0.1.0, which reuses nothing.",
       "type": "integer",
       "minimum": 0,
       "maximum": 200
     },
     "lines_recognised": {
-      "description": "Since the release after 0.4.1 (story Q22): lines of the frames this call read whose text was recognised on their own frame. Only lines the index keeps are counted; one the runner dropped for its low confidence is in neither count.",
+      "description": "Since 0.5.0 (story Q22): lines of the frames this call read whose text was recognised on their own frame. Only lines the index keeps are counted; one the runner dropped for its low confidence is in neither count.",
       "type": "integer",
       "minimum": 0,
       "maximum": 51200
     },
     "lines_reused": {
-      "description": "Since the release after 0.4.1 (story Q22): lines of the frames this call read that took the reading of a line image of the same size and bytes on another frame, named by the hit's read_on. The reading is the one the engine would give again. Always 0 with OCR runner 0.1.0, which reuses nothing.",
+      "description": "Since 0.5.0 (story Q22): lines of the frames this call read that took the reading of a line image of the same size and bytes on another frame, named by the hit's read_on. The reading is the one the engine would give again. Always 0 with OCR runner 0.1.0, which reuses nothing.",
       "type": "integer",
       "minimum": 0,
       "maximum": 51200
     },
     "lines_reused_similar": {
-      "description": "Since the release after 0.4.1 (story Q22): lines of the frames this call read that kept another frame's text because they looked unchanged; the text may be wrong for the frame. Always 0 under reading complete, and with OCR runner 0.1.0, which reuses nothing.",
+      "description": "Since 0.5.0 (story Q22): lines of the frames this call read that kept another frame's text because they looked unchanged; the text may be wrong for the frame. Always 0 under reading complete, and with OCR runner 0.1.0, which reuses nothing.",
       "type": "integer",
       "minimum": 0,
       "maximum": 51200
@@ -187,7 +187,7 @@
         "planned": { "type": "integer", "minimum": 0 },
         "read": { "type": "integer", "minimum": 0 },
         "read_quickly": {
-          "description": "Since the release after 0.4.1 (story Q22): planned frames counted in read that were read quickly. An ocr call with reading quick is complete with them, and a fixed warning says so; the on-screen text of a search over them is partial, because a small change may not have been read. ocr with --reading complete reads them again.",
+          "description": "Since 0.5.0 (story Q22): planned frames counted in read that were read quickly. An ocr call with reading quick is complete with them, and a fixed warning says so; the on-screen text of a search over them is partial, because a small change may not have been read. ocr with --reading complete reads them again.",
           "type": "integer",
           "minimum": 0
         },
@@ -311,11 +311,11 @@
           "$ref": "#/$defs/frame"
         },
         "read_on": {
-          "description": "Since the release after 0.4.1 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0 never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same.",
+          "description": "Since 0.5.0 (story Q22): the frame whose pixels the engine recognised the line's text on. It equals frame unless the reading was reused, which OCR runner 0.1.0 never does. After reuse it is another frame, earlier or later in the video, that shows a line image of the same size and bytes, or, when reuse is similar, one that looked the same.",
           "$ref": "#/$defs/frame"
         },
         "reuse": {
-          "description": "Since the release after 0.4.1 (story Q22): how the line took the reading made on read_on, or null when its text was recognised on frame itself. identical: the line image there has the same size and bytes, so the reading is the one the engine would give again. similar: it only looked the same to a quick reading, so the text may be wrong for frame; look at the frame before relying on it.",
+          "description": "Since 0.5.0 (story Q22): how the line took the reading made on read_on, or null when its text was recognised on frame itself. identical: the line image there has the same size and bytes, so the reading is the one the engine would give again. similar: it only looked the same to a quick reading, so the text may be wrong for frame; look at the frame before relying on it.",
           "enum": [null, "identical", "similar"]
         },
         "region": { "$ref": "#/$defs/region" },
@@ -331,7 +331,7 @@
           "maximum": 4096
         },
         "frames_similar": {
-          "description": "Since the release after 0.4.1 (story Q22): on how many of frames the line only looked the same to a quick reading (reuse similar), so its text there may be wrong. reuse speaks for the first frame alone.",
+          "description": "Since 0.5.0 (story Q22): on how many of frames the line only looked the same to a quick reading (reuse similar), so its text there may be wrong. reuse speaks for the first frame alone.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4096

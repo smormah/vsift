@@ -21,7 +21,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "2 exactly when a line has read_on_pts or a frame has reading (since the release after 0.4.1, story Q22), 1 otherwise. OCR runner 0.1.0 reuses nothing, so an index it read is always version 1. 0.4.1 and earlier read version 1 only: they refuse version 2 as written by a newer release, never as damaged.",
+      "description": "2 exactly when a line has read_on_pts or a frame has reading (since 0.5.0, story Q22), 1 otherwise. OCR runner 0.1.0 reuses nothing, so an index it read is always version 1. 0.4.1 and earlier read version 1 only: they refuse version 2 as written by a newer release, never as damaged.",
       "enum": [1, 2]
     },
     "format": { "const": "vsift.screen_text_index_record" },

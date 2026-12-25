@@ -73,7 +73,7 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   `0.2.3` says so and changes nothing in the times; word-level times are to be evaluated in R1.
 - **Speech can be written in the wrong language, on a recording in two languages and on one in one language spoken with an
   accent ([L-188](../planning/known-limits.md#l-188)).** The recogniser guesses a language for each 30-second chunk. On a talk in
-  English with a Turkish accent it took one chunk for Turkish and wrote Turkish words nobody said. **Since 
+  English with a Turkish accent it took one chunk for Turkish and wrote Turkish words nobody said. **Since
   `0.5.0`** a chunk taken for another language than most of the recording is transcribed again in the recording's when the guess
   was unsure, and is marked `May not be in the language spoken` either way; the answer is then `partial`. Each marked piece names the language it was first taken for.
   If that language really was spoken there, the text may be a translation. Listen to a marked piece (`vsift audio`) before quoting it. A recording that really changes language is marked where it does.
