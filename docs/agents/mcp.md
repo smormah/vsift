@@ -142,7 +142,7 @@ really reached it as images. If your client does not show images to the assistan
 read the code and leaves its image access `unavailable`; its report then cannot claim it inspected any
 frame. That is the honest answer, not a fault.
 
-**The session stays open unless you ask for a close.** Since the release after `0.4.1`, the server tells the
+**The session stays open unless you ask for a close.** Since `0.5.0`, the server tells the
 assistant to leave its session open when it finishes, so you can check the citations or ask more, and its
 report says so (`lifecycle.action` `left_open`). The session expires 24 hours after it was opened. Leaving it
 open does not promise that a transcription still running will finish: some clients end everything they started

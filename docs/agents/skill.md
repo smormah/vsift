@@ -686,7 +686,7 @@ more). The plugin copy and the fuzz seed `fuzz/seeds/handoff_check/SKILL.md` wer
 wording in REPORT, CLOSE_OR_RETAIN, both references and every workflow, and the old wording's absence. The `skill` freeze component moved ([trials.md](trials.md),
 "The freeze of `0.3.0-rc.3`"). No agent has run this text.
 
-## The change for the release after 0.4.1: terms, language, quick reading and marks (2026-12-22)
+## The change for 0.5.0: terms, language, quick reading and marks (2026-12-22)
 
 The release adds options and marks that the skill did not name, so it names them in one change, and the MCP
 tools' descriptions with it.

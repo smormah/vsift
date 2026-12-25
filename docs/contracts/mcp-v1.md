@@ -32,12 +32,12 @@ tool runs one CLI command with `--json`:
 | Tool | Command it runs | Arguments (input schema members) |
 | --- | --- | --- |
 | `open_recording` | `ingest -- <path>` | `path` (absolute, required), `transcript` (absolute), `transcript_offset_us` |
-| `start_transcription` | `job start --mode=<mode> -- <session>` | `session`, `mode` (`watched`, the default, or `queued`), `first_from_us` and `first_to_us` (both or neither; `--first`), and since the release after `0.4.1` `terms` (1 to 32 strings, each a term without a comma; `--terms`, joined by `, `; [ADR 0040](../decisions/0040-the-users-terms.md)) and `language` (`--language`: a lower-case code or `auto`) |
+| `start_transcription` | `job start --mode=<mode> -- <session>` | `session`, `mode` (`watched`, the default, or `queued`), `first_from_us` and `first_to_us` (both or neither; `--first`), and since `0.5.0` `terms` (1 to 32 strings, each a term without a comma; `--terms`, joined by `, `; [ADR 0040](../decisions/0040-the-users-terms.md)) and `language` (`--language`: a lower-case code or `auto`) |
 | `job_status` | `job status -- <job>` | `job` |
 | `transcript_get` | `transcript get --view=<view> -- <session>` | `session`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `view` (`brief`, the default here, or `full`) |
 | `search` | `search --query=<query> --view=<view> -- <session>` | `session`, `query`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `speaker`, `view` |
 | `frame_get` | `frame get -- <session>` | `session`, `at_us` or `candidate`, `select` (`at-or-after` or `displayed-at`), `tolerance_us` |
-| `ocr` | `ocr -- <session>` | `session`, `from_us`, `to_us`, `max_frames`, and since the release after `0.4.1` `reading` (`complete`, the default, or `quick`; `--reading`) |
+| `ocr` | `ocr -- <session>` | `session`, `from_us`, `to_us`, `max_frames`, and since `0.5.0` `reading` (`complete`, the default, or `quick`; `--reading`) |
 | `ocr_search` | `ocr search --query=<query> -- <session>` | `session`, `query`, `from_us`, `to_us`, `cursor`, `limit` |
 | `speakers` | `transcript speakers --from=<from_us> --to=<to_us> -- <session>` | `session`, `from_us` and `to_us` (both required, at most 60 minutes apart), `speakers` (1 to 16), `revision` |
 | `name_speaker` | `transcript name-speaker --label=<label> (--name=<name> \| --clear) -- <session>` | `session`, `label`, either `name` or `clear` `true` (exactly one), `revision` |
@@ -87,7 +87,7 @@ the managed install, as `ocr` does.
   committed.
 - `search`'s `speaker` takes a label (`S2`) or a name recorded with `name_speaker`.
 
-### The person's terms (`start_transcription`'s `terms`, the release after `0.4.1`)
+### The person's terms (`start_transcription`'s `terms`, since `0.5.0`)
 
 - **`terms` gives the recogniser names the person expects** (ADR 0040): the server joins them with `, `
   and passes `--terms=<list>`; the command validates them (at most 32, 200 bytes in all) and refuses
@@ -98,7 +98,7 @@ the managed install, as `ocr` does.
   may come from the terms carries `prompt_flags` in `transcript_get` and `search`, and the answer the
   warning `PROMPTED_TERMS_IN_RESULT`: listen to it before quoting.
 
-### The language and the quick reading (`language`, `reading`, the release after `0.4.1`)
+### The language and the quick reading (`language`, `reading`, since `0.5.0`)
 
 - **`language` is the CLI's `--language`** ([`cli-v1.md`](cli-v1.md), "The recording's language"): pass it only
   when the person said which language. The server passes the string through; the command refuses another
@@ -204,7 +204,7 @@ gives progress and the estimate. There are no MCP progress notifications (L-267)
 starts the transcript stream at once (after the first window, when one was asked for), and indexes the
 video after it (ADR 0033, D6 amended 2026-12-14); until `0.4.0` it started after the video's visual index,
 which could take minutes. Until it publishes its first part, `transcript_get` and `search` answer the
-CLI's answer. Through `0.4.1` that was `INVALID_ARGUMENT` with `retryable` false; **after `0.4.1` (story Q24, #724)** a job
+CLI's answer. Through `0.4.1` that was `INVALID_ARGUMENT` with `retryable` false; **from `0.5.0` (story Q24, #724)** a job
 that is running or waiting its turn answers `BUSY`, "The transcript is not available yet.", `retryable` true and
 `retry_after_ms` 5000, the one deliberate change of a published v1 code (L-127), with the job in `affected_ids`
 and a remediation that says the read was early, not wrong, and to follow the job with the `job_status` tool and

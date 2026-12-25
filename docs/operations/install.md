@@ -609,7 +609,7 @@ vsift setup configure-model --file /absolute/path/to/ggml-base.bin
 vsift setup check
 ```
 
-**Videos with Japanese (ARIB) captions need the right FFmpeg (after `0.4.1`).** FFmpeg can read such captions
+**Videos with Japanese (ARIB) captions need the right FFmpeg (from `0.5.0`).** FFmpeg can read such captions
 with either of two libraries, `libaribcaption` or `libaribb24`. VSift never lets FFmpeg open `libaribb24`,
 because it has two known security flaws and no fix ([L-227](../planning/known-limits.md#l-227)). If your own FFmpeg has only that
 one, VSift refuses a video that carries an ARIB caption track with `INVALID_SOURCE`. Let VSift install its own FFmpeg
@@ -694,7 +694,7 @@ folder.
   vsift setup check                                        # no update line is left for a tool that has a newer reviewed version
   ```
 
-  **An optional tool is planned only when you include it.** The release after `0.4.1` pins the OCR runner `0.2.0`, which reads each
+  **An optional tool is planned only when you include it.** `0.5.0` pins the OCR runner `0.2.0`, which reads each
   identical line once and is needed for `vsift ocr --reading quick`. If you added on-screen text with an earlier release, `vsift setup check`
   prints `Update available: ocr_runner is on ocr-runner-0.1.0-r1-...`, and the plan needs the option:
   `vsift setup plan --profile desktop --include ocr --json > plan.json`. `vsift setup --include on-screen-text` does not update it: it finds

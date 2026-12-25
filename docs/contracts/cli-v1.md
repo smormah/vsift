@@ -594,7 +594,7 @@ so), that a watched run starts the transcript after the visual index (and any fi
 assistant over MCP, that the `job_status` tool runs the suggested command; read again once the job's
 `transcript` stream runs or the job ends. **Since `0.4.1`** the running remediation says instead that a
 watched run starts the transcript at once (after any first window) and publishes it in parts, and to read
-again once the `transcript` stream shows `published_until_us` or the job ends. Code, `retryable`, message and command are unchanged **through `0.4.1`; after `0.4.1` (story Q24, #724) a running or queued job answers `BUSY`** (exit 4, `retryable` true, `retry_after_ms` 5000, the message "The transcript is not available yet."), with the same `affected_ids`, remediation and suggested `job status` command; an interrupted job keeps `INVALID_ARGUMENT` (exit 2) with the message "The transcript is not available: its transcription was interrupted." and `job resume` as its command, because waiting does not help it. This is the one named exception to "changing a published failure code is not additive within v1" (known limit [L-127](../planning/known-limits.md#l-127)), which the maintainer allowed on 2026-12-18: `0.4.0` documented the old code as a stopgap (#517), and it read as a run of failures where waiting is the right behaviour. The examples are [`transcript-get.pending-transcription.json`](../../schemas/v1/examples/transcript-get.pending-transcription.json) (`BUSY`) and [`transcript-get.pending-transcription-interrupted.json`](../../schemas/v1/examples/transcript-get.pending-transcription-interrupted.json). A malformed
+again once the `transcript` stream shows `published_until_us` or the job ends. Code, `retryable`, message and command are unchanged **through `0.4.1`; from `0.5.0` (story Q24, #724) a running or queued job answers `BUSY`** (exit 4, `retryable` true, `retry_after_ms` 5000, the message "The transcript is not available yet."), with the same `affected_ids`, remediation and suggested `job status` command; an interrupted job keeps `INVALID_ARGUMENT` (exit 2) with the message "The transcript is not available: its transcription was interrupted." and `job resume` as its command, because waiting does not help it. This is the one named exception to "changing a published failure code is not additive within v1" (known limit [L-127](../planning/known-limits.md#l-127)), which the maintainer allowed on 2026-12-18: `0.4.0` documented the old code as a stopgap (#517), and it read as a run of failures where waiting is the right behaviour. The examples are [`transcript-get.pending-transcription.json`](../../schemas/v1/examples/transcript-get.pending-transcription.json) (`BUSY`) and [`transcript-get.pending-transcription-interrupted.json`](../../schemas/v1/examples/transcript-get.pending-transcription-interrupted.json). A malformed
 `--revision` is a parse error. `transcript get` never runs a provider. With `--events
 jsonl` the page is streamed as one evidence event per segment followed by one
 terminal event (below). Since `0.2.1` the page also takes `--view brief` ("Views of a
@@ -612,7 +612,7 @@ has the shape of the `transcript_coverage` of a `search` over the same revision 
 (see "P08 transcript search") with a read's meaning: `basis` says where the words came
 from, `scope` is `transcript_text` (on-screen text is not read), `searched_range` is the
 requested range clipped to the video (`null` when it lies wholly outside it),
-`transcribed_ranges`, `untranscribed_ranges` and, since the release after `0.4.1`,
+`transcribed_ranges`, `untranscribed_ranges` and, since `0.5.0`,
 `wordless_ranges` split that range (`no_speech_ranges` lies inside `transcribed_ranges`;
 "A wordless stretch", below), and `ranges_truncated` says a list was cut at 100. It describes the whole requested
 range, not the page: every page of one request states the same coverage, and an empty
@@ -648,7 +648,7 @@ it reads should ask for a smaller page (`--limit`).
 - **The status says it too.** The result is `partial`, and still exits 0, exactly when
   `untranscribed_ranges` is not empty or, since `0.4.0` (amended 2026-12-05, #678),
   `repetition_suspected_ranges` is present ("A stretch of suspected repetition", below), or,
-  since the release after `0.4.1`, `language_suspected_ranges` is ("A stretch whose language is
+  since `0.5.0`, `language_suspected_ranges` is ("A stretch whose language is
   in doubt", below; a client reads the envelope's `reasons`, not its `gaps`, to know which). A wordless
   stretch alone does not make it `partial` ("A wordless stretch", below). For a gap the
   envelope `coverage` holds
@@ -706,7 +706,7 @@ it reads should ask for a smaller page (`--limit`).
   `untranscribed_ranges` of the `transcript retranscribe` that left it name the part the
   run did not transcribe, which can be more than a later read lists where earlier text
   was kept.
-- **A wordless stretch (the release after `0.4.1`, story Q19).** A recogniser can stop
+- **A wordless stretch (since `0.5.0`, story Q19).** A recogniser can stop
   writing words partway through a chunk and not say so: nothing is rejected, so nothing is
   unplaced, and before this release the chunk's window counted the rest as transcribed, so a
   word said there could not be found and a search over it was `complete`. Now, where a chunk
@@ -766,7 +766,7 @@ it reads should ask for a smaller page (`--limit`).
   segment adds 28. They add to the worst case above, which is still far under the result
   budget.
 
-- **A stretch whose language is in doubt (the release after `0.4.1`, story Q23,
+- **A stretch whose language is in doubt (since `0.5.0`, story Q23,
   [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-22).** The
   recogniser names a language for each 30-second chunk, and a wrong guess makes it write speech
   as another language's words. A **locally recognised** segment is flagged when its chunk was
@@ -1186,7 +1186,7 @@ holds `session_id`, `requested_range` (null for the whole video), the new `revis
 `recognised_segment_count`, `untranscribed_ranges` (since `0.2.1`, only when part of the range has no
 transcript: see the unusable chunk above) and, since P10 PR 2, `job` (below). A local-ASR revision summary has `alignment.origin`
 `local_asr`, `sidecar: null`, `local_asr` (provider and model by SHA-256, the pinned
-profile, decoding profile (`r0-v3` for every run since the release after `0.4.1`; `r0-v1` or `r0-v2` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
+profile, decoding profile (`r0-v3` for every run since `0.5.0`; `r0-v1` or `r0-v2` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
 chunk counts: `transcribed_chunks`, `silent_chunks`, `no_audio_chunks` and, only when not zero,
 `unusable_chunks`, and, only when there is any, `unplaced_ranges`), `supersedes`, `replaced_range` and `carried_segment_count`. A local-ASR
 segment has `alignment` with its chunk, the chunk's decoded audio range, the provider's
@@ -1205,7 +1205,7 @@ answer stands, flagged. A loop becomes a gap or stays flagged, never unflagged t
 `provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. The
 list also holds the time of other words the first answer had where a kept second answer has none (ADR 0017, note of
 2026-12-22). The candidate `0.4.1-rc.1` counted that time as transcribed, under the same profile
-([L-310](../planning/known-limits.md#l-310)). **`r0-v3` (the release after `0.4.1`, story Q23)** decodes every chunk as
+([L-310](../planning/known-limits.md#l-310)). **`r0-v3` (since `0.5.0`, story Q23)** decodes every chunk as
 `r0-v2` does, and decodes a chunk that was heard as another language than the run's once more in the run's ("The recording's
 language", below). `0.4.1` records `r0-v2` and every later run `r0-v3`; a revision an earlier release recorded keeps its
 own, read or carried, so one revision may hold segments of several, each naming its own. The value
@@ -1224,7 +1224,7 @@ which failed a short range as `MISSING_CAPABILITY`. The sanity bound is the wind
 the chunk's start), or two seconds past audio that fills it, whichever is later: an end beyond
 it is not a time of this audio and rejects the segment, as does a segment that starts at or after the
 audio's end, is empty, or runs backwards (`provider_segments_rejected`). **The two seconds
-are since the release after `0.4.1`** (story Q19's second change,
+are since `0.5.0`** (story Q19's second change,
 [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-15): when a
 chunk's audio is cut while speech goes on, at a seam or at the end of a recording, the
 recogniser closes the last words with an end that runs on past the audio, measured at 1.26 to
@@ -1233,7 +1233,7 @@ allowed every chunk) rejected those words. The bound only widens, so every revis
 earlier release stored still reads. A pass that writes no timestamp at all ends 30 s after its
 own start, far beyond the bound, and stays rejected; a kept segment is still cut at the
 audio's end.
-**The end of the video (since the release after `0.4.1`, story Q19,
+**The end of the video (since `0.5.0`, story Q19,
 [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-15).** A segment that starts inside
 the video and whose end, as reported or cut at the audio's end, lies past the video's end is **kept, and its `end_us` is the
 video's end**; until then it was rejected. The decoded audio of a recording's last chunk can run a little past the video:
@@ -1249,7 +1249,7 @@ end is still rejected (`outside_source`, below). **Rolling back:** a release bef
 end as the audio's and reads the revision as damaged (`INTEGRITY_FAILURE`), as for the other changes below: start a new
 session there ([L-044](../planning/known-limits.md#l-044)). A tail that runs on past the sanity bound, or has an empty
 range, is still rejected and listed ([L-300](../planning/known-limits.md#l-300)).
-**Why each segment was rejected (since the release after `0.4.1`, story Q19).** The warning `provider_segments_rejected`
+**Why each segment was rejected (since `0.5.0`, story Q19).** The warning `provider_segments_rejected`
 counts rejected segments and names the first chunk; it cannot say why, and the causes call for different remedies. So a
 local-ASR revision summary has `local_asr.rejected_segments`, present only when the run rejected a segment: one entry per
 chunk and kind, `{chunk_ordinal, kind, count}`, in chunk order and then in the order of the kinds below, whose counts add
@@ -1375,7 +1375,7 @@ it. It fails for good only when one chunk failed three times with the same code,
 recogniser's answers were unusable for most chunks, which a resume could only repeat; the same
 command then starts it again from nothing.
 
-### The recording's language (`--language`, the release after 0.4.1, story Q23)
+### The recording's language (`--language`, since 0.5.0, story Q23)
 
 ```console
 vsift transcript retranscribe ses_0123456789abcdef --language en --json
@@ -1419,10 +1419,10 @@ gave the language: `given` for this run, or `inherited` from an earlier run (the
 `--terms` are never inherited, so the result says so), and
 `local_asr.language_decoded_again_chunks`, the number of chunks whose text is from the second
 recognition, only when it is not zero. The revision's `language` is the one every
-chunk's text is in, or `null` when they differ. Since the release after `0.4.1` a chunk the recogniser wrote no
+chunk's text is in, or `null` when they differ. Since `0.5.0` a chunk the recogniser wrote no
 words for has no say in it, in any run: the language it names over silence or music is a guess about nothing.
 
-### The person's terms (`--terms`, the release after 0.4.1, ADR 0040)
+### The person's terms (`--terms`, since 0.5.0, ADR 0040)
 
 ```console
 vsift ./demo.mp4 --terms "Lexeme Forms, Wikidata, SQL"
@@ -1723,8 +1723,8 @@ does one left `cancelling` by a runner that died before it finished cancelling; 
 interrupted one is taken up again (`waiting`). The transcript runs as a whole-source
 retranscription job of its own, so its checkpoints, resume and commit are those of
 "P10 recoverable jobs". A watched recognition takes the root's capacity less one and
-runs one thread fewer than a foreground run on a machine of 4 or more threads (since the
-release after `0.4.1`; before, its threads were the root's capacity less one, which a
+runs one thread fewer than a foreground run on a machine of 4 or more threads (since
+`0.5.0`; before, its threads were the root's capacity less one, which a
 smaller machine keeps), which its provenance records, so its
 revision is not the same revision as a foreground run's (L-154). The transcript's job records that share, so
 `job resume` of it, from `job status` streams or `session status`, recognises with the
@@ -2022,7 +2022,7 @@ object, at most 64 KiB and 16 levels deep; every member is required except
 - `target`: `{"ingest": {"source": <path>, "transcript": {"path": <path>, "offset_us":
   <signed us>} | null}}` or `{"session_id": "ses_..."}`;
 - `steps` (at most 8, run in order after the target): `{"retranscribe": {"range":
-  {"from_us", "to_us"} | null}}` (since the release after 0.4.1 with an optional `"terms": [<term>, ...]`, the
+  {"from_us", "to_us"} | null}}` (since 0.5.0 with an optional `"terms": [<term>, ...]`, the
   person's terms of ADR 0040, 1 to 32 strings, each a term as `--terms` takes it), `{"candidates": {"range": ... | null}}`,
   `{"retain": {"bundle_name": "[a-z0-9][a-z0-9_-]{0,63}", "include_source": bool}}`
   and `{"close": {}}`. `retain` at most once and followed only by `close`; `close` at
@@ -2042,7 +2042,7 @@ rejection and fixed remediation, never an echo of the input: `request_too_large`
 `invalid_operation_id`, `invalid_session_id`, `invalid_path`,
 `invalid_transcript_offset`, `invalid_deadline`, `invalid_range`, `invalid_bundle_name`,
 `too_many_steps`, `step_order`, `no_work`, `invalid_recorded_at` (0.3.0), `invalid_terms`
-(the release after 0.4.1, ADR 0040: a `terms` list `--terms` would refuse), and, decided by
+(since 0.5.0, ADR 0040: a `terms` list `--terms` would refuse), and, decided by
 the host, `path_outside_input_root`, `duplicate_operation_id` (another line of the same
 batch) and `workspace_not_durable`.
 
@@ -2190,7 +2190,7 @@ that does not fit the session root's filesystem" under `ingest`).
 root) limits the work it runs at once by weight: a visual-candidate window's `FFmpeg`
 pass takes 2 units, a source copy, probe or evidence extraction 1, and a local
 speech-recognition attempt its recognizer threads, capped at its share of the root.
-Since the release after `0.4.1` the threads follow the machine: its logical processors,
+Since `0.5.0` the threads follow the machine: its logical processors,
 at most 8, one fewer for a watched (background) run on a machine of 4 or more (a smaller
 machine keeps its count of `0.4.x`); only a workspace's
 `--admission-slots` also caps them. Before, they were capped at the root's capacity, so a desktop root of 4 units ran at
@@ -2805,7 +2805,7 @@ has been read: ...`, exactly while a read is pending or failed or the candidates
 its `gaps` are the candidate gaps that can still be filled, as `"<from_us>-<to_us>"`, and its
 `reasons` name `frames_pending`, `frames_failed`, `frames_awaiting_analysis` and each of those gaps' reasons. A partial result exits 0.
 
-**Reused readings (since the release after `0.4.1`, story Q22).** With the OCR runner `0.2.0`, which that release installs, a line image
+**Reused readings (since `0.5.0`, story Q22).** With the OCR runner `0.2.0`, which that release installs, a line image
 of the same size and bytes as one already recognised in the call keeps that reading instead of being
 recognised again; the reading is the one the engine would give again. Nothing is reused from an earlier call. **Runner `0.1.0` reuses nothing:**
 a managed install made by an earlier release keeps it until the plan of `setup plan --include ocr` is installed (`setup check` says so in
@@ -2821,7 +2821,7 @@ another call recorded it as failed first), the frame that reused the line is not
 these counts nor in `read_now`, and the next `ocr` call for the range recognises it afresh. `stopped` can then be null
 while `coverage.pending` is not 0; as always with pending reads, the result is `partial` and says to run `ocr` again.
 
-**The quick reading (`--reading quick`, since the release after `0.4.1`, story Q22).** It is asked for by name; `complete`
+**The quick reading (`--reading quick`, since `0.5.0`, story Q22).** It is asked for by name; `complete`
 is the default and is unchanged. A quick call reads the same planned frames, but a line that looks unchanged since the
 frame read just before keeps that line's text instead of being recognised again, within one run of at most eight images.
 **Its text can be wrong:** a small change, such as one digit, can be missed. It needs OCR runner `0.2.0`. **With runner `0.1.0`, which an
@@ -3625,7 +3625,7 @@ empty when there is nothing to say:
 - An entry is a managed version **this check opened** (the managed tier of a tool that no per-call
   or configured path selects, or the managed model when none is configured) that the release's
   catalogue **lists as superseded**. `component` is a managed component's name, such as `ffmpeg_ffprobe`,
-  `whisper_cli` or, since the release after `0.4.1`, `ocr_runner`; `selected_version` is the managed-version key the store selects now and
+  `whisper_cli` or, since `0.5.0`, `ocr_runner`; `selected_version` is the managed-version key the store selects now and
   `reviewed_version` the one this release pins (the keys `setup list` shows).
 - `reason` is `security_fixes` when the catalogue records that the pin carries fixes for security
   defects of the selected version (whisper.cpp v1.9.2, which lacks the fixes of v1.9.3 to v1.9.5
@@ -3635,7 +3635,7 @@ empty when there is nothing to say:
   `setup install`. The plan proposes the pin because the selected version is not the catalogue's;
   installing it selects it, and the earlier version stays installed (`setup rollback` selects it
   again, `setup remove --version` deletes it). A plan holds an optional component only when it is included, so for
-  one of those the step names the option (since the release after `0.4.1`): `review setup plan --include ocr, then ...`.
+  one of those the step names the option (since `0.5.0`): `review setup plan --include ocr, then ...`.
 - A version the catalogue does not list is never reported, even when it differs from the pin (one a
   later release installed before VSift itself was downgraded, say): nothing in this release says it
   is older. Human text prints `[update, security] <component>: the selected managed version is
@@ -5109,11 +5109,11 @@ package is refused (another version, an executable that does not match its recor
 digest) or cannot start, having written a readable message on stderr (starting
 `vsift (npm launcher):`) and nothing on stdout, in every output mode; vsift did not run. Every other status comes from vsift.
 
-**The one exception to "a published failure code does not change within v1" (2026-12-18, story Q24, #724).** A `transcript get` or `search` asked before a transcription's first part is published, while its job runs or waits, answers `BUSY` (exit 4) after `0.4.1`; `0.4.0` and `0.4.1` answered `INVALID_ARGUMENT` (exit 2). It was allowed once, for that answer, because the old code was a documented stopgap (#517) that made waiting look like a failure. Any other change of a published code needs its own decision, and [L-127](../planning/known-limits.md#l-127) still holds for every other answer.
+**The one exception to "a published failure code does not change within v1" (2026-12-18, story Q24, #724).** A `transcript get` or `search` asked before a transcription's first part is published, while its job runs or waits, answers `BUSY` (exit 4) from `0.5.0`; `0.4.0` and `0.4.1` answered `INVALID_ARGUMENT` (exit 2). It was allowed once, for that answer, because the old code was a documented stopgap (#517) that made waiting look like a failure. Any other change of a published code needs its own decision, and [L-127](../planning/known-limits.md#l-127) still holds for every other answer.
 
-**The message** is fixed prose chosen by the code, and for four answers by a closed list of case sentences (after `0.4.1`): the pending transcript above (two sentences), plain `setup` asked for JSON or events ("This command needs a person at a terminal.") and `session clean` without `--expired` ("The --expired option is required."). After `0.4.1` the sentence of `INVALID_ARGUMENT` is "The arguments of this request are invalid." (it said "The command line arguments are invalid.", which was wrong over MCP, where there is no command line). The message is prose for a reader and is not part of the code contract; reading `error.code` is.
+**The message** is fixed prose chosen by the code, and for four answers by a closed list of case sentences (from `0.5.0`): the pending transcript above (two sentences), plain `setup` asked for JSON or events ("This command needs a person at a terminal.") and `session clean` without `--expired` ("The --expired option is required."). From `0.5.0` the sentence of `INVALID_ARGUMENT` is "The arguments of this request are invalid." (it said "The command line arguments are invalid.", which was wrong over MCP, where there is no command line). The message is prose for a reader and is not part of the code contract; reading `error.code` is.
 
-**Remediations that were empty (after `0.4.1`).** `session clean` without `--expired` names the option and suggests `session clean --expired --dry-run`; plain `setup` with `--json` or `--events` says it needs a terminal, names the unattended install command with the caller's own `--include` values and suggests `setup check --json`; and a file that cannot be opened as a video (`watch`, `ingest`, `vsift <file>`, and a later read that probes the source) keeps `INVALID_SOURCE` (exit 3) and gains a remediation that lists the formats VSift opens and what else is refused the same way.
+**Remediations that were empty (from `0.5.0`).** `session clean` without `--expired` names the option and suggests `session clean --expired --dry-run`; plain `setup` with `--json` or `--events` says it needs a terminal, names the unattended install command with the caller's own `--include` values and suggests `setup check --json`; and a file that cannot be opened as a video (`watch`, `ingest`, `vsift <file>`, and a later read that probes the source) keeps `INVALID_SOURCE` (exit 3) and gains a remediation that lists the formats VSift opens and what else is refused the same way.
 
 Every machine error includes a stable code, safe message, retryability, optional retry
 delay, affected identifiers, and structured remediation. Evidence or provider text is
@@ -5259,7 +5259,7 @@ the schema, and absent otherwise, so a response with nothing to say is exactly w
 before); a reader written against an older copy of the schema ignores it. The optional
 members so far are `local_asr.unusable_chunks` and the `untranscribed_ranges` of a
 retranscription (0.2.1, #353), `local_asr.unplaced_ranges` (the second candidate of
-0.2.1, #359), `local_asr.rejected_segments` (the release after `0.4.1`, story Q19, with the record member
+0.2.1, #359), `local_asr.rejected_segments` (since `0.5.0`, story Q19, with the record member
 `rejected_segments`, which an older release reads as damage), and, in `0.3.0`, `time_anchor` (ingest and session data) and `clock_time`
 (every timestamped item), present only when the session has a time anchor (ADR 0029); the `origin` of ingest and session data and `error.reason`
 (present for `SOURCE_FETCH_FAILED`, ADR 0028; the code `SOURCE_FETCH_FAILED` itself is

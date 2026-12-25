@@ -43,7 +43,7 @@ The exit status is the command's own, so a script can tell the classes apart. Th
 | `IDEMPOTENCY_CONFLICT` | 2 | A worker request reused an operation id for a different request. | Use a new operation id. Operators only: [runbook](../operations/worker-host.md). |
 | `INVALID_SOURCE` | 3 | VSift cannot use the video or the transcript you named. | [Below](#invalid_source-the-video-or-the-transcript-cannot-be-used). |
 | `SOURCE_FETCH_FAILED` | 3 | From 0.3.0: a link given with `vsift ingest --url` could not be fetched. Nothing was opened; local video files are not affected. | Read `reason` and the `Fix:` line. [Below](#source_fetch_failed-a-video-link-could-not-be-fetched). |
-| `BUSY` | 4 | Another VSift process is using the same session or the machine's share of capacity. It is meant to be retried. | Wait for the `Retry after:` time and run the same command again. If it is still busy, a transcription or a visual analysis may hold the capacity (for minutes): wait for it to end. Running the commands for one session one at a time avoids it. After 0.4.1, a `transcript get` or `search` asked before a transcription has published its first part answers `BUSY` too, with "The transcript is not available yet.", `Retry after:` five seconds and the job: that is waiting, not a failure; run `vsift job status <job>` and read again once the transcript has begun to appear (over MCP, the `job_status` tool). Since 0.2.2, when a transcription of the same session is what holds it, the answer says so, names the job (`Affected:`) and gives `Run: vsift job status <job>`: run that, and ask again once the job is no longer running. |
+| `BUSY` | 4 | Another VSift process is using the same session or the machine's share of capacity. It is meant to be retried. | Wait for the `Retry after:` time and run the same command again. If it is still busy, a transcription or a visual analysis may hold the capacity (for minutes): wait for it to end. Running the commands for one session one at a time avoids it. From 0.5.0, a `transcript get` or `search` asked before a transcription has published its first part answers `BUSY` too, with "The transcript is not available yet.", `Retry after:` five seconds and the job: that is waiting, not a failure; run `vsift job status <job>` and read again once the transcript has begun to appear (over MCP, the `job_status` tool). Since 0.2.2, when a transcription of the same session is what holds it, the answer says so, names the job (`Affected:`) and gives `Run: vsift job status <job>`: run that, and ask again once the job is no longer running. |
 | `DEADLINE_EXCEEDED` | 5 | The command ran past its time limit. | Ask for a smaller range of the video and run it again. Work that was already finished, such as the chunks of a transcription, is kept. |
 | `RESOURCE_LIMIT` | 5 | The request is larger than a built-in limit: too many frames or results, a file over a size bound, a recogniser that ran out of memory. | Ask for less: a shorter range, fewer frames, a smaller file. [Limits](limits.md) lists the numbers. |
 | `CANCELLED` | 6 | You pressed Ctrl-C, or a supervisor stopped the command. | Run it again. Long work (a transcription) continues from where it stopped. |
@@ -79,7 +79,7 @@ Fix: This session has no transcript yet. Open the video again with ingest --tran
 If a transcription of the session is already running, waiting or interrupted, the fix names that job instead
 (`job status <job>`, or `job resume <job>` for an interrupted one): do not start another transcription; read again
 as its parts are published. A running or waiting transcription answers `BUSY` (exit 4, "The transcript is not
-available yet.", after 0.4.1; 0.4.1 and earlier answered `INVALID_ARGUMENT` here); an interrupted one stays
+available yet.", from 0.5.0; 0.4.1 and earlier answered `INVALID_ARGUMENT` here); an interrupted one stays
 `INVALID_ARGUMENT`, because only `job resume` helps it.
 
 **A time past the end of the video:**
@@ -110,7 +110,7 @@ Other causes you will meet:
 ## `INVALID_SOURCE`: the video or the transcript cannot be used
 
 VSift refuses a file it cannot trust or read. When it cannot open a file as a video, the `Fix:` line says what
-VSift opens, what else is refused the same way and what to try (after 0.4.1; 0.4.1 and earlier print only the
+VSift opens, what else is refused the same way and what to try (from 0.5.0; 0.4.1 and earlier print only the
 `Error:` line there):
 
 <!-- check: exit 3 -->
@@ -332,7 +332,7 @@ again and again) that a second decoding of its 30 s chunk dropped without puttin
 words beside the loop that went with it: the words are not kept, and the audio under it, often crowd noise, may hold real speech, such as a chant. Listen to it if it matters.
 Transcribing just that stretch again cuts the audio at other points and may cover
 it, but may give the same stretch; a transcript file you supply is the sure remedy (`vsift ingest <video> --transcript <file>`).
-After `0.4.1`, `--json` also says why each dropped piece was dropped and in which 30 s chunk
+From `0.5.0`, `--json` also says why each dropped piece was dropped and in which 30 s chunk
 (`local_asr.rejected_segments`): `end_past_bound` at the end of a chunk or a recording means the recogniser ran on past
 the audio further than VSift accepts (more than two seconds past a full chunk, since story Q19's second change), which is
 a known loss ([L-300](../planning/known-limits.md#l-300)); a recording's
@@ -347,8 +347,8 @@ one word said over and over in one piece), and on a noisy recording that usually
 text, and a transcript file you have is the sure remedy. Transcribing the stretch again may loop the same way
 ([limits](limits.md), [L-276](../planning/known-limits.md#l-276)).
 
-**`search` or `transcript get` is `partial` with nothing missing, and segments say `May not be in the language spoken` (the release
-after 0.4.1 and later).** Nothing is missing: the recogniser heard that half minute as another language than the rest of the
+**`search` or `transcript get` is `partial` with nothing missing, and segments say `May not be in the language spoken` (
+0.5.0 and later).** Nothing is missing: the recogniser heard that half minute as another language than the rest of the
 recording, or its words do not read as the language they are written in. They may be a translation, or invented. In `--json` the
 envelope's `reasons` holds `language_suspected` while `gaps` stays empty. Listen to the stretch before you quote it
 (`vsift audio <session> --from <from_us> --to <to_us>`). If the whole recording is in one language, transcribe it again and name
