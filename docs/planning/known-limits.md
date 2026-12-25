@@ -320,7 +320,7 @@ Each entry has these fields:
 | [L-318](#l-318) | A quick on-screen reading (`ocr --reading quick`) can keep a line's old text after a small change | accuracy | medium | unscheduled | none | accepted residual |
 | [L-319](#l-319) | How assistants follow the new text about marks, the person's terms, the language and the quick reading is untried | agent skill | low | unscheduled | none | open |
 | [L-320](#l-320) | npm can serve an incomplete copy of a package's attestations for a year, which fails `npm audit signatures` on good packages; our release check then uses npm's second host, which keeps saved copies too | process/CI | low | unscheduled | [#762](https://github.com/smormah/vsift/issues/762) | open |
-| [L-321](#l-321) | The FFmpeg build that `0.3.0`, `0.4.0` and `0.4.1`'s candidates install lacks six memory-safety fixes, two in the HEVC decoder that VSift reads frames with and four in the VVC decoder; no severity is published, and "high" is our caution; open only files from sources you trust | security | high | the release after `0.4.1` (W11) | [#773](https://github.com/smormah/vsift/issues/773) | open |
+| [L-321](#l-321) | The FFmpeg build that `0.3.0`, `0.4.0`, `0.4.1` and its candidates install lacks six memory-safety fixes, two in the HEVC decoder that VSift reads frames with and four in the VVC decoder; no severity is published, and "high" is our caution; open only files from sources you trust | security | high | the release after `0.4.1` (W11) | [#773](https://github.com/smormah/vsift/issues/773) | open |
 
 Counts: 2 high, 76 medium, 196 low (274 entries), recounted on 2026-12-25 from the table and the entries (the `### L-` sections); the table, the sections and this line agree.
 
@@ -6831,7 +6831,7 @@ arrived.**
 
 ### L-321
 
-**The FFmpeg build that `0.3.0`, `0.4.0` and both candidates of `0.4.1` install lacks six memory-safety fixes in its HEVC and VVC decoders; `0.4.1` ships with it by the maintainer's decision, and the release after it pins a newer build (found by the `0.4.1` scan reading, 2026-12-24).**
+**The FFmpeg build that `0.3.0`, `0.4.0`, `0.4.1` and its candidates install lacks six memory-safety fixes in its HEVC and VVC decoders; `0.4.1` ships with it by the maintainer's decision, and the release after it pins a newer build (found by the `0.4.1` scan reading, 2026-12-24).**
 
 - **What:** FFmpeg's `release/9.1` took six fixes on 2026-12-15 that the pinned commit `b19b76de5528` (`n9.1-7`, 2026-11-30) does not have. **Two are in the HEVC decoder, which VSift uses to read frames:** a use after free from a crafted parameter set (`d51bb70aedfb`) and a read outside an array (`3019bc879a10`). **Four are in the VVC decoder:** two writes outside an array (`02922d76b01c`, `328ab735f6fb`), a use after free (`afb597dac2b9`) and a read outside an array (`05bd2918026c`). VSift decodes no frame from VVC, so those are reached at most through the probe, which was not tested. The build is the same commit on Ubuntu, Windows and macOS.
 - **Evidence:** [`p14-scan-reading-2026-12-24.md`](https://github.com/smormah/vsift/blob/v0.4.1/docs/planning/p14-scan-reading-2026-12-24.md), finding 1. FFmpeg's commit messages say that each fault was reproduced on unmodified FFmpeg, and the source at the pinned commit lacks each fix. **Nothing was run:** that a crafted file reaches the HEVC faults through VSift is read from the source and VSift's arguments, not shown.
