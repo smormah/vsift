@@ -29,8 +29,8 @@ from p06_caption_decoder_check import check_caption_decoder
 
 FFMPEG_URL = (
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
-    "autobuild-2026-11-30-12-45/"
-    "ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1.zip"
+    "autobuild-2026-12-25-12-42/"
+    "ffmpeg-n9.1-60-g6e8d120833-win64-lgpl-9.1.zip"
 )
 WHISPER_URL = (
     "https://github.com/ggml-org/whisper.cpp/releases/download/"
@@ -44,8 +44,8 @@ MODEL_URL = (
 ARCHIVES = {
     "ffmpeg": (
         FFMPEG_URL,
-        178_485_182,
-        "b6542fbb6d391bab3c52f77210e2403b3804b90241c3099f8497d8f4ca772536",
+        178_878_001,
+        "d5e00fd4e4ff56d89d58b8b211c54a3dd675a8b1214c50efbdce97b55036610c",
     ),
     "whisper": (
         WHISPER_URL,

@@ -35,16 +35,16 @@ from p06_windows_candidate_smoke import (
 
 FFMPEG_URL = (
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
-    "autobuild-2026-11-30-12-45/"
-    "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz"
+    "autobuild-2026-12-25-12-42/"
+    "ffmpeg-n9.1-60-g6e8d120833-linux64-lgpl-9.1.tar.xz"
 )
 WHISPER_URL = (
     "https://github.com/ggml-org/whisper.cpp/releases/download/"
     "b5454/whisper-bin-ubuntu-x64.tar.gz"
 )
 ARCHIVES = {
-    "ffmpeg": (FFMPEG_URL, 58_722_972,
-               "bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6"),
+    "ffmpeg": (FFMPEG_URL, 59_081_424,
+               "4f3e7596bb806bdaa54c342ced07aabd12960a33f64fd4a138cd009b36ebc641"),
     "whisper": (WHISPER_URL, 10_364_195,
                 "a72becf15d7917f990f6313867a52638b82b7f9ef237fb0c980dac56a135781c"),
 }
