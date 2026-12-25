@@ -23,6 +23,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
+from p06_av1_check import check_av1
 from p06_caption_decoder_check import check_caption_decoder
 
 
@@ -356,6 +357,9 @@ def main() -> None:
         caption_problems = check_caption_decoder(ffmpeg, ffprobe, work)
         if caption_problems:
             raise CandidateRejected("ARIB caption decoder check: " + "; ".join(caption_problems))
+        av1_problems = check_av1(ffmpeg, ffprobe, work)
+        if av1_problems:
+            raise CandidateRejected("AV1 check: " + "; ".join(av1_problems))
         output = work / "candidate-transcript"
         excerpt = run_bounded([str(whisper), "-m", str(model), "-f", str(wav),
                                "-otxt", "-of", str(output)],

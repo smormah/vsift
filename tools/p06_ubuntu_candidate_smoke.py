@@ -11,6 +11,7 @@ import hashlib
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import stat
 import sys
@@ -18,6 +19,7 @@ import tarfile
 import tempfile
 import time
 
+from p06_av1_check import check_av1
 from p06_caption_decoder_check import check_caption_decoder
 from p06_windows_candidate_smoke import (
     CandidateRejected,
@@ -50,6 +52,14 @@ FFMPEG_SELECTED = {
     "LICENSE.txt": (7_651, "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"),
     "bin/ffmpeg": (145_953_296, "1d77103db4f2876f9016f76e2ed1a36e75655eefda8e8bcdf003898116b2e341"),
     "bin/ffprobe": (145_711_568, "9381ded3881598b5bc2a3fd0ac573081c1a42ba9e7ae2ba93cb22eee1d3a2965"),
+}
+# Rehearsal only: the build this one replaces, to compare damaged AV1 files with.
+EARLIER_FFMPEG = (
+    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
+    "autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz",
+    58_722_972, "bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6")
+EARLIER_SELECTED = {
+    "bin/ffmpeg": (145_953_296, "1d77103db4f2876f9016f76e2ed1a36e75655eefda8e8bcdf003898116b2e341"),
 }
 WHISPER_SELECTED = {
     "LICENSE": (1_078, "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"),
@@ -203,6 +213,15 @@ def main() -> None:
         caption_problems = check_caption_decoder(ffmpeg, ffprobe, work)
         if caption_problems:
             raise CandidateRejected("ARIB caption decoder check: " + "; ".join(caption_problems))
+        # What the build loads from the system, which its configuration line does not say.
+        print("ffmpeg loads:", ", ".join(re.findall(r"\(NEEDED\).*\[([^\]]+)\]", run_bounded(
+            ["readelf", "-d", str(ffmpeg)], work, 15, work / "readelf.log"))))
+        earlier_archive, earlier_dir = work / "earlier", work / "earlier-runtime"
+        verified_download(EARLIER_FFMPEG[0], earlier_archive, *EARLIER_FFMPEG[1:])
+        extract_candidate(earlier_archive, earlier_dir, EARLIER_SELECTED, {})
+        av1_problems = check_av1(ffmpeg, ffprobe, work, earlier_dir / "bin/ffmpeg")
+        if av1_problems:
+            raise CandidateRejected("AV1 check: " + "; ".join(av1_problems))
         output = work / "candidate-transcript"
         inference_started = time.monotonic()
         run_bounded([str(whisper), "-m", str(model), "-f", str(wav),
