@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "commit": "748b336bbb0c673834b2782b7826ef22c1c9504b",
+  "commit": "7bde1a657275d16ad4395bb71467920e8b266dd1",
   "components": {
     "grader": "e8b14671f3b95e524df9b91442ebec9df5e9ea19a6d2c4b02e54b1d0d265fa44",
     "mcp_catalogue": "4190d307bfa5f02df65465e4e28ea152f11b9ad27d1057d609e8f7a65d061277",
