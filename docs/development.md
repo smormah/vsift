@@ -839,7 +839,7 @@ passes; `--complete-for 0.3.0` no longer can, because the delta it reads is now 
 Since the cut of `0.4.1-rc.1` (2026-12-18) `--complete-for 0.4.1-rc.1` is the check of the first candidate of `0.4.1`. It names 17 items at its cut: the sixteen
 `passed` for `0.4.0` or `0.4.0-rc.2` whose scope `0.4.1` changed, and RQ-16, `planned` again (its waiver for `0.4.0` is kept in the item's `prior`, L-179).
 `--complete-for 0.4.0` names RQ-16 too from that cut.
-Since the cut of `0.5.0-rc.1` (2026-12-@@DAY@@) `--complete-for 0.5.0-rc.1` is the check of the first candidate of `0.5.0`. @@EVDEV@@ (`release.md` 6.35).
+Since the cut of `0.5.0-rc.1` (2026-12-{{AFTER-0.4.1 8: day}}) `--complete-for 0.5.0-rc.1` is the check of the first candidate of `0.5.0`. Its first reading names 17 items, as `0.4.1-rc.1`'s did; {{AFTER-0.4.1 9: the second reading, after `0.4.1`'s records}} (`release.md` 6.35).
 
 - **The ledger's shape** (schema version 1; the Rust types in
   `tools/vsift-governance/src/release_evidence/schema.rs` are the schema, and every struct

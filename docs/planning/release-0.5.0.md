@@ -88,7 +88,12 @@ A failed run is a finding: an issue first, then a fix by pull request into `rele
 
 ## The evidence reading at the cut
 
-@@READING@@
+`release-evidence --complete-for 0.5.0-rc.1` is a reading, not a gate: it fails until the runs are recorded.
+
+- The first reading (run on 2026-12-25 with `--commit 7bde1a657275d16ad4395bb71467920e8b266dd1`, on `main`'s ledger before `0.4.1`'s records) names **17 of the 20 items**, the same seventeen as at the cut of `0.4.1-rc.1`: RQ-01 to RQ-06, RQ-13, RQ-18 and RQ-19, `passed` for `0.4.0` with 50 to 476 files of their scopes changed since; RQ-07 to RQ-12 and RQ-15, `passed` for `0.4.0-rc.2` with 244 to 261 files changed; and RQ-16, `planned` since the cut of `0.4.1-rc.1`. It names nothing unexpected. It does not name RQ-14 and RQ-17 (waived) or RQ-20 (the check itself).
+- {{AFTER-0.4.1 1: the second reading, on the head rebased onto `0.4.1`'s records, with its commit and its items}}
+
+**What the cut does to the ledger.** On `main` before `0.4.1`'s records, nothing: RQ-16 is `planned` already. Those records waive RQ-14, RQ-16 and RQ-17 for `0.4.1` only. A waived item names no version, so the check would pass them for `0.5.0-rc.1` without anyone deciding ([L-179](known-limits.md#l-179)). So the rebased cut sets the three to `planned`, as every cut did for a waiver that names its release, with the waiver kept in the item's `prior` as not counted. {{AFTER-0.4.1 2: confirm, or say what differs}} That carries out the maintainer's decisions; it does not rewrite them.
 
 For each item: what `0.5.0` changed in its scope (read from the item's scope in the ledger and the diff `v0.4.1-rc.2` to `7bde1a65`, not from a run); what the plan does (**run on `0.5.0-rc.1`** or **for the maintainer: run or waive**); who decides.
 
@@ -112,12 +117,12 @@ For each item: what `0.5.0` changed in its scope (read from the item's scope in 
 | RQ-18 claims and documents | 40 files: the README, the guide, the contracts, the register, twelve ADRs, `SECURITY.md` | **Run on `0.5.0-rc.1`:** the Governance job of `CI` at the candidate's merge commit | Nobody. |
 | RQ-19 verify release | 228 files; it reads the publish | **Run on `0.5.0-rc.1`:** `P14 verify release` **within seven days of the publish** (the `publish-plan` artifact's retention), the same day if possible | Nobody; a late run is the coordinator's to avoid. |
 
-**Standing waivers the check does not name, for the maintainer:**
+**The two items the first reading does not name, for the maintainer:**
 
 | Item | State | Who decides |
 | --- | --- | --- |
-| RQ-14 the strict worker's adversarial evidence | The standing waiver ([#188](https://github.com/smormah/vsift/issues/188), required for `1.0.0`). `0.5.0` makes no claim that the strict worker profile contains a hostile decoder or provider. | The maintainer: carry to `0.5.0` or not. |
-| RQ-17 the try-outs (Smart App Control, a clean machine, a Mac) | The standing waiver; no try-out is recorded in the ledger since it was first given. | The maintainer: a try-out before the stable, or carry the waiver. |
+| RQ-14 the strict worker's adversarial evidence | Waived so far, never for `0.5.0` ([#188](https://github.com/smormah/vsift/issues/188), required for `1.0.0`). `0.5.0` makes no claim that the strict worker profile contains a hostile decoder or provider. | The maintainer: waive for `0.5.0` or not. |
+| RQ-17 the try-outs (Smart App Control, a clean machine, a Mac) | Waived so far, never for `0.5.0`; no try-out is recorded in the ledger since it was first given. | The maintainer: a try-out before the stable, or a waiver for `0.5.0`. |
 
 ## This release's own evidence: what the candidate's round must include
 
@@ -140,8 +145,8 @@ These are not decided by this page or the cut. Each needs the maintainer's word 
 - **the run plan of the agent trials:** the MCP agent trial, batch 2 (RQ-15) and batch 3 (RQ-16), and whether they run on this candidate or on the one that brings the newer FFmpeg;
 - RQ-04's `P14 compatibility` and `P14 local upgrade`;
 - the long runs: RQ-07 (`Fuzz`, 3,600 s), RQ-08 (`P14 stress`), RQ-09 (`P14 load`), RQ-10 (`P14 malicious media`), RQ-11 (`P13 managed power loss`, `P10 durability campaign`), RQ-12 (`P14 runbook walk`), and `P07 local ASR` beside them. Proposed: all of them on this candidate;
-- RQ-14: carry the standing waiver to `0.5.0`, or not;
-- RQ-17: a try-out before the stable, or carry the waiver.
+- RQ-14: waive it for `0.5.0`, or not;
+- RQ-17: a try-out before the stable, or a waiver for `0.5.0`.
 
 ## The evidence on 0.5.0-rc.1
 

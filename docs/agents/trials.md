@@ -1283,7 +1283,7 @@ digest `58209aa5...` to `f4f3ca31...` (written on `main` at `280d6292`, after Q2
 them). No scenario covers the new text ([L-319](../planning/known-limits.md#l-319)). **This freeze is for
 `0.5.0`;** the `0.4.1` candidate's batches ran against Q16's `207fd212...`.
 
-### The freeze of `0.5.0-rc.1` (the cut, 2026-12-@@DAY@@)
+### The freeze of `0.5.0-rc.1` (the cut, 2026-12-{{AFTER-0.4.1 7: day}})
 
 **The seventeenth candidate, `0.5.0-rc.1` (the first candidate of `0.5.0`), keeps the skill batch's freeze byte for byte:** whole-freeze digest
 `f4f3ca315878abe0d8c100a7c4759b3f0e420c0cb846f561951831ef03b7ae56`. #760 wrote it in the same change that moved the skill, and nothing under
@@ -1292,9 +1292,11 @@ them). No scenario covers the new text ([L-319](../planning/known-limits.md#l-31
 `committed_freeze` is the same. **The cut moves no records:** `batch-2/` and `batch-3/` hold only the freeze.
 
 **The MCP trial's freeze is written once, by the cut,** after the last change to anything it covers, and not by the trial's first run:
-[`mcp-0.5.0-rc.1/freeze.json`](../planning/p14-agent-trials/mcp-0.5.0-rc.1/freeze.json), whole-freeze digest `@@MCPDIGEST@@`
-(@@MCPPARTS@@). `run-mcp-trial.ps1` finds the file and checks it, so a trial on this candidate runs only against
-the tree the cut froze. The tool catalogue moved since `0.4.1-rc.1` (part-word search, `terms`, `language`, `reading`, and a session that stays open).
+[`mcp-0.5.0-rc.1/freeze.json`](../planning/p14-agent-trials/mcp-0.5.0-rc.1/freeze.json), whole-freeze digest `28d2592c3000c6ba968c65f681955d0f9a085e826d10743ed7244b587f2b0f43`
+(`grader` `e8b14671...`, `truth` `ed1e41e1...`, `mcp_harness` `844dd446...`,
+`mcp_scenarios` `8922cba8...`, `mcp_settings` `7be7cf81...`, `mcp_catalogue` `4190d307...`). `run-mcp-trial.ps1` finds the file and checks it, so a trial on this candidate runs only against
+the tree the cut froze. Against the freeze of
+`0.4.1-rc.1`'s passed trial only `mcp_catalogue` moved (part-word search, `terms`, `language`, `reading`, and a session that stays open).
 
 **No batch and no MCP trial has run on `0.5.0-rc.1`.** Whether batches 2 and 3 and the MCP agent trial run on this candidate or on the next one, which
 brings the newer FFmpeg, or are waived for `0.5.0`, is the maintainer's decision, under a run plan the maintainer approves

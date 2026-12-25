@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "commit": "748b336bbb0c673834b2782b7826ef22c1c9504b",
+  "components": {
+    "grader": "e8b14671f3b95e524df9b91442ebec9df5e9ea19a6d2c4b02e54b1d0d265fa44",
+    "mcp_catalogue": "4190d307bfa5f02df65465e4e28ea152f11b9ad27d1057d609e8f7a65d061277",
+    "mcp_harness": "844dd44615a91a533f0c9c34a4e56010821f9be01f8c31796ead91ea603a86ad",
+    "mcp_scenarios": "8922cba807fa214661e26e1c15bbc2d8d036f309ad05fd29225603bc18968811",
+    "mcp_settings": "7be7cf81cfea1429bdcf3856f1a5efa477acda090b8de5b0f75943c5bae4880a",
+    "truth": "ed1e41e1541455688213768519ca128ee87b68afc1cd4eace4877e46a57bc745"
+  },
+  "freeze_sha256": "28d2592c3000c6ba968c65f681955d0f9a085e826d10743ed7244b587f2b0f43"
+}
