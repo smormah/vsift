@@ -53,13 +53,14 @@ FFMPEG_SELECTED = {
     "bin/ffmpeg": (146_788_016, "13d7c7f128e244ff4a6018f9f2c54d3d38715f478eacaa16f701f81bcab94baf"),
     "bin/ffprobe": (146_546_288, "cabed06b561a437ad9d871ed3a76639b1ebe1cc2a984f77d14e9d07af46e15ce"),
 }
-# Rehearsal only: the build this one replaces, to compare damaged AV1 files with.
+# The build this one replaces: what its programs load, and what they do with damaged AV1 files.
 EARLIER_FFMPEG = (
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
     "autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz",
     58_722_972, "bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6")
 EARLIER_SELECTED = {
     "bin/ffmpeg": (145_953_296, "1d77103db4f2876f9016f76e2ed1a36e75655eefda8e8bcdf003898116b2e341"),
+    "bin/ffprobe": (145_711_568, "9381ded3881598b5bc2a3fd0ac573081c1a42ba9e7ae2ba93cb22eee1d3a2965"),
 }
 WHISPER_SELECTED = {
     "LICENSE": (1_078, "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"),
@@ -156,6 +157,32 @@ def extract_candidate(archive_path: Path, destination: Path,
         shutil.copyfile(destination / target, destination / alias)
 
 
+def needed_libraries(readelf_output: str) -> list[str]:
+    """The shared libraries a program names, from ``readelf -d``, in its order."""
+    return re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", readelf_output)
+
+
+def report_loads(pinned: Path, earlier: Path, work: Path) -> None:
+    """Print what `ffmpeg` and `ffprobe` load from the system, in this build and the earlier one.
+
+    The build's configuration line does not say it. A difference is for a person to read, so
+    it never fails the run; a program that names no library at all was not read, and does.
+    """
+    for program in ("ffmpeg", "ffprobe"):
+        loads = {}
+        for build, folder in (("the pinned build", pinned), ("the earlier build", earlier)):
+            libraries = needed_libraries(run_bounded(
+                ["readelf", "-d", str(folder / "bin" / program)], work, 15,
+                work / f"readelf-{program}.log"))
+            if not libraries:
+                raise CandidateRejected(f"readelf named no library that {program} of {build} loads")
+            loads[build] = libraries
+            print(f"{program} of {build} loads:", ", ".join(libraries))
+        new, old = (set(loads[build]) for build in ("the pinned build", "the earlier build"))
+        print(f"{program}: newly loaded:", ", ".join(sorted(new - old)) or "none",
+              "| no longer loaded:", ", ".join(sorted(old - new)) or "none")
+
+
 def main() -> None:
     if sys.platform != "linux" or platform.machine() != "x86_64" or not os.environ.get("GITHUB_ACTIONS"):
         raise CandidateRejected("candidate binaries may run only on an x64 Linux Actions runner")
@@ -213,12 +240,10 @@ def main() -> None:
         caption_problems = check_caption_decoder(ffmpeg, ffprobe, work)
         if caption_problems:
             raise CandidateRejected("ARIB caption decoder check: " + "; ".join(caption_problems))
-        # What the build loads from the system, which its configuration line does not say.
-        print("ffmpeg loads:", ", ".join(re.findall(r"\(NEEDED\).*\[([^\]]+)\]", run_bounded(
-            ["readelf", "-d", str(ffmpeg)], work, 15, work / "readelf.log"))))
         earlier_archive, earlier_dir = work / "earlier", work / "earlier-runtime"
         verified_download(EARLIER_FFMPEG[0], earlier_archive, *EARLIER_FFMPEG[1:])
         extract_candidate(earlier_archive, earlier_dir, EARLIER_SELECTED, {})
+        report_loads(ffmpeg_dir, earlier_dir, work)
         av1_problems = check_av1(ffmpeg, ffprobe, work, earlier_dir / "bin/ffmpeg")
         if av1_problems:
             raise CandidateRejected("AV1 check: " + "; ".join(av1_problems))
