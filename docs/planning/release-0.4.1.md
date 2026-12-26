@@ -411,7 +411,7 @@ Both waivers cover `0.4.1` only: its two candidates and the stable cut from the 
 | RQ-18 | `CI` at the stable commit | [51946389836](https://github.com/smormah/vsift/actions/runs/51946389836), 2026-12-26, 12:16 to 12:46 UTC: the Governance job and every other job that ran passed; `P14 local upgrade` was skipped by design | passed |
 | RQ-20 | none | the completeness check itself | planned |
 
-{{RECORDS-DAY 17: "`release-evidence --complete-for 0.4.1 --commit COMMIT-40` passes on these records. Any run that failed, with its reading, whatever ran after it."}}
+`release-evidence --complete-for 0.4.1 --commit 94200ed1563c03ba833876fc025bd782703bcfa9` passes on these records (2026-12-26). None of the hosted runs on `0.4.1` failed.
 
 **Why two checks came from `main`.** `P14 verify release` and `P14 published artifacts` run `npm audit signatures`. Only `main`'s `tools/p14-published` can get past the fault that npm's caches can have (#763; [#762](https://github.com/smormah/vsift/issues/762) stays open). What they install and check is the published `0.4.1`. They were dispatched no sooner than an hour after the publish job ended, because a read made too early can itself leave an incomplete copy in npm's cache ([L-320](known-limits.md#l-320)).
 

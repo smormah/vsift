@@ -841,7 +841,7 @@ Since the cut of `0.4.1-rc.1` (2026-12-18) `--complete-for 0.4.1-rc.1` is the ch
 `--complete-for 0.4.0` names RQ-16 too from that cut.
 Since the cut of `0.4.1-rc.2` (2026-12-22, on `release/0.4.x`) `--complete-for 0.4.1-rc.2` is the check of the second candidate. It names 17 items at its cut;
 the cut changes no item, and the records pull request after its runs records both candidates' runs (`release.md` 6.33).
-{{RECORDS-DAY 41: "Since the records change after the publish of `0.4.1` (DATE) the ledger's `release_delta` is the stable's (`0.4.1-rc.2` at `8e024c8488d0` to `0.4.1` at `COMMIT-12`, Release run RUN-ID), the nine repeat items have their `0.4.1` entries, and `--complete-for 0.4.1 --commit COMMIT-40` passes; `--complete-for 0.4.0` no longer can, because the delta it reads is now `0.4.1`'s."}} The waivers of RQ-14, RQ-16 and RQ-17 name `0.4.1` only, which the check cannot see (L-179).
+Since the records change after the publish of `0.4.1` (2026-12-27) the ledger's `release_delta` is the stable's (`0.4.1-rc.2` at `8e024c8488d0` to `0.4.1` at `94200ed1563c`, Release run 51975940899), the nine repeat items have their `0.4.1` entries, and `--complete-for 0.4.1 --commit 94200ed1563c03ba833876fc025bd782703bcfa9` passes; `--complete-for 0.4.0` no longer can, because the delta it reads is now `0.4.1`'s. The waivers of RQ-14, RQ-16 and RQ-17 name `0.4.1` only, which the check cannot see (L-179).
 
 - **The ledger's shape** (schema version 1; the Rust types in
   `tools/vsift-governance/src/release_evidence/schema.rs` are the schema, and every struct
