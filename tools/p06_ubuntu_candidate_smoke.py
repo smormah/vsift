@@ -170,15 +170,15 @@ def report_loads(pinned: Path, earlier: Path, work: Path) -> None:
     """
     for program in ("ffmpeg", "ffprobe"):
         loads = {}
-        for build, folder in (("the pinned build", pinned), ("the earlier build", earlier)):
+        for build, folder in (("pinned", pinned), ("earlier", earlier)):
             libraries = needed_libraries(run_bounded(
                 ["readelf", "-d", str(folder / "bin" / program)], work, 15,
-                work / f"readelf-{program}.log"))
+                work / f"readelf-{build}-{program}.log"))
             if not libraries:
-                raise CandidateRejected(f"readelf named no library that {program} of {build} loads")
+                raise CandidateRejected(f"readelf named no library that {program} of the {build} build loads")
             loads[build] = libraries
-            print(f"{program} of {build} loads:", ", ".join(libraries))
-        new, old = (set(loads[build]) for build in ("the pinned build", "the earlier build"))
+            print(f"{program} of the {build} build loads:", ", ".join(libraries))
+        new, old = set(loads["pinned"]), set(loads["earlier"])
         print(f"{program}: newly loaded:", ", ".join(sorted(new - old)) or "none",
               "| no longer loaded:", ", ".join(sorted(old - new)) or "none")
 

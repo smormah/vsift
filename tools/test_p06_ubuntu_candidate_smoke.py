@@ -6,6 +6,7 @@ import hashlib
 import io
 from contextlib import redirect_stdout
 from pathlib import Path
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -41,14 +42,22 @@ def dynamic_section(*libraries: str) -> str:
 
 class LoadedLibraryTests(unittest.TestCase):
     def report(self, answers: dict[str, str]) -> str:
-        """`report_loads` over builds `new` and `old`, `readelf` answering from `answers`."""
-        def readelf(command: list[str], *_: object) -> str:
+        """`report_loads` over builds `new` and `old`, `readelf` answering from `answers`.
+
+        Only the program is a stand-in: the real `run_bounded` runs it, with the folder, limit
+        and log it was given, because it refuses a log that exists already.
+        """
+        bounded = smoke.run_bounded
+
+        def readelf(command: list[str], cwd: Path, timeout: int, log_path: Path) -> str:
             program = Path(command[-1])
-            return answers[f"{program.parts[0]}/{program.name}"]
+            answer = answers[f"{program.parts[0]}/{program.name}"]
+            return bounded([sys.executable, "-c", f"print({answer!r})"], cwd, timeout, log_path)
 
         printed = io.StringIO()
-        with mock.patch.object(smoke, "run_bounded", readelf), redirect_stdout(printed):
-            smoke.report_loads(Path("new"), Path("old"), Path("work"))
+        with (tempfile.TemporaryDirectory() as work, redirect_stdout(printed),
+              mock.patch.object(smoke, "run_bounded", readelf)):
+            smoke.report_loads(Path("new"), Path("old"), Path(work))
         return printed.getvalue()
 
     def test_only_needed_entries_are_libraries_a_program_loads(self) -> None:
@@ -68,6 +77,20 @@ class LoadedLibraryTests(unittest.TestCase):
             "ffprobe of the earlier build loads: libm.so.6, libold.so.1",
             "ffprobe: newly loaded: none | no longer loaded: none",
         ])
+
+    def test_each_program_of_each_build_has_its_own_log(self) -> None:
+        logs = []
+
+        def readelf(_command: list[str], _cwd: Path, _timeout: int, log_path: Path) -> str:
+            logs.append(log_path)
+            return dynamic_section("libc.so.6")
+
+        with redirect_stdout(io.StringIO()), mock.patch.object(smoke, "run_bounded", readelf):
+            smoke.report_loads(Path("new"), Path("old"), Path("work"))
+        self.assertEqual(sorted(log.name for log in logs), [
+            "readelf-earlier-ffmpeg.log", "readelf-earlier-ffprobe.log",
+            "readelf-pinned-ffmpeg.log", "readelf-pinned-ffprobe.log"])
+        self.assertEqual({log.parent for log in logs}, {Path("work")})
 
     def test_a_program_that_could_not_be_read_fails_the_check(self) -> None:
         read = dynamic_section("libc.so.6")
