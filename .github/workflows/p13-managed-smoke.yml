@@ -8,11 +8,6 @@ on:
         required: false
         default: ""
         type: string
-      upgrade_from:
-        description: "The published release whose real managed install the managed-upgrade job makes and then upgrades with this ref's build (0.2.3, L-137); empty means 0.2.2, the last release that pins whisper.cpp v1.9.2"
-        required: false
-        default: "0.2.2"
-        type: string
   schedule:
     # Weekly, Wednesday 04:53 UTC (P14 PR 3, RQ-06, L-099): nothing else watches the
     # publishers' files between releases. A scheduled run always tests the highest
@@ -805,19 +800,36 @@ jobs:
           retention-days: 90
           if-no-files-found: warn
 
-  # 0.2.3 (L-137): an earlier release's real managed install, upgraded by
-  # this ref's build. The earlier release (`upgrade_from`, 0.2.2 by default)
-  # is installed from the public npm registry with scripts disabled and
-  # installs its own catalogue from the publishers (whisper.cpp v1.9.2);
-  # then this build's `setup check` must name its whisper.cpp as superseded,
-  # its `setup plan` and `setup install` must install only the new pin, its
-  # `setup check` must report v1.9.5 with the local-ASR check run now, and a
-  # transcription must hear the words. The earlier release is the "from"
-  # binary only; the build under test is always this ref's.
+  # 0.2.3 (L-137), L-321: an earlier release's real managed install, upgraded
+  # by this ref's build, one job for each start. The earlier release is
+  # installed from the public npm registry with scripts disabled and installs
+  # its own catalogue from the publishers; then this build's `setup check` must
+  # name what it replaces as superseded and nothing else, its `setup plan` and
+  # `setup install` must install only that, its `setup check` must pass the
+  # local-ASR check run now, and a transcription must hear the words. The
+  # earlier release is the "from" binary only; the build under test is always
+  # this ref's.
+  #
+  # 0.2.2 is the last release with whisper.cpp v1.9.2: FFmpeg and whisper.cpp
+  # are replaced. 0.4.1 has this build's whisper.cpp: only FFmpeg is replaced.
+  # The test knows these two (`EarlierRelease` in p13_managed_upgrade_real.rs)
+  # and refuses any other, so a new start is added in both places.
+  #
+  # Both starts need a ref whose FFmpeg pin is newer than n9.1-7, the pin of
+  # 0.4.1 and 0.5.0-rc.1: with that pin nothing of 0.4.1's is superseded, and
+  # the job fails by design. `published_version` does not reach this job, so
+  # it neither causes nor avoids that. To check such a release, dispatch the
+  # workflow at the release's own tag, whose version of this job fits it.
   managed-upgrade:
-    name: Managed upgrade from a published release (Ubuntu 24.04)
+    name: Managed upgrade from ${{ matrix.earlier }} (Ubuntu 24.04)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        earlier:
+          - "0.2.2"
+          - "0.4.1"
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -838,7 +850,7 @@ jobs:
       - name: Resolve the earlier release
         id: earlier
         env:
-          REQUESTED: ${{ inputs.upgrade_from || '0.2.2' }}
+          REQUESTED: ${{ matrix.earlier }}
         run: python tools/p14_journeys.py resolve-version --requested "$REQUESTED"
 
       - name: Check out the source of the earlier release's tag
