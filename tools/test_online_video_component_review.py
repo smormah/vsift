@@ -44,11 +44,23 @@ class PhraseCheckTests(unittest.TestCase):
         self.assertEqual(review.reviewed_phrases(source, "SITE_PHRASES"), ["a site phrase"])
 
     def test_the_lists_are_held_to_their_rules(self) -> None:
-        self.assertFalse(any(review.phrase_failures(["ours"], ["theirs"], "ours").values()))
-        failures = review.phrase_failures(["gone", "both"], ["both", "here"], "here")
+        self.assertFalse(any(review.phrase_failures(["ours"], ["theirs"], "ours", "ours").values()))
+        failures = review.phrase_failures(["gone", "both"], ["both", "here"], "here", "here")
         self.assertEqual(failures["phrases"], ["gone", "both"])
         self.assertEqual(failures["in_both_lists"], ["both"])
         self.assertEqual(failures["site_phrases_in_source"], ["here"])
+
+    def test_a_sites_phrase_may_stand_in_a_comment_but_not_in_code(self) -> None:
+        comment = "x = 1  # unlike \"you're not a bot\":\ny = '#kept'\n"
+        self.assertEqual(review.without_comments(comment), "x = 1  \ny = '#kept'\n")
+        site = ["you're not a bot"]
+        for source, found in ((comment, []), ("raise_it(\"you're not a bot\")\n", site)):
+            failures = review.phrase_failures([], site, source, review.without_comments(source))
+            self.assertEqual(failures["site_phrases_in_source"], found)
+
+    def test_a_file_that_cannot_be_read_as_python_is_checked_whole(self) -> None:
+        broken = "x = (  # not a bot\n"
+        self.assertEqual(review.without_comments(broken), broken)
 
     def test_the_real_lists_hold_six_site_phrases(self) -> None:
         refusals = review.REFUSAL_SOURCE.read_text(encoding="utf-8")
