@@ -33,7 +33,7 @@ const MAX_DECODER_NAME_BYTES: usize = 64;
 /// `FFmpeg` compares whole names, case included, with a decoder's run-time name
 /// (`FFCodec.p.name`), which is not always the name it is declared by. The
 /// groups together are the 609 decoders that `libavcodec/allcodecs.c` declares
-/// at `b19b76de55`, the commit all three managed builds are made from, less
+/// at `6e8d120833`, the commit of this rehearsal's Linux and Windows builds, less
 /// [`BLOCKED_DECODER`]. The P06 smokes and the macOS managed smoke compare the
 /// list with what each pinned build's `-decoders` prints.
 pub(crate) const ALLOWED_DECODERS: &str = concat!(
@@ -184,7 +184,7 @@ mod tests {
     fn the_list_names_every_known_decoder_once_and_never_the_blocked_one() {
         let names: Vec<&str> = ALLOWED_DECODERS.split(',').collect();
         let distinct: BTreeSet<&str> = names.iter().copied().collect();
-        // 609 declared at b19b76de55, less the blocked one, and one old name.
+        // 609 declared at 6e8d120833, less the blocked one, and one old name.
         assert_eq!(names.len(), 609);
         assert_eq!(distinct.len(), names.len(), "a name is listed twice");
         assert!(names.iter().all(|name| is_decoder_name(name)));
