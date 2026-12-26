@@ -49,6 +49,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 import hashlib
 import http.server
+import io
 import json
 import os
 from pathlib import Path
@@ -62,6 +63,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import tokenize
 import zipfile
 
 from p06_windows_candidate_smoke import (
@@ -648,6 +650,24 @@ def source_archive_files(archive: Path) -> dict[str, str]:
     return files
 
 
+def without_comments(text: str) -> str:
+    """Python source with its comments blanked, so only what can be printed is left.
+
+    A file the tokenizer cannot read is returned whole, which can only make the
+    check stricter.
+    """
+    lines = text.splitlines(keepends=True)
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.COMMENT:
+                row, column = token.start
+                line = lines[row - 1]
+                lines[row - 1] = line[:column] + line[column + len(token.string):]
+    except (tokenize.TokenError, SyntaxError, IndexError):
+        return text
+    return "".join(lines)
+
+
 def fragment_origins(files: dict[str, str], fragments: tuple[str, ...]) -> dict[str, list[str]]:
     """Where each fragment appears: `path:line: text`, bounded per fragment."""
     origins: dict[str, list[str]] = {}
@@ -661,12 +681,17 @@ def fragment_origins(files: dict[str, str], fragments: tuple[str, ...]) -> dict[
     return origins
 
 
-def phrase_failures(checked: list[str], site: list[str], source: str) -> dict[str, list[str]]:
-    """What breaks the phrase rules: empty when the two lists hold."""
+def phrase_failures(checked: list[str], site: list[str], source: str,
+                    code: str) -> dict[str, list[str]]:
+    """What breaks the phrase rules: empty when the two lists hold.
+
+    `code` is the source without its comments. A site's phrase must not be there:
+    yt-dlp would then print it itself. A comment that quotes a site is not that.
+    """
     return {
         "phrases": missing_from(checked, source),
         "in_both_lists": sorted(set(checked) & set(site)),
-        "site_phrases_in_source": [phrase for phrase in site if phrase in source],
+        "site_phrases_in_source": [phrase for phrase in site if phrase in code],
     }
 
 
@@ -706,10 +731,12 @@ def review_phrases(work: Path, sums: dict[str, str] | None, executable: Path) ->
                           YT_DLP_SOURCE_BYTES, digest)
         files = source_archive_files(archive)
         source = "\n".join(files.values())
+        code = "\n".join(without_comments(text) if name.endswith(".py") else text
+                         for name, text in files.items())
         refusals = REFUSAL_SOURCE.read_text(encoding="utf-8")
         phrases = reviewed_phrases(refusals)
         site = reviewed_phrases(refusals, "SITE_PHRASES")
-        failures |= {**phrase_failures(phrases, site, source),
+        failures |= {**phrase_failures(phrases, site, source, code),
                      "filter_fields": missing_from(list(FILTER_FIELDS), source)}
         found |= {"phrases": len(phrases), "site_phrases": len(site),
                   "filter_fields": len(FILTER_FIELDS),
