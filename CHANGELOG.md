@@ -56,7 +56,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 **This is the patch release after `0.4.0`: the stable commit is `0.4.1-rc.2` with a different version number.** It is cut in this change, on the release branch `release/0.4.x`, and is **not tagged or published here**: when the maintainer publishes it, it goes to npm under `latest` (`latest` moves from `0.4.0` to `0.4.1` on all four packages, so `npm install vsift-cli` with no tag installs it; `next` stays `0.4.1-rc.2`, because only the maintainer's own command moves it). It is the same source as the accepted candidate `0.4.1-rc.2` (published 2026-12-23, tag `v0.4.1-rc.2` at `8e024c8488d0`), so everything listed under `[0.4.1-rc.1]` and `[0.4.1-rc.2]` below is in it, and nothing else. Nothing is announced with it. The maintainer's steps are a planning page, [`release-0.4.1-stable-steps.md`](https://github.com/smormah/vsift/blob/v0.4.1/docs/planning/release-0.4.1-stable-steps.md); the plan and the evidence are in [`release-0.4.1.md`](https://github.com/smormah/vsift/blob/v0.4.1/docs/planning/release-0.4.1.md).
 
-{{PUBLISH-DAY 1: "**Published on DATE** (tag `v0.4.1` at COMMIT-12, Release run RUN-ID; npm `latest` is `0.4.1` and `next` `0.4.1-rc.2` on all four packages). The paragraph above is the cut's own text, written before that."}}
+**Published on 2026-12-26** (tag `v0.4.1` at `94200ed1563c`, Release run 51975940899; npm `latest` is `0.4.1` and `next` `0.4.1-rc.2` on all four packages). The paragraph above is the cut's own text, written before that.
 
 ### Known problems in this version
 
