@@ -3625,7 +3625,7 @@ empty when there is nothing to say:
 - An entry is a managed version **this check opened** (the managed tier of a tool that no per-call
   or configured path selects, or the managed model when none is configured) that the release's
   catalogue **lists as superseded**. `component` is a managed component's name, such as `ffmpeg_ffprobe`,
-  `whisper_cli` or, since the release after `0.4.1`, `ocr_runner`; `selected_version` is the managed-version key the store selects now and
+  `whisper_cli` or, since the release after `0.4.1`, `ocr_runner`, `yt_dlp` and `js_runtime_deno`; `selected_version` is the managed-version key the store selects now and
   `reviewed_version` the one this release pins (the keys `setup list` shows).
 - `reason` is `security_fixes` when the catalogue records that the pin carries fixes for security
   defects of the selected version (whisper.cpp v1.9.2, which lacks the fixes of v1.9.3 to v1.9.5
@@ -3643,7 +3643,7 @@ empty when there is nothing to say:
 - **What it does not cover:** a version the check did not open (a tool the user configured instead
   is not looked at), `setup plan` and `setup list` (they show the selected versions and the plan's
   states, not the reason), and the earlier releases themselves, which have no such field. The
-  catalogue lists whisper.cpp v1.9.2, the earlier FFmpeg builds and, for `maintenance`, the OCR runner `0.1.0`.
+  catalogue lists whisper.cpp v1.9.2, the earlier FFmpeg builds, on Ubuntu yt-dlp 2026.08.19 and Deno 2.9.7 (L-323) and, for `maintenance`, the OCR runner `0.1.0`.
 
 Schema [`setup-check-response.schema.json`](../../schemas/v1/setup-check-response.schema.json)
 (the object is optional for responses from earlier builds); examples

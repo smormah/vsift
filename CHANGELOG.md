@@ -40,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- **After `0.4.1`: on Ubuntu, web page videos use yt-dlp 2026.12.12 and Deno 2.9.10 ([ADR 0028](docs/decisions/0028-online-sources.md) amendment of 2026-12-26; [L-323](docs/planning/known-limits.md#l-323); [#ISSUENUMBER](https://github.com/smormah/vsift/issues/ISSUENUMBER) stays open).** The yt-dlp of `0.3.0` to `0.4.1` (2026.08.19) contains two components with security faults rated critical, Brotli 1.2.0 and certifi 2026.7.22. **If you added web page videos on Ubuntu with an earlier release, you keep the old programs until you update them:** `vsift setup check` names them; run `vsift setup plan --profile desktop --include online_links --json > plan.json`, then accept that plan with `vsift setup install` ([install guide](docs/operations/install.md)). `vsift setup --include web-videos` does not update them. Nothing changes if you never added this part. Your own yt-dlp, on any system, should be 2026.10.26 or later.
 - **After `0.4.1` (story L-227, Part 2): no video can reach the caption library `libaribb24` through VSift ([ADR 0012](docs/decisions/0012-p04-source-media-profile.md) note of 2026-12-24; [L-227](docs/planning/known-limits.md#l-227) rewritten; #272 stays open).** The library reads Japanese (ARIB) captions, has two Medium records and no fix, and is part of the FFmpeg that VSift installs on Linux and Windows. That FFmpeg already prefers another library, `libaribcaption`; now VSift tells FFmpeg, for every file it opens, never to use `libaribb24`, whichever FFmpeg you have. **What can change for you:** with your own FFmpeg that has `libaribb24` and not `libaribcaption`, a video with an ARIB caption track is refused as `INVALID_SOURCE`; let VSift install its FFmpeg instead ([install guide, section 5.2](docs/operations/install.md#52-any-machine-bring-your-own)).
 
 ### Tests (nothing that ships changes)
@@ -68,6 +69,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **What to do:** open videos only from sources you trust until the next release, which brings an FFmpeg with the fixes.
 
 The maintainer decided on 2026-12-24 to ship `0.4.1` with these faults stated here ([L-321](docs/planning/known-limits.md#l-321); [#773](https://github.com/smormah/vsift/issues/773) stays open).
+
+**Added on 2026-12-27, after the publish: on Ubuntu, the yt-dlp of the optional web page videos part has two security faults rated critical.** `0.3.0`, `0.4.0` and `0.4.1` install yt-dlp 2026.08.19 when you add that part, and it contains Brotli 1.2.0 (CVE-2026-111497) and certifi 2026.7.22 (CVE-2026-144304). Remove it until the next release: `vsift setup remove yt_dlp`. Local videos and direct links to a video file keep working. If you supplied your own yt-dlp, on any system, use 2026.10.26 or later ([L-323](docs/planning/known-limits.md#l-323); [#ISSUENUMBER](https://github.com/smormah/vsift/issues/ISSUENUMBER) stays open).
 
 ### What changes for you since 0.4.0, in plain English
 

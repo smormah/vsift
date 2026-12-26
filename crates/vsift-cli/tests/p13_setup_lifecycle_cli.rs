@@ -199,16 +199,29 @@ fn publish(store: &ManagedArtifactStore, version: &str) -> TestResult {
 /// Publishes and selects a stand-in of the larger speech model, the
 /// `speech_small` group's one raw file (it never runs: lookup is under test).
 fn publish_small_model(store: &ManagedArtifactStore) -> TestResult {
-    let bytes = b"stand-in ggml-small.bin".to_vec();
-    let staged = store.import_verified(&bytes[..], integrity_of(&bytes)?)?;
-    let candidate = StagedManagedCandidate::prepare_raw_file(
-        staged,
+    publish_raw(
+        store,
         ManagedComponent::WhisperModelSmall,
-        &[(ManagedRuntimeRole::SpeechModel, "ggml-small.bin")],
+        ManagedRuntimeRole::SpeechModel,
         "ggml-small.bin",
-    )?;
+        "fixture-small-1",
+    )
+}
+
+/// Publishes and selects a one-file component whose file is a stand-in.
+fn publish_raw(
+    store: &ManagedArtifactStore,
+    component: ManagedComponent,
+    role: ManagedRuntimeRole,
+    name: &str,
+    version: &str,
+) -> TestResult {
+    let bytes = format!("stand-in {name} {version}").into_bytes();
+    let staged = store.import_verified(&bytes[..], integrity_of(&bytes)?)?;
+    let candidate =
+        StagedManagedCandidate::prepare_raw_file(staged, component, &[(role, name)], name)?;
     let guard = store.try_install_guard()?;
-    let identity = ManagedRuntimeIdentity::new("whisper_model_small", "fixture-small-1")?;
+    let identity = ManagedRuntimeIdentity::new(component.identifier(), version)?;
     let (published, _) = candidate.publish_and_select(&guard, &identity);
     published?;
     Ok(())
@@ -612,6 +625,80 @@ fn setup_check_names_a_superseded_managed_whisper_and_the_step() -> TestResult {
         validate("setup-check-response.schema.json", &value)?;
         assert_eq!(value["managed_updates"], serde_json::json!([]), "{version}");
     }
+    Ok(())
+}
+
+/// L-323 through the binary: the yt-dlp and Deno that `0.3.0` to `0.4.1`
+/// installed are each reported as superseded for security fixes, with the plan
+/// option that replaces them, and neither is once the pinned version is
+/// selected. A host whose catalogue does not offer the group never looks for
+/// it, so it reports nothing.
+#[test]
+fn setup_check_names_the_superseded_web_page_tools() -> TestResult {
+    let base = Base::new()?;
+    let store = base.store()?;
+    let tools = [
+        (
+            ManagedComponent::JsRuntimeDeno,
+            ManagedRuntimeRole::Deno,
+            "deno",
+            "deno-2.9.7-x86_64-linux-gnu",
+            "deno-2.9.10-x86_64-linux-gnu",
+        ),
+        (
+            ManagedComponent::YtDlp,
+            ManagedRuntimeRole::YtDlp,
+            "yt-dlp",
+            "yt-dlp-2026.08.19-linux-x86_64",
+            "yt-dlp-2026.12.12-linux-x86_64",
+        ),
+    ];
+    for (component, role, name, earlier, _) in tools {
+        publish_raw(&store, component, role, name, earlier)?;
+    }
+    let value = json(&base.run(&["setup", "check", "--json"])?)?;
+    validate("setup-check-response.schema.json", &value)?;
+    let updates = value["managed_updates"]
+        .as_array()
+        .ok_or("setup check has no managed_updates array")?;
+    let offered = vsift_infrastructure::accepted_host_catalogue()?.is_some_and(|catalogue| {
+        catalogue
+            .optional_artifacts
+            .iter()
+            .any(|artifact| artifact.component == ManagedComponent::YtDlp)
+    });
+    if !offered {
+        assert!(updates.is_empty(), "{updates:?}");
+        return Ok(());
+    }
+    assert_eq!(updates.len(), 2, "{updates:?}");
+    let text = String::from_utf8(base.run(&["setup", "check"])?.stdout)?;
+    for (component, _, _, earlier, pinned) in tools {
+        let update = updates
+            .iter()
+            .find(|update| update["component"] == component.identifier())
+            .ok_or("an earlier web page tool is not named")?;
+        assert_eq!(update["selected_version"], earlier);
+        assert_eq!(update["reviewed_version"], pinned);
+        assert_eq!(update["reason"], "security_fixes");
+        assert!(
+            update["next_step"]
+                .as_str()
+                .is_some_and(|step| step.contains("--include online_links")),
+            "{update}"
+        );
+        let line = format!(
+            "Update available (security fixes): {} is on {earlier}",
+            component.identifier()
+        );
+        assert!(text.contains(&line), "{text}");
+    }
+
+    for (component, role, name, _, pinned) in tools {
+        publish_raw(&store, component, role, name, pinned)?;
+    }
+    let value = json(&base.run(&["setup", "check", "--json"])?)?;
+    assert_eq!(value["managed_updates"], serde_json::json!([]));
     Ok(())
 }
 

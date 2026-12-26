@@ -133,6 +133,7 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
   managed yt-dlp and Deno are offered on the qualified Linux target, Ubuntu 24.04 x86-64. On Windows
   and macOS the plan lists `yt_dlp` as `unavailable`, and a user-supplied yt-dlp is the way to use
   it there (4.6).
+- *(Replaced on 2026-12-26: both pins below moved, for security; see the amendment of that date.)*
 - **yt-dlp pin:** stable `2026.08.19`, not a nightly. The file is `yt-dlp_linux` from
   `https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux`: 40,446,224 bytes,
   SHA-256 `58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a`. It is a raw-file
@@ -730,6 +731,39 @@ evidence goes back to the planner.
   from inside it. Section 4.9's fault tests prove the proxy cases.
 - [L-249](../planning/known-limits.md#l-249) records what the trials leave uncovered. They first run at the `0.3.0` cut.
   #409 stays open.
+
+*Amendment, 2026-12-26 (L-323; #672 stays open): Ubuntu's yt-dlp and Deno move, for security.* This replaces the pins of
+section 4.1; the rest of section 4 holds, "Managed on Linux only" included, until #672's own change.
+
+- **Why.** The executable of yt-dlp 2026.08.19 bundles Brotli 1.2.0 (CVE-2026-111497, critical: an out-of-bounds write
+  in the decoder) and certifi 2026.7.22 (CVE-2026-144304, critical: it trusts a root whose intermediate keys were
+  compromised). yt-dlp offers Brotli to the sites it contacts and uses certifi's roots, so both are on the path of a web
+  page video. yt-dlp's notes say that its executables are fixed from 2026.10.26. This was read in yt-dlp's sources and in
+  the advisories; nothing was run.
+- **yt-dlp `2026.12.12`,** the newest stable release on that day: `yt-dlp_linux`, 41,443,808 bytes, SHA-256
+  `57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a`, key `yt-dlp-2026.12.12-linux-x86_64`, banner
+  `2026.12.12`. The digest is GitHub's and is in the release's signed `SHA2-256SUMS`; the signing key at the tag is the
+  same Git blob, with the same fingerprint, as before.
+- **Deno `2.9.10`,** the newest stable release: `deno-x86_64-unknown-linux-gnu.zip`, 43,006,120 bytes, SHA-256
+  `8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63`, holding `deno` alone, 99,100,152 bytes, SHA-256
+  `33a65bff89cc744cdd766078f37b5076e0b1f3b1b3b0c18d1ef1c0025c0638c2`; key `deno-2.9.10-x86_64-linux-gnu`, banner prefix
+  `deno 2.9.10 `. The two downloads together are 84,449,928 bytes.
+- **Deno and the Brotli advisory.** Deno's lock file at both tags names the Rust decoder `brotli-decompressor` (4.0.1 at
+  2.9.7, 6.4.0 at 2.9.10), not the C decoder the advisory is about, and no advisory names the Rust one. So the advisory
+  does not reach Deno, as far as the lock files show. Deno moves because the notes of 2.9.8 and 2.9.9 close file accesses
+  that skipped the permission check, and yt-dlp relies on Deno running with no permission.
+- **Both old pins are listed as superseded for security fixes,** so `setup check` names them on a machine that has them.
+  They are replaced by a plan that includes `online_links`; `vsift setup --include web-videos` finds the part installed
+  and does not update it.
+- **The hosted review** of both files passed on Ubuntu (run 52020813476): the signature, both banners, the 28 flags VSift
+  passes, the 25 phrases it reads and the pair probe. Two earlier runs failed on Ubuntu, neither on a fault of the files:
+  52019187781 at the download of the signing key, which the tool tried once and reported without a reason (it now tries
+  three times and names the reason), and 52019876612 at the phrase check, because yt-dlp now quotes YouTube's bot message
+  in a comment.
+- **The phrase check** (section 4.8) now reads yt-dlp's code without its comments, for both lists: a phrase VSift relies
+  on must be in the code, and a site's own phrase must not.
+- **"Please sign in",** which YouTube now answers for some public videos, is `login_required`: yt-dlp adds its sign-in
+  hint to that message, and the hint is in the list.
 
 ## Consequences
 

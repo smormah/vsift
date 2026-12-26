@@ -43,7 +43,7 @@ not affected.
 Nothing here is installed unless you ask. If an AI assistant is setting VSift up for you, it should tell you about
 this option and ask you first.
 
-- **On Ubuntu 24.04 (x86-64), VSift installs and checks it for you.** It is about 83 MB in two downloads: yt-dlp
+- **On Ubuntu 24.04 (x86-64), VSift installs and checks it for you.** It is about 85 MB in two downloads: yt-dlp
   (GPL-3.0-or-later) and Deno (MIT). From the setup command:
 
   ```console
@@ -70,6 +70,8 @@ this option and ask you first.
   ```
 
   Keeping a file you supplied current is yours to do. Sites change, and an old yt-dlp stops working with them.
+  **Use yt-dlp 2026.10.26 or later:** its ready-made programs before that contain two components with security faults
+  rated critical.
   The same two commands work on Ubuntu when you would rather use your own.
 
 `vsift setup check` has a line, "Web videos", that says whether it is available. It does not change whether your

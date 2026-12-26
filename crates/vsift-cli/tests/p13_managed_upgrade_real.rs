@@ -25,6 +25,11 @@
 //! 5. **A transcription works:** plain `ingest` of F05's speech variant and
 //!    `transcript retranscribe` on the managed tools hear its words.
 //!
+//! A second checkpoint does steps 1 to 4 for the optional web page tools
+//! (L-323): `0.4.1` installs yt-dlp 2026.08.19 and Deno 2.9.7 with `--include
+//! online_links`, this build names both as superseded for security fixes, and
+//! its plan with the same option replaces both. It fetches no page.
+//!
 //! Every download is the publisher's pinned file, verified by size and
 //! SHA-256 by the binary that asks for it; the requests carry only `VSift`'s
 //! neutral user agent, and nothing is downloaded outside the hosted runner.
@@ -33,6 +38,7 @@
 //! VSIFT_P13_REAL_UPGRADE=1 VSIFT_E2E_BINARY=<published vsift> \
 //! VSIFT_E2E_EXPECTED_VERSION=0.2.2 VSIFT_E2E_EXPECTED_COMMIT=<its tag commit> \
 //! cargo test --release --locked -p vsift-cli --test p13_managed_upgrade_real \
+//!   an_earlier_releases_managed_install_upgrades_to_the_current_pins \
 //!   -- --ignored --exact --nocapture
 //! ```
 //!
@@ -125,10 +131,12 @@ fn plan_and_install(
     base: &Base,
     mut binary: impl FnMut() -> Result<Command, Box<dyn Error>>,
     name: &str,
+    plan_arguments: &[&str],
     install_arguments: &[OsString],
 ) -> Result<Value, Box<dyn Error>> {
     let plan = binary()?
         .args(["setup", "plan", "--profile", "desktop", "--json"])
+        .args(plan_arguments)
         .output()?;
     assert!(plan.status.success(), "{name}: setup plan failed");
     let plan_value = json(&plan)?;
@@ -198,6 +206,102 @@ fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The optional web page tools: each component, the version `0.4.1` installs
+/// and this build's pin.
+const WEB_PAGE_TOOLS: [(&str, &str, &str); 2] = [
+    (
+        "js_runtime_deno",
+        "deno-2.9.7-x86_64-linux-gnu",
+        "deno-2.9.10-x86_64-linux-gnu",
+    ),
+    (
+        "yt_dlp",
+        "yt-dlp-2026.08.19-linux-x86_64",
+        "yt-dlp-2026.12.12-linux-x86_64",
+    ),
+];
+
+/// The updates `setup check` reports for the web page tools, by component.
+fn web_page_updates(base: &Base) -> Result<Vec<Value>, Box<dyn Error>> {
+    let check = json(
+        &base
+            .current()?
+            .args(["setup", "check", "--json"])
+            .output()?,
+    )?;
+    Ok(check["managed_updates"]
+        .as_array()
+        .ok_or("no managed_updates")?
+        .iter()
+        .filter(|update| {
+            WEB_PAGE_TOOLS
+                .iter()
+                .any(|(component, _, _)| update["component"] == *component)
+        })
+        .cloned()
+        .collect())
+}
+
+/// L-323: the web page tools of `0.4.1` are named as superseded for security
+/// fixes and replaced by this build's pins, which start on this machine (the
+/// install's smoke runs each).
+#[test]
+#[ignore = "opt-in real managed upgrade; set VSIFT_P13_REAL_UPGRADE=1 and VSIFT_E2E_BINARY (the earlier release) on Ubuntu 24.04 x86-64 and run --release"]
+fn an_earlier_releases_web_page_tools_upgrade_to_the_current_pins() -> TestResult {
+    const INCLUDE: [&str; 2] = ["--include", "online_links"];
+    if env::var_os(OPT_IN).is_none() || env::var_os(published_binary::BINARY_VARIABLE).is_none() {
+        return Err(format!(
+            "set {OPT_IN}=1 and {} to the earlier release's executable",
+            published_binary::BINARY_VARIABLE
+        )
+        .into());
+    }
+    if detect_managed_target() != ManagedTarget::Ubuntu2404X86_64 {
+        return Err("the real managed upgrade runs only on Ubuntu 24.04 x86-64".into());
+    }
+    println!("earlier release: {}", published_binary::report()?);
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let base = Base(env::temp_dir().join(format!("vsift-p13-real-web-upgrade-{stamp}")));
+    fs::create_dir(&base.0)?;
+
+    plan_and_install(&base, || base.earlier(), "earlier", &INCLUDE, &[])?;
+    let updates = web_page_updates(&base)?;
+    assert_eq!(updates.len(), WEB_PAGE_TOOLS.len(), "{updates:?}");
+    for (component, earlier, pinned) in WEB_PAGE_TOOLS {
+        let update = updates
+            .iter()
+            .find(|update| update["component"] == component)
+            .ok_or_else(|| format!("no update for {component}: {updates:?}"))?;
+        assert_eq!(update["selected_version"], earlier);
+        assert_eq!(update["reviewed_version"], pinned);
+        assert_eq!(update["reason"], "security_fixes");
+    }
+
+    let upgrade = plan_and_install(&base, || base.current(), "current", &INCLUDE, &[])?;
+    let optional = upgrade["data"]["optional_components"]
+        .as_array()
+        .ok_or("no optional components")?;
+    assert_eq!(optional.len(), WEB_PAGE_TOOLS.len(), "{optional:?}");
+    assert!(
+        optional
+            .iter()
+            .all(|component| component["status"] == "activated"),
+        "{optional:?}"
+    );
+    assert_eq!(web_page_updates(&base)?, Vec::<Value>::new());
+    let list = data(&base, &["setup", "list"])?;
+    let components = list["components"].as_array().ok_or("no components")?;
+    for (name, earlier, pinned) in WEB_PAGE_TOOLS {
+        let component = components
+            .iter()
+            .find(|component| component["component"] == name)
+            .ok_or_else(|| format!("no {name} in setup list"))?;
+        assert_eq!(component["selected_version"], pinned);
+        assert_eq!(component["previous_version"], earlier);
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "opt-in real managed upgrade; set VSIFT_P13_REAL_UPGRADE=1 and VSIFT_E2E_BINARY (the earlier release) on Ubuntu 24.04 x86-64 and run --release"]
 fn an_earlier_releases_managed_install_upgrades_to_the_current_pins() -> TestResult {
@@ -223,13 +327,13 @@ fn an_earlier_releases_managed_install_upgrades_to_the_current_pins() -> TestRes
     // L-254: the earlier release pins an address that has since moved and
     // cannot be changed, so the job hands it the files of its own plan.
     let earlier_files = published_binary::artifact_dir_arguments()?;
-    let earlier = plan_and_install(&base, || base.earlier(), "earlier", &earlier_files)?;
+    let earlier = plan_and_install(&base, || base.earlier(), "earlier", &[], &earlier_files)?;
     assert_eq!(statuses(&earlier), ["activated", "activated", "activated"]);
 
     assert_superseded_before_the_upgrade(&base)?;
 
     // 3. This build's plan installs only the new FFmpeg and whisper.cpp.
-    let upgrade = plan_and_install(&base, || base.current(), "current", &[])?;
+    let upgrade = plan_and_install(&base, || base.current(), "current", &[], &[])?;
     assert_eq!(
         statuses(&upgrade),
         ["activated", "activated", "already_current"]

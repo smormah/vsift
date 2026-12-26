@@ -87,6 +87,9 @@ YT_DLP_KEY_URL = f"https://raw.githubusercontent.com/yt-dlp/yt-dlp/{YT_DLP_TAG}/
 YT_DLP_KEY_BYTES = 1_676
 YT_DLP_KEY_GIT_BLOB = "b3af31e9aa2476149045e56ebe82c4a9c41cf09c"
 YT_DLP_BANNER = "2026.12.12"
+# The file the pin above replaced on Ubuntu, fetched only to print what it bundles.
+YT_DLP_EARLIER = ("https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux",
+                  40_446_224, "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a")
 
 DENO_TAG = "v2.9.10"
 DENO_RELEASE = f"https://github.com/denoland/deno/releases/download/{DENO_TAG}"
@@ -309,6 +312,7 @@ def review_yt_dlp(work: Path, target: Target, runtime: Path) -> dict:
     document["banner"] = run_banner(executable, work / "yt-dlp-temp", VERSION_ARGUMENTS)
     if document["banner"] != YT_DLP_BANNER:
         raise CandidateRejected("yt-dlp's banner differs from the reviewed version")
+    document["bundled_libraries"] = review_bundled_libraries(work, executable)
     document["phrase_check"], document["pair_probe"], document["runtime_seen"] = all_checks(
         lambda: review_phrases(work, sums, executable),
         lambda: review_pair_probe(work, executable),
@@ -464,6 +468,36 @@ def runtime_seen(work: Path, executable: Path, runtime: Path) -> dict:
     if not any("deno-" in line for line in lines):
         raise CandidateRejected("yt-dlp does not name the pinned runtime")
     return {"lines": lines[:3]}
+
+
+def libraries_named(text: str) -> str:
+    """The line in which yt-dlp's `--verbose` header names the libraries it holds."""
+    for line in text.splitlines():
+        if "Optional libraries" in line:
+            return line.strip()[:MAX_OBSERVED_CHARACTERS]
+    raise CandidateRejected("yt-dlp does not name the libraries it bundles")
+
+
+def bundled_libraries(executable: Path, temporary: Path) -> str:
+    """What the file itself says it bundles. No link is given, so it fetches nothing."""
+    temporary.mkdir(mode=0o700)
+    result = subprocess.run(
+        [str(executable), "--ignore-config", "--no-plugin-dirs", "--no-update",
+         "--no-remote-components", "--verbose"],
+        cwd=temporary, env=tool_environment(temporary), capture_output=True,
+        timeout=BANNER_DEADLINE_SECONDS, check=False)
+    return libraries_named(result.stderr.decode("utf-8", errors="replace"))
+
+
+def review_bundled_libraries(work: Path, executable: Path) -> dict:
+    """The libraries of the pinned file and, where VSift installed it, of the one before."""
+    found = {YT_DLP_TAG: bundled_libraries(executable, work / "libraries-temp")}
+    if sys.platform == SIGNATURE_SYSTEM:
+        earlier = work / "yt-dlp-earlier"
+        fetch_pinned(YT_DLP_EARLIER, earlier)
+        earlier.chmod(0o700)
+        found["earlier"] = bundled_libraries(earlier, work / "earlier-temp")
+    return progress("bundled libraries", found)
 
 
 def observe(command: list[str], timeout: int = 120) -> dict:
@@ -653,10 +687,11 @@ def source_archive_files(archive: Path) -> dict[str, str]:
 def without_comments(text: str) -> str:
     """Python source with its comments blanked, so only what can be printed is left.
 
-    A file the tokenizer cannot read is returned whole, which can only make the
-    check stricter.
+    Lines are split as the tokenizer splits them: `splitlines` also breaks at a
+    form feed, which would blank the wrong line. A file the tokenizer cannot read
+    is returned whole.
     """
-    lines = text.splitlines(keepends=True)
+    lines = io.StringIO(text).readlines()
     try:
         for token in tokenize.generate_tokens(io.StringIO(text).readline):
             if token.type == tokenize.COMMENT:

@@ -30,8 +30,9 @@ use crate::{
 /// adds the optional `speakers` group (W5c); `r9` (2026-11-30) re-pins
 /// `FFmpeg` to the 9.1 month-end build of 2026-11-30 (`n9.1-7`, `0.3.0-rc.4`,
 /// L-261); `r10` (2026-12-03) adds the optional `speech_small` group (Q2);
-/// `r11` (2026-12-24) re-pins the OCR runner to `0.2.0` (Q22).
-const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-12-24-r11";
+/// `r11` (2026-12-24) re-pins the OCR runner to `0.2.0` (Q22); `r12`
+/// (2026-12-26) re-pins yt-dlp to 2026.12.12 and Deno to 2.9.10 (L-323).
+const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-12-26-r12";
 /// The Windows x86-64 catalogue (ADR 0032). `r2` (2026-11-04) re-pins
 /// `FFmpeg` to the same month-end build as Ubuntu; `r3` (2026-11-09) points it
 /// at the repository's new owner, like Ubuntu's `r6`; `r4` (2026-11-20) adds
@@ -147,32 +148,32 @@ const COMPATIBILITY_FIXTURE_SHA256: &str =
     "65cec002d7dd8747e8ceb76f25270d35f38bfe354292e3c07bfa6169e2445070";
 const EXPECTED_FFMPEG_VERSION: &str = "ffmpeg version n9.1-7-gb19b76de55-20261130";
 const EXPECTED_FFPROBE_VERSION: &str = "ffprobe version n9.1-7-gb19b76de55-20261130";
-/// yt-dlp's stable `2026.08.19` one-file Linux executable (maintainer,
-/// 2026-10-21). Its SHA-256 is GitHub's asset digest and is listed in the
+/// yt-dlp's stable `2026.12.12` one-file Linux executable. Its SHA-256 is
+/// GitHub's asset digest and is listed in the
 /// release's `SHA2-256SUMS`, whose signature the hosted review
-/// (`tools/online_video_component_review.py`, run 39535463204) verified with
+/// (`tools/online_video_component_review.py`, run 52020813476) verified with
 /// the key at the release tag, fingerprint
 /// `AC0CBBE6848D6A873464AF4E57CF65933B5A7581`.
 const YT_DLP_URL: &str =
-    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux";
-const YT_DLP_BYTES: u64 = 40_446_224;
-const YT_DLP_SHA256: &str = "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a";
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux";
+const YT_DLP_BYTES: u64 = 41_443_808;
+const YT_DLP_SHA256: &str = "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a";
 /// The first line `yt-dlp --version` prints.
-const EXPECTED_YT_DLP_VERSION: &str = "2026.08.19";
-/// Deno 2.9.7's x86-64 Linux release zip, which holds one executable,
+const EXPECTED_YT_DLP_VERSION: &str = "2026.12.12";
+/// Deno 2.9.10's x86-64 Linux release zip, which holds one executable,
 /// `deno`. The archive digest is GitHub's asset digest and the publisher's
 /// `.sha256sum`; the entry's size and SHA-256 were read on a hosted runner
 /// and equal the publisher's `deno-x86_64-unknown-linux-gnu.sha256sum` (run
-/// 39535463204). Deno publishes no signature.
+/// 52020813476). Deno publishes no signature.
 const DENO_URL: &str =
-    "https://github.com/denoland/deno/releases/download/v2.9.7/deno-x86_64-unknown-linux-gnu.zip";
-const DENO_ZIP_BYTES: u64 = 41_596_794;
-const DENO_ZIP_SHA256: &str = "c6527f24f4b16031d3ae4fa9f658d5f11534c8d84ce7dc8502420280919c3490";
-const DENO_BYTES: u64 = 95_830_104;
-const DENO_SHA256: &str = "ce6a052beb97c2b92de67077e3f3924ba7c9661ede0d8dc2f66a116a3c841f21";
+    "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-unknown-linux-gnu.zip";
+const DENO_ZIP_BYTES: u64 = 43_006_120;
+const DENO_ZIP_SHA256: &str = "8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63";
+const DENO_BYTES: u64 = 99_100_152;
+const DENO_SHA256: &str = "33a65bff89cc744cdd766078f37b5076e0b1f3b1b3b0c18d1ef1c0025c0638c2";
 /// The reviewed prefix of the first line `deno --version` prints; the rest
 /// names the release channel and target.
-const EXPECTED_DENO_VERSION: &str = "deno 2.9.7 ";
+const EXPECTED_DENO_VERSION: &str = "deno 2.9.10 ";
 /// The reviewed prefix of the one line `vsift-ocr-runner describe` prints:
 /// the protocol `VSift` speaks, runner 0.2.0 and `ONNX` Runtime 1.31.0. The
 /// runner names the library by its digest (`KNOWN_RUNTIMES`), so a library
@@ -461,7 +462,8 @@ pub fn accepted_ubuntu_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCa
 /// memory-safety fixes and the fix of CVE-2026-110810 (L-137); the `FFmpeg`
 /// of `0.2.3` and earlier lacks the 2026-10-31 build's (L-132), and the
 /// 2026-10-31 build of `0.2.4` to `0.3.0-rc.3` lacks the 2026-11-30 build's
-/// (L-261). The OCR runner `0.1.0` has a `Maintenance` entry. The model has not
+/// (L-261). The yt-dlp and Deno of `0.3.0` to `0.4.1` are listed too (L-323).
+/// The OCR runner `0.1.0` has a `Maintenance` entry. The model has not
 /// been re-pinned, so it has no entry. Windows
 /// lists its own ([`windows_superseded_versions`]).
 fn superseded_versions() -> Vec<SupersededManagedVersion> {
@@ -490,6 +492,23 @@ fn superseded_versions() -> Vec<SupersededManagedVersion> {
             reason: SupersessionReason::SecurityFixes,
         },
         superseded_ocr_runner("ocr-runner-0.1.0-r1-linux-x64"),
+        // The yt-dlp of `0.3.0` to `0.4.1`. Its file bundles certifi 2026.7.22
+        // (GHSA-6q48-6c7w-9gw2: a trusted root with compromised keys) and Brotli
+        // 1.2.0 (GHSA-9v8h-qqgm-4m35: an out-of-bounds write a web server can
+        // reach); yt-dlp's builds from 2026.10.26 have both fixes.
+        SupersededManagedVersion {
+            component: ManagedComponent::YtDlp,
+            version: String::from("yt-dlp-2026.08.19-linux-x86_64"),
+            reason: SupersessionReason::SecurityFixes,
+        },
+        // The Deno of `0.3.0` to `0.4.1`. No advisory names it, but the notes of
+        // 2.9.8 and 2.9.9 close several file accesses that skipped the
+        // permission check, and yt-dlp relies on Deno running with none.
+        SupersededManagedVersion {
+            component: ManagedComponent::JsRuntimeDeno,
+            version: String::from("deno-2.9.7-x86_64-linux-gnu"),
+            reason: SupersessionReason::SecurityFixes,
+        },
     ]
 }
 
@@ -2335,7 +2354,7 @@ fn deno_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
     validate_source(DENO_URL, PublisherOrigin::GitHubRelease, integrity)?;
     Ok(AcceptedManagedArtifact {
         component: ManagedComponent::JsRuntimeDeno,
-        version: String::from("deno-2.9.7-x86_64-linux-gnu"),
+        version: String::from("deno-2.9.10-x86_64-linux-gnu"),
         publisher: String::from("Deno Land deno"),
         source_url: String::from(DENO_URL),
         integrity,
@@ -2349,8 +2368,8 @@ fn deno_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
         archive_links: Vec::new(),
         runtime_copies: Vec::new(),
         licence: String::from("MIT"),
-        notice_url: String::from("https://github.com/denoland/deno/blob/v2.9.7/LICENSE.md"),
-        source_code_url: String::from("https://github.com/denoland/deno/tree/v2.9.7"),
+        notice_url: String::from("https://github.com/denoland/deno/blob/v2.9.10/LICENSE.md"),
+        source_code_url: String::from("https://github.com/denoland/deno/tree/v2.9.10"),
         trust_limit: String::from(
             "Publisher release zip with no publisher signature: the pinned digests are the anchor, and the publisher's own .sha256sum files agree (hosted review). yt-dlp runs it with no file or network permission; it was started once on hosted Ubuntu 24.04 x86-64.",
         ),
@@ -2364,7 +2383,7 @@ fn yt_dlp_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
     validate_source(YT_DLP_URL, PublisherOrigin::GitHubRelease, integrity)?;
     Ok(AcceptedManagedArtifact {
         component: ManagedComponent::YtDlp,
-        version: String::from("yt-dlp-2026.08.19-linux-x86_64"),
+        version: String::from("yt-dlp-2026.12.12-linux-x86_64"),
         publisher: String::from("yt-dlp"),
         source_url: String::from(YT_DLP_URL),
         integrity,
@@ -2376,8 +2395,8 @@ fn yt_dlp_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
         licence: String::from(
             "GPL-3.0-or-later (the PyInstaller executable is a combined work; yt-dlp's own source is under the Unlicense)",
         ),
-        notice_url: String::from("https://github.com/yt-dlp/yt-dlp/blob/2026.08.19/README.md"),
-        source_code_url: String::from("https://github.com/yt-dlp/yt-dlp/tree/2026.08.19"),
+        notice_url: String::from("https://github.com/yt-dlp/yt-dlp/blob/2026.12.12/README.md"),
+        source_code_url: String::from("https://github.com/yt-dlp/yt-dlp/tree/2026.12.12"),
         trust_limit: String::from(
             "Publisher one-file build whose SHA-256 is in the release's GPG-signed SHA2-256SUMS (checked at review, not on this machine); it was started once on hosted Ubuntu 24.04 x86-64. Sites change: extraction is not qualified and can break between VSift releases. Downloading is subject to each site's terms.",
         ),
@@ -2432,16 +2451,16 @@ mod tests {
     use vsift_domain::{AsrModelProfile, ManagedComponent, ManagedTarget, ReviewedAsrModel};
 
     use super::{
-        EXPECTED_DIARIZER_FIRST_LINE, FFMPEG_BUILDS_PUBLISHER, LINUX_OCR, LINUX_SHERPA,
-        MACOS_FFMPEG, MACOS_OCR, MACOS_SHERPA, MACOS_WHISPER, ManagedCatalogueError,
-        REVIEWED_ROUTES, ReviewedUbuntuAction, SHERPA_PUBLISHER, SPEAKER_EMBEDDING_BYTES,
-        SPEAKER_EMBEDDING_SHA256, SPEAKER_EMBEDDING_URL, SPEAKER_SEGMENTATION_BYTES,
-        SPEAKER_SEGMENTATION_SHA256, SPEAKER_SEGMENTATION_URL, VSIFT_ENGINE_PUBLISHER,
-        VSIFT_ENGINE_RELEASES, WINDOWS_OCR, WINDOWS_SHERPA, WINDOWS_WHISPER, accepted_catalogue,
-        accepted_macos_catalogue, accepted_ubuntu_catalogue, accepted_windows_catalogue,
-        detect_managed_target, every_accepted_artifact, pinned_whisper_model,
-        reviewed_compatibility_policy, reviewed_whisper_models, validate_layout,
-        whisper_model_profile,
+        EXPECTED_DENO_VERSION, EXPECTED_DIARIZER_FIRST_LINE, EXPECTED_YT_DLP_VERSION,
+        FFMPEG_BUILDS_PUBLISHER, LINUX_OCR, LINUX_SHERPA, MACOS_FFMPEG, MACOS_OCR, MACOS_SHERPA,
+        MACOS_WHISPER, ManagedCatalogueError, REVIEWED_ROUTES, ReviewedUbuntuAction,
+        SHERPA_PUBLISHER, SPEAKER_EMBEDDING_BYTES, SPEAKER_EMBEDDING_SHA256, SPEAKER_EMBEDDING_URL,
+        SPEAKER_SEGMENTATION_BYTES, SPEAKER_SEGMENTATION_SHA256, SPEAKER_SEGMENTATION_URL,
+        VSIFT_ENGINE_PUBLISHER, VSIFT_ENGINE_RELEASES, WINDOWS_OCR, WINDOWS_SHERPA,
+        WINDOWS_WHISPER, accepted_catalogue, accepted_macos_catalogue, accepted_ubuntu_catalogue,
+        accepted_windows_catalogue, detect_managed_target, every_accepted_artifact,
+        pinned_whisper_model, reviewed_compatibility_policy, reviewed_whisper_models,
+        validate_layout, whisper_model_profile,
     };
     use crate::{WhisperBuildIdentity, WhisperBuildRecognition};
 
@@ -2887,11 +2906,11 @@ mod tests {
             return Err("seven optional artifacts".into());
         };
         assert_eq!(deno.format, vsift_domain::ManagedArtifactFormat::Zip);
-        assert_eq!(deno.integrity.bytes(), 41_596_794);
+        assert_eq!(deno.integrity.bytes(), 43_006_120);
         assert_eq!(deno.files.len(), 1);
         assert_eq!(deno.files[0].name, "deno");
         assert!(deno.files[0].executable);
-        assert_eq!(deno.files[0].integrity.bytes(), 95_830_104);
+        assert_eq!(deno.files[0].integrity.bytes(), 99_100_152);
         assert_eq!(yt_dlp.format, vsift_domain::ManagedArtifactFormat::RawFile);
         assert_eq!(yt_dlp.files[0].name, "yt-dlp");
         assert!(yt_dlp.files[0].executable);
@@ -2918,7 +2937,7 @@ mod tests {
             catalogue
                 .compatibility
                 .optional_banner(ManagedComponent::YtDlp),
-            Some("2026.08.19")
+            Some("2026.12.12")
         );
         assert!(
             catalogue
@@ -2926,6 +2945,39 @@ mod tests {
                 .iter()
                 .all(|artifact| !artifact.component.is_optional())
         );
+        Ok(())
+    }
+
+    /// The yt-dlp and Deno of `0.3.0` to `0.4.1` are named with their security
+    /// reason, and no optional pin is itself superseded (L-323).
+    #[test]
+    fn the_first_managed_yt_dlp_and_deno_are_superseded() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let catalogue = accepted_ubuntu_catalogue()?;
+        for (component, earlier, pinned) in [
+            (
+                ManagedComponent::YtDlp,
+                "yt-dlp-2026.08.19-linux-x86_64",
+                "yt-dlp-2026.12.12-linux-x86_64",
+            ),
+            (
+                ManagedComponent::JsRuntimeDeno,
+                "deno-2.9.7-x86_64-linux-gnu",
+                "deno-2.9.10-x86_64-linux-gnu",
+            ),
+        ] {
+            let update = catalogue
+                .update_for(component, earlier)
+                .ok_or("an earlier pin is not reported as superseded")?;
+            assert_eq!(update.reviewed_version, pinned);
+            assert_eq!(update.reason, SupersessionReason::SecurityFixes);
+        }
+        for artifact in &catalogue.optional_artifacts {
+            assert_eq!(
+                catalogue.update_for(artifact.component, &artifact.version),
+                None
+            );
+        }
         Ok(())
     }
 
@@ -2945,10 +2997,28 @@ mod tests {
                 "{}",
                 artifact.component.identifier()
             );
-            assert!(review.contains(artifact.source_url.rsplit('/').next().unwrap_or_default()));
+            // The review writes Deno's zip as its system's name alone.
+            let file = artifact.source_url.rsplit('/').next().unwrap_or_default();
+            let named = file.trim_start_matches("deno-").trim_end_matches(".zip");
+            assert!(!named.is_empty() && review.contains(named), "{file}");
+            assert!(review.contains(&grouped(artifact.integrity.bytes())));
         }
-        assert!(review.contains("41_596_794") && review.contains("40_446_224"));
+        assert!(review.contains(&format!("YT_DLP_TAG = {EXPECTED_YT_DLP_VERSION:?}")));
+        assert!(review.contains(&format!("DENO_BANNER_PREFIX = {EXPECTED_DENO_VERSION:?}")));
         Ok(())
+    }
+
+    /// A size as Python writes it in the review: `41_443_808`.
+    fn grouped(number: u64) -> String {
+        let digits = number.to_string();
+        let mut text = String::new();
+        for (index, digit) in digits.chars().enumerate() {
+            if index > 0 && (digits.len() - index).is_multiple_of(3) {
+                text.push('_');
+            }
+            text.push(digit);
+        }
+        text
     }
 
     /// A zip review names no link (its reader refuses every link), selects a

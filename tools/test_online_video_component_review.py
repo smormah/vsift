@@ -61,6 +61,14 @@ class PhraseCheckTests(unittest.TestCase):
             as_checked = review.phrase_failures(phrase, [], code)
             self.assertEqual(as_checked["phrases"], [] if in_code else phrase)
 
+    def test_a_form_feed_does_not_shift_the_blanked_line(self) -> None:
+        source = "\f\nx = 'kept'\ny = 1  # gone\n"
+        self.assertEqual(review.without_comments(source), "\f\nx = 'kept'\ny = 1  \n")
+
+    def test_a_string_with_a_trailing_comment_keeps_the_string(self) -> None:
+        self.assertEqual(review.without_comments("x = 'not a bot'  # not a bot\n"),
+                         "x = 'not a bot'  \n")
+
     def test_a_file_that_cannot_be_read_as_python_is_checked_whole(self) -> None:
         broken = "x = (  # not a bot\n"
         self.assertEqual(review.without_comments(broken), broken)
@@ -224,6 +232,14 @@ def write_zip(path: Path, entries: list[tuple[str, bytes, int]]) -> None:
             info.external_attr = mode << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, content)
+
+
+class BundledLibrariesTests(unittest.TestCase):
+    def test_reads_the_line_that_names_the_libraries(self) -> None:
+        line = "[debug] Optional libraries: brotli-1.2.1, certifi-2026.10.19"
+        self.assertEqual(review.libraries_named(f"[debug] a\n{line}\n[debug] b\n"), line)
+        with self.assertRaises(CandidateRejected):
+            review.libraries_named("[debug] a\n")
 
 
 class ZipInventoryTests(unittest.TestCase):
