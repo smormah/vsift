@@ -1,126 +1,82 @@
-# vsift-cli
+# VSift
 
-`vsift` turns a video on your machine into evidence you can search and cite: timestamped
-transcripts, the moments the screen changed, and exact frames, crops and audio clips, all
-processed locally. Use it on its own, for example to transcribe and search a recorded meeting,
-or let your AI assistant use it. This package (`vsift-cli`) installs the `vsift` command and the
-agent skill that teaches Claude Code or Codex to use it.
+Point it at a video. Get back what was said, what changed on screen, and the exact frames behind it, on your own machine.
+
+Use it on its own, for example to transcribe and search a recorded meeting, or let your AI assistant use it.
+
+## Install
+
+You need Node.js 22 or later.
 
 ```console
 npm install --global vsift-cli
-vsift --version
-vsift setup check
+vsift setup
+vsift ./your-video.mp4
 ```
 
-One-shot use works too: `npx vsift-cli`, `pnpm dlx vsift-cli`,
-`yarn dlx --package vsift-cli vsift` or `bunx vsift-cli`. Node.js 22 or later,
-or Bun 1.2 or later, runs the launcher.
+`vsift setup` checks what your computer has, shows what it would download and installs nothing until you say yes. It can set up video and speech for you on Windows 11 (x64), macOS on Apple silicon and Ubuntu 24.04 (x64). If you'd rather use your own FFmpeg and whisper.cpp, you can register them instead.
 
-## Which version you get
+The last command writes a transcript, subtitles and pictures of the screen changes beside your video.
 
-**Version 0.4.0 is the minor release after 0.3.0**, and the commands above, without a tag, install it: it
-replaces 0.3.0 under the dist-tag `latest`, where 0.2.0 (2026-10-09) was the first release and 0.2.1
-(2026-10-15), 0.2.2 (2026-10-18), 0.2.3 (2026-10-25), 0.2.4 (2026-11-05) and 0.3.0 (2026-12-02) the ones before this. Yarn 4 holds back a version for a day after it is
-published, so Yarn users get 0.4.0 a day after the publish (the installation guide has the setting that lets it through).
+**With your AI assistant:** `vsift skill install --client claude-code --client codex` adds the skill that teaches it to use VSift. For an assistant that speaks MCP, see [connecting a client](https://github.com/smormah/vsift/blob/main/docs/agents/mcp.md).
 
-The dist-tag `next` is for release candidates and you do not need it: it names a candidate of the patch release
-0.4.1 (`0.4.1-rc.1`, published on 2026-12-19, or a later candidate), or a later release. The older
-candidates stay published; `0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.1-rc.3` and `0.2.2-rc.1` are deprecated and superseded, and so are `0.2.3-rc.1` and `0.2.4-rc.1` since 2026-11-06
-and the four candidates of 0.3.0, `0.3.0-rc.1` to `0.3.0-rc.4`, since 2026-12-02.
-The two candidates of 0.4.0, `0.4.0-rc.1` and `0.4.0-rc.2`, stay published too and are deprecated since 2026-12-15; you do not need either of them.
-The release candidates of later releases go to `next` when they are published and never to `latest`.
-The second candidate of the patch release 0.4.1, `0.4.1-rc.2`, was cut on 2026-12-22; until 0.4.1 itself is published, the commands above install 0.4.0.
+**To try it without installing:** `npx vsift-cli`, `pnpm dlx vsift-cli`, `yarn dlx --package vsift-cli vsift` or `bunx vsift-cli`. Bun 1.2 or later works too.
 
-## What changed since 0.3.0
+## What VSift can do
 
-The changelog has the detail. In short:
+**Find what was said**
+- **Transcribe on your own machine,** or bring the SRT or WebVTT file you already have.
+- **Read it while it's still working.** On a long recording, search the finished part while the rest is being transcribed, or ask for the stretch you care about first.
+- **Search by phrase, by words in any order, or by part of a hyphenated identifier:** `ZX` finds `ZX-5`.
+- **Choose a larger speech model** when accuracy matters more than speed. *(extra)*
+- **Tell the voices apart,** search by speaker, and add names yourself. *(extra)*
 
-- **VSift for an AI assistant that speaks MCP.** `vsift mcp`, new in this release, is a small server that the
-  assistant's client starts; it offers fourteen of VSift's commands as tools: open a recording, start a transcription
-  and read and search it while it is made, look at frames and on-screen text, label speakers and record the names you
-  give them, start and check a report, and close the session. Nothing that installs or downloads is offered. **In its
-  first trial with AI assistants, the assistants did not yet use it well:** they stopped waiting before a long
-  recording's transcript was readable, and answered without the checked report. Version 0.4.1 changes the server for
-  that. Connecting a client is described in
-  [`docs/agents/mcp.md`](https://github.com/smormah/vsift/blob/main/docs/agents/mcp.md).
-- **A larger speech model, if you want it.** `vsift setup --include larger-speech-model` installs a larger model
-  (488 MB) on Windows, macOS and Ubuntu in place of the default; a transcription with it takes about three times as
-  long. `setup configure-model` now accepts only a model VSift has reviewed, and keeps the one you had when it refuses
-  another.
-- **Speaker labels on a whole recording.** `transcript speakers` now labels a recording whose speech runs to its very
-  end, and every refusal of it says what to do.
-- **Search finds part of an identifier.** `ZX` finds `ZX-5`, after every whole-word match.
-- **A warning where the recogniser may have repeated itself.** On noisy recordings the speech recogniser can loop; a
-  read now marks such stretches and says to listen before quoting them. Nothing is removed or changed.
-- **On-screen text on a small session root** now works with the default number of threads.
+**Find what was shown**
+- **List the moments the screen changed,** with the frames before and after and the area that changed.
+- **Get the exact frame,** the frames around it, a full-size crop or a short audio clip.
+- **Read the text on screen,** and find it in the same search as the speech. *(extra)*
+- **Read the clocks on screen,** and see where they jump, freeze or disagree. *(extra)*
+- **Say when it really happened,** by date and time, when VSift knows when the recording started.
 
-A managed install made by 0.3.0 keeps its tools: 0.4.0 pins the same FFmpeg and whisper.cpp. No command or JSON field
-was removed; the changes are additive, except that `setup configure-model` refuses a file that is not a reviewed model.
-The agent skill changed.
+**Use it your way**
+- **On its own,** with one command and no AI.
+- **With an AI assistant,** through a ready-made skill or an MCP server.
+- **From a script,** with versioned JSON output, and batch runs on a worker host.
+- **From a link** to a video file, or a public web page. *(web pages need an extra, installed for you on Ubuntu)*
 
-## What was not tried
+**Rely on it**
+- **Stop and carry on.** An interrupted transcription continues from where it stopped.
+- **Keep what matters.** Save a recording's evidence and search across the recordings you've kept.
+- **Check a report.** Every piece of evidence has an id and a time. Ask VSift to check a report, and it refuses one that cites something that isn't there.
+- **Stay private.** VSift runs on your machine and uploads nothing itself.
 
-0.4.0 is built from the same source as the release candidate `0.4.0-rc.2` and differs from it
-only in its version numbers, this README and the installation guide. That candidate was tried on hosted runners, on a
-synthetic corpus and a synthetic voice, with a few real recordings for on-screen text and speaker labels: the installs
-and upgrades, the managed install on all three systems with every optional part, the journeys on all three systems,
-speaker labels end to end and the dependency scan passed on it. **The long runs passed on the first candidate,
-`0.4.0-rc.1`:** the fuzzing hour, the stress and load runs, the power-loss and durability campaigns, the runbook walk,
-the test with deliberately malformed and malicious files and the local speech recognition accuracy set; they count for
-0.4.0 because the changes since touch none of the code they run, which is a reading of the changes, not a run.
-**Two agent trials did not pass, and 0.4.0 ships without them by the maintainer's decision:** in the trial without
-the skill, one assistant in eleven started on-screen text reading that nobody had asked for, because the help of the
-explicit commands never says to ask the person first (VSift refused it and changed nothing); and in the trial of
-`vsift mcp`, none of five runs met every requirement. Both are being fixed in 0.4.1. The trial with the skill passed.
-The executables of 0.4.0 itself are checked after its publish. The accuracy set with noisy speech was not run on
-hosted macOS runners. Two things were not tried before this release, and it ships without them:
+An *extra* is an optional download. `vsift setup` lists them with their sizes, and adds only the ones you ask for.
 
-- **Windows Smart App Control, SmartScreen and macOS Gatekeeper** have not been seen reacting
-  to VSift, and no machine without a developer's tools has installed this package. The
-  executables are not signed or notarized, and Smart App Control, where it is turned on, can
-  block an unsigned program however it was installed, npm included.
-- **A Mac.** VSift has not been run on a Mac by the people who build it; the macOS checks ran on hosted runners with
-  Homebrew's tools, which VSift does not review.
+## Upgrade
 
-The installation guide (linked below) and the register of known limits say what else is missing.
+Run `npm install --global vsift-cli` again, then `vsift setup check`, which tells you if one of the tools VSift installed for you has an update. Yarn 4 holds a new version back for a day.
 
-## What gets installed
+You don't need the `next` tag: it is for release candidates. The [changelog](https://github.com/smormah/vsift/blob/main/CHANGELOG.md) says what changed in each release.
 
-This package holds a small launcher (`bin/vsift.cjs`, which runs `lib/launcher.cjs`) and the agent skill
-(`skills/vsift/`). The native executable comes in one of three platform packages,
-which your package manager picks by operating system and processor:
+## Good to know
 
-| Package | Runs on |
-| --- | --- |
-| `@vsift/win32-x64` | Windows x64 |
-| `@vsift/darwin-arm64` | macOS on Apple silicon |
-| `@vsift/linux-x64` | Linux x64 with glibc 2.35 or later and OpenSSL 3 |
+- **Known problem in 0.4.1:** the FFmpeg it installs lacks six memory-safety fixes that FFmpeg made on 15 December 2026. Two of them are in the decoder for HEVC (H.265) video, which VSift uses. No severity is published, and nobody has shown that a crafted video does harm through VSift. The next release brings a newer FFmpeg. Until then, open videos only from sources you trust.
+- **It's built for** Windows 11 (x64), macOS 15 on Apple silicon and Ubuntu 24.04 (x64). Other x64 Linux systems with glibc 2.35 or later and OpenSSL 3 may work, but haven't been tested.
+- **The programs aren't code-signed.** Where Windows Smart App Control is turned on, it can block them. The [installation guide](https://github.com/smormah/vsift/blob/main/docs/operations/install.md) shows how to check what you installed.
+- **VSift is early (0.x).** The [known limits](https://github.com/smormah/vsift/blob/main/docs/planning/known-limits.md) are listed in full.
 
-No package has an install script, and installing downloads nothing else. The
-launcher checks that the platform package has its own version and that the
-executable's SHA-256 is the one recorded when the release was built, then runs it
-with your arguments and standard streams, relays Ctrl-C and termination signals, and
-exits with its status.
+## More
 
-If the launcher cannot run the executable it says why on stderr and exits with 127
-(no platform package for this machine, for example because optional dependencies were
-omitted) or 126 (the platform package has another version, or the executable does not
-match its recorded digest or cannot be started). Reinstall `vsift-cli` with optional
-dependencies included; `vsift` itself never exits with either status.
+[Project page](https://github.com/smormah/vsift) · [User guide](https://github.com/smormah/vsift/blob/main/docs/guide/index.md) · [Installation guide](https://github.com/smormah/vsift/blob/main/docs/operations/install.md) · [Changelog](https://github.com/smormah/vsift/blob/main/CHANGELOG.md) · [Report a problem](https://github.com/smormah/vsift/issues)
 
-On Windows, npm and pnpm also write a `vsift.cmd` file, and `cmd.exe` re-reads the command
-line of a `.cmd` file (it expands `%NAME%` and acts on an unquoted `>`, `|` or `&`); no package can
-leave that file out. Typing `vsift` in PowerShell or Git Bash is not affected (Yarn 1 writes no
-PowerShell file, so there even PowerShell runs the `.cmd`). A program that passes `vsift` text it
-did not write must not start `vsift.cmd`: neither through a shell (Node's `exec`, Python's
-`shell=True`, `cmd /c`) nor with an argument list after a lookup through `PATHEXT` (Python's
-`shutil.which("vsift")` finds the `.cmd`). Start the platform package's `vsift.exe`, or Node on
-`bin/vsift.cjs`, by its full path, with an argument list and no shell.
+## For packagers and integrators
 
-The install guide, including the native archives for machines without a JavaScript
-runtime and how to verify them, is
-[`docs/operations/install.md`](https://github.com/smormah/vsift/blob/main/docs/operations/install.md).
+This package holds a small launcher (`bin/vsift.cjs`) and the agent skill. The program itself comes in one of three platform packages, `@vsift/win32-x64`, `@vsift/darwin-arm64` or `@vsift/linux-x64`, which your package manager picks for you. No package has an install script.
+
+Before it runs the program, the launcher checks its version and its SHA-256. It exits with 127 if there is no platform package for the machine, for example because optional dependencies were left out, and with 126 if the program has another version, doesn't match its recorded digest or can't be started. Reinstall `vsift-cli` with optional dependencies to fix either.
+
+**Calling `vsift` from another program on Windows:** npm and pnpm also write a `vsift.cmd` file, and `cmd.exe` re-reads a `.cmd` file's command line: it expands `%NAME%` and acts on an unquoted `>`, `|` or `&`. Typing `vsift` in PowerShell or Git Bash is not affected, except with Yarn 1, where PowerShell runs the `.cmd` too. A program that passes `vsift` text it did not write must not start `vsift.cmd`, neither through a shell (Node's `exec`, Python's `shell=True`, `cmd /c`) nor after a lookup through `PATHEXT` (Python's `shutil.which("vsift")` finds the `.cmd`). Start the platform package's `vsift.exe`, or Node on `bin/vsift.cjs`, by its full path, with an argument list and no shell.
 
 ## Licence
 
-MIT OR Apache-2.0. Source: <https://github.com/smormah/vsift>.
+MIT OR Apache-2.0.

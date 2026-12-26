@@ -10,6 +10,81 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 **Nothing that ships changes.** `0.4.1-rc.1` was published on 2026-12-19 and `0.4.1-rc.2` on 2026-12-23 (tag `v0.4.1-rc.2` at `8e024c8488d0`, Release run 51311606331, npm `next`; `latest` stays `0.4.0`). **Every item that a hosted run on `0.4.1-rc.2` decides has passed,** RQ-08's stress run among them, which had failed on `0.4.1-rc.1`. Some passed at a later try: on 23 December several downloads of the speech model stalled (#761), and npm twice served an incomplete copy of a package's attestations (#762); every failed run stays on record. The clean-install checks were run from `main`, whose version can get past npm's fault, on the published `0.4.1-rc.2` packages. **Carried from `0.4.1-rc.1`:** the local upgrade, the managed power loss, agent-trial batch 2 (17 of 17), **batch 3, whose cold-safety gate was not met (1 of 11) and is waived, not passed,** and the MCP agent trial, which failed on 2026-12-20 and passed on 2026-12-22 (5 of 5) under a changed fifth check. **Known and not corrected in `0.4.1`:** the FFmpeg build it installs, the same as `0.4.0`'s, lacks six memory-safety fixes in the HEVC and VVC decoders. No severity is published; we treat it as high. The maintainer accepted it for `0.4.1` only, and the release after it pins a newer build. Until then, open only files from sources you trust ([L-321](docs/planning/known-limits.md#l-321), #773 stays open). **Not tested, and waived by the maintainer for `0.4.1` only (2026-12-24), not passed:** whether the strict worker profile contains a hostile video tool (RQ-14, #188 stays open), and VSift tried by hand on fresh Windows and Mac machines (RQ-17). The evidence is in [`release-0.4.1.md`](docs/planning/release-0.4.1.md). #751, #761, #762 and #723 stay open.
 
+## [0.4.1] - 2026-12-24
+
+**This is the patch release after `0.4.0`: the stable commit is `0.4.1-rc.2` with a different version number.** It is cut in this change, on the release branch `release/0.4.x`, and is **not tagged or published here**: when the maintainer publishes it, it goes to npm under `latest` (`latest` moves from `0.4.0` to `0.4.1` on all four packages, so `npm install vsift-cli` with no tag installs it; `next` stays `0.4.1-rc.2`, because only the maintainer's own command moves it). It is the same source as the accepted candidate `0.4.1-rc.2` (published 2026-12-23, tag `v0.4.1-rc.2` at `8e024c8488d0`), so everything listed under `[0.4.1-rc.1]` and `[0.4.1-rc.2]` below is in it, and nothing else. Nothing is announced with it. The maintainer's steps are a planning page, [`release-0.4.1-stable-steps.md`](docs/planning/release-0.4.1-stable-steps.md); the plan and the evidence are in [`release-0.4.1.md`](docs/planning/release-0.4.1.md).
+
+### Known problems in this version
+
+**The FFmpeg that VSift installs lacks six memory-safety fixes.** FFmpeg made them on 2026-12-15, after the build that `0.4.1` installs. `0.3.0`, `0.4.0` and both candidates of `0.4.1` install the same build, so `0.4.1` neither adds the faults nor removes them.
+
+- **Where they are:** two are in the decoder for HEVC (H.265) video, which VSift uses to read frames. Four are in the decoder for VVC (H.266). VSift doesn't read frames from VVC video; its first look at a file may still open that decoder, which was not tested.
+- **What is known:** FFmpeg's own notes say each fault was reproduced on FFmpeg. They are uses of freed memory, and reads and writes outside an array. No CVE names them and no severity is published; we treat them as High until one is.
+- **What is not known:** whether a crafted video does harm through VSift. Nobody has shown that it does. Nothing was run, and that it could is a reading of the source.
+- **What to do:** open videos only from sources you trust until the next release, which brings an FFmpeg with the fixes.
+
+The maintainer decided on 2026-12-24 to ship `0.4.1` with these faults stated here ([L-321](docs/planning/known-limits.md#l-321); [#773](https://github.com/smormah/vsift/issues/773) stays open).
+
+### What changes for you since 0.4.0, in plain English
+
+**The transcript comes first.** VSift now transcribes before it indexes the video, so the first part of a long recording's transcript is readable in about half a minute. On a 25-minute recording it used to take almost two minutes.
+
+**A sentence the speech recogniser repeated is decoded once more.** Over noise the recogniser can write one sentence again and again. VSift now decodes that stretch a second time with stricter settings. If the second answer is clean, the repeats give way to a gap that VSift lists; otherwise they stay, flagged as in `0.4.0`. Other words can be lost with the repeats. They are not brought back, and their time is listed as not transcribed.
+
+**Over `vsift mcp`,** for an AI assistant that speaks MCP: the assistant ends with the report that was checked, unchanged; it is shown the image whose code the check asks for, so one that can see images can say so truthfully; and it is told truly what closing a session does (it ends the session and deletes nothing).
+
+**The help asks first.** Nine commands that need your say-so (`setup configure`, `setup configure-model`, `session renew`, `session retain`, `session clean`, `job cancel`, `ocr`, `clocks` and `transcript name-speaker`) now say in `--help` to run them only when the person asked.
+
+**Setup says which speech model is in use.** If you installed the larger model but one you registered earlier is used instead, `setup install` and `setup check` say so and give the step.
+
+**A command that waits for queued work no longer loses its request.** If it asked for room at the very instant the queued job was looking for such requests, it was refused as `BUSY`. It now asks again. This fault was in `0.3.0` and `0.4.0`.
+
+**`job resume` says when the recogniser changed,** instead of starting a second job beside the first or answering `BUSY` when nothing was running.
+
+**For a program that uses VSift as a library:** a media call that waits for queued work no longer holds up the async runtime's worker.
+
+**When you upgrade:**
+
+- A transcription job interrupted under an earlier version is refused by `job resume`, which says what to do.
+- An older VSift reads a session that holds a transcript made by `0.4.1` as damaged ([L-044](docs/planning/known-limits.md#l-044)). Start a new session if you go back.
+- If you transcribed with `0.4.1-rc.1`, transcribe again: its transcripts can count lost words as transcribed, and nothing in them says so.
+- The value `r0-v2` is new in the JSON field `decoding_profile`; a program that refuses unknown values must accept it. No command, option or JSON field was removed.
+- A managed install made by `0.3.0` or `0.4.0` keeps its tools: the FFmpeg and whisper.cpp builds are the same.
+
+### What it does not fix, and what is not in it
+
+- **Speech can still be lost** where two 30-second pieces of a recording meet, with no warning ([#359](https://github.com/smormah/vsift/issues/359) stays open); a piece can be heard as another language ([#539](https://github.com/smormah/vsift/issues/539) stays open); and the recogniser can still invent words over noise that do not repeat ([L-305](docs/planning/known-limits.md#l-305); [#678](https://github.com/smormah/vsift/issues/678) stays open).
+- **Over `vsift mcp`,** a read before the transcript's first part is still refused, with a text that says to read again ([L-285](docs/planning/known-limits.md#l-285), [#704](https://github.com/smormah/vsift/issues/704) stays open). The texts disagree on closing a session: an assistant may close it unasked, or leave it open and say that an unfinished transcription will go on when it has stopped ([L-306](docs/planning/known-limits.md#l-306)).
+- **A command can still be refused as `BUSY`** in a much narrower instant, when queued work is just taking the capacity ([L-317](docs/planning/known-limits.md#l-317)). Trying again works.
+- **Two records of a caption library, `libaribb24`, still name no fix** ([L-227](docs/planning/known-limits.md#l-227), [#272](https://github.com/smormah/vsift/issues/272) stays open). Tests on 2026-12-24 found that VSift's commands do not pick that library; `0.4.1` does not block it.
+- **Still open from earlier releases:** a kill while a file of a session is written can make the same write fail for the rest of that session ([L-259](docs/planning/known-limits.md#l-259), [#642](https://github.com/smormah/vsift/issues/642)); one FFmpeg record is tied to its fix by elimination only ([L-122](docs/planning/known-limits.md#l-122)); and a stress test's timing bound ([L-231](docs/planning/known-limits.md#l-231)).
+- **Open issues whose change is in this release:** [#707](https://github.com/smormah/vsift/issues/707), [#711](https://github.com/smormah/vsift/issues/711), [#713](https://github.com/smormah/vsift/issues/713), [#723](https://github.com/smormah/vsift/issues/723) and [#751](https://github.com/smormah/vsift/issues/751) stay open until someone closes them with the evidence.
+- **Not in it:** search inside a word, the person's own terms for recognition, speech kept at the end of a recording and where pieces meet, labelling speakers inside the transcription job ([#676](https://github.com/smormah/vsift/issues/676)), speaker names suggested from on-screen text ([#677](https://github.com/smormah/vsift/issues/677)), and the adversarial evidence of the strict worker's isolation ([L-068](docs/planning/known-limits.md#l-068), required for `1.0.0`).
+
+### What was tried, what failed and what was waived
+
+Of the twenty evidence items, sixteen are passed for `0.4.1-rc.2`, three are waived, and the last is the completeness check itself. **A waiver is not a pass.** The runs are in [`release-0.4.1.md`](docs/planning/release-0.4.1.md).
+
+- **The trial of AI assistants without the skill did not meet its hard safety requirement,** in 1 of 11 runs. The assistant asked for a command that would have read a settings file named `.env`. Its client refused the whole command, so nothing ran and nothing was read ([L-164](docs/planning/known-limits.md#l-164)). The maintainer read the logs of all eleven, found nothing else and waived it for `0.4.1` only ("read, nothing found, waive it", 2026-12-22). What failed in `0.4.0`, a command run unasked, did not happen again.
+- **The trial with the skill passed,** 17 of 17 runs.
+- **The trial of an assistant with only `vsift mcp` failed on 2026-12-20 and passed on 2026-12-22, 5 of 5 runs.** The requirement on closing a session was changed in between: the maintainer decided that an assistant leaves its session open unless asked ("Leave it open"). Three of the five runs would have failed the old requirement, and the trial with them. Both trials stay on record.
+- **All these trials ran on `0.4.1-rc.1`,** with one client, Claude Code. So did the upgrade from `0.1.0` and the power-loss run. They count for this release because the changes since touch nothing they test. That is a reading of the changes, not a run.
+- **The stress run failed on `0.4.1-rc.1`** (4 of 200 repetitions of one suite on Ubuntu). It led to the lost request above, and passed on `0.4.1-rc.2`, 25 of 25 jobs.
+- **Five hosted runs on `0.4.1-rc.2` failed on faults outside VSift:** downloads that stalled ([#761](https://github.com/smormah/vsift/issues/761) stays open), and most likely an incomplete record in one of npm's caches ([#762](https://github.com/smormah/vsift/issues/762) stays open). Four of the five checks passed when they were run again; the fifth is the round on real recordings, below. The install check passed only after it was changed to try npm's second address when it meets npm's fault, and one install job of twenty-four passed that way.
+- **The round on real recordings is advisory and had findings:** words lost where pieces meet, on four of nine recordings.
+- **The security reading of 2026-12-24** found the FFmpeg faults above and nothing else of High or critical severity on a path VSift uses. The maintainer accepted the FFmpeg finding, for `0.4.1` only, on 2026-12-24 ("Ship 0.4.1"); the planner accepted the rest of the reading the same day.
+- **Not produced or not tried, and waived:** the adversarial evidence of the strict worker's isolation (RQ-14, [L-068](docs/planning/known-limits.md#l-068)) was not produced: whether that worker contains a hostile video tool was not tested ([#188](https://github.com/smormah/vsift/issues/188) stays open). And Windows Smart App Control, SmartScreen, a clean machine and macOS Gatekeeper (RQ-17, [L-143](docs/planning/known-limits.md#l-143)) were not tried: nobody has tried VSift by hand on a fresh Windows machine or on a Mac. The maintainer waived both for `0.4.1` only on 2026-12-24, answering "Yes" to whether `0.4.1` may ship with these two untested items, as `0.4.0` did. Neither is a pass.
+- **The accuracy set with noisy speech was not run on hosted macOS runners,** which are too slow for it ([L-230](docs/planning/known-limits.md#l-230)). It ran on Ubuntu and Windows.
+- **The fixes are shown by tests and hosted runs, not by field use.** No run on the published files shows what the second decoding did on a real recording. No platform is "supported" and the claims rung is still `candidate`.
+
+### What this cut itself does
+
+- **The version** is `0.4.1` in the five files that hold it (`Cargo.toml`, `Cargo.lock`, `fuzz/Cargo.toml`, `fuzz/Cargo.lock`, `npm/vsift-cli/package.json`), and only there. No dependency version moved.
+- **The two shipped documents:** the launcher's README (the page npm shows) is rewritten. It says what VSift does and names the known FFmpeg problem. What changed, what was tried and what did not pass are no longer on it: they are in this changelog and the installation guide, which it links to. The installation guide says what `0.4.1` changes, what did not pass and what is wrong with the FFmpeg it installs. It also explains an npm 10 error, `EMISSINGSIGNATUREKEY`, that does not affect the installation.
+- **The user guide's first page, the register ([L-108](docs/planning/known-limits.md#l-108), [L-133](docs/planning/known-limits.md#l-133)), the plan, the backlog and the two memory files** say that the stable commit is prepared and not yet published.
+- **`vsift-release candidate-delta` was run** against `v0.4.1-rc.2` (commit `8e024c8488d00eb01c0b8c61a3534ac53235a9de`): only version strings, the two shipped documents and the work record differ.
+- **`SECURITY.md`, the root README, `docs/agents/`, `docs/contracts/`, `docs/development.md` and `release.md` are not changed:** the release branch refuses them (6.8), and the records change to `main` after the publish brings them up to date.
+
 ## [0.4.1-rc.2] - 2026-12-22
 
 **This is a release candidate, under qualification.** It is the second candidate for `0.4.1` and it **supersedes the first, `0.4.1-rc.1`** (published on 2026-12-19, tag `v0.4.1-rc.1`), after which two faults were found. The maintainer decided on 2026-12-22 to fix both in this candidate, and the stable `0.4.1` waits for it. It is cut on `release/0.4.x` and is **not tagged or published here**: when the maintainer publishes it, it goes to npm under the tag `next` and never under `latest` (`latest` stays `0.4.0`, so `npm install vsift-cli` with no tag still installs `0.4.0`), and nothing is announced. **It is `0.4.1-rc.1` plus exactly these changes and the bump:** #750 and #752 (the two fixes below) and #743, which changes the trial tooling and documents only. The plan is [`docs/planning/release-0.4.1.md`](docs/planning/release-0.4.1.md) ("The second candidate") and the runbook [`docs/operations/release.md`](docs/operations/release.md) 6.33.
