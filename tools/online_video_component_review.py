@@ -681,15 +681,14 @@ def fragment_origins(files: dict[str, str], fragments: tuple[str, ...]) -> dict[
     return origins
 
 
-def phrase_failures(checked: list[str], site: list[str], source: str,
-                    code: str) -> dict[str, list[str]]:
+def phrase_failures(checked: list[str], site: list[str], code: str) -> dict[str, list[str]]:
     """What breaks the phrase rules: empty when the two lists hold.
 
-    `code` is the source without its comments. A site's phrase must not be there:
-    yt-dlp would then print it itself. A comment that quotes a site is not that.
+    `code` is the source without its comments, which yt-dlp never prints: a
+    phrase VSift relies on must be there, and a site's phrase must not.
     """
     return {
-        "phrases": missing_from(checked, source),
+        "phrases": missing_from(checked, code),
         "in_both_lists": sorted(set(checked) & set(site)),
         "site_phrases_in_source": [phrase for phrase in site if phrase in code],
     }
@@ -730,14 +729,13 @@ def review_phrases(work: Path, sums: dict[str, str] | None, executable: Path) ->
         verified_download(f"{YT_DLP_RELEASE}/{YT_DLP_SOURCE_ARCHIVE}", archive,
                           YT_DLP_SOURCE_BYTES, digest)
         files = source_archive_files(archive)
-        source = "\n".join(files.values())
         code = "\n".join(without_comments(text) if name.endswith(".py") else text
                          for name, text in files.items())
         refusals = REFUSAL_SOURCE.read_text(encoding="utf-8")
         phrases = reviewed_phrases(refusals)
         site = reviewed_phrases(refusals, "SITE_PHRASES")
-        failures |= {**phrase_failures(phrases, site, source, code),
-                     "filter_fields": missing_from(list(FILTER_FIELDS), source)}
+        failures |= {**phrase_failures(phrases, site, code),
+                     "filter_fields": missing_from(list(FILTER_FIELDS), code)}
         found |= {"phrases": len(phrases), "site_phrases": len(site),
                   "filter_fields": len(FILTER_FIELDS),
                   "origins": fragment_origins(files, ORIGIN_FRAGMENTS)}
