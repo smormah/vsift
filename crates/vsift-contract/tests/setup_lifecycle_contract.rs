@@ -26,7 +26,7 @@ use vsift_domain::{FailureCode, ManagedComponent, ManagedVersionKey};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-const MEDIA: &str = "n9.1-7-gb19b76de55-20261130";
+const MEDIA: &str = "n9.1-60-g6e8d120833-20261225";
 const MEDIA_OLD: &str = "n8.1-2-g0123456789-20260601";
 const CLI: &str = "whisper.cpp-v1.9.2-ubuntu-x64";
 const MODEL: &str = "whisper-base-multilingual-80da2d8";

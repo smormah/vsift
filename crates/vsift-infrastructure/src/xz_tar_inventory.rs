@@ -404,8 +404,8 @@ mod tests {
     fn the_compressed_ceiling_admits_the_reviewed_ffmpeg_archive_and_nothing_above_itself()
     -> Result<(), Box<dyn std::error::Error>> {
         // The ceiling was raised for the 2026-10-31 archive (136,027,168 bytes)
-        // and stays: the 2026-11-30 archive (58,722,972 bytes) fits well under it.
-        const REVIEWED_FFMPEG_ARCHIVE_BYTES: u64 = 58_722_972;
+        // and stays: the 2026-12-25 archive (59,081,424 bytes) fits well under it.
+        const REVIEWED_FFMPEG_ARCHIVE_BYTES: u64 = 59_081_424;
         assert_eq!(super::MAX_XZ_ARCHIVE_BYTES, 136_314_880);
         const { assert!(REVIEWED_FFMPEG_ARCHIVE_BYTES <= super::MAX_XZ_ARCHIVE_BYTES) };
         let xz = fixture()?;

@@ -50,8 +50,8 @@ ARCHIVES = {
 }
 FFMPEG_SELECTED = {
     "LICENSE.txt": (7_651, "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"),
-    "bin/ffmpeg": (145_953_296, "1d77103db4f2876f9016f76e2ed1a36e75655eefda8e8bcdf003898116b2e341"),
-    "bin/ffprobe": (145_711_568, "9381ded3881598b5bc2a3fd0ac573081c1a42ba9e7ae2ba93cb22eee1d3a2965"),
+    "bin/ffmpeg": (146_788_016, "13d7c7f128e244ff4a6018f9f2c54d3d38715f478eacaa16f701f81bcab94baf"),
+    "bin/ffprobe": (146_546_288, "cabed06b561a437ad9d871ed3a76639b1ebe1cc2a984f77d14e9d07af46e15ce"),
 }
 # Rehearsal only: the build this one replaces, to compare damaged AV1 files with.
 EARLIER_FFMPEG = (

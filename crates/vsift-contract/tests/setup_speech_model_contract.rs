@@ -58,8 +58,8 @@ fn registered_base() -> RegisteredSpeechModel {
 /// A ready machine whose model is `model`, with the larger model installed.
 fn check(model: LocalAsrModelStatus, in_use: Option<&SpeechModelInUse>) -> SetupCheckResponse {
     let details = [
-        "ffmpeg version n9.1-7-gb19b76de55-20261130 Copyright (c) 2000-2026 the FFmpeg developers",
-        "ffprobe version n9.1-7-gb19b76de55-20261130 Copyright (c) 2007-2026 the FFmpeg developers",
+        "ffmpeg version n9.1-60-g6e8d120833-20261225 Copyright (c) 2000-2026 the FFmpeg developers",
+        "ffprobe version n9.1-60-g6e8d120833-20261225 Copyright (c) 2007-2026 the FFmpeg developers",
         "whisper.cpp v1.9.2 (reviewed build)",
     ];
     let diagnosis = RuntimeDiagnosis {
@@ -254,7 +254,7 @@ fn larger_model_install() -> ManagedInstallReport {
         components: vec![
             component(
                 ManagedComponent::MediaTools,
-                "n9.1-7-gb19b76de55-20261130",
+                "n9.1-60-g6e8d120833-20261225",
                 ComponentInstallOutcome::AlreadyCurrent,
             ),
             component(

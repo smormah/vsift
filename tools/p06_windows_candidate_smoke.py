@@ -65,8 +65,8 @@ DOWNLOAD_STALL_SECONDS = 30
 DOWNLOAD_BUDGET_SECONDS = 600
 FFMPEG_FILES = {
     "LICENSE.txt": (7_651, "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"),
-    "bin/ffmpeg.exe": (138_398_208, "4924d3c588793824472614caa2f081bdf59c76bcec7fd9f2943b5a70858f6722"),
-    "bin/ffprobe.exe": (138_182_656, "e37e57a0d53700409361302f3559ea75e410786eaaf5962020e90a04dda739d8"),
+    "bin/ffmpeg.exe": (138_921_472, "cea7d548c49a01a99be2bf3e6022ad5a93560e1d555aafd985edc9ae325223bc"),
+    "bin/ffprobe.exe": (138_706_944, "508601181ea733fdf47357223ce4ad8e1ce33733bd2f4c1ae6547a091b21b59b"),
 }
 WHISPER_FILES = {
     "whisper-cli.exe": (479_744, "331dba46d6427105d2b802cdbc7eae916ea1c5abf9b0d3b5cfe460d8db8e4366"),
