@@ -15,7 +15,7 @@ import online_video_component_review as review
 from p06_windows_candidate_smoke import CandidateRejected
 
 
-DIGEST = "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a"
+DIGEST = "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a"
 
 
 class PhraseCheckTests(unittest.TestCase):
@@ -77,9 +77,9 @@ class PhraseCheckTests(unittest.TestCase):
             raise CandidateRejected(text)
 
         with self.assertRaisesRegex(CandidateRejected, "first; second"):
-            review.both_checks(lambda: failing("first"), lambda: failing("second"))
-        self.assertEqual(review.both_checks(lambda: {"a": 1}, lambda: {"b": 2}),
-                         ({"a": 1}, {"b": 2}))
+            review.all_checks(lambda: failing("first"), lambda: failing("second"))
+        self.assertEqual(review.all_checks(lambda: {"a": 1}, lambda: {"b": 2}),
+                         [{"a": 1}, {"b": 2}])
 
     def test_a_planted_configuration_is_where_ytdlp_would_look(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -121,10 +121,74 @@ class SumsTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(CandidateRejected):
                 review.parse_sums(text)
 
-    def test_the_pins_are_the_ones_the_catalogue_uses(self) -> None:
-        self.assertEqual(review.YT_DLP_EXECUTABLES[review.YT_DLP_MANAGED], (40_446_224, DIGEST))
-        self.assertEqual(review.DENO_ZIP[1:], (
-            41_596_794, "c6527f24f4b16031d3ae4fa9f658d5f11534c8d84ce7dc8502420280919c3490"))
+    def test_every_system_has_its_own_well_formed_pins(self) -> None:
+        self.assertEqual(set(review.TARGETS), {"linux", "win32", "darwin"})
+        digests = [digest for target in review.TARGETS.values() for digest in (
+            target.yt_dlp_sha256, target.folder_zip[2], target.deno_zip_sha256,
+            target.deno_zip_sum[1], target.deno_inner_sum[1])]
+        self.assertEqual(len(set(digests)), 15)
+        for digest in digests:
+            self.assertRegex(digest, r"\A[0-9a-f]{64}\Z")
+        self.assertEqual(review.TARGETS["linux"].yt_dlp_sha256, DIGEST)
+        self.assertEqual(review.TARGETS["win32"].deno_entry, "deno.exe")
+        self.assertEqual(review.TARGETS["darwin"].deno_entry, "deno")
+
+    def test_reads_both_forms_of_denos_published_digest(self) -> None:
+        self.assertEqual(review.deno_published_digest(f"{DIGEST}  deno\n", "deno"), DIGEST)
+        listed = ("\r\nAlgorithm : SHA256\r\n"
+                  f"Hash      : {DIGEST.upper()}\r\n"
+                  "Path      : D:\\a\\deno\\deno.exe\r\n\r\n")
+        self.assertEqual(review.deno_published_digest(listed, "deno.exe"), DIGEST)
+
+    def test_refuses_a_published_digest_of_another_file_or_kind(self) -> None:
+        listed = f"Algorithm : SHA256\nHash : {DIGEST}\nPath : D:\\a\\deno.exe\n"
+        for text, name in ((listed, "other.exe"),
+                           (listed.replace("SHA256", "SHA1"), "deno.exe"),
+                           (listed.replace(DIGEST, DIGEST[:-1]), "deno.exe"),
+                           (f"{DIGEST}  other\n", "deno")):
+            with self.subTest(name=name), self.assertRaises(CandidateRejected):
+                review.deno_published_digest(text, name)
+
+
+class StartMeasurementTests(unittest.TestCase):
+    def test_the_environment_holds_private_folders_and_fixed_switches_only(self) -> None:
+        names = {"TMPDIR", "TEMP", "TMP", "HOME", "YTDLP_NO_PLUGINS", "DENO_NO_UPDATE_CHECK",
+                 "NO_COLOR"}
+        with mock.patch.dict("os.environ", {"SystemRoot": "C:\\Windows", "SECRET": "x"}):
+            with mock.patch.object(review.sys, "platform", "linux"):
+                self.assertEqual(set(review.tool_environment(Path("t"))), names)
+            with mock.patch.object(review.sys, "platform", "win32"):
+                self.assertEqual(set(review.tool_environment(Path("t"))), names | {"SystemRoot"})
+
+    def test_a_folder_is_counted_with_its_subfolders(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            (folder / "inner").mkdir()
+            (folder / "one").write_bytes(b"123")
+            (folder / "inner" / "two").write_bytes(b"45")
+            self.assertEqual(review.folder_contents(folder), (2, 5))
+
+    def test_what_a_start_leaves_is_reported(self) -> None:
+        def start(_: Path, temporary: Path) -> float:
+            temporary.mkdir(parents=True)
+            if temporary.name == "start-3":
+                (temporary / "left").write_bytes(b"x")
+            return 1.0
+
+        nothing = {"files": 0, "bytes": 0}
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(review, "timed_start", start), \
+                mock.patch.object(review, "unpacked_at_peak", lambda *_: nothing), \
+                mock.patch.object(review, "left_after_stop", lambda *_: nothing), \
+                mock.patch.object(review.time, "sleep", lambda _: None):
+            result = review.measure_starts(Path("yt-dlp"), Path(temporary))
+        self.assertEqual(result["left_after_exit"],
+                         [{"start": 3, "files": 1, "still_there_after_3_s": True}])
+        self.assertEqual(result["later_seconds"]["count"], review.START_COUNT)
+
+    def test_a_missing_system_tool_is_recorded_not_raised(self) -> None:
+        self.assertEqual(review.observe(["vsift-no-such-tool"]),
+                         {"unavailable": "FileNotFoundError"})
 
 
 class GitBlobTests(unittest.TestCase):
