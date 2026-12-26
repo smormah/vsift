@@ -4918,7 +4918,7 @@ Dispatch the second `P14 published artifacts` only after the first has finished.
 | The stable commit, and its `CI` | #769 merged as `94200ed1563c` on 2026-12-26 at 12:16 UTC; `CI` 51946389836 passed (12:16 to 12:46 UTC) |
 | The tag and the dry run on it | 2026-12-26, 14:48 to 15:05 UTC, 51963586789: passed; 5 version-string, 2 shipped-document and 69 work-record files, and nothing else |
 | The real dispatch, the plan and the approval | 2026-12-26, dispatched 16:32 UTC, 51975940899 (the run npm's provenance names), attempt 1; the plan's guards passed, and its 14 planned files had the same bytes as the dry run's; the maintainer approved the `release` deployment; the publish job ended at 17:13 UTC |
-| Step 6a, the known FFmpeg problem in the GitHub release's text | {{RECORDS-DAY 27: "DATE, TIME; the text the maintainer approved, unchanged"}} |
+| Step 6a, the known FFmpeg problem in the GitHub release's text | 2026-12-26, 21:01 UTC, 3 hours 48 minutes after the publish job ended; the text the maintainer approved, word for word, above the workflow's own text, which was kept whole |
 | The outside check | {{RECORDS-DAY 28: "TIMES of its two parts, and the result"}} |
 | The hosted checks | all on 2026-12-26, each at its first attempt, none failed. On the tag: `P14 journeys` 52001140243 (20:02 UTC), `P13 managed smoke` 52001151183 (20:02) and `P14 scan reading` 52001161429 (20:02). From `main` at `7bde1a657275`: `P14 verify release` 52001226373 (20:03), and `P14 published artifacts` 52001236773 from `0.4.0` (20:03) and 52001639066 from `0.4.1-rc.2` (20:06) |
 | The deprecations | {{RECORDS-DAY 30: "what was proposed, the maintainer's words, what was written and read back; or that none was made"}} |
@@ -4930,7 +4930,7 @@ Dispatch the second `P14 published artifacts` only after the first has finished.
 3. **A known problem that the release template cannot name is added to the GitHub release by hand** (step 6a), with the exact text shown to the maintainer first.
 4. **The npm page links to `main`'s changelog, installation guide and register,** so those three reach `main` straight after the publish, in a pull request prepared before it.
 5. **`docs/agents/trials.md` cannot change between a candidate and the stable release** (6.8), so the trial results reach that page on `main` with the records.
-
-{{RECORDS-DAY 31: "What else this run showed, or: Nothing else."}}
+6. **Add the known problem to the GitHub release straight after the publish.** Step 6a says so, but here the publish job ended at 17:13 UTC and the notice went up at 21:01 UTC. For 3 hours 48 minutes the release page did not name the FFmpeg problem; the npm page, which the publish itself put up, did.
+7. **The ledger's `release_delta` can be copied from the publish run's log.** The plan job prints it, and a later job prints the SHA-256 of `release-delta.json` to check the copy against, so no artifact has to be downloaded.
 
 **What was not tried, and is not shown.** The long runs, the agent batches and the MCP agent trial on the release's own bytes (they carry from the candidates); `P14 compatibility` and `P14 local upgrade` on the tag; `P13 managed smoke`'s upgrade from `0.4.0`; whether VSift can confine a hostile video tool (RQ-14, waived for `0.4.1` only; [#188](https://github.com/smormah/vsift/issues/188) stays open); and VSift tried by hand on a fresh Windows machine or a Mac (RQ-17, waived for `0.4.1` only). The cold safety of agent-trial batch 3 was not met and is waived (RQ-16). None of the three is a pass.
