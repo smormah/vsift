@@ -2240,4 +2240,4 @@ This note records the evidence on the two candidates of `0.4.1` (`0.4.1-rc.1`, t
 
 **Carried from `0.4.1-rc.1` to `0.4.1-rc.2`, by the planner's ruling of 2026-12-22 and not by a run:** `P14 local upgrade`, `P13 managed power loss`, batches 2 and 3 with the waiver of point 2, and the MCP agent trial. Every other item with a hosted run was run again on `0.4.1-rc.2`.
 
-{{RECORDS-DAY 40: "**After the publish (added DATE):** `0.4.1` was published on DATE (tag `v0.4.1` at COMMIT-12, Release run RUN-ID) from the source of `0.4.1-rc.2`. The waivers and the acceptance above cover it and no later release. The evidence is in [`release-0.4.1.md`](../planning/release-0.4.1.md), \"The evidence on 0.4.1\"."}}
+**After the publish (added 2026-12-27):** `0.4.1` was published on 2026-12-26 (tag `v0.4.1` at `94200ed1563c`, Release run 51975940899) from the source of `0.4.1-rc.2`. The waivers and the acceptance above cover it and no later release. The evidence is in [`release-0.4.1.md`](../planning/release-0.4.1.md), "The evidence on 0.4.1".

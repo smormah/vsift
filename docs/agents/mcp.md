@@ -9,7 +9,7 @@ works alongside it.
 **Where it stands.** `vsift mcp` is published since `0.4.0` (2026-12-15), as a first layer. Its first agent trial,
 on the candidate of `0.4.0`, did not pass: assistants stopped reading before the transcript was ready, answered
 with a rewrite of the report they had checked, and had no way to give the check image's code
-([`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial"). `0.4.1` {{RECORDS-DAY 39: "(DATE)"}} has the fixes.
+([`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial"). `0.4.1` (2026-12-26) has the fixes.
 On its candidate `0.4.1-rc.1` the trial failed on 2026-12-20 and passed on 2026-12-22, 5 of 5 counted runs. The check
 on closing a session was changed in between; under the old one, three of the five would have failed. It was one
 client, Claude Code, on one synthetic recording, and no other client was tried

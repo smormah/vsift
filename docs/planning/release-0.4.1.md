@@ -1,6 +1,6 @@
 # The patch release 0.4.1: the plan
 
-Status: **the plan for the patch release `0.4.1` and the record of its evidence. `0.4.1` is published** {{RECORDS-DAY 1: "(DATE, tag `v0.4.1` at COMMIT-12 on `release/0.4.x`, Release run RUN-ID)"}} **and is npm `latest`, built from the source of its second candidate, `0.4.1-rc.2` (tag `v0.4.1-rc.2` at `8e024c8488d0`). The evidence on both candidates and on `0.4.1` itself is recorded below, and the maintainer's steps are in [`release-0.4.1-stable-steps.md`](release-0.4.1-stable-steps.md), recorded as [`release.md`](../operations/release.md) 6.34. RQ-14 and RQ-17 were not tested and are waived for `0.4.1` only, by the maintainer on 2026-12-24. The FFmpeg build that `0.4.1` installs lacks six memory-safety fixes; the maintainer accepted that for `0.4.1` only (RQ-13, [L-321](known-limits.md#l-321)).** (Position on 2026-12-22: `0.4.1-rc.1` was published on 2026-12-19, two faults were found after that, and `0.4.1-rc.2` was being cut.) It is a patch cut on `main` by [`release.md`](../operations/release.md) 6.18, as `0.2.3-rc.1` was (6.21): `release/0.4.x` was deleted and made again at the first candidate's merge commit. The maintainer's runbook is `release.md` 6.32 for the first candidate, 6.33 for the second and 6.34 for the stable. Nothing is announced, and `0.4.1` is not the launch. The sections from "Where things stood" to "For the maintainer: run or waive" are the plan as the first cut wrote it on 2026-12-18; what happened is in the sections after them.
+Status: **the plan for the patch release `0.4.1` and the record of its evidence. `0.4.1` is published** (2026-12-26, tag `v0.4.1` at `94200ed1563c` on `release/0.4.x`, Release run 51975940899) **and is npm `latest`, built from the source of its second candidate, `0.4.1-rc.2` (tag `v0.4.1-rc.2` at `8e024c8488d0`). The evidence on both candidates and on `0.4.1` itself is recorded below, and the maintainer's steps are in [`release-0.4.1-stable-steps.md`](release-0.4.1-stable-steps.md), recorded as [`release.md`](../operations/release.md) 6.34. RQ-14 and RQ-17 were not tested and are waived for `0.4.1` only, by the maintainer on 2026-12-24. The FFmpeg build that `0.4.1` installs lacks six memory-safety fixes; the maintainer accepted that for `0.4.1` only (RQ-13, [L-321](known-limits.md#l-321)).** (Position on 2026-12-22: `0.4.1-rc.1` was published on 2026-12-19, two faults were found after that, and `0.4.1-rc.2` was being cut.) It is a patch cut on `main` by [`release.md`](../operations/release.md) 6.18, as `0.2.3-rc.1` was (6.21): `release/0.4.x` was deleted and made again at the first candidate's merge commit. The maintainer's runbook is `release.md` 6.32 for the first candidate, 6.33 for the second and 6.34 for the stable. Nothing is announced, and `0.4.1` is not the launch. The sections from "Where things stood" to "For the maintainer: run or waive" are the plan as the first cut wrote it on 2026-12-18; what happened is in the sections after them.
 
 ## What this release is, and why
 
@@ -10,7 +10,7 @@ Status: **the plan for the patch release `0.4.1` and the record of its evidence.
 
 | Version or branch | State |
 | --- | --- |
-| `0.4.1` | **The current release:** npm `latest` on all four packages, GitHub's latest release `v0.4.1` {{RECORDS-DAY 2: "(DATE)"}}. Its evidence is recorded ([below](#the-evidence-on-041)). It carries a known, accepted FFmpeg fault ([L-321](known-limits.md#l-321)). |
+| `0.4.1` | **The current release:** npm `latest` on all four packages, GitHub's latest release `v0.4.1` (2026-12-26). Its evidence is recorded ([below](#the-evidence-on-041)). It carries a known, accepted FFmpeg fault ([L-321](known-limits.md#l-321)). |
 | `0.4.0` | The release before it, superseded, not deprecated. |
 | `0.4.1-rc.2` | **Published on 2026-12-23 and on npm `next`,** the source of `0.4.1`. Its evidence is recorded ([below](#the-evidence-on-041-rc2-recorded-2026-12-24)), with three waivers that are not passes (RQ-14, RQ-16, RQ-17). |
 | `0.4.1-rc.1` | Published on 2026-12-19, superseded by `0.4.1-rc.2`. Its evidence is recorded ([below](#the-evidence-on-041-rc1-recorded-2026-12-22)). |
@@ -403,12 +403,12 @@ Both waivers cover `0.4.1` only: its two candidates and the stable cut from the 
 
 | Item | What ran | Result | Ledger |
 | --- | --- | --- | --- |
-| RQ-19 | `P14 verify release`, from `main` | {{RECORDS-DAY 5: "RUN-ID, `main` at COMMIT-12, DATE, TIME (N minutes after the publish job ended); checks passed of total; which npm host the signature check used; the two checks for a stable version"}} | {{RECORDS-DAY 6: "STATUS"}} |
-| RQ-01 to RQ-04 | `P14 published artifacts`, from `main`, upgrading from `0.4.0` and then from `0.4.1-rc.2`; the frozen-example tests in the Quality jobs of the stable commit's `CI` | {{RECORDS-DAY 7: "both RUN-IDs, `main` at COMMIT-12, DATE, TIMES; jobs passed of total in each; which npm host each signature check used; the upgrades on three systems"}} | {{RECORDS-DAY 8: "STATUS of each"}} |
-| RQ-05 | `P14 journeys`, on the tag, with the tag's own tests | {{RECORDS-DAY 9: "RUN-ID, DATE, TIMES; the result on each system; the noisy-speech set skipped on hosted macOS (L-230)"}} | {{RECORDS-DAY 10: "STATUS"}} |
-| RQ-06 | `P13 managed smoke` with the published version, on the tag; the upgrade job starts from `0.2.2` | {{RECORDS-DAY 11: "RUN-ID, DATE, TIMES; jobs passed, and those skipped by design"}} | {{RECORDS-DAY 12: "STATUS"}} |
-| RQ-13 | `P14 scan reading`, on the tag, and the short reading below | {{RECORDS-DAY 13: "RUN-ID, DATE, TIMES; the result, with L-321 still accepted for `0.4.1` only"}} | {{RECORDS-DAY 14: "STATUS"}} |
-| RQ-18 | `CI` at the stable commit | {{RECORDS-DAY 15: "RUN-ID; the Governance job and the other jobs"}} | {{RECORDS-DAY 16: "STATUS"}} |
+| RQ-19 | `P14 verify release`, from `main` | [52001226373](https://github.com/smormah/vsift/actions/runs/52001226373), `main` at `7bde1a657275`, 2026-12-26, 20:03 to 20:04 UTC (2 hours 50 minutes after the publish job ended): 22 of 22 checks passed, the two for a stable version (the candidate-to-stable delta, `latest` on all four packages) among them; the signature check passed on npm's usual address, with no use of the second | passed |
+| RQ-01 to RQ-04 | `P14 published artifacts`, from `main`, upgrading from `0.4.0` and then from `0.4.1-rc.2`; the frozen-example tests in the Quality jobs of the stable commit's `CI` | [52001236773](https://github.com/smormah/vsift/actions/runs/52001236773) (from `0.4.0`, 20:03 to 20:06 UTC) and [52001639066](https://github.com/smormah/vsift/actions/runs/52001639066) (from `0.4.1-rc.2`, 20:06 to 20:09 UTC), `main` at `7bde1a657275`, 2026-12-26: 23 of 23 jobs passed in each. All 24 signature checks passed on npm's usual address, with no use of the second. The upgrade passed from both versions on Ubuntu, Windows and macOS. The Quality jobs of `CI` [51946389836](https://github.com/smormah/vsift/actions/runs/51946389836) passed on all three systems | passed, all four |
+| RQ-05 | `P14 journeys`, on the tag, with the tag's own tests | [52001140243](https://github.com/smormah/vsift/actions/runs/52001140243), 2026-12-26, 20:02 to 20:36 UTC: passed at the first run on Windows (22 min), Ubuntu (16 min) and macOS (33 min), with the published `vsift 0.4.1 (94200ed1563c)`. The macOS job also ran the speech gates (base 2.43% and F08 38.46%, base_q5_1 5.69% and 38.46%, no unexpected miss); the noisy-speech set was skipped on hosted macOS (L-230) | passed |
+| RQ-06 | `P13 managed smoke` with the published version, on the tag; the upgrade job starts from `0.2.2` | [52001151183](https://github.com/smormah/vsift/actions/runs/52001151183), 2026-12-26, 20:02 to 20:08 UTC: 8 jobs passed; the 12 jobs of the optional groups were skipped by design | passed |
+| RQ-13 | `P14 scan reading`, on the tag, and the short reading below | [52001161429](https://github.com/smormah/vsift/actions/runs/52001161429), 2026-12-26, 20:02 to 20:04 UTC: success; no new finding. L-321 stays open and is accepted for `0.4.1` | passed |
+| RQ-18 | `CI` at the stable commit | [51946389836](https://github.com/smormah/vsift/actions/runs/51946389836), 2026-12-26, 12:16 to 12:46 UTC: the Governance job and every other job that ran passed; `P14 local upgrade` was skipped by design | passed |
 | RQ-20 | none | the completeness check itself | planned |
 
 {{RECORDS-DAY 17: "`release-evidence --complete-for 0.4.1 --commit COMMIT-40` passes on these records. Any run that failed, with its reading, whatever ran after it."}}
@@ -419,7 +419,26 @@ Both waivers cover `0.4.1` only: its two candidates and the stable cut from the 
 
 ### RQ-13: the reading for 0.4.1
 
-{{RECORDS-DAY 18: "The short dated reading against the one of 2026-12-24: what the run computed; that the stable differs from the candidate in version lines and documents only; what was published since 2026-12-24 (RustSec, GitHub's alerts and advisories, the National Vulnerability Database, every commit on FFmpeg's `release/9.1` after the pin, Node.js); whether a CVE or a severity now names one of the six FFmpeg faults (L-321, #773). A new High or critical finding on a path VSift uses goes to the planner before this is filled in."}}
+`P14 scan reading` [52001161429](https://github.com/smormah/vsift/actions/runs/52001161429) ran on the tag (one job, success), and was read through its log, not its artifact. The rest was read by hand on 2026-12-26, from 20:13 UTC, from public sources, against **the reading of 2026-12-24, [`p14-scan-reading-2026-12-24.md`](p14-scan-reading-2026-12-24.md)**. It repeats none of that reading's methods.
+
+**Result: no new finding.** Finding 1 of 2026-12-24 (L-321) is unchanged: it is in `0.4.1`, still with no CVE and no severity found, and accepted by the maintainer for `0.4.1`.
+
+**What the run computed.** `cargo deny` says advisories ok, bans ok, licenses ok and sources ok for both lockfiles. The published Linux executable (`vsift 0.4.1 (94200ed1563c)`) needs `GLIBC_2.34` at most and the same libraries as the candidate's. The SBOM lists 186 library components against 187 resolved crates, as for the candidate.
+
+**What changed in the tree.** `git diff v0.4.1-rc.2 v0.4.1` changes 76 files: 5 version files, the changelog and the npm page and installation guide, and the work record. The version files differ in 62 lines, each `0.4.1-rc.2` to `0.4.1`; no third-party crate moved in either lockfile, and nothing changed under `crates/`, `tools/`, `.github/`, `skills/`, `schemas/` or `fixtures/`.
+
+**What was published since 24 December:**
+
+| Source | Result |
+| --- | --- |
+| RustSec | no commit since `bc59f0e1a3b4`, the last reading's |
+| GitHub's advisory database | no Rust, `actions` or npm advisory updated since 2026-12-24 |
+| GitHub's alerts for this repository | none open; the one Dependabot alert (`transformers`, a test tool) stays fixed; the 23 CodeQL analyses since 2026-12-24 have 0 results, and one of them ended with an error |
+| The National Vulnerability Database | no FFmpeg record published since 2026-12-24. Six of 17 December were modified, all Medium; the reading of 2026-12-24 counted them as fixed in the pinned commit. Nothing for whisper.cpp, `ggml`, ONNX Runtime, sherpa-onnx, yt-dlp, `libcurl`, OpenSSL, `nghttp2` or `libaribb24` |
+| FFmpeg's `release/9.1` | **5 new commits, 56 after the pin,** head `97bfcd7fe358`. Two are a Vulkan build fix and a Windows DTLS build fix. Three (`4067678fb422`, `c2a7d85c9593`, `97bfcd7fe358`) correct how IAMF audio is read, also inside MP4, which VSift opens. None of the three messages names a memory fault. The last one also drops references to freed mix parameters when a presentation is discarded; at the pinned commit the whole context is discarded on every such path and nothing reads them, by the source. The same commit adds a check for a negative frame length; at the pinned commit such a length is refused when the packet is grown, before anything is allocated or read, by the source. Nothing was run |
+| Node.js, Rust | the Node.js pins (22.24.0, 24.24.0) are still the newest security releases of their lines; Rust 1.101.0 (2026-12-24) names no security fix, and the pin is 1.99.1 |
+
+**What it does not show.** It is a reading of public records and source, over two days with public holidays in them, not a test of a binary. The log does not name `cargo deny`'s warnings. curl's and OpenSSL's own lists, the crates.io yanked flags, the Docker images and the repository advisories of the managed tools were not read again.
 
 ### The maintainer's choices after the publish
 

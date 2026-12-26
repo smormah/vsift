@@ -3,16 +3,16 @@
   "packet": "P14",
   "plan": "docs/planning/p14-qualification.md",
   "release_delta": {
-    "candidate_commit": "01152186331ce6519514c7d0f13afbffb7d1a38c",
-    "candidate_version": "0.4.0-rc.2",
+    "candidate_commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de",
+    "candidate_version": "0.4.1-rc.2",
     "check": {
-      "run_id": 49405715299,
+      "run_id": 51975940899,
       "type": "workflow_run",
       "workflow": "Release"
     },
-    "date": "2026-12-14",
-    "stable_commit": "7a5ea05fef22419db7625e9a09bff213ec325a25",
-    "stable_version": "0.4.0",
+    "date": "2026-12-26",
+    "stable_commit": "94200ed1563c03ba833876fc025bd782703bcfa9",
+    "stable_version": "0.4.1",
     "verdict": "allowed"
   },
   "items": [
@@ -69,10 +69,38 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.4.1",
+        "commit": "94200ed1563c03ba833876fc025bd782703bcfa9"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 52001236773
+          },
+          "date": "2026-12-26",
+          "note": "P14 published artifacts with version 0.4.1 and from_version 0.4.0, dispatched from main at 7bde1a657275, not on the tag, because the tag's copy of the signature check cannot get past npm's fault (#762); the packages it installed are the published 0.4.1. 20:03 to 20:06 UTC, 23 of 23 jobs passed. The twelve RQ-01 clean-install jobs: all passed; the signature checks: all 12 passed on npm's usual address, with no use of the second."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 52001639066
+          },
+          "date": "2026-12-26",
+          "note": "P14 published artifacts with version 0.4.1 and from_version 0.4.1-rc.2, dispatched from main at 7bde1a657275, not on the tag, because the tag's copy of the signature check cannot get past npm's fault (#762); the packages it installed are the published 0.4.1. 20:06 to 20:09 UTC, 23 of 23 jobs passed. The twelve RQ-01 clean-install jobs: all passed; the signature checks: all 12 passed on npm's usual address, with no use of the second."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-26",
+          "note": "The section \"The evidence on 0.4.1\": RQ-01 to RQ-04."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -98,9 +126,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-01 to RQ-03, and RQ-04's upgrades, with the two failed runs before them."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -571,7 +597,7 @@
           "note": "One install of 0.1.0 from the real registry, with npm only, on the maintainer's Windows 11 development machine (npm audit signatures 4 and 4, npx vsift --version). No pnpm, Yarn or Bun, no other system, not a clean machine."
         }
       ],
-      "date": "2026-12-24",
+      "date": "2026-12-26",
       "issues": [
         762
       ]
@@ -623,10 +649,38 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.4.1",
+        "commit": "94200ed1563c03ba833876fc025bd782703bcfa9"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 52001236773
+          },
+          "date": "2026-12-26",
+          "note": "P14 published artifacts with version 0.4.1 and from_version 0.4.0, dispatched from main at 7bde1a657275, not on the tag, because the tag's copy of the signature check cannot get past npm's fault (#762); the packages it installed are the published 0.4.1. 20:03 to 20:06 UTC, 23 of 23 jobs passed. The three RQ-02 archive jobs: all passed."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 52001639066
+          },
+          "date": "2026-12-26",
+          "note": "P14 published artifacts with version 0.4.1 and from_version 0.4.1-rc.2, dispatched from main at 7bde1a657275, not on the tag, because the tag's copy of the signature check cannot get past npm's fault (#762); the packages it installed are the published 0.4.1. 20:06 to 20:09 UTC, 23 of 23 jobs passed. The three RQ-02 archive jobs: all passed."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-26",
+          "note": "The section \"The evidence on 0.4.1\": RQ-01 to RQ-04."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -652,9 +706,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-01 to RQ-03. The archive jobs also passed in the two runs of 2026-12-23 that failed elsewhere (51328231529, 51389049470)."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -1010,7 +1062,7 @@
           "note": "The three archive jobs of this run at 6aa5403: the three archives and SHA256SUMS downloaded from the v0.1.0 release, checksums and attestations verified, extracted, each executable in the right format, the system's own run with --version (0.1.0 and the tag commit) and setup check --json with no Node.js, Rust, Git or Python on PATH, and the shipped skill byte-identical to the tag's. For 0.1.0 only; no browser download (RQ-17)."
         }
       ],
-      "date": "2026-12-24"
+      "date": "2026-12-26"
     },
     {
       "id": "RQ-03",
@@ -1047,10 +1099,38 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.4.1",
+        "commit": "94200ed1563c03ba833876fc025bd782703bcfa9"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 52001236773
+          },
+          "date": "2026-12-26",
+          "note": "P14 published artifacts with version 0.4.1 and from_version 0.4.0, dispatched from main at 7bde1a657275, not on the tag, because the tag's copy of the signature check cannot get past npm's fault (#762); the packages it installed are the published 0.4.1. 20:03 to 20:06 UTC, 23 of 23 jobs passed. The RQ-03 offline-install job: passed."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 52001639066
+          },
+          "date": "2026-12-26",
+          "note": "P14 published artifacts with version 0.4.1 and from_version 0.4.1-rc.2, dispatched from main at 7bde1a657275, not on the tag, because the tag's copy of the signature check cannot get past npm's fault (#762); the packages it installed are the published 0.4.1. 20:06 to 20:09 UTC, 23 of 23 jobs passed. The RQ-03 offline-install job: passed."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-26",
+          "note": "The section \"The evidence on 0.4.1\": RQ-01 to RQ-04."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -1076,9 +1156,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-01 to RQ-03."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -1451,7 +1529,7 @@
           "note": "The offline path has run with stand-in artifacts only; the managed smoke downloads the real files online, from a source-built binary."
         }
       ],
-      "date": "2026-12-24",
+      "date": "2026-12-26",
       "issues": [
         761
       ]
@@ -1499,10 +1577,47 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.4.1",
+        "commit": "94200ed1563c03ba833876fc025bd782703bcfa9"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 52001236773
+          },
+          "date": "2026-12-26",
+          "note": "P14 published artifacts with version 0.4.1 and from_version 0.4.0, dispatched from main at 7bde1a657275, not on the tag, because the tag's copy of the signature check cannot get past npm's fault (#762); the packages it installed are the published 0.4.1. 20:03 to 20:06 UTC, 23 of 23 jobs passed. The three RQ-04 upgrade jobs: all passed."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 published artifacts",
+            "run_id": 52001639066
+          },
+          "date": "2026-12-26",
+          "note": "P14 published artifacts with version 0.4.1 and from_version 0.4.1-rc.2, dispatched from main at 7bde1a657275, not on the tag, because the tag's copy of the signature check cannot get past npm's fault (#762); the packages it installed are the published 0.4.1. 20:06 to 20:09 UTC, 23 of 23 jobs passed. The three RQ-04 upgrade jobs: all passed."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "CI",
+            "run_id": 51946389836
+          },
+          "date": "2026-12-26",
+          "note": "The frozen-example tests in the Quality jobs of the CI run of the stable commit: passed on Ubuntu, Windows and macOS. P14 compatibility and P14 local upgrade were not dispatched on the tag; they carry from the candidates."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-26",
+          "note": "The section \"The evidence on 0.4.1\": RQ-01 to RQ-04."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -1546,9 +1661,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-04."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -2241,7 +2354,7 @@
           "note": "With the full history and VSIFT_REQUIRE_RELEASE_TAG=v0.1.0: the frozen copy of 0.1.0's 52 JSON examples is the tag's bytes, every one validates against the current v1 schemas, and the current readers decode the four stored session records (the same tests run in every Quality job)."
         }
       ],
-      "date": "2026-12-24",
+      "date": "2026-12-26",
       "issues": [
         723
       ]
@@ -2303,10 +2416,41 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.4.1",
+        "commit": "94200ed1563c03ba833876fc025bd782703bcfa9"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 journeys",
+            "run_id": 52001140243
+          },
+          "date": "2026-12-26",
+          "note": "Dispatched on the tag v0.4.1 with version 0.4.1 and the tag's own tests, 20:02 to 20:36 UTC. The binary under test is the published vsift 0.4.1 from the real npm registry. Passed at the first run on Windows, Ubuntu and macOS; the noisy-speech set was skipped on hosted macOS (L-230)."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-26",
+          "note": "The section \"The evidence on 0.4.1\": RQ-05."
+        }
+      ],
+      "issues": [
+        258,
+        263,
+        404,
+        520,
+        524,
+        576,
+        639,
+        693,
+        697,
+        761
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -2332,21 +2476,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-05."
-        }
-      ],
-      "issues": [
-        258,
-        263,
-        404,
-        520,
-        524,
-        576,
-        639,
-        693,
-        697,
-        761
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -2983,7 +3113,7 @@
           "note": "A dispatch of the same gates on hosted Ubuntu 24.04 and Windows Server 2025 (both jobs passed), in process on source at f4695c3, a commit after the 0.1.0 commit; not the published binary. A dispatch at the 0.1.0 commit would put these two systems' gates among the counted evidence; the release candidate's run must."
         }
       ],
-      "date": "2026-12-24"
+      "date": "2026-12-26"
     },
     {
       "id": "RQ-06",
@@ -3029,10 +3159,29 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.4.1",
+        "commit": "94200ed1563c03ba833876fc025bd782703bcfa9"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P13 managed smoke",
+            "run_id": 52001151183
+          },
+          "date": "2026-12-26",
+          "note": "Dispatched on the tag v0.4.1 with published_version 0.4.1, 20:02 to 20:08 UTC: 8 jobs passed; the optional-group jobs are skipped by design. The managed upgrade starts from the published 0.2.2."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-26",
+          "note": "The section \"The evidence on 0.4.1\": RQ-06."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -3058,9 +3207,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-06."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -3409,7 +3556,7 @@
           "note": "Green at 01656d6, same limits; nothing watches the publishers' files between releases (L-099)."
         }
       ],
-      "date": "2026-12-24",
+      "date": "2026-12-26",
       "issues": [
         761
       ]
@@ -5173,7 +5320,7 @@
         ]
       },
       "proves": "The state of what was read on the day: no unresolved high or critical finding in a supported path across Cargo, GitHub alerts, the native tools, the runtime and build, and the SBOM inventory.",
-      "does_not_prove": "Unknown vulnerabilities; undiscovered bugs in FFmpeg or whisper.cpp. CVE-2026-38350 (High, libswscale): its fix is tied to the record by elimination only, not by name, and the maintainer accepted that residual on 2026-10-05 (L-122, #272); if the record describes another site, nothing in the reading covers it. For 0.2.0 (2026-10-10): an unfixed FFmpeg record that VSift's MP4 demuxer can reach exists and is accepted for R0, not fixed (CVE-2026-107678, Medium, register L-144, issue #351, the maintainer's decision of 2026-10-10: fix after the stable); nothing was run on a crafted file, so whether the 5 MB probe is enough to trigger it is not shown; the project's code host (code.ffmpeg.org) was not read and its pull request 24593 is unread, so the fix state rests on the GitHub mirror's history; the records are a sample and the nine of 2026-10-08, two days old, are the least analysed (\"Undergoing Analysis\" at the database, the reporter's scores). For 0.2.1-rc.3 (2026-10-15, docs/planning/p14-scan-reading-2026-10-15.md): two findings were named and the maintainer decided both on 2026-10-15, so the item is passed with them in this entry. (1) CVE-2026-110810 (Low; published 2026-10-15, \"Received\" at the database, the reporter's scores; issue #399): the pinned whisper.cpp v1.9.2 is in its range and lacks the fix of v1.9.5 (an out-of-bounds read on a bad tensor type in the model loader); ACCEPTED for 0.2.1 under L-137 because only a reviewed pinned model is loaded (the engine refuses any other, so the loader runs on the two pinned models; the local swap between hashing and loading is L-137's residual), to be fixed with the planned whisper.cpp re-pin; the issue stays open until then; nothing was run on a crafted model file. (2) CVE-2026-109311 (filed against vLLM; CVSS 4.0 7.1 High, 3.1 6.5; \"Received\"; issue #400): a heap overflow in FFmpeg's IAMF parser that the MP4 demuxer can reach; it names no FFmpeg commit; CLOSED AS FIXED BY INFERENCE beside L-122: the check at the named site is present in the shipped snapshot and f8e6f8f0a2 is an ancestor (libavformat 63.1.101 is outside the advisory's own version gate), and the residual that the fix is tied to the record by inference and not by name, with nothing run on a crafted IAMF file, is accepted as L-122's is (the 2026-10-31 re-pin strengthens it); if the record describes another site in the IAMF parser, nothing in the reading covers it. The acceptances of 2026-10-10 (CVE-2026-107678, L-144, #351; CVE-2026-38350, L-122, #272; the pinned whisper.cpp, L-137, #322) stand unchanged; for CVE-2026-107678 the fix proposed upstream (pull request 24593 on code.ffmpeg.org, read on 2026-10-15) is open and not merged, so it is still unfixed in the shipped snapshot and in the mirror's history. The records are a sample and the two new ones are the least analysed; the hosted run's artifact was not downloaded (its verdicts were read from the log and cargo deny was re-run by hand); the worker image's packages and the Windows and macOS executables' system libraries are not scanned. For 0.2.2-rc.1 (2026-10-18, docs/planning/p14-scan-reading-2026-10-18.md): no new finding; the standing acceptances (L-144 / #351, L-122 / #272, L-137 / #322) and #399 (Low, accepted for 0.2.1 under L-137, fixed with the re-pin) stand unchanged; CVE-2026-96611 moved to High and its fix is an ancestor of the shipped snapshot; nothing was run on a crafted file, and the image packages and the Windows and macOS executables' system libraries were not read. For 0.2.4-rc.1 (2026-11-04, docs/planning/p14-scan-reading-2026-11-04.md): no new finding in anything that ships; the standing acceptances (L-144 / #351, L-122 / #272, L-137 / #322) and L-227 (the five records of 2026-11-01 the pinned build does not fix) stand unchanged, the reading changing none of the five; nothing was run on a crafted file, so that an ARIB caption stream in a Matroska file reaches the libaribb24 code (the build very probably links it, inferred from BtbN's script and not from the build's configure line) is shown by tables and source only; the worker image's packages and the Windows and macOS executables' system libraries were not read. For 0.3.0-rc.4 (2026-12-02, docs/planning/p14-scan-reading-2026-12-02.md): no new finding; L-261's four High records are fixed in the pinned FFmpeg b19b76de5528 (by ancestry, the addendum of 2026-11-30) and the published candidate installs that build, but nothing ran a crafted LCEVC, FLIC or ARIB stream; the build's configure line was read before the pin (P06 smoke runs 46456681933 and 46456689497), not on the tag; that VSift cannot reach the new libcurl protocol rests on VSift's own arguments (-protocol_whitelist file on every FFmpeg input; yt-dlp with its native downloader) read from the source, not on a refused request observed; OpenSSL 3.6, which the build links, is out of OpenSSL's support; the window is four days; the worker image's packages and the Windows and macOS executables' system libraries were not read. The maintainer accepted the reading on 2026-12-02 (\"Accept the reading\"). For 0.3.0 (2026-12-02, release-0.3.0.md, \"RQ-13: the stable's reading\"): no new finding; the hosted run's figures equal the candidate's but for one warning, pin-project-lite 0.2.17 yanked with no advisory (an observation, not checked against the forms 0.2.19 now refuses in the crates that use it); the by-hand sources cover only 2026-12-02, and the engines' pages, Node.js, Rust, npm and the Docker registry were not read again. L-261 and L-144 leave the register with these records. For 0.4.0 (2026-12-15, release-0.4.0.md, \"RQ-13: the stable's reading\"): no new finding; the hosted run's figures equal the candidate's but the version line; the by-hand sources cover 2026-12-14 to 2026-12-15, and the engines' pages, Rust, npm and the Docker registry were not read again; nothing was run on a crafted file; the worker image's packages and the Windows and macOS executables' system libraries were not read. For 0.4.1-rc.2 (2026-12-24, docs/planning/p14-scan-reading-2026-12-24.md): THE READING IS NOT CLEAN. Finding 1 is a known and unfixed fault on a path VSift uses: the pinned FFmpeg b19b76de5528 lacks six memory-safety fixes in the HEVC (two) and VVC (four) decoders (L-321, #773). No severity is published and \"High\" is our own caution. The maintainer accepted it for 0.4.1 only (\"Ship 0.4.1\"), stated openly, to be fixed by a new pin in the release after it. The faults are read from FFmpeg's source at the pinned commit; nothing was run on a crafted file, so that such a file reaches them through VSift, and whether the probe opens the VVC decoder, are not shown. The run was read through its job log, which does not name the crates behind its warnings; the worker image's packages and the Windows and macOS executables' system libraries were not read.",
+      "does_not_prove": "Unknown vulnerabilities; undiscovered bugs in FFmpeg or whisper.cpp. CVE-2026-38350 (High, libswscale): its fix is tied to the record by elimination only, not by name, and the maintainer accepted that residual on 2026-10-05 (L-122, #272); if the record describes another site, nothing in the reading covers it. For 0.2.0 (2026-10-10): an unfixed FFmpeg record that VSift's MP4 demuxer can reach exists and is accepted for R0, not fixed (CVE-2026-107678, Medium, register L-144, issue #351, the maintainer's decision of 2026-10-10: fix after the stable); nothing was run on a crafted file, so whether the 5 MB probe is enough to trigger it is not shown; the project's code host (code.ffmpeg.org) was not read and its pull request 24593 is unread, so the fix state rests on the GitHub mirror's history; the records are a sample and the nine of 2026-10-08, two days old, are the least analysed (\"Undergoing Analysis\" at the database, the reporter's scores). For 0.2.1-rc.3 (2026-10-15, docs/planning/p14-scan-reading-2026-10-15.md): two findings were named and the maintainer decided both on 2026-10-15, so the item is passed with them in this entry. (1) CVE-2026-110810 (Low; published 2026-10-15, \"Received\" at the database, the reporter's scores; issue #399): the pinned whisper.cpp v1.9.2 is in its range and lacks the fix of v1.9.5 (an out-of-bounds read on a bad tensor type in the model loader); ACCEPTED for 0.2.1 under L-137 because only a reviewed pinned model is loaded (the engine refuses any other, so the loader runs on the two pinned models; the local swap between hashing and loading is L-137's residual), to be fixed with the planned whisper.cpp re-pin; the issue stays open until then; nothing was run on a crafted model file. (2) CVE-2026-109311 (filed against vLLM; CVSS 4.0 7.1 High, 3.1 6.5; \"Received\"; issue #400): a heap overflow in FFmpeg's IAMF parser that the MP4 demuxer can reach; it names no FFmpeg commit; CLOSED AS FIXED BY INFERENCE beside L-122: the check at the named site is present in the shipped snapshot and f8e6f8f0a2 is an ancestor (libavformat 63.1.101 is outside the advisory's own version gate), and the residual that the fix is tied to the record by inference and not by name, with nothing run on a crafted IAMF file, is accepted as L-122's is (the 2026-10-31 re-pin strengthens it); if the record describes another site in the IAMF parser, nothing in the reading covers it. The acceptances of 2026-10-10 (CVE-2026-107678, L-144, #351; CVE-2026-38350, L-122, #272; the pinned whisper.cpp, L-137, #322) stand unchanged; for CVE-2026-107678 the fix proposed upstream (pull request 24593 on code.ffmpeg.org, read on 2026-10-15) is open and not merged, so it is still unfixed in the shipped snapshot and in the mirror's history. The records are a sample and the two new ones are the least analysed; the hosted run's artifact was not downloaded (its verdicts were read from the log and cargo deny was re-run by hand); the worker image's packages and the Windows and macOS executables' system libraries are not scanned. For 0.2.2-rc.1 (2026-10-18, docs/planning/p14-scan-reading-2026-10-18.md): no new finding; the standing acceptances (L-144 / #351, L-122 / #272, L-137 / #322) and #399 (Low, accepted for 0.2.1 under L-137, fixed with the re-pin) stand unchanged; CVE-2026-96611 moved to High and its fix is an ancestor of the shipped snapshot; nothing was run on a crafted file, and the image packages and the Windows and macOS executables' system libraries were not read. For 0.2.4-rc.1 (2026-11-04, docs/planning/p14-scan-reading-2026-11-04.md): no new finding in anything that ships; the standing acceptances (L-144 / #351, L-122 / #272, L-137 / #322) and L-227 (the five records of 2026-11-01 the pinned build does not fix) stand unchanged, the reading changing none of the five; nothing was run on a crafted file, so that an ARIB caption stream in a Matroska file reaches the libaribb24 code (the build very probably links it, inferred from BtbN's script and not from the build's configure line) is shown by tables and source only; the worker image's packages and the Windows and macOS executables' system libraries were not read. For 0.3.0-rc.4 (2026-12-02, docs/planning/p14-scan-reading-2026-12-02.md): no new finding; L-261's four High records are fixed in the pinned FFmpeg b19b76de5528 (by ancestry, the addendum of 2026-11-30) and the published candidate installs that build, but nothing ran a crafted LCEVC, FLIC or ARIB stream; the build's configure line was read before the pin (P06 smoke runs 46456681933 and 46456689497), not on the tag; that VSift cannot reach the new libcurl protocol rests on VSift's own arguments (-protocol_whitelist file on every FFmpeg input; yt-dlp with its native downloader) read from the source, not on a refused request observed; OpenSSL 3.6, which the build links, is out of OpenSSL's support; the window is four days; the worker image's packages and the Windows and macOS executables' system libraries were not read. The maintainer accepted the reading on 2026-12-02 (\"Accept the reading\"). For 0.3.0 (2026-12-02, release-0.3.0.md, \"RQ-13: the stable's reading\"): no new finding; the hosted run's figures equal the candidate's but for one warning, pin-project-lite 0.2.17 yanked with no advisory (an observation, not checked against the forms 0.2.19 now refuses in the crates that use it); the by-hand sources cover only 2026-12-02, and the engines' pages, Node.js, Rust, npm and the Docker registry were not read again. L-261 and L-144 leave the register with these records. For 0.4.0 (2026-12-15, release-0.4.0.md, \"RQ-13: the stable's reading\"): no new finding; the hosted run's figures equal the candidate's but the version line; the by-hand sources cover 2026-12-14 to 2026-12-15, and the engines' pages, Rust, npm and the Docker registry were not read again; nothing was run on a crafted file; the worker image's packages and the Windows and macOS executables' system libraries were not read. For 0.4.1-rc.2 (2026-12-24, docs/planning/p14-scan-reading-2026-12-24.md): THE READING IS NOT CLEAN. Finding 1 is a known and unfixed fault on a path VSift uses: the pinned FFmpeg b19b76de5528 lacks six memory-safety fixes in the HEVC (two) and VVC (four) decoders (L-321, #773). No severity is published and \"High\" is our own caution. The maintainer accepted it for 0.4.1 only (\"Ship 0.4.1\"), stated openly, to be fixed by a new pin in the release after it. The faults are read from FFmpeg's source at the pinned commit; nothing was run on a crafted file, so that such a file reaches them through VSift, and whether the probe opens the VVC decoder, are not shown. The run was read through its job log, which does not name the crates behind its warnings; the worker image's packages and the Windows and macOS executables' system libraries were not read. For 0.4.1 (2026-12-26, docs/planning/release-0.4.1.md): the short reading covers two days and did not read again curl's and OpenSSL's own lists, the crates.io yanked flags, the Docker images or the managed tools' repository advisories; nothing was run on a crafted file, and the acceptance of L-321 on 2026-12-24 covers no later version.",
       "producer": {
         "kind": "review",
         "p14_pr": 4,
@@ -5188,10 +5335,38 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.4.1",
+        "commit": "94200ed1563c03ba833876fc025bd782703bcfa9"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 scan reading",
+            "run_id": 52001161429
+          },
+          "date": "2026-12-26",
+          "note": "Dispatched on the tag v0.4.1, 20:02 to 20:04 UTC: success. The run does not look at FFmpeg's history, so it does not show L-321."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-26",
+          "note": "The section \"The evidence on 0.4.1\": RQ-13, the short dated reading against the one of 2026-12-24. No new finding. The fault of L-321 (#773) stays open in 0.4.1 and is accepted by the maintainer for 0.4.1 (\"Ship 0.4.1\", 2026-12-24): the acceptance of a known fault, not a clean reading."
+        }
+      ],
+      "issues": [
+        272,
+        322,
+        351,
+        399,
+        400,
+        645,
+        773
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -5216,18 +5391,7 @@
           },
           "date": "2026-12-24",
           "note": "ACCEPTANCE OF A KNOWN FAULT, NOT A CLEAN READING. The maintainer accepted finding 1 for 0.4.1 only on 2026-12-24, in the coordinator's chat: \"Ship 0.4.1\", in answer to \"'Ship 0.4.1', with the FFmpeg faults stated openly and fixed in the launch release, or 'Skip 0.4.1', with everything going into the launch release?\". The item is passed with that finding open and named. The acceptance covers no later version. The section \"RQ-13: the dated reading, and the fault accepted with it\"."
-        }
-      ],
-      "issues": [
-        272,
-        322,
-        351,
-        399,
-        400,
-        645,
-        773
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -5699,7 +5863,7 @@
           "note": "The same candidate through the local-ASR adapter, the CLI checkpoint and the T-04 gates on Ubuntu 24.04 and Windows."
         }
       ],
-      "date": "2026-12-24"
+      "date": "2026-12-26"
     },
     {
       "id": "RQ-14",
@@ -6457,10 +6621,29 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.4.1",
+        "commit": "94200ed1563c03ba833876fc025bd782703bcfa9"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "CI",
+            "run_id": 51946389836
+          },
+          "date": "2026-12-26",
+          "note": "The CI run of the push of the stable commit to release/0.4.x (the merge of #769), 12:16 to 12:46 UTC: the Governance job, which runs the public-claims check, and the other jobs: passed."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-26",
+          "note": "The section \"The evidence on 0.4.1\": RQ-18."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -6477,9 +6660,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-18."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -6755,7 +6936,7 @@
           "note": "The Governance job (and the other nine jobs, all green) of the push to main at d5792ce, the candidate's own commit, at the claims rung candidate: the delivery ledger, the evidence ledger's structure, the claims registry and its check (the statements in use, CL-101 and CL-102, name RQ-19; every scanned document, the matrix, the launcher's messages and the README graphics' text carry no controlled word outside a registered statement and no banned phrase), the register enforcement and the size limits of the two handoff files. The Guide workflow of the same commit (run 37278869635) also passed: the generated reference pages equal the binary and the schemas, and the 40 marked examples print what the pages show. This shows recorded evidence and absent banned words, not that a sentence is true (L-101); the claims check reads RQ-19's status and not its version (L-133), and RQ-19 is passed for the candidate in this same ledger."
         }
       ],
-      "date": "2026-12-24"
+      "date": "2026-12-26"
     },
     {
       "id": "RQ-19",
@@ -6806,10 +6987,38 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.4.1",
+        "commit": "94200ed1563c03ba833876fc025bd782703bcfa9"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 verify release",
+            "run_id": 52001226373
+          },
+          "date": "2026-12-26",
+          "note": "Dispatched from main at 7bde1a657275 with version 0.4.1, 2 hours 50 minutes after the publish job ended: 22 of 22 checks passed; the signature check: passed on npm's usual address, with no use of the second; latest 0.4.1 and next 0.4.1-rc.2 on all four packages; GitHub's latest release v0.4.1."
+        },
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "Release",
+            "run_id": 51975940899
+          },
+          "date": "2026-12-26",
+          "note": "The publish run of v0.4.1, 16:32 to 17:13 UTC, attempt 1, after its dry run 51963586789."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.4.1.md"
+          },
+          "date": "2026-12-26",
+          "note": "The section \"The evidence on 0.4.1\": RQ-19 and the publish."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -6835,9 +7044,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-19 and the publish."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -7279,7 +7486,7 @@
           "note": "One supervising agent session on the maintainer's Windows 11 machine ran npm audit signatures (4 and 4) and gh attestation verify (10 of 10 files, 4 of 4 tarballs) for 0.1.0. One session on one development machine, not a credential-free hosted verification."
         }
       ],
-      "date": "2026-12-24"
+      "date": "2026-12-26"
     },
     {
       "id": "RQ-20",

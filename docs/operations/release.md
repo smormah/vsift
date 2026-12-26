@@ -4897,15 +4897,15 @@ Dispatch the second `P14 published artifacts` only after the first has finished.
 
 | | `0.4.0` (6.31) | `0.4.1` (this release) |
 | --- | --- | --- |
-| The version, the tag, the commit | `0.4.0`, `v0.4.0`, `7a5ea05fef22` (#717) | {{RECORDS-DAY 21: "`0.4.1`, `v0.4.1` (annotated, message `VSift 0.4.1`; tag object OBJECT-40), the merge commit on `release/0.4.x` of \"The stable release 0.4.1\" (#769, COMMIT-40)"}} |
+| The version, the tag, the commit | `0.4.0`, `v0.4.0`, `7a5ea05fef22` (#717) | `0.4.1`, `v0.4.1` (annotated, message `VSift 0.4.1`; tag object `3bc00a7a3f1c0b6f4a87a59c8eccde6cce0247cd`), the merge commit on `release/0.4.x` of "The stable release 0.4.1" (#769, `94200ed1563c03ba833876fc025bd782703bcfa9`) |
 | The accepted candidate | `v0.4.0-rc.2` at `01152186331c` | `v0.4.1-rc.2` at `8e024c8488d00eb01c0b8c61a3534ac53235a9de`, the higher of two candidate tags |
 | What npm holds before | `latest` `0.3.0`, `next` `0.4.0-rc.2` | `latest` `0.4.0`, `next` `0.4.1-rc.2`, on all four packages |
 | What the plan does | `latest` from `0.3.0` to `0.4.0`; `next` stays | `latest` from `0.4.0` to `0.4.1`; `next` stays `0.4.1-rc.2` |
 | The evidence ledger guard | complete for `0.4.0-rc.2` at `01152186331c` (since #716) | complete for `0.4.1-rc.2` at `8e024c8488d0` (since #746) |
-| Candidate-to-stable-version file counts | 5 version-string, 2 shipped-document and 70 work-record files | 5 version-string, 2 shipped-document and {{RECORDS-DAY 22: "the dry run's count; 69 in the pull request"}} work-record files |
+| Candidate-to-stable-version file counts | 5 version-string, 2 shipped-document and 70 work-record files | 5 version-string, 2 shipped-document and 69 work-record files |
 | The version-line count of the by-hand check | 62 | 62 |
 | The before-snapshot of the earlier versions | 93 integrity values, 20 tag commits | 105 integrity values, 25 tag commits |
-| What `vsift --version` prints | `vsift 0.4.0 (7a5ea05fef22)` | {{RECORDS-DAY 23: "`vsift 0.4.1 (COMMIT-12)`"}} |
+| What `vsift --version` prints | `vsift 0.4.0 (7a5ea05fef22)` | `vsift 0.4.1 (94200ed1563c)` |
 | The GitHub release | becomes GitHub's latest, from `v0.3.0` | becomes GitHub's latest, from `v0.4.0`; **its text gets a known problem by hand** (step 6a) |
 | The wait after the publish | 15 minutes | 15 minutes for installs and dist-tags, **one hour for anything that reads npm's attestation records** |
 | The hosted checks after the publish | all on the tag | `P14 journeys`, `P13 managed smoke` and `P14 scan reading` on the tag; **`P14 verify release` and `P14 published artifacts` from `main`** |
@@ -4915,12 +4915,12 @@ Dispatch the second `P14 published artifacts` only after the first has finished.
 
 | Step | What happened |
 | --- | --- |
-| The stable commit, and its `CI` | {{RECORDS-DAY 24: "#769 merged as COMMIT-12 on DATE at TIME; `CI` RUN-ID"}} |
-| The tag and the dry run on it | {{RECORDS-DAY 25: "DATE, TIMES, RUN-ID, the result"}} |
-| The real dispatch, the plan and the approval | {{RECORDS-DAY 26: "DATE, TIMES, RUN-ID (the run npm's provenance names) and its attempt; the six guards; when the publish job ended"}} |
+| The stable commit, and its `CI` | #769 merged as `94200ed1563c` on 2026-12-26 at 12:16 UTC; `CI` 51946389836 passed (12:16 to 12:46 UTC) |
+| The tag and the dry run on it | 2026-12-26, 14:48 to 15:05 UTC, 51963586789: passed; 5 version-string, 2 shipped-document and 69 work-record files, and nothing else |
+| The real dispatch, the plan and the approval | 2026-12-26, dispatched 16:32 UTC, 51975940899 (the run npm's provenance names), attempt 1; the plan's guards passed, and its 14 planned files had the same bytes as the dry run's; the maintainer approved the `release` deployment; the publish job ended at 17:13 UTC |
 | Step 6a, the known FFmpeg problem in the GitHub release's text | {{RECORDS-DAY 27: "DATE, TIME; the text the maintainer approved, unchanged"}} |
 | The outside check | {{RECORDS-DAY 28: "TIMES of its two parts, and the result"}} |
-| The hosted checks | {{RECORDS-DAY 29: "each RUN-ID with its ref, start time and result, failures included; the commit of `main` that the two from `main` used"}} |
+| The hosted checks | all on 2026-12-26, each at its first attempt, none failed. On the tag: `P14 journeys` 52001140243 (20:02 UTC), `P13 managed smoke` 52001151183 (20:02) and `P14 scan reading` 52001161429 (20:02). From `main` at `7bde1a657275`: `P14 verify release` 52001226373 (20:03), and `P14 published artifacts` 52001236773 from `0.4.0` (20:03) and 52001639066 from `0.4.1-rc.2` (20:06) |
 | The deprecations | {{RECORDS-DAY 30: "what was proposed, the maintainer's words, what was written and read back; or that none was made"}} |
 
 **What this release changed in the steps, for the next stable version.**
