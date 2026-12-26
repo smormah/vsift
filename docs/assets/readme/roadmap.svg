@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="380" viewBox="0 0 1200 380" role="img" aria-labelledby="title desc" xml:space="preserve">
 <title id="title">VSift roadmap</title>
-<desc id="desc">VSift roadmap in four parts. R0, done: work packets P00 to P14, each with its evidence, and 0.2.0, the R0 release, on 10 October 2026. The 0.2.x line and 0.3.0, done: 0.2.3 and 0.2.4 with Windows fixes and whisper.cpp and FFmpeg updates; 0.3.0 on 2 December 2026 with on-screen text, speakers, online links and clock times. 0.4.0 now, on npm latest since 15 December 2026: an MCP server, a larger speech model, speaker labels on a whole recording and search by part of an identifier. Next, 0.4.1, on the main branch and not yet published: the transcript first and the MCP fixes the agent trial asked for. Then 1.0.0, planned, with the first promise of API stability, followed by work packets P15 to P20 for cross-video indexing, enrichment and workers. Planned steps are plans, not dates.</desc>
+<desc id="desc">VSift roadmap in four parts. R0, done: work packets P00 to P14, each with its evidence, and 0.2.0, the R0 release, on 10 October 2026. The 0.2.x, 0.3.0 and 0.4.0 releases, done: 0.2.3 and 0.2.4 with Windows fixes and whisper.cpp and FFmpeg updates; 0.3.0 on 2 December 2026 with on-screen text, speakers, online links and clock times. 0.4.0 on 15 December 2026 with an MCP server and a larger speech model. 0.4.1 now, on npm latest since 26 December 2026: the transcript first, the MCP fixes the agent trial asked for, and a repeated sentence decoded again. Next, 0.5.0: search inside words, your own terms and an FFmpeg with the December fixes. Then 1.0.0, planned, with the first promise of API stability, followed by work packets P15 to P20 for cross-video indexing, enrichment and workers. Planned steps are plans, not dates.</desc>
 <style>
 .s{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif} .m{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace}
 .t{fill:#e8eef6} .mu{fill:#9fb2c8} .di{fill:#62799a}
@@ -13,10 +13,10 @@ text{white-space:pre} .b{font-weight:600} .bb{font-weight:700}
 <text x="54" y="104" font-size="15" class="s bb" fill="#2dd4bf">R0</text>
 <text x="82" y="104" font-size="11" class="s b" fill="#9fb2c8" letter-spacing="1.2">DONE</text>
 <rect x="342" y="78" width="320" height="248" rx="14" fill="#13233a" stroke="#2dd4bf" stroke-opacity="0.45"/>
-<text x="360" y="104" font-size="15" class="s bb" fill="#2dd4bf">0.2.x · 0.3.0</text>
+<text x="360" y="104" font-size="15" class="s bb" fill="#2dd4bf">0.2.x – 0.4.0</text>
 <text x="470" y="104" font-size="11" class="s b" fill="#9fb2c8" letter-spacing="1.2">DONE</text>
 <rect x="678" y="78" width="226" height="248" rx="14" fill="#13233a" stroke="#f5b942" stroke-opacity="0.45"/>
-<text x="696" y="104" font-size="15" class="s bb" fill="#f5b942">0.4.0</text>
+<text x="696" y="104" font-size="15" class="s bb" fill="#f5b942">0.4.1</text>
 <text x="754" y="104" font-size="11" class="s b" fill="#9fb2c8" letter-spacing="1.2">THE CURRENT RELEASE</text>
 <rect x="920" y="78" width="244" height="248" rx="14" fill="#13233a" stroke="#a78bfa" stroke-opacity="0.45" stroke-dasharray="5 5"/>
 <text x="938" y="104" font-size="15" class="s bb" fill="#a78bfa">NEXT</text>
@@ -37,24 +37,25 @@ text{white-space:pre} .b{font-weight:600} .bb{font-weight:700}
 <text x="430" y="259" font-size="13" class="s mu" text-anchor="middle">whisper.cpp and</text>
 <text x="430" y="278" font-size="13" class="s mu" text-anchor="middle">FFmpeg updates</text>
 <circle cx="590" cy="170" r="13" fill="#2dd4bf"/><path d="M584.5 170 l4 4 l7.5 -8" fill="none" stroke="#0e1a2b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="590" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#e8eef6">0.3.0</text>
+<text x="590" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#e8eef6">0.3.0 · 0.4.0</text>
 <text x="590" y="240" font-size="13" class="s mu" text-anchor="middle">on-screen text,</text>
 <text x="590" y="259" font-size="13" class="s mu" text-anchor="middle">speakers, links,</text>
-<text x="590" y="278" font-size="13" class="s mu" text-anchor="middle">clock times</text>
+<text x="590" y="278" font-size="13" class="s mu" text-anchor="middle">clock times,</text>
+<text x="590" y="297" font-size="13" class="s mu" text-anchor="middle">an MCP server</text>
 <circle class="pulse" cx="791" cy="170" r="13" fill="none" stroke="#f5b942" stroke-width="2"/><circle cx="791" cy="170" r="13" fill="#0e1a2b" stroke="#f5b942" stroke-width="3"/><circle cx="791" cy="170" r="5" fill="#f5b942"/>
 <rect x="767" y="126" width="48" height="20" rx="10" fill="#f5b942"/>
 <text x="791" y="140" font-size="11" class="s bb" text-anchor="middle" fill="#0e1a2b">NOW</text>
-<text x="791" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#e8eef6">0.4.0</text>
-<text x="791" y="238" font-size="12.5" class="s mu" text-anchor="middle">an MCP server,</text>
-<text x="791" y="256" font-size="12.5" class="s mu" text-anchor="middle">a larger speech model,</text>
-<text x="791" y="274" font-size="12.5" class="s mu" text-anchor="middle">speaker labels on a</text>
-<text x="791" y="292" font-size="12.5" class="s mu" text-anchor="middle">whole recording,</text>
-<text x="791" y="310" font-size="12.5" class="s mu" text-anchor="middle">identifier search</text>
+<text x="791" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#e8eef6">0.4.1</text>
+<text x="791" y="238" font-size="12.5" class="s mu" text-anchor="middle">the transcript first,</text>
+<text x="791" y="256" font-size="12.5" class="s mu" text-anchor="middle">MCP fixes from</text>
+<text x="791" y="274" font-size="12.5" class="s mu" text-anchor="middle">the agent trial,</text>
+<text x="791" y="292" font-size="12.5" class="s mu" text-anchor="middle">a repeated sentence</text>
+<text x="791" y="310" font-size="12.5" class="s mu" text-anchor="middle">decoded again</text>
 <circle cx="990" cy="170" r="12" fill="#0e1a2b" stroke="#a78bfa" stroke-opacity="0.8" stroke-width="2.5"/>
-<text x="990" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#9fb2c8">0.4.1</text>
-<text x="990" y="240" font-size="12" class="s mu" text-anchor="middle">the transcript first,</text>
-<text x="990" y="258" font-size="12" class="s mu" text-anchor="middle">MCP fixes from</text>
-<text x="990" y="276" font-size="12" class="s mu" text-anchor="middle">the agent trial</text>
+<text x="990" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#9fb2c8">0.5.0</text>
+<text x="990" y="240" font-size="12" class="s mu" text-anchor="middle">search inside words,</text>
+<text x="990" y="258" font-size="12" class="s mu" text-anchor="middle">your own terms,</text>
+<text x="990" y="276" font-size="12" class="s mu" text-anchor="middle">FFmpeg fixes</text>
 <circle cx="1108" cy="170" r="12" fill="#0e1a2b" stroke="#a78bfa" stroke-opacity="0.8" stroke-width="2.5"/>
 <text x="1108" y="214" font-size="17" class="s bb" text-anchor="middle" fill="#9fb2c8">1.0.0</text>
 <text x="1108" y="240" font-size="12" class="s mu" text-anchor="middle">API stability,</text>

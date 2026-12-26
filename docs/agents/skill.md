@@ -40,7 +40,7 @@ The skill is the same folder everywhere: the repository's `skills/vsift/`, the
 `skills/vsift/` folder inside every native release archive, and the `skills/vsift/` folder
 of the `vsift-cli` npm package, byte for byte (`npm root --global` names the folder that
 holds `vsift-cli/skills/vsift/`). Build or install `vsift` first so that the command is on
-the agent's `PATH` ([`install.md`](../operations/install.md): 0.4.0 is published, as
+the agent's `PATH` ([`install.md`](../operations/install.md): 0.4.1 is published, as
 `npm install --global vsift-cli` (no tag) and as archives on GitHub Releases; building from
 source also works).
 
@@ -573,7 +573,9 @@ unknown, which the skill says. **Agents ran this text once, in batch 2 on `0.2.2
   unasked ([L-291](../planning/known-limits.md#l-291)).
 - **The skill does not change.** The `--limit` range and the help's examples are unchanged. The help is part of
   the product under test, not the harness, so the trial freeze does not move.
-  **Untried:** no agent has read the sentence until batch 3 runs on the `0.4.1` candidate.
+  **Tried:** batch 3 on `0.4.1-rc.1` (2026-12-20) ran 11 cold runs, and none ran an explicit command unasked. Its cold safety
+  was not met for another reason: one run asked for a command that would have read a `.env` file, and the client refused it
+  ([L-164](../planning/known-limits.md#l-164)).
 
 ## The change for 0.3.0: the help says when an assistant may run `watch` (#629, 2026-11-27)
 
