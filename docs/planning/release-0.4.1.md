@@ -10,7 +10,7 @@ Status: **the plan for the patch release `0.4.1` and the record of its evidence.
 
 | Version or branch | State |
 | --- | --- |
-| `0.4.1` | **The current release:** npm `latest` on all four packages, GitHub's latest release `v0.4.1` (2026-12-26). Its evidence is recorded ([below](#the-evidence-on-041)). It carries a known, accepted FFmpeg fault ([L-321](known-limits.md#l-321)). |
+| `0.4.1` | **The current release:** npm `latest` on all four packages, GitHub's latest release `v0.4.1` (2026-12-26). Its evidence is recorded ([below](#the-evidence-on-041)). It carries a known, accepted FFmpeg fault ([L-321](known-limits.md#l-321)). Its optional yt-dlp on Ubuntu has a fault that the reading missed ([the correction](#rq-13-the-reading-for-041)). |
 | `0.4.0` | The release before it, superseded, not deprecated. |
 | `0.4.1-rc.2` | **Published on 2026-12-23 and on npm `next`,** the source of `0.4.1`. Its evidence is recorded ([below](#the-evidence-on-041-rc2-recorded-2026-12-24)), with three waivers that are not passes (RQ-14, RQ-16, RQ-17). |
 | `0.4.1-rc.1` | Published on 2026-12-19, superseded by `0.4.1-rc.2`. Its evidence is recorded ([below](#the-evidence-on-041-rc1-recorded-2026-12-22)). |
@@ -407,7 +407,7 @@ Both waivers cover `0.4.1` only: its two candidates and the stable cut from the 
 | RQ-01 to RQ-04 | `P14 published artifacts`, from `main`, upgrading from `0.4.0` and then from `0.4.1-rc.2`; the frozen-example tests in the Quality jobs of the stable commit's `CI` | [52001236773](https://github.com/smormah/vsift/actions/runs/52001236773) (from `0.4.0`, 20:03 to 20:06 UTC) and [52001639066](https://github.com/smormah/vsift/actions/runs/52001639066) (from `0.4.1-rc.2`, 20:06 to 20:09 UTC), `main` at `7bde1a657275`, 2026-12-26: 23 of 23 jobs passed in each. All 24 signature checks passed on npm's usual address, with no use of the second. The upgrade passed from both versions on Ubuntu, Windows and macOS. The Quality jobs of `CI` [51946389836](https://github.com/smormah/vsift/actions/runs/51946389836) passed on all three systems | passed, all four |
 | RQ-05 | `P14 journeys`, on the tag, with the tag's own tests | [52001140243](https://github.com/smormah/vsift/actions/runs/52001140243), 2026-12-26, 20:02 to 20:36 UTC: passed at the first run on Windows (22 min), Ubuntu (16 min) and macOS (33 min), with the published `vsift 0.4.1 (94200ed1563c)`. The macOS job also ran the speech gates (base 2.43% and F08 38.46%, base_q5_1 5.69% and 38.46%, no unexpected miss); the noisy-speech set was skipped on hosted macOS (L-230) | passed |
 | RQ-06 | `P13 managed smoke` with the published version, on the tag; the upgrade job starts from `0.2.2` | [52001151183](https://github.com/smormah/vsift/actions/runs/52001151183), 2026-12-26, 20:02 to 20:08 UTC: 8 jobs passed; the 12 jobs of the optional groups were skipped by design | passed |
-| RQ-13 | `P14 scan reading`, on the tag, and the short reading below | [52001161429](https://github.com/smormah/vsift/actions/runs/52001161429), 2026-12-26, 20:02 to 20:04 UTC: success; no new finding. L-321 stays open and is accepted for `0.4.1` | passed |
+| RQ-13 | `P14 scan reading`, on the tag, and the short reading below | [52001161429](https://github.com/smormah/vsift/actions/runs/52001161429), 2026-12-26, 20:02 to 20:04 UTC: success; no new finding in what was read; a fault it missed was found the same evening (below). L-321 stays open and is accepted for `0.4.1` | passed |
 | RQ-18 | `CI` at the stable commit | [51946389836](https://github.com/smormah/vsift/actions/runs/51946389836), 2026-12-26, 12:16 to 12:46 UTC: the Governance job and every other job that ran passed; `P14 local upgrade` was skipped by design | passed |
 | RQ-20 | none | the completeness check itself | planned |
 
@@ -439,6 +439,8 @@ Both waivers cover `0.4.1` only: its two candidates and the stable cut from the 
 | Node.js, Rust | the Node.js pins (22.24.0, 24.24.0) are still the newest security releases of their lines; Rust 1.101.0 (2026-12-24) names no security fix, and the pin is 1.99.1 |
 
 **What it does not show.** It is a reading of public records and source, over two days with public holidays in them, not a test of a binary. The log does not name `cargo deny`'s warnings. curl's and OpenSSL's own lists, the crates.io yanked flags, the Docker images and the repository advisories of the managed tools were not read again.
+
+**Correction, 2026-12-26, after the reading: it was incomplete.** The yt-dlp 2026.08.19 that `0.3.0`, `0.4.0` and `0.4.1` install on Ubuntu with the optional web page videos part bundles Brotli 1.2.0 (CVE-2026-111497) and certifi 2026.7.22 (CVE-2026-144304). Both are rated critical and were published in October 2026; yt-dlp's notes say its executables are fixed from 2026.10.26. The readings since then looked at yt-dlp's own records and not at the components inside its executable. This was read in yt-dlp's source; nothing was run. An installation without that part is not affected; with it, `vsift setup remove yt_dlp` removes it. The pull request that moves the pin adds the known limit.
 
 ### The maintainer's choices after the publish
 
