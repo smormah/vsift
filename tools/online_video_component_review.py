@@ -62,14 +62,11 @@ import tarfile
 import tempfile
 import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 import zipfile
 
 from p06_windows_candidate_smoke import (
     CandidateRejected,
-    HttpsRedirectsOnly,
+    retried_download,
     validate_archive_path,
     verified_download,
 )
@@ -164,7 +161,7 @@ BANNER_DEADLINE_SECONDS = 60
 MAX_BANNER_BYTES = 64 * 1024
 
 YT_DLP_SOURCE_ARCHIVE = "yt-dlp.tar.gz"
-MAX_SOURCE_ARCHIVE_BYTES = 64 * 1024 * 1024
+YT_DLP_SOURCE_BYTES = 6_048_678
 MAX_SOURCE_TEXT_BYTES = 256 * 1024 * 1024
 MAX_HELP_BYTES = 1024 * 1024
 REPOSITORY = Path(__file__).resolve().parent.parent
@@ -184,24 +181,9 @@ PROBE_SELECTION = "137[protocol=https],140[protocol=https]"
 PROBE_BODY = b"\0\0\0\x18ftypisom" + bytes(4096)
 
 
-def bounded_fetch(url: str, destination: Path, exact_size: int) -> None:
-    """Fetch a file whose size is pinned but whose digest is checked otherwise."""
-    opener = urllib.request.build_opener(HttpsRedirectsOnly())
-    request = urllib.request.Request(url, headers={"User-Agent": "vsift-online-video-review/1"})
-    received = 0
-    try:
-        with opener.open(request, timeout=30) as response, destination.open("xb") as output:
-            if urllib.parse.urlparse(response.geturl()).scheme != "https":
-                raise CandidateRejected("download ended outside HTTPS")
-            while chunk := response.read(64 * 1024):
-                received += len(chunk)
-                if received > exact_size:
-                    raise CandidateRejected("download exceeds its pinned size")
-                output.write(chunk)
-    except urllib.error.URLError as error:
-        raise CandidateRejected("HTTPS transfer failed") from error
-    if received != exact_size:
-        raise CandidateRejected("download size differs from its pin")
+def fetch(url: str, destination: Path, size: int, check: Callable[[str], None]) -> None:
+    """Fetch a file of a pinned size whose SHA-256 `check` judges, tried again as p06 says."""
+    retried_download(url, destination, size, check, user_agent="vsift-online-video-review/1")
 
 
 def fetch_pinned(pin: tuple[str, int, str], destination: Path) -> None:
@@ -286,7 +268,8 @@ def verify_signed_sums(work: Path) -> tuple[dict[str, str], str]:
     key_path = work / "public.key"
     fetch_pinned(YT_DLP_SUMS, sums_path)
     fetch_pinned(YT_DLP_SUMS_SIGNATURE, signature_path)
-    bounded_fetch(YT_DLP_KEY_URL, key_path, YT_DLP_KEY_BYTES)
+    # Its identity is a Git blob's, not a SHA-256, so it is checked once the file is whole.
+    fetch(YT_DLP_KEY_URL, key_path, YT_DLP_KEY_BYTES, lambda _digest: None)
     if git_blob_identity(key_path.read_bytes()) != YT_DLP_KEY_GIT_BLOB:
         raise CandidateRejected("yt-dlp's signing key differs from the one at the release tag")
     fingerprint = gpg_verify(key_path, signature_path, sums_path, work / "gnupg")
@@ -604,28 +587,6 @@ def review_deno(work: Path, target: Target) -> tuple[dict, Path]:
     return progress("Deno", document), executable
 
 
-def capped_fetch(url: str, destination: Path, limit: int, digest: str) -> None:
-    """Fetch a file of unpinned size, at most `limit` bytes, and check its digest."""
-    opener = urllib.request.build_opener(HttpsRedirectsOnly())
-    request = urllib.request.Request(url, headers={"User-Agent": "vsift-online-video-review/1"})
-    hasher = hashlib.sha256()
-    received = 0
-    try:
-        with opener.open(request, timeout=30) as response, destination.open("xb") as output:
-            if urllib.parse.urlparse(response.geturl()).scheme != "https":
-                raise CandidateRejected("download ended outside HTTPS")
-            while chunk := response.read(64 * 1024):
-                received += len(chunk)
-                if received > limit:
-                    raise CandidateRejected("download exceeds its limit")
-                hasher.update(chunk)
-                output.write(chunk)
-    except urllib.error.URLError as error:
-        raise CandidateRejected("HTTPS transfer failed") from error
-    if hasher.hexdigest() != digest:
-        raise CandidateRejected("download differs from the signed sums")
-
-
 def rust_strings(text: str) -> list[str]:
     """The double-quoted string literals of Rust source, with their escapes read."""
     def unescape(match: re.Match[str]) -> str:
@@ -741,8 +702,8 @@ def review_phrases(work: Path, sums: dict[str, str] | None, executable: Path) ->
         if digest is None:
             raise CandidateRejected("the signed sums do not list the source archive")
         archive = work / YT_DLP_SOURCE_ARCHIVE
-        capped_fetch(f"{YT_DLP_RELEASE}/{YT_DLP_SOURCE_ARCHIVE}", archive,
-                     MAX_SOURCE_ARCHIVE_BYTES, digest)
+        verified_download(f"{YT_DLP_RELEASE}/{YT_DLP_SOURCE_ARCHIVE}", archive,
+                          YT_DLP_SOURCE_BYTES, digest)
         files = source_archive_files(archive)
         source = "\n".join(files.values())
         refusals = REFUSAL_SOURCE.read_text(encoding="utf-8")
