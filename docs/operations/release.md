@@ -4921,7 +4921,7 @@ Dispatch the second `P14 published artifacts` only after the first has finished.
 | Step 6a, the known FFmpeg problem in the GitHub release's text | 2026-12-26, 21:01 UTC, 3 hours 48 minutes after the publish job ended; the text the maintainer approved, word for word, above the workflow's own text, which was kept whole |
 | The outside check | 2026-12-26, both parts passed: the reads at 20:02 UTC; the install, signature, checksum and attestation checks from 22:14 to 22:16 UTC (14 of 14 files) |
 | The hosted checks | all on 2026-12-26, each at its first attempt, none failed. On the tag: `P14 journeys` 52001140243 (20:02 UTC), `P13 managed smoke` 52001151183 (20:02) and `P14 scan reading` 52001161429 (20:02). From `main` at `7bde1a657275`: `P14 verify release` 52001226373 (20:03), and `P14 published artifacts` 52001236773 from `0.4.0` (20:03) and 52001639066 from `0.4.1-rc.2` (20:06) |
-| The deprecations | {{RECORDS-DAY 30: "what was proposed, the maintainer's words, what was written and read back; or that none was made"}} |
+| The deprecations | 2026-12-26: `0.4.1-rc.1` and `0.4.1-rc.2` proposed; the maintainer: "Mark them", then "Approved all four"; both deprecated on all four packages between 22:31 and 22:32 UTC, with "Superseded by a stable release. Install vsift-cli."; read back at 22:33 UTC with no npm login, the dist-tags unchanged |
 
 **What this release changed in the steps, for the next stable version.**
 

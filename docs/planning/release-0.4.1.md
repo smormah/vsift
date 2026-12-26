@@ -442,7 +442,7 @@ Both waivers cover `0.4.1` only: its two candidates and the stable cut from the 
 
 ### The maintainer's choices after the publish
 
-{{RECORDS-DAY 19: "The deprecations (step 9): what was asked, the answer in its own words, what was written and what was read back; or that nothing was deprecated."}}
+**The deprecations (step 9).** The coordinator asked on 2026-12-26 whether to mark `0.4.1-rc.1` and `0.4.1-rc.2` as outdated on npm, with the message's text shown. The maintainer's words: "Mark them", then "Approved all four". Between 22:31 and 22:32 UTC both were deprecated on all four packages with the message "Superseded by a stable release. Install vsift-cli.": four writes from the maintainer's terminal, each approved by the maintainer with the second factor, none with an error. Read back at 22:33 UTC with no npm login: the message is on both candidates on all four packages and not on `0.4.1` or `0.4.0`, and `latest` `0.4.1` and `next` `0.4.1-rc.2` are unchanged. So `next` names a deprecated version ([L-108](known-limits.md#l-108)).
 
 Open, and the maintainer's: moving `next` ([L-108](known-limits.md#l-108)), and whether `release/0.3.x` and `release/0.2.x` are deleted.
 
