@@ -4919,7 +4919,7 @@ Dispatch the second `P14 published artifacts` only after the first has finished.
 | The tag and the dry run on it | 2026-12-26, 14:48 to 15:05 UTC, 51963586789: passed; 5 version-string, 2 shipped-document and 69 work-record files, and nothing else |
 | The real dispatch, the plan and the approval | 2026-12-26, dispatched 16:32 UTC, 51975940899 (the run npm's provenance names), attempt 1; the plan's guards passed, and its 14 planned files had the same bytes as the dry run's; the maintainer approved the `release` deployment; the publish job ended at 17:13 UTC |
 | Step 6a, the known FFmpeg problem in the GitHub release's text | 2026-12-26, 21:01 UTC, 3 hours 48 minutes after the publish job ended; the text the maintainer approved, word for word, above the workflow's own text, which was kept whole |
-| The outside check | {{RECORDS-DAY 28: "TIMES of its two parts, and the result"}} |
+| The outside check | 2026-12-26, both parts passed: the reads at 20:02 UTC; the install, signature, checksum and attestation checks from 22:14 to 22:16 UTC (14 of 14 files) |
 | The hosted checks | all on 2026-12-26, each at its first attempt, none failed. On the tag: `P14 journeys` 52001140243 (20:02 UTC), `P13 managed smoke` 52001151183 (20:02) and `P14 scan reading` 52001161429 (20:02). From `main` at `7bde1a657275`: `P14 verify release` 52001226373 (20:03), and `P14 published artifacts` 52001236773 from `0.4.0` (20:03) and 52001639066 from `0.4.1-rc.2` (20:06) |
 | The deprecations | {{RECORDS-DAY 30: "what was proposed, the maintainer's words, what was written and read back; or that none was made"}} |
 
