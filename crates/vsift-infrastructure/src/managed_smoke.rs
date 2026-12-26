@@ -240,7 +240,7 @@ enum BannerEnvironment {
     Empty,
     /// The private smoke directory as the temporary folder, and the fixed
     /// variables of an optional component: `YTDLP_NO_PLUGINS` for yt-dlp,
-    /// no update check and no colour for Deno.
+    /// no update check and no colour for Deno. On Windows, `SystemRoot` too.
     Optional(&'static [(&'static str, &'static str)]),
 }
 
@@ -591,6 +591,15 @@ impl<V: SmokeFixtureVerifiers> StagedCompatibilitySmoke<V> {
                 for (name, value) in variables {
                     request = request
                         .with_environment(*name, *value)
+                        .map_err(|_| Reason::Preparation)?;
+                }
+                // As the page fetch and `setup check` run yt-dlp: a one-file
+                // Python build on Windows needs the system folder's variable
+                // to start. It is a folder name, not personal data.
+                #[cfg(windows)]
+                if let Some(system_root) = std::env::var_os("SystemRoot") {
+                    request = request
+                        .with_environment("SystemRoot", system_root)
                         .map_err(|_| Reason::Preparation)?;
                 }
                 request

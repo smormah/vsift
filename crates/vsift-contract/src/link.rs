@@ -228,7 +228,7 @@ pub const fn source_fetch_remediation(reason: SourceFetchReason) -> &'static str
             "Fetching the video link failed; nothing was opened and local video files are not affected. yt-dlp has no way to read this site (reason unsupported_site). Ask the user for the video file's own link, or for the file."
         }
         SourceFetchReason::ExtractorBroken => {
-            "Fetching the video link failed; nothing was opened and local video files are not affected. yt-dlp could not read this site as it is today, which happens when a site changes (reason extractor_broken). With a managed yt-dlp, run vsift setup plan again for a newer reviewed version; a yt-dlp the user supplied is theirs to update. This is not a VSift defect, so do not report it as one. Until then, ask the user for the file."
+            "Fetching the video link failed; nothing was opened and local video files are not affected. yt-dlp could not read this site as it is today, which happens when a site changes (reason extractor_broken). If VSift installed yt-dlp, ask the user to update VSift and then run vsift setup --include web-videos, which brings a newer reviewed yt-dlp if there is one; a yt-dlp the user supplied is theirs to update. This is not a VSift defect, so do not report it as one. Until then, ask the user for the file."
         }
         SourceFetchReason::JsRuntimeMissing => {
             "Fetching the video link failed; nothing was opened and local video files are not affected. The site needs a JavaScript runtime that yt-dlp could not use (reason js_runtime_missing). With a yt-dlp the user supplied, they register Deno with vsift setup configure js-runtime --executable <absolute-path>; a yt-dlp installed by VSift uses its own, so run vsift setup check. Or ask the user for the file."
@@ -260,10 +260,20 @@ pub const fn source_fetch_remediation(reason: SourceFetchReason) -> &'static str
     }
 }
 
-/// The remediation of a web page when no yt-dlp is available. On the target
+/// Whether this build is for a system with a managed yt-dlp (ADR 0028, amendment
+/// of 2026-12-27): the ones with a catalogue. A Linux other than Ubuntu 24.04 counts
+/// here, because only the plan can tell it apart; there the plan names the
+/// tool the user supplies.
+pub const MANAGED_YT_DLP_OFFERED: bool = cfg!(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "windows", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+));
+
+/// The remediation of a web page when no yt-dlp is available. On a target
 /// with a managed yt-dlp it names the optional group; elsewhere the user
 /// supplies the tool (ADR 0028 sections 4.1 and 4.7).
-const WEB_PAGE_REMEDIATION: &str = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+const WEB_PAGE_REMEDIATION: &str = if MANAGED_YT_DLP_OFFERED {
     "Fetching the video link failed; nothing was opened and local video files are not affected. The link is a web page, not a video file, and no usable yt-dlp is set up to read it (reason web_page). Tell the user what the optional online_links group does and that each site's terms apply, then ask before adding it: vsift setup plan --profile desktop --include online_links shows it. Or ask for the video file's own link or for the file; do not fetch the page or the video yourself."
 } else {
     "Fetching the video link failed; nothing was opened and local video files are not affected. The link is a web page, not a video file, and no usable yt-dlp is set up to read it (reason web_page). On this system the user supplies yt-dlp and registers it with vsift setup configure yt-dlp --executable <absolute-path>, and each site's terms apply; ask them before doing that. Or ask for the video file's own link or for the file; do not fetch the page or the video yourself."
@@ -271,22 +281,20 @@ const WEB_PAGE_REMEDIATION: &str = if cfg!(all(target_os = "linux", target_arch 
 
 /// The `vsift` arguments a remediation offers for `reason`, and whether they
 /// need the user's confirmation. Only `web_page` offers any: adding the
-/// optional component is the user's decision. Elsewhere than the target with
+/// optional component is the user's decision. Elsewhere than on a target with
 /// a managed yt-dlp the step needs a path only the user knows, so the prose
 /// carries it and no command is offered.
 #[must_use]
 pub const fn source_fetch_command(reason: SourceFetchReason) -> Option<&'static [&'static str]> {
     match reason {
-        SourceFetchReason::WebPage if cfg!(all(target_os = "linux", target_arch = "x86_64")) => {
-            Some(&[
-                "setup",
-                "plan",
-                "--profile",
-                "desktop",
-                "--include",
-                "online_links",
-            ])
-        }
+        SourceFetchReason::WebPage if MANAGED_YT_DLP_OFFERED => Some(&[
+            "setup",
+            "plan",
+            "--profile",
+            "desktop",
+            "--include",
+            "online_links",
+        ]),
         _ => None,
     }
 }

@@ -261,8 +261,8 @@ pub use lifecycle::{
     repair_fix_command, setup_remove_failure_summary,
 };
 pub use link::{
-    DirectOriginData, OriginData, PageOriginData, PageToolData, source_fetch_command,
-    source_fetch_remediation,
+    DirectOriginData, MANAGED_YT_DLP_OFFERED, OriginData, PageOriginData, PageToolData,
+    source_fetch_command, source_fetch_remediation,
 };
 pub use local_asr::{
     CANCELLATION_TOO_LATE_WARNING, CHECKPOINT_DISCARDED_WARNING, IDEMPOTENCY_CONFLICT_REMEDIATION,

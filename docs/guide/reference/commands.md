@@ -283,7 +283,7 @@ Options:
           [default: process-only]
 
       --include <EXTRA>
-          Plain `vsift setup` only: also offer an optional extra (repeatable). `web-videos` fetches videos from public web pages (Ubuntu 24.04 x86-64 only for now); `on-screen-text` reads the text shown on screen; `speaker-labels` labels who speaks when
+          Plain `vsift setup` only: also offer an optional extra (repeatable). `web-videos` fetches videos from public web pages; `on-screen-text` reads the text shown on screen; `speaker-labels` labels who speaks when
 
           Possible values:
           - web-videos:          Videos from public web pages: `online_links` in the JSON results
@@ -407,7 +407,7 @@ Options:
           - jsonl: One bounded JSON object per line
 
       --include <NAME>
-          Include an optional component (repeatable). `online_links` is what fetching a video from a public web page needs: yt-dlp and the JavaScript runtime it runs (Ubuntu 24.04 x86-64 only). `ocr` is what reading on-screen text needs: the OCR runner, ONNX Runtime and the text models. `speakers` is what labelling who speaks needs: the diarization tool, ONNX Runtime and two speaker models. Ask the operator first. The plan lists what it leaves out
+          Include an optional component (repeatable). `online_links` is what fetching a video from a public web page needs: yt-dlp and the JavaScript runtime it runs. `ocr` is what reading on-screen text needs: the OCR runner, ONNX Runtime and the text models. `speakers` is what labelling who speaks needs: the diarization tool, ONNX Runtime and two speaker models. Ask the operator first. The plan lists what it leaves out
 
           Possible values:
           - online_links: Online links: yt-dlp and the JavaScript runtime it needs

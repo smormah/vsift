@@ -21,7 +21,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -908,6 +908,48 @@ async fn a_cancelled_fetch_stops_the_tool_and_leaves_nothing() -> TestResult {
     root.scenario(&single_info(), &[String::from("hang-phase 1")])?;
     let result = stage(&store, DownloadLimits::DEFAULT, &tools, &CancelledNow).await;
     assert!(matches!(result, Err(SourceError::Cancelled)));
+    assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
+    Ok(())
+}
+
+/// Cancelled once the session's work folder holds a file, which it counts.
+struct CancelledOnceUnpacked<'a> {
+    root: &'a OwnedRoot,
+    seen: AtomicUsize,
+}
+
+impl StageCancellation for CancelledOnceUnpacked<'_> {
+    fn is_cancelled(&self) -> bool {
+        let unpacked = self.root.session_files().map_or(0, |files| {
+            files
+                .iter()
+                .filter(|file| file.ends_with("_MEI1/unpacked.bin"))
+                .count()
+        });
+        self.seen.fetch_max(unpacked, Ordering::SeqCst);
+        unpacked > 0
+    }
+}
+
+/// L-324: yt-dlp's one-file build unpacks itself at each start and leaves the
+/// files when it is stopped. They are in the session's own work folder, and the
+/// end of the fetch removes them.
+#[tokio::test]
+async fn what_a_stopped_tool_had_unpacked_goes_with_the_fetch() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let store = root.store().await?;
+    let tools = user_tools(&root)?;
+    root.scenario(
+        &single_info(),
+        &[String::from("unpack _MEI1"), String::from("hang-phase 1")],
+    )?;
+    let cancellation = CancelledOnceUnpacked {
+        root: &root,
+        seen: AtomicUsize::new(0),
+    };
+    let result = stage(&store, DownloadLimits::DEFAULT, &tools, &cancellation).await;
+    assert!(matches!(result, Err(SourceError::Cancelled)));
+    assert_eq!(cancellation.seen.load(Ordering::SeqCst), 1);
     assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
     Ok(())
 }

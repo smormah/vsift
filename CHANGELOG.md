@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **`0.5.0`: VSift installs what web page videos need on Windows (x64) and macOS (Apple silicon) too, as it already did on Ubuntu ([ADR 0028](docs/decisions/0028-online-sources.md) second amendment, 2026-12-27; [L-324](docs/planning/known-limits.md#l-324); #672 stays open).** `vsift setup --include web-videos` (or `setup plan --include online_links`) downloads a reviewed yt-dlp and Deno, checks and tests them, and `vsift ingest --url` can then read a public video page. It is two downloads, about 68 MB on Windows, 78 MB on macOS and 85 MB on Ubuntu. Until now you had to supply your own yt-dlp on Windows and macOS. If you registered one, VSift keeps using yours. Each site's terms still apply, and VSift never signs in.
+
 ## [0.5.0-rc.1] - 2026-12-27
 
 **This is a release candidate, under qualification, and no stable `0.5.0` is made from it.** It is the first candidate for `0.5.0`, the minor release after `0.4.1`, cut from `main`. **It still installs the FFmpeg that lacks six memory-safety fixes** ([#773](https://github.com/smormah/vsift/issues/773) stays open; see "Known problem in this candidate"). A second candidate brings a newer FFmpeg, and the stable `0.5.0` is built from that one or a later one. This candidate is cut first so that the hosted checks and the agent trials can find faults while there are days to correct them. It is **not tagged or published here**: when the maintainer publishes it, it goes to npm under the tag `next` and never under `latest` (`latest` stays `0.4.1` on all four packages, so `npm install vsift-cli` with no tag still installs `0.4.1`), it gets a release branch of its own, `release/0.5.x`, and nothing is announced. The plan is [`docs/planning/release-0.5.0.md`](docs/planning/release-0.5.0.md) and the runbook [`docs/operations/release.md`](docs/operations/release.md) 6.35.

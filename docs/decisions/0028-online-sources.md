@@ -129,7 +129,8 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
   JSON results already use, is never in a plan unless included, and is never needed for local
   investigation. Including `yt_dlp` includes `js_runtime_deno`, which is installed before it and
   removed with it.
-- **Managed on Linux only (maintainer, 2026-10-21; unchanged by the cross-platform decision):** the
+- *(Replaced on 2026-12-26: managed on Windows and macOS too, and at new pins; see the amendment of that date.)*
+  **Managed on Linux only (maintainer, 2026-10-21; unchanged by the cross-platform decision):** the
   managed yt-dlp and Deno are offered on the qualified Linux target, Ubuntu 24.04 x86-64. On Windows
   and macOS the plan lists `yt_dlp` as `unavailable`, and a user-supplied yt-dlp is the way to use
   it there (4.6).
@@ -764,6 +765,54 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
   on must be in the code, and a site's own phrase must not.
 - **"Please sign in",** which YouTube now answers for some public videos, is `login_required`: yt-dlp adds its sign-in
   hint to that message, and the hint is in the list.
+
+*Second amendment, 2026-12-27 (#672 stays open): the managed pair on Windows and macOS too.* This replaces section 4.1's
+"Managed on Linux only"; the versions and Ubuntu's pins are those of the amendment above, and the rest of section 4 holds.
+
+- **Where.** `online_links` is offered on every target with a catalogue: Ubuntu 24.04 x86-64, Windows x86-64 and macOS
+  arm64. The pair rule stands: a managed yt-dlp runs with the managed Deno only, and a registered yt-dlp still comes
+  first. The remediation of `web_page` names the optional group on all three.
+- **The new pins,** of the same yt-dlp `2026.12.12` and Deno `2.9.10`:
+
+  | Target | yt-dlp file | Bytes | SHA-256 |
+  | --- | --- | ---: | --- |
+  | Windows | `yt-dlp.exe` | 23,676,803 | `4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6` |
+  | macOS | `yt-dlp_macos` | 37,929,376 | `1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619` |
+
+  | Target | Deno zip | Bytes | SHA-256 of the zip | Its one file, bytes | SHA-256 of that file |
+  | --- | --- | ---: | --- | ---: | --- |
+  | Windows | `deno-x86_64-pc-windows-msvc.zip` | 44,231,544 | `a450f28de01bcad49005eb4a1963883e871c19a0a1f642292882e5d079f3482d` | 101,156,128 | `428008ea031e5de664a50d321e1f628bde45d6d40d333e861868b1af412340b2` |
+  | macOS | `deno-aarch64-apple-darwin.zip` | 39,611,127 | `ca251cc3a3e5372d6e3e45fe897f618b85b810996d23397d5c07c2581e7d0b85` | 83,946,992 | `90b73e204e819c4acdc3ee8be3cbff1730c42a64789dbd0914b6f92523d81c4d` |
+
+  The two downloads together are 67,908,347 bytes on Windows and 77,540,503 on macOS.
+- **Provenance** as in section 4.1: yt-dlp's digests are GitHub's and are in the release's signed `SHA2-256SUMS`; Deno's
+  are GitHub's and its own `.sha256sum` files'.
+- **yt-dlp's one-file build, not its unpacked zip.** The publisher offers both on every target. The one-file build is
+  one raw file with one signed digest, which the store takes as it is. The zip holds 134 to 148 files in nested folders:
+  more than a runtime may hold (128), in a layout the store refuses, so it would change the store, its recovery and its
+  fuzz targets, and every re-pin would list each file. What the one-file build costs was measured on hosted runners
+  (Ubuntu in run 52020813476, Windows and macOS in run 52019187781):
+
+  | | Ubuntu 24.04 | Windows x64 | macOS arm64 |
+  | --- | ---: | ---: | ---: |
+  | One file: first start | 0.62 s | 2.90 s | 0.72 s |
+  | One file: median of 10 more | 0.62 s | 2.57 s | 0.67 s |
+  | Unpacked zip: median of 10 | 0.27 s | 0.57 s | 0.38 s |
+  | One file: unpacked at each start | 89 MB | 31 MB | 76 MB |
+  | One file: left after normal exits | nothing | nothing | nothing |
+  | One file: left after a stop in mid-start | 1.2 MB | 5.9 MB | 5.7 MB |
+
+  A page fetch starts the managed yt-dlp twice, so on Windows the choice costs about 4 s a fetch; `setup check` does not
+  start it. What a stopped start leaves is in the fetch's own temporary folder and goes with it
+  ([L-324](../planning/known-limits.md#l-324)).
+- **Windows.** `yt-dlp.exe` is not signed and `deno.exe` is. Defender's real-time protection was on during these starts
+  and its scan of both files found nothing; other scanners were not tried. A one-file Python build may not start without
+  `SystemRoot`, which the install's smoke did not pass; it does now, as `setup check` and the page fetch already did.
+- **macOS.** Deno has a Developer ID signature and yt-dlp an ad hoc one that verifies. Gatekeeper's assessment rejects
+  both, which stops only files that carry a quarantine mark; what VSift downloads carries none, and both ran.
+- **The advice for `extractor_broken`** (section 4.8's remediation) names the command that brings a newer yt-dlp: update
+  VSift, then `vsift setup --include web-videos`. "Plan again" was wrong, because a plan brings nothing new until VSift
+  itself is newer.
 
 ## Consequences
 

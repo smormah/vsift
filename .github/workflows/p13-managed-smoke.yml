@@ -173,10 +173,53 @@ jobs:
           real_managed_install_with_online_links_installs_reports_and_removes_the_pair
           -- --ignored --exact --nocapture
 
-  # ADR 0028 section 4.6: the only way to use public pages on Windows and
-  # macOS is a yt-dlp the user supplies, so the pinned publisher files
-  # (`yt-dlp.exe` and `yt-dlp_macos`, 2026.08.19, with the sizes and SHA-256
-  # of ADR 0028 section 4.1) are fetched by the runner, size-checked here and
+  managed-install-online-links-windows:
+    name: Managed install with online links (Windows x64)
+    if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan with online_links, install, check, list and remove the runtime
+        env:
+          VSIFT_P13_REAL_INSTALL: "1"
+        run: >-
+          cargo test --release --locked -p vsift-cli
+          --test p13_managed_install_real
+          real_managed_install_with_online_links_installs_reports_and_removes_the_pair
+          -- --ignored --exact --nocapture
+
+  managed-install-online-links-macos:
+    name: Managed install with online links (macOS arm64)
+    if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan with online_links, install, check, list and remove the runtime
+        env:
+          VSIFT_P13_REAL_INSTALL: "1"
+        run: >-
+          cargo test --release --locked -p vsift-cli
+          --test p13_managed_install_real
+          real_managed_install_with_online_links_installs_reports_and_removes_the_pair
+          -- --ignored --exact --nocapture
+
+  # ADR 0028 section 4.6: a person may use a yt-dlp of their own instead of the
+  # managed one, so the pinned publisher files
+  # (`yt-dlp.exe` and `yt-dlp_macos`, 2026.12.12, with the sizes and SHA-256
+  # of ADR 0028's amendment of 2026-12-27) are fetched by the runner, size-checked here and
   # digest-checked by the test, registered with `setup configure yt-dlp`, and
   # `setup check` must report them as user_managed with that version and
   # digest. VSift's restricted environment is the one under test. No page is
@@ -197,8 +240,8 @@ jobs:
 
       - name: Fetch the pinned yt-dlp.exe and check its size
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp.exe"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.exe"
-          test "$(wc -c < "$RUNNER_TEMP/yt-dlp.exe")" -eq 17840399
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp.exe"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"
+          test "$(wc -c < "$RUNNER_TEMP/yt-dlp.exe")" -eq 23676803
 
       - name: Register it and check that setup check reports it as user-managed
         env:
@@ -221,8 +264,8 @@ jobs:
 
       - name: Fetch the pinned yt-dlp_macos and check its size
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp_macos"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_macos"
-          test "$(wc -c < "$RUNNER_TEMP/yt-dlp_macos" | tr -d ' ')" -eq 37146048
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp_macos"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos"
+          test "$(wc -c < "$RUNNER_TEMP/yt-dlp_macos" | tr -d ' ')" -eq 37929376
           chmod 755 "$RUNNER_TEMP/yt-dlp_macos"
 
       - name: Register it and check that setup check reports it as user-managed

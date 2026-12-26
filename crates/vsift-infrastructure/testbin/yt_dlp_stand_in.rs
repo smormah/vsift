@@ -20,6 +20,8 @@
 //! - `outside <name>`: phase 2 writes a file beside the folder, not in it;
 //! - `stderr <text>`: writes the line to standard error;
 //! - `exit1 <code>`, `exit2 <code>`: the run's exit status for that phase;
+//! - `unpack <name>`: first writes a file into a folder of that name in the
+//!   temporary folder, as yt-dlp's one-file build unpacks itself, and leaves it;
 //! - `hang-phase <1|2>`: sleeps past any deadline in that phase;
 //! - `grow <name> <hex magic> <bytes>`: writes that much, then stalls;
 //! - `join-fail`: the `FFmpeg` copy exits 1.
@@ -114,6 +116,11 @@ fn yt_dlp(arguments: &[String], scenario: &str) -> io::Result<u8> {
     let phase = if phase_one { "1" } else { "2" };
     for line in lines(scenario, "stderr") {
         writeln!(io::stderr(), "{line}")?;
+    }
+    for name in lines(scenario, "unpack") {
+        let folder = env::temp_dir().join(name);
+        fs::create_dir_all(&folder)?;
+        fs::write(folder.join("unpacked.bin"), b"unpacked")?;
     }
     if lines(scenario, "hang-phase").contains(&phase) {
         thread::sleep(HANG);
