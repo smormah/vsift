@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 from pathlib import Path
 import stat
 import tarfile
 import tempfile
 import unittest
 from unittest import mock
+import urllib.error
 import zipfile
 
 import online_video_component_review as review
+import p06_windows_candidate_smoke as p06
 from p06_windows_candidate_smoke import CandidateRejected
 
 
@@ -239,6 +243,35 @@ class ZipInventoryTests(unittest.TestCase):
                                 for index in range(review.DENO_MAX_ENTRIES + 1)])
             with self.assertRaises(CandidateRejected):
                 review.inventory_one_entry_zip(crowded)
+
+
+class SigningKeyFetchTests(unittest.TestCase):
+    """The key's fetch once failed after one try, without saying why."""
+
+    def fetch_with(self, answers: list) -> tuple[bytes, str]:
+        opener = mock.Mock()
+        opener.open.side_effect = answers
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch("urllib.request.build_opener", return_value=opener), \
+                mock.patch.object(p06, "DOWNLOAD_WAITS_SECONDS", (0, 0)), \
+                contextlib.redirect_stderr(io.StringIO()) as log:
+            path = Path(temporary) / "public.key"
+            review.fetch("https://example.invalid/public.key", path, 3, lambda _digest: None)
+            return path.read_bytes(), log.getvalue()
+
+    def test_a_lost_connection_is_tried_again(self) -> None:
+        response = mock.MagicMock()
+        response.geturl.return_value = "https://example.invalid/public.key"
+        response.headers = {"Content-Length": "3"}
+        response.read1.side_effect = [b"key", b""]
+        content, log = self.fetch_with([urllib.error.URLError(ConnectionResetError()), response])
+        self.assertEqual(content, b"key")
+        self.assertIn("download retry: public.key: the connection failed (ConnectionResetError)", log)
+
+    def test_a_refusal_names_the_answer(self) -> None:
+        refusal = urllib.error.HTTPError("https://example.invalid/public.key", 429, "", {}, None)
+        with self.assertRaisesRegex(CandidateRejected, "HTTP 429"):
+            self.fetch_with([refusal])
 
 
 class RunnerOnlyTests(unittest.TestCase):
