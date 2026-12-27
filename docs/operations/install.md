@@ -20,6 +20,7 @@ numbers, this guide, the npm package's README and the project's work record (a m
 new version number and commit, so the hosted checks are run again on the published 0.4.1 after its publish.
 **What 0.4.1 changes for you** since 0.4.0 is in the [changelog](../../CHANGELOG.md): the first part of a long recording's transcript is readable in about half a minute, because the transcript now comes before the visual index; a sentence the recogniser repeated is decoded once more, and the time of words lost with it is listed as not transcribed; over `vsift mcp`, an assistant ends with the report that was checked, is shown the image whose code the check asks for, and is told truly what closing a session does; the help of nine commands says to run them only when you asked; `setup check` names the speech model in use; and a command that waits for queued work no longer loses its request. A managed install made by 0.3.0 or 0.4.0 keeps its tools: 0.4.1 pins the same FFmpeg and whisper.cpp builds. No command or JSON field was removed. **Two things to know when you upgrade:** a transcription job interrupted before the upgrade is refused by `job resume`, which says what to do; and an older VSift reads a session holding a transcript made by 0.4.1 as damaged. If you transcribed with 0.4.1-rc.1, transcribe again. Section 12 has the notes on 0.2.1 and 0.2.0.
 **What is not fixed: the FFmpeg that VSift installs lacks six memory-safety fixes.** FFmpeg made them on 2026-12-15, after the build that 0.4.1 installs, and 0.4.0 and 0.3.0 install the same build. Two are in the decoder for HEVC (H.265) video, which VSift uses to read frames. Four are in the decoder for VVC (H.266), which VSift does not read frames from; its first look at a file may still open that decoder, which was not tested. FFmpeg's own notes say each fault was reproduced on FFmpeg. No CVE names them and no severity is published, so we treat them as High until one is. **Nobody has shown that a crafted video does harm through VSift, and nobody has ruled it out:** nothing was run, and that it could is a reading of the source. The next release brings an FFmpeg with the fixes. **Until then, open videos only from sources you trust** ([#773](https://github.com/smormah/vsift/issues/773), [L-321](../planning/known-limits.md#l-321)).
+**On Ubuntu, if you added web page videos: remove them until the next release.** The yt-dlp that 0.3.0, 0.4.0 and 0.4.1 install for that optional part (2026.08.19) contains two components with security faults rated critical, Brotli 1.2.0 and certifi 2026.7.22. A harmful website, or someone who can intercept your connection, could use them against yt-dlp. Run `vsift setup remove yt_dlp`; local videos and direct links to a video file keep working. The next release installs a fixed one ([#779](https://github.com/smormah/vsift/issues/779), [L-323](../planning/known-limits.md#l-323)).
 **Also not fixed:** a transcript read made before the first part is ready is refused, with a text that says to read again ([L-285](../planning/known-limits.md#l-285)). Speech can be lost where two 30-second pieces of a recording meet ([#359](https://github.com/smormah/vsift/issues/359)), a piece can be heard as another language ([#539](https://github.com/smormah/vsift/issues/539)), and words can still be invented over noise ([L-305](../planning/known-limits.md#l-305)). Over `vsift mcp`, an assistant may close its session unasked, or leave it open and say that an unfinished transcription will go on when it has stopped ([L-306](https://github.com/smormah/vsift/blob/v0.4.1/docs/planning/known-limits.md#l-306)). Closing a session deletes nothing; its files stay until `vsift session clean` removes them after it expires. One FFmpeg record (CVE-2026-38350) is tied to its fix by elimination only, an accepted residual ([L-122](../planning/known-limits.md#l-122)), and two records of a caption library name no fix: tests of 2026-12-24 found that VSift's commands do not pick that library, and nothing in 0.4.1 blocks it ([L-227](../planning/known-limits.md#l-227)). A kill while VSift writes a file of a session can leave a file that makes the same write fail for the rest of that session ([L-259](../planning/known-limits.md#l-259)); close the session and start again.
 A known issue of this release in the tests, not in what you run: a timing bound in one stress test ([L-231](../planning/known-limits.md#l-231)).
 The machines in section 1 are R0 targets, not yet a supported platform. The
@@ -512,7 +513,7 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
 `vsift setup --include larger-speech-model` (the door's table lists each one as added, not added or not available).
 
 - **`online_links`** is what fetching a video from a public web page (YouTube and other sites) needs: yt-dlp and
-  the Deno runtime it runs, so `ingest --url` can read a public video page, about 83 MB in two downloads, on Ubuntu 24.04 x64 only. yt-dlp's build is GPL-3.0-or-later,
+  the Deno runtime it runs, so `ingest --url` can read a public video page, about 85 MB in two downloads, on Ubuntu 24.04 x64 only. yt-dlp's build is GPL-3.0-or-later,
   Deno is MIT, and downloading from a site is subject to that site's terms. Direct HTTPS video links do not need it.
 - **`ocr`** is what reading the text shown on screen needs (`vsift ocr` and `vsift ocr search`): VSift's own OCR
   runner with ONNX Runtime 1.31.0 and the two PP-OCRv5 text models, **one download of about 18 to 25 MB** (23 MB
@@ -711,12 +712,17 @@ folder.
   vsift setup check                                        # no update line is left for a tool that has a newer reviewed version
   ```
 
-  **An optional tool is planned only when you include it.** The release after `0.4.1` pins the OCR runner `0.2.0`, which reads each
+  **An optional tool is updated only when you include it.** Since the release after `0.4.1`, one command does it: update VSift, then
+  run `vsift setup --include <extra>`, which shows what it would download and asks first. (With `--unattended --install video,speech` it
+  does not ask.) The release after `0.4.1` pins the OCR runner `0.2.0`, which reads each
   identical line once and is needed for `vsift ocr --reading quick`. If you added on-screen text with an earlier release, `vsift setup check`
-  prints `Update available: ocr_runner is on ocr-runner-0.1.0-r1-...`, and the plan needs the option:
-  `vsift setup plan --profile desktop --include ocr --json > plan.json`. `vsift setup --include on-screen-text` does not update it: it finds
-  the tool installed. Until then `vsift ocr` keeps working with `0.1.0`. After it, `vsift ocr` on a session you still have open starts a new index and
+  prints `Update available: ocr_runner is on ocr-runner-0.1.0-r1-...`, and
+  `vsift setup --include on-screen-text` updates it. (For a plan to review first:
+  `vsift setup plan --profile desktop --include ocr --json > plan.json`.) Until then `vsift ocr` keeps working with `0.1.0`. After it, `vsift ocr` on a session you still have open starts a new index and
   reads its frames again.
+
+  The same release pins yt-dlp 2026.12.12 and Deno 2.9.10 on Ubuntu, for security. If you added web page videos with an
+  earlier release, you keep the old ones until you run `vsift setup --include web-videos`; `vsift setup check` names both until then.
 
   Only what changed is downloaded (for `0.2.3`, the 10.4 MB whisper.cpp build; for `0.2.4`, the 136 MB FFmpeg build; for `0.3.0` on Ubuntu, the 59 MB FFmpeg build). The old version
   stays installed as the previous version: `vsift setup rollback whisper_cli` selects it again,

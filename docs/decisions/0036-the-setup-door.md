@@ -374,7 +374,8 @@ What the second pull request built, and where it differs in detail from the sect
   (`DEADLINE_EXCEEDED`), a named part with no reviewed catalogue here and an included extra unavailable here (both
   `MISSING_CAPABILITY`), and an `--accept-plan` digest that is not the plan's (`INVALID_ARGUMENT` with the
   stale-plan remediation, compared in the door before the install guard is taken). An extra that fails never makes
-  the outcome a fail; its entry names the next step. *(Amended 2026-11-10: a `--json` fail is now a `failed`
+  the outcome a fail; its entry names the next step. *(Amended 2026-12-27: an extra that was already installed and
+  does not get its newer reviewed version does; see the note of that date at the end.)* *(Amended 2026-11-10: a `--json` fail is now a `failed`
   envelope; see the amendment of that date at the end.)* A `--json` fail is a `complete` result with a non-zero exit, as
   a blocked `setup check` is. The `setup` result carries the install's `setup.install` data unchanged.
 - **The planner's two wording changes:** the close says `Setup complete: video and speech both work.` once, then
@@ -476,3 +477,20 @@ that setup asks a person questions, that nothing was changed, and what to run wi
 is also the suggested command, and `vsift setup --unattended --install <parts> --include <extra> --json` with the
 caller's own `--include` values (only the closed names of this section) in place of `<extra>`. Nothing the caller typed
 is repeated. The decision of section 3 is unchanged.
+
+## Note of 2026-12-27: `--include` also updates an installed extra (L-323)
+
+Until `0.4.1` the door planned an included extra only when it was not installed. An extra that was installed counted as
+done, whatever its version, so `vsift setup --include web-videos` left a yt-dlp with known security faults in place. From
+the release after `0.4.1`:
+
+- **An included extra is also planned when `setup check` reports a newer reviewed version of one of its tools**
+  (`managed_updates`). With a person, the offer lists each tool to download and asks as before. An extra that is not
+  included is never planned, and an extra with nothing newer still costs nothing.
+- **Unattended, an update that does not arrive is a fail.** The extra's part stays `added`, because the earlier version
+  is still selected and works, and its `next_step` says what to do. The outcome is `fail`, and the error is the failed
+  tool's own code (for example `DOWNLOAD_FAILED`, exit 7). Until now this command did nothing for an installed extra, so
+  it also passed without a network. An extra that was not installed and could not be added is unchanged: `not_added`, and
+  the core parts alone decide the outcome.
+- **Not changed here:** plain `vsift setup` does not offer a newer version of a core tool, and the question for an update
+  still says "add".

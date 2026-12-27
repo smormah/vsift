@@ -3625,7 +3625,7 @@ empty when there is nothing to say:
 - An entry is a managed version **this check opened** (the managed tier of a tool that no per-call
   or configured path selects, or the managed model when none is configured) that the release's
   catalogue **lists as superseded**. `component` is a managed component's name, such as `ffmpeg_ffprobe`,
-  `whisper_cli` or, since the release after `0.4.1`, `ocr_runner`; `selected_version` is the managed-version key the store selects now and
+  `whisper_cli` or, since the release after `0.4.1`, `ocr_runner`, `yt_dlp` and `js_runtime_deno`; `selected_version` is the managed-version key the store selects now and
   `reviewed_version` the one this release pins (the keys `setup list` shows).
 - `reason` is `security_fixes` when the catalogue records that the pin carries fixes for security
   defects of the selected version (whisper.cpp v1.9.2, which lacks the fixes of v1.9.3 to v1.9.5
@@ -3643,7 +3643,7 @@ empty when there is nothing to say:
 - **What it does not cover:** a version the check did not open (a tool the user configured instead
   is not looked at), `setup plan` and `setup list` (they show the selected versions and the plan's
   states, not the reason), and the earlier releases themselves, which have no such field. The
-  catalogue lists whisper.cpp v1.9.2, the earlier FFmpeg builds and, for `maintenance`, the OCR runner `0.1.0`.
+  catalogue lists whisper.cpp v1.9.2, the earlier FFmpeg builds, on Ubuntu yt-dlp 2026.08.19 and Deno 2.9.7 (L-323) and, for `maintenance`, the OCR runner `0.1.0`.
 
 Schema [`setup-check-response.schema.json`](../../schemas/v1/setup-check-response.schema.json)
 (the object is optional for responses from earlier builds); examples
@@ -4837,7 +4837,8 @@ person is there when standard input and standard output are both terminals. Then
 
 - when the setup is complete: the verdict `Setup complete: video and speech both work.`, the extras line and `Try it: vsift ./your-video.mp4`;
 - after a timeout: `Next: vsift setup check`, where `--timeout-seconds` allows more time;
-- where something core is missing and the reviewed catalogue has it: the plan `setup plan --profile desktop`
+- where something core is missing, an included extra is not added, or (since the release after `0.4.1`) an included
+  extra has a newer reviewed version, and the reviewed catalogue has it: the plan `setup plan --profile desktop`
   builds (with any `--include web-videos`), shown as one offer (each piece with its publisher, size and licence,
   the total, that each download is checked against a fixed fingerprint and installed for the user only, and that
   `vsift setup plan` shows the exact addresses), then one question, `Install <parts> now? [y/N]`. Only `y` or
@@ -4869,8 +4870,9 @@ digest, or nothing is installed. `--unattended` needs `--install`, and `--instal
 `--unattended` (a parse failure otherwise). It reports one of three outcomes:
 
 - **pass** (exit 0): every named part works after the run, also when nothing needed installing;
-- **fail** (a `failed` envelope, exiting with its code's class): the install ran and a named part does not work;
-  each part's entry says what to do next;
+- **fail** (a `failed` envelope, exiting with its code's class): the install ran and a named part does not work, or
+  (since the release after `0.4.1`) an included extra that was already installed did not get its newer reviewed version;
+  each part's entry says what to do next. An extra that was not updated is still `added`: its earlier version works;
 - **error** (the failure code's exit status, the ordinary failure envelope under `setup`): it could not start: a
   named part VSift cannot install on this computer (`MISSING_CAPABILITY`, with the do-it-yourself step), an
   included extra it cannot add here (`MISSING_CAPABILITY`, naming the extra it refuses), checks that ran out of time (`DEADLINE_EXCEEDED`), a
@@ -4886,7 +4888,7 @@ speech, then each included extra: `part`, `requested`, `status` one of `ready`, 
 data of the install it ran, or `null` when nothing needed installing. A pass is a `complete` envelope (exit 0). A fail is a `failed`
 envelope whose `error.code` is the install's own failure code (for example `DOWNLOAD_FAILED`, exit 7), or
 `MISSING_CAPABILITY` (exit 2) when the install gave none, with one fixed remediation (`The install ran, but a part you
-named does not work yet. ...`); its `data` is still this result, beside the error, so `outcome`, `parts` and `install`
+named does not work yet or was not updated. ...`); its `data` is still this result, beside the error, so `outcome`, `parts` and `install`
 read as before (the planner's ruling on the Fable 0.3.0 review, P-2, amending ADR 0036 before the command first
 shipped: every non-zero exit carries an error of its class). An error, which could not start, has `data` null. `--events` is refused (`INVALID_ARGUMENT`); a script that
 wants progress events uses `setup install --events jsonl`. Without `--json` it writes the heading, one plain line

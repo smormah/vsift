@@ -599,7 +599,7 @@ where
     let wants_core = standing.video_missing() || standing.speech_missing();
     let wants_extras = include
         .iter()
-        .any(|extra| extra_capability(&checked, extra) == Some(&OptionalCapability::NotInstalled));
+        .any(|extra| extra_needs_install(&checked, extra));
     if standing.timed_out() || !(wants_core || wants_extras) || !checked.can_install_anything() {
         show(writer, human::door_nothing_to_offer(&checked, include))?;
         return Ok(check_exit);
@@ -667,6 +667,20 @@ pub(crate) fn extra_capability(
         .iter()
         .find(|(component, _)| *component == extra)
         .map(|(_, capability)| capability.base())
+}
+
+/// Whether adding `extra` has something to install: it is not installed, or one
+/// of its tools has a newer reviewed version (L-323), which nothing else in this
+/// command would bring.
+pub(crate) fn extra_needs_install(checked: &CheckedSetup, extra: OptionalComponent) -> bool {
+    match extra_capability(checked, extra) {
+        Some(OptionalCapability::NotInstalled) => true,
+        Some(OptionalCapability::Installed(_)) => checked
+            .updates
+            .iter()
+            .any(|update| extra.components().contains(&update.component)),
+        _ => false,
+    }
 }
 
 pub(crate) mod unattended;

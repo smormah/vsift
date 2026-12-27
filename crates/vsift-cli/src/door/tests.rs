@@ -774,6 +774,143 @@ async fn an_included_extra_is_offered_on_its_own() -> TestResult {
     Ok(())
 }
 
+/// An installed extra whose two tools have newer reviewed versions, as an
+/// Ubuntu install of `0.4.1` has them (L-323).
+fn web_videos_with_updates() -> CheckedSetup {
+    let tools = [
+        (
+            ManagedComponent::JsRuntimeDeno,
+            "deno-2.9.7-x86_64-linux-gnu",
+            "deno-2.9.10-x86_64-linux-gnu",
+        ),
+        (
+            ManagedComponent::YtDlp,
+            "yt-dlp-2026.08.19-linux-x86_64",
+            "yt-dlp-2026.12.12-linux-x86_64",
+        ),
+    ];
+    let mut checked = all_ready();
+    checked.optional = vec![(
+        OptionalComponent::OnlineLinks,
+        OptionalCapability::Installed(
+            tools
+                .iter()
+                .map(|(component, earlier, _)| (*component, (*earlier).to_owned()))
+                .collect(),
+        ),
+    )];
+    checked.updates = tools
+        .iter()
+        .map(
+            |(component, earlier, pinned)| vsift_application::ManagedUpdate {
+                component: *component,
+                selected_version: (*earlier).to_owned(),
+                reviewed_version: (*pinned).to_owned(),
+                reason: vsift_application::SupersessionReason::SecurityFixes,
+            },
+        )
+        .collect();
+    checked
+}
+
+/// `vsift setup --include web-videos` plans an installed extra that has a newer
+/// reviewed version, both when it asks and when it does not; without the
+/// option it plans nothing.
+#[tokio::test]
+async fn an_included_extra_with_a_newer_reviewed_version_is_planned() -> TestResult {
+    let web_videos = OptionalComponentSet::EMPTY.with(OptionalComponent::OnlineLinks);
+    for (include, planned) in [(vec![DoorExtra::WebVideos], 1), (Vec::new(), 0)] {
+        let steps = ScriptedSteps::new(vec![web_videos_with_updates()]);
+        let mut console = ScriptedConsole::person(Answer::No);
+        converse(&mut console, &steps, include).await?;
+        assert_eq!(steps.planned.get(), planned);
+    }
+    for (include, planned) in [(web_videos, 1), (OptionalComponentSet::EMPTY, 0)] {
+        let steps = ScriptedSteps::new(vec![web_videos_with_updates(), web_videos_with_updates()]);
+        unattended_including(&steps, CorePartSet::ALL, include, None, OutputMode::Json).await?;
+        assert_eq!(steps.planned.get(), planned);
+    }
+    Ok(())
+}
+
+/// The plan of an included web videos extra, both tools to download.
+fn web_videos_plan() -> Result<Value, Box<dyn std::error::Error>> {
+    let mut plan = plan(Vec::new())?;
+    plan["data"]["optional_components"] = json!([{
+        "name": "online_links",
+        "status": "included",
+        "summary": "Downloading is subject to each site's terms.",
+        "add_command": null,
+        "actions": [
+            action("js_runtime_deno", "deno-2.9.10-x86_64-linux-gnu", "Deno Land deno", 43_006_120),
+            action("yt_dlp", "yt-dlp-2026.12.12-linux-x86_64", "yt-dlp", 41_443_808),
+        ],
+        "next_step": "Ask the operator before accepting."
+    }]);
+    Ok(plan)
+}
+
+/// The offer of an update names each tool it brings, so a person sees what a
+/// yes downloads.
+#[tokio::test]
+async fn an_update_of_an_included_extra_is_offered_by_its_tools() -> TestResult {
+    let steps = ScriptedSteps::new(vec![web_videos_with_updates()]).with_plan(web_videos_plan()?);
+    let mut console = ScriptedConsole::person(Answer::No);
+
+    let (_, stdout, _) = converse(&mut console, &steps, vec![DoorExtra::WebVideos]).await?;
+
+    for tool in ["  yt-dlp ", "  Deno "] {
+        assert!(
+            stdout
+                .lines()
+                .any(|line| line.starts_with(tool) && line.contains(" MB")),
+            "{tool}: {stdout}"
+        );
+    }
+    assert!(stdout.contains("Add web videos now? [y/N] "), "{stdout}");
+    assert_eq!((console.asked.get(), steps.installed.get()), (1, 0));
+    Ok(())
+}
+
+/// An unattended update whose download stops is a fail with the download's own
+/// code and exit. The extra is still `added`: its earlier version works.
+#[tokio::test]
+async fn an_unattended_update_that_fails_says_so_and_keeps_the_extra() -> TestResult {
+    let mut deno = component(
+        "js_runtime_deno",
+        "failed",
+        Some("download"),
+        Some("offline"),
+    );
+    deno["failure_code"] = json!("DOWNLOAD_FAILED");
+    let yt_dlp = component("yt_dlp", "failed", None, Some("blocked"));
+    let steps = ScriptedSteps::new(vec![web_videos_with_updates(), web_videos_with_updates()])
+        .with_plan(web_videos_plan()?)
+        .with_install(Ok(install_results(json!([deno, yt_dlp]), None)?));
+
+    let (exit, stdout, _) = unattended_including(
+        &steps,
+        CorePartSet::ALL,
+        OptionalComponentSet::EMPTY.with(OptionalComponent::OnlineLinks),
+        None,
+        OutputMode::Json,
+    )
+    .await?;
+
+    let result: Value = serde_json::from_str(&stdout)?;
+    assert_eq!(result["status"], "failed", "{result}");
+    assert_eq!(result["error"]["code"], "DOWNLOAD_FAILED");
+    assert_eq!(exit, ProcessExit::from(FailureCode::DownloadFailed.class()));
+    assert_eq!(result["data"]["outcome"], "fail");
+    let part = result["data"]["parts"]
+        .as_array()
+        .and_then(|parts| parts.iter().find(|part| part["part"] == "web_videos"))
+        .ok_or("no web_videos part")?;
+    assert_eq!(part["status"], "added", "{result}");
+    assert_eq!(part["next_step"], vsift_contract::SETUP_NEXT_CONNECTION);
+    Ok(())
+}
+
 /// A registered JavaScript runtime that no registered yt-dlp uses changes
 /// nothing at the door: with nothing installed, the extra is still offered.
 #[tokio::test]
