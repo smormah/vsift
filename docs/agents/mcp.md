@@ -6,11 +6,15 @@ command's JSON answer ([ADR 0039](../decisions/0039-a-thin-mcp-server.md), contr
 [`mcp-v1.md`](../contracts/mcp-v1.md)). The skill ([`skill.md`](skill.md)) remains the fuller method and
 works alongside it.
 
-**Where it stands.** `vsift mcp` is published in `0.4.0` (2026-12-15), as a first layer. Its first agent trial,
+**Where it stands.** `vsift mcp` is published since `0.4.0` (2026-12-15), as a first layer. Its first agent trial,
 on the candidate of `0.4.0`, did not pass: assistants stopped reading before the transcript was ready, answered
 with a rewrite of the report they had checked, and had no way to give the check image's code
-([`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial"). What this page marks `0.4.1` is
-on the `main` branch and not in a published release yet; the trial runs again on a `0.4.1` candidate.
+([`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial"). `0.4.1` (2026-12-26) has the fixes.
+On its candidate `0.4.1-rc.1` the trial failed on 2026-12-20 and passed on 2026-12-22, 5 of 5 counted runs. The check
+on closing a session was changed in between; under the old one, three of the five would have failed. It was one
+client, Claude Code, on one synthetic recording, and no other client was tried
+([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)). What this page marks as the release after
+`0.4.1` is on the `main` branch and not in a published release yet.
 
 ## What it does and does not do
 

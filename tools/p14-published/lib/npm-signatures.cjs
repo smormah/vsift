@@ -9,8 +9,9 @@
 // carries (10.9.9, `pacote/lib/registry.js`) says so when no attestation in the registry's answer
 // names a key. npm adds its own publish attestation, the one that names a key, a minute or two
 // after it accepts a version, and its CDN keeps an answer for a year at each location: a copy
-// made in between stays incomplete there. That is very likely what happened; neither failed job
-// kept the answer it got, so it is not proven. Hence the three parts of this module:
+// made in between stays incomplete there. Runs 51533491825 and 51589058846 recorded such a copy on
+// 2026-12-24, served at PDX. That the two jobs of 2026-12-23 met the same one is very likely, not
+// proven: neither kept the answer it got. Hence the three parts of this module:
 //
 //   1. every run records what registry.npmjs.org answers for each audited package;
 //   2. `npm audit signatures` runs as before, and a pass is a pass;

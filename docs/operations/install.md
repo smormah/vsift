@@ -24,7 +24,7 @@ new version number and commit, so the hosted checks are run again on the publish
 A known issue of this release in the tests, not in what you run: a timing bound in one stress test ([L-231](../planning/known-limits.md#l-231)).
 The machines in section 1 are R0 targets, not yet a supported platform. The
 evidence gathered so far, with its gaps, is recorded in the release evidence ledger
-([`p14-evidence-ledger.json`](https://github.com/smormah/vsift/blob/v0.4.1/docs/planning/p14-evidence-ledger.json)). **What was not tried before this release, and it ships
+([`p14-evidence-ledger.json`](../planning/p14-evidence-ledger.json)). **What was not tried before this release, and it ships
 without them:** Windows Smart App Control and SmartScreen, a true clean-machine install of `vsift-cli`, and macOS Gatekeeper
 (section 4; [L-143](../planning/known-limits.md#l-143)); and VSift has not been run on a Mac by the people who build it, so what is known of macOS comes
 from hosted runners only. The accuracy set with noisy speech was not run on hosted macOS runners, which are too slow for it

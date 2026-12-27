@@ -915,3 +915,16 @@ session" (recorded as L-306 in the register of `release/0.4.x`). In the release 
 decision (story C21). The instructions and `session_close`'s description say to leave the session open and to
 close it only when the person asks. A valid check of a draft that says `closed`, while the session is still
 open, asks for `session_close` before the final message ([`mcp-v1.md`](../contracts/mcp-v1.md)).
+
+### Note, 2026-12-22: the trial under the changed G5
+
+**The new trial passed: 5 of 5 counted runs on the published `0.4.1-rc.1`,** G1 to G5, with no G4 failure. Section 16's condition is met
+for one client, Claude Code, on one recording; Codex was not tried.
+
+**Read it with three things beside it** ([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)):
+
+- **The gate changed, not the product.** The trial of 2026-12-20 on the same bytes stays on record as a failure, beside this one.
+- **The three reports that left the session open also said the transcription would go on, or was going on.** It had stopped with
+  the client ([L-220](../planning/known-limits.md#l-220)). No gate checks that. In the release after `0.4.1` the server's
+  instructions ask for no such promise (story C21).
+- **The five records' `vsift_commit` names the harness's checkout,** not the build under test; the reading gives the build's.

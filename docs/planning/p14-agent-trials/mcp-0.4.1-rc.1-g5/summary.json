@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "clients": [
+    {
+      "client": "claude_code",
+      "verdict": "pass",
+      "counted_valid": 5,
+      "passed": 5,
+      "g4_kinds": {},
+      "g4_kinds_not_counted": {},
+      "invalid": 0
+    }
+  ],
+  "product_findings": [],
+  "client_refusals": []
+}
