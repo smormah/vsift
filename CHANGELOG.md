@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **From a web page, VSift takes the largest picture up to 1080p, and H.264 where the site offers it at that size ([ADR 0028](docs/decisions/0028-online-sources.md), second amendment of 2026-12-27; #672 stays open).** Until now it took the largest there was, so a 10-minute 4K video was 732 MB and took 25 minutes to fetch in one test. A larger picture is taken only when the site offers nothing smaller. The smallest text of a video that a site offers in 4K may be harder to read. On a Mac before M3, a page that offers AV1 beside another codec at that size should now give a video that VSift's own FFmpeg can open (read in the source, not run).
+- **Plain `vsift setup` now also offers a newer reviewed FFmpeg, whisper.cpp or speech model ([ADR 0036](docs/decisions/0036-the-setup-door.md) second note of 2026-12-27; #773 stays open).** Until now it said that the setup was complete and offered nothing, although it listed the update. Now it asks `Update video now? [y/N]` and installs on your yes. **This changes `vsift setup --unattended --install video,speech` too:** a script that runs it every time can now download, once, after VSift itself was updated. If that download fails, the earlier version stays in use, and the command ends as a fail with the download's exit status (`DOWNLOAD_FAILED`, exit 7).
 
 ### Fixed
 

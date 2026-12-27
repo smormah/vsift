@@ -13,8 +13,8 @@
 use std::io::Write;
 
 use vsift::{
-    Cancellation, CorePart, CorePartSet, FailureCode, ManagedPlanAvailability, OptionalCapability,
-    OptionalComponent, OptionalComponentSet, RuntimeDependency,
+    Cancellation, CorePart, CorePartSet, FailureCode, OptionalCapability, OptionalComponent,
+    OptionalComponentSet,
 };
 use vsift_contract::{
     CommandName, LARGER_MODEL_NOT_IN_USE_NEXT_STEP, SETUP_NEXT_AFTER_VIDEO, SETUP_NEXT_AGAIN,
@@ -24,14 +24,15 @@ use vsift_contract::{
 };
 
 use super::{
-    CheckedSetup, InstallResults, SetupSteps, Stop, extra_capability, extra_needs_install, show,
+    CheckedSetup, InstallResults, SetupSteps, Stop, can_install, core_needs_update,
+    extra_capability, extra_needs_install, show,
 };
 use crate::{
     CommandFailure,
     human::{self, InstallComponent},
     output::{OutputMode, OutputWriter, ProcessExit},
     piece_lines::{self, PieceDisplay},
-    setup, signal,
+    signal,
 };
 
 /// The remediation of checks that ran out of time.
@@ -111,7 +112,9 @@ where
     } = run;
     let checked = steps.check().await?;
     refuse_what_cannot_run(&checked, parts, include)?;
-    let needs_core = parts.iter().any(|part| part_missing(&checked, part));
+    let needs_core = parts
+        .iter()
+        .any(|part| part_missing(&checked, part) || core_needs_update(&checked, part));
     let needs_extra = include
         .iter()
         .any(|extra| extra_needs_install(&checked, extra));
@@ -221,15 +224,6 @@ fn part_missing(checked: &CheckedSetup, part: CorePart) -> bool {
     }
 }
 
-/// Whether the catalogue can install `part` on this computer.
-fn can_install(checked: &CheckedSetup, part: CorePart) -> bool {
-    let dependency = match part {
-        CorePart::Video => RuntimeDependency::Ffmpeg,
-        CorePart::Speech => RuntimeDependency::Whisper,
-    };
-    checked.by_dependency[setup::dependency_slot(dependency)] == ManagedPlanAvailability::Qualified
-}
-
 const fn part_name(part: CorePart) -> SetupPartName {
     match part {
         CorePart::Video => SetupPartName::Video,
@@ -249,7 +243,10 @@ fn response(
     for part in CorePart::ALL {
         let requested = parts.contains(part);
         let ready = !part_missing(after, part);
-        if requested && !ready {
+        // As for an extra: the earlier version works, the newer did not arrive.
+        let not_updated =
+            requested && core_needs_update(after, part) && part_failed(installed, part);
+        if requested && (!ready || not_updated) {
             outcome = SetupOutcome::Fail;
         }
         results.push(SetupPartResult {
@@ -260,7 +257,7 @@ fn response(
             } else {
                 SetupPartStatus::NotSetUp
             },
-            next_step: if ready {
+            next_step: if ready && !not_updated {
                 None
             } else if requested {
                 Some(next_after_install(installed, part).to_owned())
@@ -316,6 +313,15 @@ fn response(
         parts: results,
         install: installed.and_then(|installed| installed.data.clone()),
     }
+}
+
+/// Whether the install reports a failed piece of `part`.
+fn part_failed(installed: Option<&InstallResults>, part: CorePart) -> bool {
+    installed.is_some_and(|installed| {
+        installed.components.iter().any(|piece| {
+            piece.status == "failed" && human::core_part_of(&piece.component) == Some(part)
+        })
+    })
 }
 
 /// Whether `extra` is installed and one of its tools still has a newer reviewed
