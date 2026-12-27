@@ -42,6 +42,19 @@ impl SetupSelectionState {
             RuntimeDependency::Whisper => self.whisper.as_deref(),
         }
     }
+
+    /// Whether commands use the managed `FFmpeg` or `FFprobe`: a version is
+    /// selected, and at least one of the two has no registered path.
+    fn uses_managed_media(&self, managed: &[ManagedComponent]) -> bool {
+        managed.contains(&ManagedComponent::MediaTools)
+            && (self.ffmpeg.is_none() || self.ffprobe.is_none())
+    }
+
+    /// Whether commands use the managed whisper.cpp: a version is selected and
+    /// no path is registered.
+    fn uses_managed_whisper(&self, managed: &[ManagedComponent]) -> bool {
+        managed.contains(&ManagedComponent::WhisperCli) && self.whisper.is_none()
+    }
 }
 
 impl SetupProfile {
@@ -1320,22 +1333,9 @@ pub fn plan_managed_setup_of_parts(
         media: media_offered,
         whisper: whisper_offered,
         model: model_offered,
-    } = CoreOffer::of(catalogue.as_ref().filter(|_| qualified), &diagnosis);
-    let media_offered = media_offered && parts.contains(CorePart::Video);
-    let whisper_offered = whisper_offered && parts.contains(CorePart::Speech);
-    let model_offered = model_offered && parts.contains(CorePart::Speech);
-
-    let managed_in_use = |dependency: RuntimeDependency| {
-        let component = match dependency {
-            RuntimeDependency::Ffmpeg | RuntimeDependency::Ffprobe => ManagedComponent::MediaTools,
-            RuntimeDependency::Whisper => ManagedComponent::WhisperCli,
-        };
-        managed.contains(&component) && selection_state.for_dependency(dependency).is_none()
-    };
-    let media_wanted = media_missing
-        || managed_in_use(RuntimeDependency::Ffmpeg)
-        || managed_in_use(RuntimeDependency::Ffprobe);
-    let whisper_wanted = whisper_missing || managed_in_use(RuntimeDependency::Whisper);
+    } = CoreOffer::of(catalogue.as_ref().filter(|_| qualified), &diagnosis).within(parts);
+    let media_wanted = media_missing || selection_state.uses_managed_media(managed);
+    let whisper_wanted = whisper_missing || selection_state.uses_managed_whisper(managed);
 
     let dependencies = diagnosis
         .dependencies
@@ -1466,6 +1466,15 @@ impl CoreOffer {
             media: offers(ManagedComponent::MediaTools),
             whisper,
             model: offers(ManagedComponent::WhisperModel) && (whisper || whisper_available),
+        }
+    }
+
+    /// The same offer, limited to the core `parts` asked for.
+    fn within(self, parts: CorePartSet) -> Self {
+        Self {
+            media: self.media && parts.contains(CorePart::Video),
+            whisper: self.whisper && parts.contains(CorePart::Speech),
+            model: self.model && parts.contains(CorePart::Speech),
         }
     }
 }
