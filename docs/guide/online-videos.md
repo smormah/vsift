@@ -43,8 +43,9 @@ not affected.
 Nothing here is installed unless you ask. If an AI assistant is setting VSift up for you, it should tell you about
 this option and ask you first.
 
-- **On Ubuntu 24.04 (x86-64), VSift installs and checks it for you.** It is about 85 MB in two downloads: yt-dlp
-  (GPL-3.0-or-later) and Deno (MIT). From the setup command:
+- **On Windows (x64), macOS on Apple silicon and Ubuntu 24.04 (x86-64), VSift installs and checks it for you**
+  (until `0.5.0`, on Ubuntu only). It is two downloads, about 68 MB on Windows, 78 MB on macOS and 85 MB on Ubuntu:
+  yt-dlp (GPL-3.0-or-later) and Deno (MIT). From the setup command:
 
   ```console
   vsift setup --include web-videos
@@ -60,8 +61,9 @@ this option and ask you first.
   The core tools are installed first. If this part cannot be installed (a proxy that blocks its download, say), the
   core stays installed and ready, the result says only that online videos are not available and what to try, and
   you can run the same command again.
-- **On Windows and macOS, you supply it.** VSift does not install or review a yt-dlp there. Install one yourself,
-  and register it with its absolute path, and the JavaScript runtime it needs if you have one:
+- **On any other system, or when you would rather use your own, you supply it.** VSift does not review a yt-dlp of
+  yours. Install one yourself, and register it with its absolute path, and the JavaScript runtime it needs if you
+  have one:
 
   ```console
   vsift setup configure yt-dlp --executable <absolute-path-to-yt-dlp>
@@ -71,8 +73,8 @@ this option and ask you first.
 
   Keeping a file you supplied current is yours to do. Sites change, and an old yt-dlp stops working with them.
   **Use yt-dlp 2026.10.26 or later:** its ready-made programs before that contain two components with security faults
-  rated critical.
-  The same two commands work on Ubuntu when you would rather use your own.
+  rated critical. A yt-dlp you registered is used instead of the one VSift installs, until you take its registration
+  away, and `vsift setup check` starts it once to read its version (it does not start the one VSift installs).
 
 `vsift setup check` has a line, "Web videos", that says whether it is available. It does not change whether your
 setup for local videos is complete.

@@ -226,7 +226,7 @@ files are not affected; it never echoes the link, the server's text or proxy cre
 **A public video page (`0.3.0`, ADR 0028 sections 4.6 to 4.8, #409).** A link that answers with a web page goes
 to yt-dlp when one is set up; with none, the refusal stays `web_page`, whose remediation has `required_authority:
 "user_confirmation"` and names the optional `online_links` group (with `vsift setup plan --profile desktop
---include online_links` as its command on Ubuntu x86-64) or, elsewhere, `vsift setup configure yt-dlp
+--include online_links` as its command on Linux x86-64, Windows x86-64 and macOS arm64; before `0.5.0` on Linux only) or, elsewhere, `vsift setup configure yt-dlp
 --executable <absolute-path>`, with no command because only the user knows the path. VSift keeps no list of sites.
 Resolution is by pair: a registered yt-dlp comes first and runs with the registered runtime or with none, never the
 managed Deno; a managed yt-dlp runs with the managed Deno only. A host written as an address, or an internal
@@ -4389,7 +4389,8 @@ crash-consistent (one rename per selection, removals and sweeps a rerun finishes
 
 [ADR 0032](../decisions/0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md) adds **optional
 components**: named groups of managed components that a plan installs only when asked. This release has three:
-`online_links` (yt-dlp and the Deno runtime it needs, offered on Ubuntu 24.04 x86-64 only), `ocr` (VSift's OCR
+`online_links` (yt-dlp and the Deno runtime it needs, offered on Ubuntu 24.04 x86-64 and, since `0.5.0`, on Windows
+x86-64 and macOS arm64), `ocr` (VSift's OCR
 runner with its ONNX Runtime library, the two text models and their licence files, one component, `ocr_runner`,
 offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64) and `speakers` (sherpa-onnx's speaker-diarization
 tool with its ONNX Runtime library, the pyannote segmentation 3.0 model and the `NeMo` `TitaNet` small model, three

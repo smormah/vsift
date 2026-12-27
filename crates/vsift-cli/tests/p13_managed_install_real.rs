@@ -29,8 +29,8 @@
 //!
 //! The manual workflow `P13 managed smoke` runs it on a hosted runner.
 //!
-//! A second checkpoint does the same with `--include online_links` (ADR 0028
-//! section 4, ADR 0032): the real yt-dlp and Deno are downloaded, smoked
+//! A second checkpoint does the same with `--include online_links` on every
+//! system with a catalogue (ADR 0028 section 4, ADR 0032, #672): the real yt-dlp and Deno are downloaded, smoked
 //! (offline, no URL is fetched) and activated after the core, `setup check`
 //! reports them as managed, `setup list` shows them, and removing the
 //! runtime leaves the local-video readiness as it was.
@@ -53,9 +53,9 @@
 //! the record must name the pinned tool and both pinned models. The video is
 //! opened with a supplied transcript, so its revision is sealed.
 //!
-//! A third checkpoint is for Windows and macOS, where no managed yt-dlp is
-//! offered (ADR 0028 section 4.6): the publisher's pinned `yt-dlp.exe` or
-//! `yt-dlp_macos` (2026.08.19), fetched by the workflow, is registered with
+//! A third checkpoint is for a yt-dlp the user supplies, on Windows and macOS
+//! (ADR 0028 section 4.6): the publisher's pinned `yt-dlp.exe` or
+//! `yt-dlp_macos` (2026.12.12), fetched by the workflow, is registered with
 //! `setup configure yt-dlp`, and `setup check` must run it under `VSift`'s
 //! restricted environment and report it as user-managed with that version
 //! and the pinned digest. No page is fetched.
@@ -481,10 +481,10 @@ fn assert_transcription_works(base: &Base) -> TestResult {
     Ok(())
 }
 
-/// The checkpoint with the optional online-links group. Ubuntu 24.04 only: the
-/// managed yt-dlp and Deno are offered nowhere else.
+/// The checkpoint with the optional online-links group, on every host with a
+/// catalogue.
 #[test]
-#[ignore = "opt-in real managed installation with online_links; set VSIFT_P13_REAL_INSTALL=1 on Ubuntu 24.04 x86-64 and run --release"]
+#[ignore = "opt-in real managed installation with online_links; set VSIFT_P13_REAL_INSTALL=1 on a host with a managed catalogue and run --release"]
 fn real_managed_install_with_online_links_installs_reports_and_removes_the_pair() -> TestResult {
     if env::var_os(OPT_IN).is_none() {
         return Err(format!("set {OPT_IN}=1 to run the real managed installation").into());
@@ -565,6 +565,7 @@ fn real_managed_install_with_online_links_installs_reports_and_removes_the_pair(
     assert_eq!(list.status.code(), Some(0));
     let listed = String::from_utf8(list.stdout)?;
     assert!(listed.contains("yt_dlp") && listed.contains("js_runtime_deno"));
+    assert_the_runtime_stays_accepted_after_use(&base)?;
 
     // Removing the runtime takes only the runtime; local investigation is
     // as ready as before.
@@ -575,6 +576,62 @@ fn real_managed_install_with_online_links_installs_reports_and_removes_the_pair(
     assert_eq!(removed.status.code(), Some(0));
     let row = managed_row(&base)?;
     assert_eq!(row["status"], "not_installed", "{row}");
+    Ok(())
+}
+
+/// Runs the managed Deno twice as yt-dlp does, with the variables of a page
+/// fetch and no Node.js on `PATH`, and requires the store to accept it still.
+/// Without `DENO_DISABLE_NODE_SHIM` Deno links its own file as `node` there,
+/// and on Windows the store then refuses it (ADR 0028, note of 2026-12-27).
+fn assert_the_runtime_stays_accepted_after_use(base: &Base) -> TestResult {
+    let data = if cfg!(windows) {
+        "local"
+    } else if cfg!(target_os = "macos") {
+        "Library/Application Support"
+    } else {
+        "data"
+    };
+    let versions = base.0.join(data).join("vsift/managed-v1/versions-v1");
+    let version = fs::read_dir(&versions)?
+        .filter_map(Result::ok)
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("js_runtime_deno--")
+        })
+        .ok_or("no managed Deno")?;
+    let deno = version
+        .path()
+        .join(format!("deno{}", env::consts::EXE_SUFFIX));
+    let home = base.0.join("page-home");
+    fs::create_dir(&home)?;
+    for _ in 0..2 {
+        let mut run = Command::new(&deno);
+        run.env_clear()
+            .args(["run", "--ext=js", "--no-code-cache", "--no-prompt"])
+            .args(["--no-remote", "--no-lock", "--node-modules-dir=none"])
+            .args(["--no-config", "--no-npm", "--cached-only", "-"])
+            .env("DENO_NO_UPDATE_CHECK", "1")
+            .env("DENO_DISABLE_NODE_SHIM", "1")
+            .env("DENO_DIR", home.join("deno"))
+            .env("NO_COLOR", "1")
+            .write_stdin("console.log(6 * 7)");
+        for name in ["TMPDIR", "TEMP", "TMP", "HOME"] {
+            run.env(name, &home);
+        }
+        if let Some(system_root) = env::var_os("SystemRoot") {
+            run.env("SystemRoot", system_root);
+        }
+        run.assert().success().stdout("42\n");
+    }
+    let list = base.vsift()?.args(["setup", "list", "--json"]).output()?;
+    let value: Value = serde_json::from_slice(&list.stdout)?;
+    let runtime = value["data"]["components"]
+        .as_array()
+        .and_then(|all| all.iter().find(|c| c["component"] == "js_runtime_deno"))
+        .ok_or("no Deno in the list")?;
+    assert_eq!(runtime["selection"], "verified", "{runtime}");
     Ok(())
 }
 
@@ -1162,25 +1219,25 @@ fn real_managed_install_with_speech_small_transcribes_with_the_larger_model() ->
     assert_transcribed_with(&base, "base")
 }
 
-/// The pinned publisher file for this system (ADR 0028 section 4.1): its
+/// The pinned publisher file for this system (ADR 0028, amendment of 2026-12-27): its
 /// name, size and SHA-256, from the release's signed sums.
 #[cfg(windows)]
 const PINNED_USER_YT_DLP: (u64, &str) = (
-    17_840_399,
-    "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a",
+    23_676_803,
+    "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
 );
 #[cfg(target_os = "macos")]
 const PINNED_USER_YT_DLP: (u64, &str) = (
-    37_146_048,
-    "0f192b7ec147ab6288885d6351d9ab67367640029b4377576ef46dd79cf7b202",
+    37_929_376,
+    "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619",
 );
 
-/// A yt-dlp the user supplies, as on Windows and macOS. The workflow fetches
+/// A yt-dlp the user supplies, on Windows and macOS. The workflow fetches
 /// the pinned file and checks its size; the digest `setup check` reports is
 /// the proof of its bytes.
 #[cfg(any(windows, target_os = "macos"))]
 #[test]
-#[ignore = "opt-in: set VSIFT_P13_REAL_USER_YT_DLP=1 and VSIFT_P13_USER_YT_DLP to the pinned yt-dlp.exe or yt-dlp_macos of 2026.08.19, on Windows or macOS"]
+#[ignore = "opt-in: set VSIFT_P13_REAL_USER_YT_DLP=1 and VSIFT_P13_USER_YT_DLP to the pinned yt-dlp.exe or yt-dlp_macos of 2026.12.12, on Windows or macOS"]
 fn real_user_supplied_yt_dlp_is_registered_and_reported_as_user_managed() -> TestResult {
     if env::var_os("VSIFT_P13_REAL_USER_YT_DLP").is_none() {
         return Err(
@@ -1226,7 +1283,7 @@ fn real_user_supplied_yt_dlp_is_registered_and_reported_as_user_managed() -> Tes
     let component = &row["components"][0];
     assert_eq!(component["component"], "yt_dlp");
     assert_eq!(component["source"], "user_managed");
-    assert_eq!(component["version"], "2026.08.19");
+    assert_eq!(component["version"], "2026.12.12");
     assert_eq!(component["sha256"], digest);
     assert!(
         row["next_step"]

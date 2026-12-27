@@ -392,10 +392,18 @@ impl Run<'_> {
             .with_environment("YTDLP_NO_PLUGINS", "1")
             .map_err(failed)?;
         // yt-dlp passes its environment on to the runtime, whose own update
-        // check would be a connection nobody asked for.
+        // check would be a connection nobody asked for. Where Deno finds no
+        // Node.js it hard-links its own file as `node` into its cache folder
+        // (Windows); the managed store refuses a file with a second link, so
+        // the next page would find no runtime. And that cache folder is the
+        // user's own on Windows, whatever `HOME` says, unless it is named.
         if self.tools.js_runtime.is_some() {
             request = request
                 .with_environment("DENO_NO_UPDATE_CHECK", "1")
+                .and_then(|request| request.with_environment("DENO_DISABLE_NODE_SHIM", "1"))
+                .and_then(|request| {
+                    request.with_environment("DENO_DIR", self.folders.home.join("deno"))
+                })
                 .and_then(|request| request.with_environment("NO_COLOR", "1"))
                 .map_err(failed)?;
         }
@@ -660,14 +668,16 @@ impl DownloadWatch {
 
 /// The bytes of the entries directly in `folder`, without following a link.
 /// A folder that cannot be read counts as empty: the check afterwards judges
-/// what is really there.
+/// what is really there. Each file is asked by its path: on Windows the size in
+/// a folder's listing stays the old one while a program still has the file open
+/// to write, so a long download would look stalled.
 fn bytes_in(folder: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return 0;
     };
     entries
         .flatten()
-        .filter_map(|entry| entry.metadata().ok())
+        .filter_map(|entry| std::fs::symlink_metadata(entry.path()).ok())
         .map(|metadata| metadata.len())
         .fold(0, u64::saturating_add)
 }
@@ -849,6 +859,22 @@ mod tests {
             watch.check(ROOM_STEP, &Room(false)),
             Some(Stop::NoRoom)
         ));
+        Ok(())
+    }
+
+    /// yt-dlp keeps its file open for the whole download, and Windows shows an
+    /// old size in the folder's listing until the file is closed.
+    #[test]
+    fn a_file_that_is_still_open_to_write_counts_with_its_bytes_so_far()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::io::Write as _;
+
+        let folder = crate::test_folder::TestFolder::new("vsift-page-bytes")?;
+        let mut file = std::fs::File::create(folder.join("vsift-page.18.mp4"))?;
+        for written in [1_000, 2_000] {
+            file.write_all(&[0; 1_000])?;
+            assert_eq!(bytes_in(&folder), written);
+        }
         Ok(())
     }
 

@@ -29,7 +29,8 @@
 //! The optional tools answer only their reviewed version arguments, and only
 //! in the environment the smoke must give them: a temporary folder that is a
 //! directory (`TMPDIR`, `TEMP` and `TMP` alike) and their fixed variables
-//! (`YTDLP_NO_PLUGINS=1` for yt-dlp, `DENO_NO_UPDATE_CHECK=1` for Deno).
+//! (`YTDLP_NO_PLUGINS=1` for yt-dlp, `DENO_NO_UPDATE_CHECK=1` for Deno), and
+//! on Windows `SystemRoot`, which a one-file Python build needs there.
 //! Anything else exits 65, so a smoke that forgot one fails.
 //!
 //! The `diarizer` answers only the diarization run the smoke makes: both model
@@ -270,5 +271,7 @@ fn optional_environment_is_reviewed(tool: &str) -> bool {
         "deno" => env::var("DENO_NO_UPDATE_CHECK").as_deref() == Ok("1"),
         _ => false,
     };
-    same_everywhere && fixed && std::path::Path::new(&temporary).is_dir()
+    // A one-file Python build may not start on Windows without it.
+    let system_folder = !cfg!(windows) || env::var_os("SystemRoot").is_some();
+    same_everywhere && fixed && system_folder && std::path::Path::new(&temporary).is_dir()
 }

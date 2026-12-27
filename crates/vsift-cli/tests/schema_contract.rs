@@ -169,7 +169,9 @@ fn terminal_event_embeds_a_valid_operation_response() -> Result<(), Box<dyn std:
 
 /// The frozen blocked `setup check` is the Ubuntu 24.04 x86-64 answer; this
 /// turns it into this host's (ADR 0032: a catalogue may offer only some
-/// components, and the optional online links are Ubuntu's alone).
+/// components). Every catalogue offers all the optional groups since `0.5.0`
+/// (#672), so their frozen entries stand on every host with one; a host with
+/// no catalogue has none of them.
 fn adjust_for_host(blocked: &mut Value) -> Result<(), Box<dyn std::error::Error>> {
     // ADR 0032: a host's catalogue may offer only some components (Windows
     // offers FFmpeg and FFprobe, not whisper.cpp yet).
@@ -193,46 +195,23 @@ fn adjust_for_host(blocked: &mut Value) -> Result<(), Box<dyn std::error::Error>
             dependency["remediation"]["managed_install"] = Value::from("unavailable_target");
         }
     }
-    if vsift_infrastructure::detect_managed_target()
-        != vsift_domain::ManagedTarget::Ubuntu2404X86_64
-    {
-        // Nor is the optional online-links component offered there.
-        let unavailable = |component: vsift_application::OptionalComponent| {
-            serde_json::json!({
-                "name": component.identifier(),
-                "status": "unavailable",
-                "components": [],
-                "next_step": vsift_contract::optional_check_step(
-                    component,
-                    &vsift_application::OptionalCapability::Unavailable,
-                    vsift_application::SetupProfile::Desktop,
-                ),
-                "add_command": null,
+    if host.is_none() {
+        let groups = vsift_application::OptionalComponent::ALL
+            .into_iter()
+            .map(|component| {
+                serde_json::json!({
+                    "name": component.identifier(),
+                    "status": "unavailable",
+                    "components": [],
+                    "next_step": vsift_contract::optional_check_step(
+                        component,
+                        &vsift_application::OptionalCapability::Unavailable,
+                        vsift_application::SetupProfile::Desktop,
+                    ),
+                    "add_command": null,
+                })
             })
-        };
-        // The optional OCR runner, the speaker group and the larger speech
-        // model are offered on every system with a catalogue (Ubuntu, Windows
-        // and macOS), so their frozen entries stand there; a host with no
-        // catalogue has none of these groups.
-        let mut groups = vec![unavailable(
-            vsift_application::OptionalComponent::OnlineLinks,
-        )];
-        for (name, group) in [
-            ("ocr", vsift_application::OptionalComponent::Ocr),
-            ("speakers", vsift_application::OptionalComponent::Speakers),
-            (
-                "speech_small",
-                vsift_application::OptionalComponent::SpeechSmall,
-            ),
-        ] {
-            match blocked["optional_components"]
-                .as_array()
-                .and_then(|groups| groups.iter().find(|group| group["name"] == name))
-            {
-                Some(frozen) if host.is_some() => groups.push(frozen.clone()),
-                _ => groups.push(unavailable(group)),
-            }
-        }
+            .collect();
         blocked["optional_components"] = Value::Array(groups);
     }
     Ok(())

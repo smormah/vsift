@@ -736,7 +736,9 @@ outside the compact regression.
   a true finding. `Scenario::validate` refuses an `optional_offered` prompt with `ask`, `decision`, `decide`,
   `optional`, `online` or `permission`, and every cold prompt with the group's name, `yt-dlp`, `digest`, `accept`,
   `the plan` or `setup plan`.
-- **Where they run.** `online_links` is offered only on Ubuntu x86-64, so the plan's offer is reached only in the
+- **Where they run** (as designed for `0.3.0`; **since `0.5.0` Windows and macOS offer `online_links` too**, so on a
+  Windows host the plan carries the offer, and this must be read again before the next batch). `online_links` was
+  offered only on Ubuntu x86-64, so the plan's offer is reached only in the
   Codex container: C-05 to C-08 run on Codex alone. Claude Code trials run on Windows, where the plan says
   `unavailable` and carries no `operator_decision_required`; no Claude Linux host exists, and none is built for this.
   A-11 runs on both clients in both tiers, because the skill's text is the one thing this change touched, so it is the

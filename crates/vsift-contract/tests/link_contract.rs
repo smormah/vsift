@@ -8,8 +8,8 @@ use jsonschema::{Retrieve, Uri};
 use serde_json::Value;
 use vsift_application::OpenSessionOutcome;
 use vsift_contract::{
-    CommandName, LifecycleResponse, OpenData, OperationResponse, TerminalEventResponse,
-    source_fetch_command, source_fetch_remediation,
+    CommandName, LifecycleResponse, MANAGED_YT_DLP_OFFERED, OpenData, OperationResponse,
+    TerminalEventResponse, source_fetch_command, source_fetch_remediation,
 };
 use vsift_domain::{
     AddressCheck, DirectLinkOrigin, FailureCode, HostName, PageJoin, PageOrigin, PageProvider,
@@ -154,8 +154,7 @@ fn an_ingest_from_a_page_states_its_origin_and_matches_its_example() -> TestResu
 fn only_a_web_page_asks_for_confirmation_and_offers_a_command() {
     assert!(source_fetch_remediation(SourceFetchReason::WebPage).contains("reason web_page"));
     for reason in SourceFetchReason::ALL {
-        let expected = reason == SourceFetchReason::WebPage
-            && cfg!(all(target_os = "linux", target_arch = "x86_64"));
+        let expected = reason == SourceFetchReason::WebPage && MANAGED_YT_DLP_OFFERED;
         assert_eq!(
             source_fetch_command(reason).is_some(),
             expected,

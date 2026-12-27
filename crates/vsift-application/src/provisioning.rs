@@ -66,7 +66,7 @@ impl SetupProfile {
 pub enum OptionalComponent {
     /// Online links (ADR 0028 section 4): yt-dlp, which fetches a video from
     /// a public platform page, with the managed JavaScript runtime it runs a
-    /// page's player code with. Offered on Ubuntu 24.04 x86-64 only.
+    /// page's player code with. Offered on every target with a catalogue.
     OnlineLinks,
     /// On-screen text (ADR 0030, ADR 0032): `VSift`'s own OCR runner with its
     /// ONNX Runtime library, the two `PP-OCRv5` models and their licence

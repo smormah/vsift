@@ -50,7 +50,7 @@ pub const fn optional_component_text(component: OptionalComponent) -> OptionalCo
             purpose: "Fetches a video from a public web page (YouTube and other sites) when you give VSift a link with ingest --url, using yt-dlp and the JavaScript runtime it needs. Direct HTTPS video links work without it.",
             subject: "yt-dlp (GPL-3.0-or-later, with the MIT-licensed Deno runtime) fetches videos from YouTube and other sites when you give VSift a link. Downloading is subject to each site's terms.",
             terms_notice: Some(SITE_TERMS_NOTICE),
-            unavailable: "A managed yt-dlp is offered on Ubuntu 24.04 x86-64 only; elsewhere, register a yt-dlp you supply with vsift setup configure yt-dlp --executable <absolute-path>. Direct HTTPS video links (ingest --url) work without it, as does every local file.",
+            unavailable: "A managed yt-dlp is offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64; elsewhere, register a yt-dlp you supply with vsift setup configure yt-dlp --executable <absolute-path>. Direct HTTPS video links (ingest --url) work without it, as does every local file.",
             installed: "Online links can be fetched with ingest --url: yt-dlp and its JavaScript runtime are installed. Sites change and can break extraction; a newer reviewed yt-dlp comes with a VSift release, and managed_updates names it when one is known.",
             name_in_prose: "online links",
         },

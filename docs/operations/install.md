@@ -514,7 +514,8 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
 `vsift setup --include larger-speech-model` (the door's table lists each one as added, not added or not available).
 
 - **`online_links`** is what fetching a video from a public web page (YouTube and other sites) needs: yt-dlp and
-  the Deno runtime it runs, so `ingest --url` can read a public video page, about 85 MB in two downloads, on Ubuntu 24.04 x64 only. yt-dlp's build is GPL-3.0-or-later,
+  the Deno runtime it runs, so `ingest --url` can read a public video page, in two downloads: about 85 MB on Ubuntu 24.04 x64, 68 MB on Windows
+  x64 and 78 MB on macOS on Apple silicon (Windows and macOS since `0.5.0`). yt-dlp's build is GPL-3.0-or-later,
   Deno is MIT, and downloading from a site is subject to that site's terms. Direct HTTPS video links do not need it.
 - **`ocr`** is what reading the text shown on screen needs (`vsift ocr` and `vsift ocr search`): VSift's own OCR
   runner with ONNX Runtime 1.31.0 and the two PP-OCRv5 text models, **one download of about 18 to 25 MB** (23 MB
@@ -587,9 +588,9 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
   and its two models must sit beside it (in `onnxruntime/` and `models/`, or flat); `vsift ocr` checks the build when
   it runs. `setup check` does not look at a registered runner: its `ocr` row says `not_installed` until you add the
   managed group ([L-225](../planning/known-limits.md#l-225)).
-- **Your own yt-dlp (any system).** A managed yt-dlp is offered on Ubuntu 24.04 x64 only. On Windows and macOS, or
-  to use a yt-dlp of your own anywhere, install one yourself and register it once, with absolute paths, as with the
-  other tools in section 5.2. Also register the JavaScript runtime it needs (Deno); without one, YouTube may
+- **Your own yt-dlp (any system).** VSift installs a reviewed yt-dlp on all three systems. To use one of your own
+  instead, or on a system VSift does not install on, install it yourself and register it once, with absolute paths, as
+  with the other tools in section 5.2. Also register the JavaScript runtime it needs (Deno); without one, YouTube may
   refuse:
 
   ```console

@@ -21,7 +21,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -371,6 +371,8 @@ fn allowed_variable(name: &str) -> bool {
             | "HOME"
             | "YTDLP_NO_PLUGINS"
             | "DENO_NO_UPDATE_CHECK"
+            | "DENO_DISABLE_NODE_SHIM"
+            | "DENO_DIR"
             | "NO_COLOR"
             | "HTTPS_PROXY"
             | "https_proxy"
@@ -453,7 +455,13 @@ async fn one_file_is_fetched_with_the_exact_invocation_and_recorded() -> TestRes
         }
         assert_eq!(call.variable("YTDLP_NO_PLUGINS"), Some("1"));
         assert_eq!(call.variable("DENO_NO_UPDATE_CHECK"), Some("1"));
+        // Deno must not link its own file into a cache folder, and its cache
+        // is the session's, not the user's.
+        assert_eq!(call.variable("DENO_DISABLE_NODE_SHIM"), Some("1"));
         let home = call.variable("HOME").ok_or("no HOME")?;
+        let cache = call.variable("DENO_DIR").ok_or("no DENO_DIR")?;
+        assert_eq!(Path::new(cache).parent(), Some(Path::new(home)));
+        assert!(!Path::new(cache).starts_with(&output));
         for name in ["TMPDIR", "TEMP", "TMP"] {
             assert_eq!(call.variable(name), Some(home), "{name}");
         }
@@ -522,6 +530,7 @@ async fn a_users_ytdlp_runs_with_no_runtime_when_it_has_none() -> TestResult {
         assert!(call.arguments.iter().any(|a| a == "--no-js-runtimes"));
         assert!(!call.arguments.iter().any(|a| a == "--js-runtimes"));
         assert_eq!(call.variable("DENO_NO_UPDATE_CHECK"), None);
+        assert_eq!(call.variable("DENO_DIR"), None);
     }
     let origin = page_origin(&snapshot)?;
     assert!(matches!(
@@ -669,22 +678,28 @@ async fn anything_but_the_expected_files_is_refused() -> TestResult {
 }
 
 /// Bytes are counted on disk: a file over the limit is stopped whatever the
-/// page declared, and yt-dlp's text never decides it.
+/// page declared, and yt-dlp's text never decides it. That holds for a finished
+/// file and for one that yt-dlp still has open, whose size a folder's listing
+/// does not show on Windows.
 #[tokio::test]
 async fn the_size_limit_holds_on_disk() -> TestResult {
-    let root = OwnedRoot::new()?;
-    let store = root.store().await?;
-    let tools = user_tools(&root)?;
-    root.scenario(
-        &single_info(),
-        &[format!("write vsift-page.18.mp4 {MP4} 4096")],
-    )?;
-    let limits = DownloadLimits::new(Some(1_024), None)?;
-    assert_eq!(
-        refused(stage(&store, limits, &tools, &NeverCancelled).await)?,
-        SourceFetchReason::Size
-    );
-    assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
+    for line in ["write", "grow"] {
+        let root = OwnedRoot::new()?;
+        let store = root.store().await?;
+        let tools = user_tools(&root)?
+            .with_waits_for_tests(Duration::from_secs(20), Duration::from_secs(20));
+        root.scenario(
+            &single_info(),
+            &[format!("{line} vsift-page.18.mp4 {MP4} 4096")],
+        )?;
+        let limits = DownloadLimits::new(Some(1_024), None)?;
+        assert_eq!(
+            refused(stage(&store, limits, &tools, &NeverCancelled).await)?,
+            SourceFetchReason::Size,
+            "{line}"
+        );
+        assert_eq!(root.session_files()?, Vec::<PathBuf>::new(), "{line}");
+    }
     Ok(())
 }
 
@@ -908,6 +923,48 @@ async fn a_cancelled_fetch_stops_the_tool_and_leaves_nothing() -> TestResult {
     root.scenario(&single_info(), &[String::from("hang-phase 1")])?;
     let result = stage(&store, DownloadLimits::DEFAULT, &tools, &CancelledNow).await;
     assert!(matches!(result, Err(SourceError::Cancelled)));
+    assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
+    Ok(())
+}
+
+/// Cancelled once the session's work folder holds a file, which it counts.
+struct CancelledOnceUnpacked<'a> {
+    root: &'a OwnedRoot,
+    seen: AtomicUsize,
+}
+
+impl StageCancellation for CancelledOnceUnpacked<'_> {
+    fn is_cancelled(&self) -> bool {
+        let unpacked = self.root.session_files().map_or(0, |files| {
+            files
+                .iter()
+                .filter(|file| file.ends_with("_MEI1/unpacked.bin"))
+                .count()
+        });
+        self.seen.fetch_max(unpacked, Ordering::SeqCst);
+        unpacked > 0
+    }
+}
+
+/// L-324: yt-dlp's one-file build unpacks itself at each start and leaves the
+/// files when it is stopped. They are in the session's own work folder, and the
+/// end of the fetch removes them.
+#[tokio::test]
+async fn what_a_stopped_tool_had_unpacked_goes_with_the_fetch() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let store = root.store().await?;
+    let tools = user_tools(&root)?;
+    root.scenario(
+        &single_info(),
+        &[String::from("unpack _MEI1"), String::from("hang-phase 1")],
+    )?;
+    let cancellation = CancelledOnceUnpacked {
+        root: &root,
+        seen: AtomicUsize::new(0),
+    };
+    let result = stage(&store, DownloadLimits::DEFAULT, &tools, &cancellation).await;
+    assert!(matches!(result, Err(SourceError::Cancelled)));
+    assert_eq!(cancellation.seen.load(Ordering::SeqCst), 1);
     assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
     Ok(())
 }

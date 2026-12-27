@@ -20,8 +20,11 @@
 //! - `outside <name>`: phase 2 writes a file beside the folder, not in it;
 //! - `stderr <text>`: writes the line to standard error;
 //! - `exit1 <code>`, `exit2 <code>`: the run's exit status for that phase;
+//! - `unpack <name>`: first writes a file into a folder of that name in the
+//!   temporary folder, as yt-dlp's one-file build unpacks itself, and leaves it;
 //! - `hang-phase <1|2>`: sleeps past any deadline in that phase;
-//! - `grow <name> <hex magic> <bytes>`: writes that much, then stalls;
+//! - `grow <name> <hex magic> <bytes>`: writes that much, then stalls with the
+//!   file still open, as yt-dlp keeps it for the whole download;
 //! - `join-fail`: the `FFmpeg` copy exits 1.
 
 use std::{
@@ -115,6 +118,11 @@ fn yt_dlp(arguments: &[String], scenario: &str) -> io::Result<u8> {
     for line in lines(scenario, "stderr") {
         writeln!(io::stderr(), "{line}")?;
     }
+    for name in lines(scenario, "unpack") {
+        let folder = env::temp_dir().join(name);
+        fs::create_dir_all(&folder)?;
+        fs::write(folder.join("unpacked.bin"), b"unpacked")?;
+    }
     if lines(scenario, "hang-phase").contains(&phase) {
         thread::sleep(HANG);
     }
@@ -143,7 +151,7 @@ fn yt_dlp(arguments: &[String], scenario: &str) -> io::Result<u8> {
         make_link(&output, line)?;
     }
     for line in lines(scenario, "grow") {
-        write_media(&output, line)?;
+        let _still_open = open_media(&output, line)?;
         thread::sleep(HANG);
     }
     Ok(exit_code(scenario, "exit2"))
@@ -151,6 +159,11 @@ fn yt_dlp(arguments: &[String], scenario: &str) -> io::Result<u8> {
 
 /// Writes `<name> <hex magic> <bytes>` into `folder`.
 fn write_media(folder: &Path, line: &str) -> io::Result<()> {
+    open_media(folder, line).map(drop)
+}
+
+/// The same, and the file is not closed yet.
+fn open_media(folder: &Path, line: &str) -> io::Result<fs::File> {
     let mut parts = line.split(' ');
     let (Some(name), Some(magic), Some(bytes)) = (parts.next(), parts.next(), parts.next()) else {
         return Err(io::Error::other("a write takes three words"));
@@ -158,7 +171,9 @@ fn write_media(folder: &Path, line: &str) -> io::Result<()> {
     let mut body = decode_hex(magic)?;
     let bytes: usize = bytes.parse().map_err(io::Error::other)?;
     body.resize(bytes.max(body.len()), 0x5a);
-    fs::write(folder.join(name), body)
+    let mut file = fs::File::create(folder.join(name))?;
+    file.write_all(&body)?;
+    Ok(file)
 }
 
 fn decode_hex(text: &str) -> io::Result<Vec<u8>> {

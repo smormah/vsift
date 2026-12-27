@@ -2389,7 +2389,7 @@ mod web_page_failure {
         let remediation = &refused["error"]["remediation"][0];
         assert_eq!(refused["error"]["reason"], "web_page");
         assert_eq!(remediation["required_authority"], "user_confirmation");
-        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        if vsift_contract::MANAGED_YT_DLP_OFFERED {
             assert_eq!(
                 remediation["command"]["arguments"],
                 serde_json::json!([
