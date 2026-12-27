@@ -2,7 +2,7 @@
 
 This page lists the limits a user is likely to meet, so you can judge what to trust. Each one links to its
 entry in the [known-limits register](../planning/known-limits.md), which is the full record and the
-authority. This page describes VSift 0.4.1 as it is, not as it will be.
+authority. This page describes VSift 0.5.0 as it is, not as it will be.
 
 The short version: **VSift is tested on synthetic videos and a synthetic voice only.** Nobody has yet run it on
 real meetings, accents or noisy rooms, so every accuracy figure below says what was measured, on what.
@@ -73,8 +73,8 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   `0.2.3` says so and changes nothing in the times; word-level times are to be evaluated in R1.
 - **Speech can be written in the wrong language, on a recording in two languages and on one in one language spoken with an
   accent ([L-188](../planning/known-limits.md#l-188)).** The recogniser guesses a language for each 30-second chunk. On a talk in
-  English with a Turkish accent it took one chunk for Turkish and wrote Turkish words nobody said. **Since the release after
-  `0.4.1`** a chunk taken for another language than most of the recording is transcribed again in the recording's when the guess
+  English with a Turkish accent it took one chunk for Turkish and wrote Turkish words nobody said. **Since
+  `0.5.0`** a chunk taken for another language than most of the recording is transcribed again in the recording's when the guess
   was unsure, and is marked `May not be in the language spoken` either way; the answer is then `partial`. Each marked piece names the language it was first taken for.
   If that language really was spoken there, the text may be a translation. Listen to a marked piece (`vsift audio`) before quoting it. A recording that really changes language is marked where it does.
   - **If the whole recording is in one language, say so:** `vsift transcript retranscribe <session> --language en`. It is not an
@@ -124,10 +124,10 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   Since `0.2.3` that includes a segment with an empty range, one placed after its audio ends and the last of a chunk,
   which earlier releases only counted, so a loss there was not listed; a pause where the recogniser wrote words can now be
   listed too. Only a rejected segment with no letter or digit is just counted.
-  After `0.4.1`, each dropped piece's reason and chunk are in `local_asr.rejected_segments`. The last words of a recording
+  From `0.5.0`, each dropped piece's reason and chunk are in `local_asr.rejected_segments`. The last words of a recording
   or of a chunk are still lost, and listed, when the recogniser ran on past the audio further than VSift accepts (more than
   two seconds past a full chunk, one second until story Q19's second change) or wrote an empty range ([L-300](../planning/known-limits.md#l-300)).
-- **Where the recogniser stops writing over sound, VSift says so, but it may be a pause (after `0.4.1`, [L-301](../planning/known-limits.md#l-301)).**
+- **Where the recogniser stops writing over sound, VSift says so, but it may be a pause (from `0.5.0`, [L-301](../planning/known-limits.md#l-301)).**
   The recogniser can stop writing words partway through a 30-second chunk without saying so. Since story Q19 a stretch of
   more than one second after a chunk's last words, in the part of the recording only that chunk hears, over audio that is
   not silent, is listed as `wordless_ranges`: no words were written over audio that isn't silent; it may be a pause. A
@@ -148,7 +148,7 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   remembers that it had read the rest of the recording, so a `transcript get` or a `search` of the whole recording lists that
   rest as not transcribed, and the silence the first run found is not listed as silence any more. The stretch is listed
   wrongly and is never reported as silence: the safe error. Transcribing the stretch again, or the whole recording, clears it.
-- **Your terms help, and can also put words in** (`--terms`, the release after `0.4.1`, [L-302](../planning/known-limits.md#l-302) to
+- **Your terms help, and can also put words in** (`--terms`, since `0.5.0`, [L-302](../planning/known-limits.md#l-302) to
   [L-304](../planning/known-limits.md#l-304)). Over noise or silence the recogniser can write one of your terms that nobody
   said; every piece that holds a term or reads like the list is marked, but a mark is not proof either way. A term that is
   never spoken can also turn a nearby ordinary word into one of its words, unmarked, so give only terms you expect to be
@@ -188,8 +188,8 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   the frame, time and place on the screen, even in a recording with no speech. It reads only those frames, and no other script
   ([L-202](../planning/known-limits.md#l-202)); a text that appears and goes between them is not found. What it read
   is the engine's reading: check the frame before you rely on a value. A hit's `read_on` names the frame its
-  text was recognised on: another frame than the hit's own when the line looked exactly the same there (OCR runner 0.2.0, after 0.4.1).
-  **`vsift ocr --reading quick`** (after 0.4.1) lets a line that looks unchanged keep its earlier text, so a small change can be
+  text was recognised on: another frame than the hit's own when the line looked exactly the same there (OCR runner 0.2.0, from 0.5.0).
+  **`vsift ocr --reading quick`** (from 0.5.0) lets a line that looks unchanged keep its earlier text, so a small change can be
   missed ([L-318](../planning/known-limits.md#l-318)). On four real recordings it took 16 to 28% less recognition time and lost
   under 1% of the words on three of them, and about 7% on a talk filmed with a moving camera. Those figures count distinct
   words over a whole recording, so a line that shows out-of-date text for a moment is not counted, and the time is the

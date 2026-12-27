@@ -134,7 +134,7 @@
       }
     },
     "managed_updates": {
-      "description": "Added in 0.2.3, absent from earlier builds: each managed version this check opened (the managed tier of a tool no per-call or configured path selects, or the managed model when none is configured) that the current catalogue lists as superseded, in component order; empty when none. selected_version is what the managed store selects now, reviewed_version the version this release pins; reason security_fixes means the pin carries fixes for security defects of the selected version, maintenance any other reason. next_step says what to do: review setup plan (with --include and the group's name for an optional component, since the release after 0.4.1) and accept it with setup install, which installs and selects the pin. A version the catalogue does not list (a later release's, say) is never reported.",
+      "description": "Added in 0.2.3, absent from earlier builds: each managed version this check opened (the managed tier of a tool no per-call or configured path selects, or the managed model when none is configured) that the current catalogue lists as superseded, in component order; empty when none. selected_version is what the managed store selects now, reviewed_version the version this release pins; reason security_fixes means the pin carries fixes for security defects of the selected version, maintenance any other reason. next_step says what to do: review setup plan (with --include and the group's name for an optional component, since 0.5.0) and accept it with setup install, which installs and selects the pin. A version the catalogue does not list (a later release's, say) is never reported.",
       "type": "array",
       "items": {
         "type": "object",

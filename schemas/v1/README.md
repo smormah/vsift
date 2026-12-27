@@ -134,7 +134,7 @@ These files are the machine-readable public v1 boundary:
   and `unplaced_ranges`, present only when there is any: the stretches where the recogniser wrote
   words that no segment holds (a rejected segment's words, which the warning
   `provider_segments_rejected` counts without a time), which a search does not count as
-  transcribed (#359). After 0.4.1 (story Q19) `local_asr` also has `rejected_segments`, present
+  transcribed (#359). From 0.5.0 (story Q19) `local_asr` also has `rejected_segments`, present
   only when the run rejected a segment: that warning's count broken down by chunk and kind
   (`empty_range`, `starts_after_audio`, `end_past_bound`, `outside_source`);
 - `transcript-retranscribe-data.schema.json` â the `data` member of a complete
@@ -192,8 +192,8 @@ These files are the machine-readable public v1 boundary:
 - `screen-text-data.schema.json` - the `data` member of a complete or partial `ocr`
   result (0.3.0, ADR 0030): the range read, the session's newest screen-text `index`
   revision and the engine build that read it, the frames this call read (`read_now`),
-  how it read (`reading`, since the release after 0.4.1), how much of them was reused (`frames_reused`, `lines_recognised`, `lines_reused`, `lines_reused_similar`, since the
-  release after 0.4.1; OCR runner 0.1.0 reuses nothing), why it `stopped`, and `coverage` of the range's plan (scope `screen_text`: `planned`,
+  how it read (`reading`, since 0.5.0), how much of them was reused (`frames_reused`, `lines_recognised`, `lines_reused`, `lines_reused_similar`, since
+  0.5.0; OCR runner 0.1.0 reuses nothing), why it `stopped`, and `coverage` of the range's plan (scope `screen_text`: `planned`,
   `read` and the part of it `read_quickly`, `failed`, `unresolved`, `pending`, `period_us`, `candidates_complete`) with the
   visual index's `candidate_gaps`. Its envelope `coverage` is `truncated`, and its status
   `partial`, exactly while a planned frame is pending or failed or the candidates are not
@@ -305,7 +305,7 @@ These files are the machine-readable public v1 boundary:
   timestamp, targets, outcome and lines with region, text and score) and the targets that
   resolved to no frame. A storage record, not a response: its `schema_version` is the
   integer record version, `2` when a line names the frame its reading was reused from
-  (`read_on_pts`, since the release after 0.4.1, with `reuse` when the line only looked the same) and `1` otherwise; it never holds pixels;
+  (`read_on_pts`, since 0.5.0, with `reuse` when the line only looked the same) and `1` otherwise; it never holds pixels;
 - `bundle-evidence-record.schema.json` â the content of a session or retained bundle's
   `evidence_record` artifact: the lineage of one evidence call (request key and
   parameters, selections with requested and actual time, items with their media
@@ -330,7 +330,7 @@ These files are the machine-readable public v1 boundary:
   range it replaced and an inherited run or file would be counted over, which only a chain
   with an unusable chunk or a stretch of unplaced words has; and, since the second candidate
   of 0.2.1 (#359) and only when there is any, `unplaced_ranges`: the stretches of the
-  record's own run where the recogniser wrote words that no segment holds; and, after 0.4.1
+  record's own run where the recogniser wrote words that no segment holds; and, from 0.5.0
   (story Q19) and only when there is any, `rejected_segments`, the breakdown of the warning
   `provider_segments_rejected` by chunk and kind), and its text is
   untrusted and unsanitized (P07). Releases before 0.2.1, and 0.2.1-rc.1, read a record that
@@ -474,13 +474,13 @@ reason `repetition_suspected` (`truncated` false, no gaps), `transcript_coverage
 the fixed warning, and `repetition_suspected: true` on each copy and on no other item.
 `repetition_contract` makes them and also holds the brief views, the stream, a read clear of the
 copies (unchanged), a gap and a loop together, and the cut at 100.
-`transcript-get.prompted.json` and `search.prompted.json` (the release after 0.4.1, ADR 0040) read a 60 s stand-in
+`transcript-get.prompted.json` and `search.prompted.json` (since 0.5.0, ADR 0040) read a 60 s stand-in
 local recognition prompted with the terms `Lexeme Forms, SQL, watch list`: `local_asr.prompt_terms`
 on the revision, `prompt_flags` on the segment that holds a term (`holds_prompted_term`) and on the
 one that reads like the list (`holds_prompted_term`, `prompt_echo`), the fixed warning, and the
 status `complete`. `prompt_terms_contract` makes them and also holds the brief views, the stream, a
 read with no flagged segment (no warning) and the same words recognised without terms (unchanged).
-`transcript-get.language.json` and `search.language.json` (the release after 0.4.1, story Q23) read a 110 s stand-in
+`transcript-get.language.json` and `search.language.json` (since 0.5.0, story Q23) read a 110 s stand-in
 local recognition in five chunks, two of them heard as Turkish: one whose text was recognised again in
 English and one kept in Turkish. `status` is `partial` with the reason `language_suspected`
 (`truncated` false, no gaps), `transcript_coverage.language_suspected_ranges` says where, the
@@ -594,7 +594,7 @@ already has both). `crop`, `audio` and `candidates` answer the same way. It is c
 `transcript-get.pending-transcription.json` is the `transcript get` (and `search`) failure of a session with
 no transcript to read yet while a transcription job of it is running (#517, since 0.3.0): the session and the job in
 `affected_ids`, a remediation that says not to start another transcription, and the job's `job status` as its
-command. Through `0.4.1` it had the code (`INVALID_ARGUMENT`), `retryable` and message of the plain answer; after `0.4.1`
+command. Through `0.4.1` it had the code (`INVALID_ARGUMENT`), `retryable` and message of the plain answer; from `0.5.0`
 (story Q24, #724) it is `BUSY` with `retryable` true, `retry_after_ms` 5000 and the message "The transcript is not
 available yet.", the one deliberate change of a published code (known limit L-127). `transcript-get.pending-transcription-interrupted.json`
 is the same read when the job was interrupted: `INVALID_ARGUMENT`, its own message, and `job resume` as the command;

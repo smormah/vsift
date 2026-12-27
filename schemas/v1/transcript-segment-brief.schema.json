@@ -49,16 +49,16 @@
       "const": true
     },
     "language_suspected": {
-      "description": "As in the full segment (the release after 0.4.1, story Q23): true when the words may be in the wrong language, translated or invented; listen before quoting. Absent otherwise.",
+      "description": "As in the full segment (since 0.5.0, story Q23): true when the words may be in the wrong language, translated or invented; listen before quoting. Absent otherwise.",
       "const": true
     },
     "language_heard": {
-      "description": "Since the release after 0.4.1 (story Q23): the language the recogniser first heard the segment's half minute as, by its code. Present exactly when language_suspected is. The text may be in another language: compare it with what you hear.",
+      "description": "Since 0.5.0 (story Q23): the language the recogniser first heard the segment's half minute as, by its code. Present exactly when language_suspected is. The text may be in another language: compare it with what you hear.",
       "type": "string",
       "pattern": "^[a-z]{2,3}$"
     },
     "prompt_flags": {
-      "description": "As in the full segment (the release after 0.4.1, ADR 0040): the reading rules that apply to a segment of a run prompted with the person's terms; listen before quoting. Absent when none applies.",
+      "description": "As in the full segment (since 0.5.0, ADR 0040): the reading rules that apply to a segment of a run prompted with the person's terms; listen before quoting. Absent when none applies.",
       "type": "array",
       "minItems": 1,
       "maxItems": 2,
