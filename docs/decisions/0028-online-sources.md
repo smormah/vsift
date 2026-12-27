@@ -808,6 +808,10 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
 - **Windows.** `yt-dlp.exe` is not signed and `deno.exe` is. Defender's real-time protection was on during these starts
   and its scan of both files found nothing; other scanners were not tried. A one-file Python build may not start without
   `SystemRoot`, which the install's smoke did not pass; it does now, as `setup check` and the page fetch already did.
+- **The bytes of a running download are read file by file, by path.** Windows keeps the old size in a folder's listing
+  while a program has the file open to write. The watch read the listing, so a file that took more than 120 s, or a
+  second one that took more than 30 s, was stopped as `stalled` although data was arriving, and the size limit and the
+  room check saw nothing until a file was closed.
 - **macOS.** Deno has a Developer ID signature and yt-dlp an ad hoc one that verifies. Gatekeeper's assessment rejects
   both, which stops only files that carry a quarantine mark; what VSift downloads carries none, and both ran.
 - **The advice for `extractor_broken`** (section 4.8's remediation) names the command that brings a newer yt-dlp: update

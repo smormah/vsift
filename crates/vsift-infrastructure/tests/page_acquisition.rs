@@ -669,22 +669,28 @@ async fn anything_but_the_expected_files_is_refused() -> TestResult {
 }
 
 /// Bytes are counted on disk: a file over the limit is stopped whatever the
-/// page declared, and yt-dlp's text never decides it.
+/// page declared, and yt-dlp's text never decides it. That holds for a finished
+/// file and for one that yt-dlp still has open, whose size a folder's listing
+/// does not show on Windows.
 #[tokio::test]
 async fn the_size_limit_holds_on_disk() -> TestResult {
-    let root = OwnedRoot::new()?;
-    let store = root.store().await?;
-    let tools = user_tools(&root)?;
-    root.scenario(
-        &single_info(),
-        &[format!("write vsift-page.18.mp4 {MP4} 4096")],
-    )?;
-    let limits = DownloadLimits::new(Some(1_024), None)?;
-    assert_eq!(
-        refused(stage(&store, limits, &tools, &NeverCancelled).await)?,
-        SourceFetchReason::Size
-    );
-    assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
+    for line in ["write", "grow"] {
+        let root = OwnedRoot::new()?;
+        let store = root.store().await?;
+        let tools = user_tools(&root)?
+            .with_waits_for_tests(Duration::from_secs(20), Duration::from_secs(20));
+        root.scenario(
+            &single_info(),
+            &[format!("{line} vsift-page.18.mp4 {MP4} 4096")],
+        )?;
+        let limits = DownloadLimits::new(Some(1_024), None)?;
+        assert_eq!(
+            refused(stage(&store, limits, &tools, &NeverCancelled).await)?,
+            SourceFetchReason::Size,
+            "{line}"
+        );
+        assert_eq!(root.session_files()?, Vec::<PathBuf>::new(), "{line}");
+    }
     Ok(())
 }
 
