@@ -371,6 +371,8 @@ fn allowed_variable(name: &str) -> bool {
             | "HOME"
             | "YTDLP_NO_PLUGINS"
             | "DENO_NO_UPDATE_CHECK"
+            | "DENO_DISABLE_NODE_SHIM"
+            | "DENO_DIR"
             | "NO_COLOR"
             | "HTTPS_PROXY"
             | "https_proxy"
@@ -453,7 +455,13 @@ async fn one_file_is_fetched_with_the_exact_invocation_and_recorded() -> TestRes
         }
         assert_eq!(call.variable("YTDLP_NO_PLUGINS"), Some("1"));
         assert_eq!(call.variable("DENO_NO_UPDATE_CHECK"), Some("1"));
+        // Deno must not link its own file into a cache folder, and its cache
+        // is the session's, not the user's.
+        assert_eq!(call.variable("DENO_DISABLE_NODE_SHIM"), Some("1"));
         let home = call.variable("HOME").ok_or("no HOME")?;
+        let cache = call.variable("DENO_DIR").ok_or("no DENO_DIR")?;
+        assert_eq!(Path::new(cache).parent(), Some(Path::new(home)));
+        assert!(!Path::new(cache).starts_with(&output));
         for name in ["TMPDIR", "TEMP", "TMP"] {
             assert_eq!(call.variable(name), Some(home), "{name}");
         }
@@ -522,6 +530,7 @@ async fn a_users_ytdlp_runs_with_no_runtime_when_it_has_none() -> TestResult {
         assert!(call.arguments.iter().any(|a| a == "--no-js-runtimes"));
         assert!(!call.arguments.iter().any(|a| a == "--js-runtimes"));
         assert_eq!(call.variable("DENO_NO_UPDATE_CHECK"), None);
+        assert_eq!(call.variable("DENO_DIR"), None);
     }
     let origin = page_origin(&snapshot)?;
     assert!(matches!(

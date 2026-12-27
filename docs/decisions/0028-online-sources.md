@@ -808,6 +808,12 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
 - **Windows.** `yt-dlp.exe` is not signed and `deno.exe` is. Defender's real-time protection was on during these starts
   and its scan of both files found nothing; other scanners were not tried. A one-file Python build may not start without
   `SystemRoot`, which the install's smoke did not pass; it does now, as `setup check` and the page fetch already did.
+- **Two more variables when a runtime is passed (all systems), found with real pages on Windows on 2026-12-27.**
+  `DENO_DISABLE_NODE_SHIM=1`: where Deno finds no Node.js on `PATH`, and VSift gives it none, it makes a `node` that
+  points to its own file in its cache folder. On Windows that is a hard link, and the store refuses a file with a
+  second link, so the next page found no usable runtime and answered `web_page`. On Linux and macOS it is a symbolic
+  link, which does not touch the store's file. `DENO_DIR`, a folder inside the one that `HOME` names: on Windows
+  Deno's cache was in the user's own folder, whatever `HOME` said.
 - **The bytes of a running download are read file by file, by path.** Windows keeps the old size in a folder's listing
   while a program has the file open to write. The watch read the listing, so a file that took more than 120 s, or a
   second one that took more than 30 s, was stopped as `stalled` although data was arriving, and the size limit and the

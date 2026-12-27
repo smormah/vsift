@@ -392,10 +392,18 @@ impl Run<'_> {
             .with_environment("YTDLP_NO_PLUGINS", "1")
             .map_err(failed)?;
         // yt-dlp passes its environment on to the runtime, whose own update
-        // check would be a connection nobody asked for.
+        // check would be a connection nobody asked for. Where Deno finds no
+        // Node.js it hard-links its own file as `node` into its cache folder
+        // (Windows); the managed store refuses a file with a second link, so
+        // the next page would find no runtime. And that cache folder is the
+        // user's own on Windows, whatever `HOME` says, unless it is named.
         if self.tools.js_runtime.is_some() {
             request = request
                 .with_environment("DENO_NO_UPDATE_CHECK", "1")
+                .and_then(|request| request.with_environment("DENO_DISABLE_NODE_SHIM", "1"))
+                .and_then(|request| {
+                    request.with_environment("DENO_DIR", self.folders.home.join("deno"))
+                })
                 .and_then(|request| request.with_environment("NO_COLOR", "1"))
                 .map_err(failed)?;
         }

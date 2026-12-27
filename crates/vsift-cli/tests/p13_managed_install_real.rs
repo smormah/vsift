@@ -565,6 +565,7 @@ fn real_managed_install_with_online_links_installs_reports_and_removes_the_pair(
     assert_eq!(list.status.code(), Some(0));
     let listed = String::from_utf8(list.stdout)?;
     assert!(listed.contains("yt_dlp") && listed.contains("js_runtime_deno"));
+    assert_the_runtime_stays_accepted_after_use(&base)?;
 
     // Removing the runtime takes only the runtime; local investigation is
     // as ready as before.
@@ -575,6 +576,62 @@ fn real_managed_install_with_online_links_installs_reports_and_removes_the_pair(
     assert_eq!(removed.status.code(), Some(0));
     let row = managed_row(&base)?;
     assert_eq!(row["status"], "not_installed", "{row}");
+    Ok(())
+}
+
+/// Runs the managed Deno twice as yt-dlp does, with the variables of a page
+/// fetch and no Node.js on `PATH`, and requires the store to accept it still.
+/// Without `DENO_DISABLE_NODE_SHIM` Deno links its own file as `node` there,
+/// and on Windows the store then refuses it (ADR 0028, note of 2026-12-27).
+fn assert_the_runtime_stays_accepted_after_use(base: &Base) -> TestResult {
+    let data = if cfg!(windows) {
+        "local"
+    } else if cfg!(target_os = "macos") {
+        "Library/Application Support"
+    } else {
+        "data"
+    };
+    let versions = base.0.join(data).join("vsift/managed-v1/versions-v1");
+    let version = fs::read_dir(&versions)?
+        .filter_map(Result::ok)
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("js_runtime_deno--")
+        })
+        .ok_or("no managed Deno")?;
+    let deno = version
+        .path()
+        .join(format!("deno{}", env::consts::EXE_SUFFIX));
+    let home = base.0.join("page-home");
+    fs::create_dir(&home)?;
+    for _ in 0..2 {
+        let mut run = Command::new(&deno);
+        run.env_clear()
+            .args(["run", "--ext=js", "--no-code-cache", "--no-prompt"])
+            .args(["--no-remote", "--no-lock", "--node-modules-dir=none"])
+            .args(["--no-config", "--no-npm", "--cached-only", "-"])
+            .env("DENO_NO_UPDATE_CHECK", "1")
+            .env("DENO_DISABLE_NODE_SHIM", "1")
+            .env("DENO_DIR", home.join("deno"))
+            .env("NO_COLOR", "1")
+            .write_stdin("console.log(6 * 7)");
+        for name in ["TMPDIR", "TEMP", "TMP", "HOME"] {
+            run.env(name, &home);
+        }
+        if let Some(system_root) = env::var_os("SystemRoot") {
+            run.env("SystemRoot", system_root);
+        }
+        run.assert().success().stdout("42\n");
+    }
+    let list = base.vsift()?.args(["setup", "list", "--json"]).output()?;
+    let value: Value = serde_json::from_slice(&list.stdout)?;
+    let runtime = value["data"]["components"]
+        .as_array()
+        .and_then(|all| all.iter().find(|c| c["component"] == "js_runtime_deno"))
+        .ok_or("no Deno in the list")?;
+    assert_eq!(runtime["selection"], "verified", "{runtime}");
     Ok(())
 }
 
