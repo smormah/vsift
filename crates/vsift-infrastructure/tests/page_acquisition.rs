@@ -440,6 +440,8 @@ async fn one_file_is_fetched_with_the_exact_invocation_and_recorded() -> TestRes
         tail(&[
             "--format",
             PHASE_ONE_SELECTION,
+            "--format-sort",
+            "lang,res:1080,vcodec:h264",
             "--simulate",
             "--dump-single-json"
         ])

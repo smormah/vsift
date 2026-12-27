@@ -32,7 +32,9 @@ vsift ingest --url <the page's link>
 ```
 
 VSift reads what the page offers, fetches one finished video of at most four hours, and joins separate sound and
-picture when the site serves them apart. Links that need a sign-in, links to a private or protected video, and links
+picture when the site serves them apart. **It takes the largest picture up to 1080p** (since `0.5.0`), and a larger one
+only when the site offers nothing smaller. So a 4K video arrives in a fraction of the size and time, but its smallest text
+may be harder to read. To work with the full 4K picture, open the video file itself. Links that need a sign-in, links to a private or protected video, and links
 to your own network never work, and a playlist or channel, a live stream and a video over four hours are refused.
 When it fails, the answer says why
 ([troubleshooting](troubleshooting.md#source_fetch_failed-a-video-link-could-not-be-fetched)); your local files are
