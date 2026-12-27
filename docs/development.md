@@ -34,8 +34,12 @@ CI runs these checks in lanes chosen by what the pull request touches, and the w
 set on all three systems every night (see "The CI lanes" below). If you changed anything under
 `npm/`, also run `node --test npm/test/launcher.test.cjs` (see "npm packages" below).
 
-If you changed a parser the fuzz targets use, or anything in `fuzz/`, also run the
-fuzz harness checks (the workspace excludes `fuzz/`, so the commands above skip it):
+If you changed a parser the fuzz targets use, anything in `fuzz/`, or a file the seed replay
+reads, also run the fuzz harness checks (the workspace excludes `fuzz/`, so the commands above
+skip it). The replay compares its seeds with the examples under `schemas/v1/examples/`, recorded
+test data and fixtures under `crates/` and `fixtures/corpus/`, text in some source files,
+`skills/vsift/` and `docs/operations/worker-host.md`; `fuzz/tests/replay.rs` names each one. When
+such a file changes, its seed changes in the same pull request:
 
 ```console
 cargo fmt --manifest-path fuzz/Cargo.toml --check
