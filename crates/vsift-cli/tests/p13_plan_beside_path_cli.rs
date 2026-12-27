@@ -218,9 +218,10 @@ impl Base {
             write!(digest, "{byte:02x}")?;
         }
         let integrity = ArtifactIntegrity::from_sha256_hex(u64::try_from(bytes.len())?, &digest)?;
-        let root = self.managed_root();
-        fs::create_dir_all(root.parent().ok_or("the managed root has no parent")?)?;
-        let store = ManagedArtifactStore::at(root)?;
+        // The store creates the missing folders itself, private to this user, as
+        // an install does. On macOS and Windows one of them is also the
+        // configuration folder, which `VSift` refuses when it is not private.
+        let store = ManagedArtifactStore::at(self.managed_root())?;
         let staged = store.import_verified(&bytes[..], integrity)?;
         let candidate =
             StagedManagedCandidate::prepare_raw_file(staged, component, &[(role, name)], name)?;
