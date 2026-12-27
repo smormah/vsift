@@ -6845,7 +6845,7 @@ arrived.**
 - **Impact: high, and that is our own caution.** No CVE and no severity is published for any of the six. A crafted video could corrupt memory in the FFmpeg child process that VSift starts. That child runs with VSift's forced demuxers, `-protocol_whitelist file` and time bounds, but none of those prevents the fault, and on a desktop it is not sandboxed ([L-004](#l-004)).
 - **Mitigation:** open only files from sources you trust. No published version of VSift installs a build with the fixes yet.
 - **Accepted for `0.4.1`** (the maintainer, 2026-12-24: "Ship 0.4.1", with the faults stated openly) **and, on 2026-12-26, for `0.5.0-rc.1` on npm's `next` only** (the maintainer: "Yes, test version only"). The stable `0.5.0` must carry the fixed build. `0.4.1` adds no exposure to them that `0.4.0` does not have.
-- **Next step:** `0.5.0` (planned from `0.5.0-rc.2`) pins BtbN's month-end build of 31 December and VSift's own macOS build of the same commit (W11), after the ancestry tool shows that all six fixes are in it.
+- **Next step:** `0.5.0` (planned from `0.5.0-rc.2`) pins BtbN's month-end build of 31 December and VSift's own macOS build of the same commit (W11), after the ancestry tool shows that all six fixes are in it. Updating VSift does not replace the installed FFmpeg; `vsift setup` then offers the new one.
 - **Owner:** `0.5.0` (W11). **Issue:** [#773](https://github.com/smormah/vsift/issues/773). **Status:** open. **Review:** pending.
 
 ### L-323

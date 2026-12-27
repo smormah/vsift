@@ -492,5 +492,23 @@ the release after `0.4.1`:
   tool's own code (for example `DOWNLOAD_FAILED`, exit 7). Until now this command did nothing for an installed extra, so
   it also passed without a network. An extra that was not installed and could not be added is unchanged: `not_added`, and
   the core parts alone decide the outcome.
-- **Not changed here:** plain `vsift setup` does not offer a newer version of a core tool, and the question for an update
-  still says "add".
+- **Not changed in this step:** plain `vsift setup` does not offer a newer version of a core tool, and the question for an
+  update still says "add". The next note changes both.
+
+## Second note of 2026-12-27: plain `vsift setup` also updates the core tools (L-321)
+
+The core tools had the same gap: with everything working and only FFmpeg behind, plain `vsift setup` said "Setup complete"
+and offered nothing, so the fix of a security problem in FFmpeg needed `setup plan` and `setup install`.
+
+- **The door also plans when a core tool that VSift installed has a newer reviewed version** that this computer's
+  catalogue can install. Without a terminal it names `vsift setup --unattended --install <the parts>` and still changes
+  nothing.
+- **The words say what happens:** a part is updated when every tool offered for it is already here in an earlier reviewed
+  version, for example `Install speech and update video now? [y/N]`. This holds for the extras too.
+- **Unattended, a named core part is updated by the same rule as an extra:** if the newer version does not arrive, the
+  outcome is `fail` with the tool's own code, the part stays `ready`, and its `next_step` says what to do. A part that
+  the caller did not name is left alone. A script that runs this every time can therefore download, once, after VSift
+  itself was updated.
+- **Known gap:** the plan looks only at tools outside VSift's store ([ADR 0023](0023-r0-distribution-managed-installation-and-handoff-check.md),
+  "a plan's intent and its observed state"). If a working FFmpeg or whisper.cpp is also on `PATH`, the plan has no action
+  for that tool, so neither the door nor `setup plan` brings the update.

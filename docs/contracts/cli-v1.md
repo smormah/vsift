@@ -4838,11 +4838,12 @@ person is there when standard input and standard output are both terminals. Then
 
 - when the setup is complete: the verdict `Setup complete: video and speech both work.`, the extras line and `Try it: vsift ./your-video.mp4`;
 - after a timeout: `Next: vsift setup check`, where `--timeout-seconds` allows more time;
-- where something core is missing, an included extra is not added, or (since `0.5.0`) an included
-  extra has a newer reviewed version, and the reviewed catalogue has it: the plan `setup plan --profile desktop`
+- where something core is missing, an included extra is not added, or (since `0.5.0`) a core tool
+  VSift installed or an included extra has a newer reviewed version, and the reviewed catalogue has it: the plan `setup plan --profile desktop`
   builds (with any `--include web-videos`), shown as one offer (each piece with its publisher, size and licence,
   the total, that each download is checked against a fixed fingerprint and installed for the user only, and that
-  `vsift setup plan` shows the exact addresses), then one question, `Install <parts> now? [y/N]`. Only `y` or
+  `vsift setup plan` shows the exact addresses), then one question, `Install <parts> now? [y/N]` (`Add` for extras alone, `Update` for parts that only get newer
+  versions). Only `y` or
   `yes`, in any case, is yes; Enter, any other answer, a closed input, Ctrl-C or ten minutes without an answer is
   no, and nothing is installed. On yes it installs through `setup install`'s transaction, accepting the plan it
   showed by that plan's own digest, then prints one line per piece and the table again, ending with the one step;
@@ -4870,10 +4871,12 @@ reviewed catalogue and verified before use. `--accept-plan` is the stricter form
 digest, or nothing is installed. `--unattended` needs `--install`, and `--install` and `--accept-plan` need
 `--unattended` (a parse failure otherwise). It reports one of three outcomes:
 
-- **pass** (exit 0): every named part works after the run, also when nothing needed installing;
+- **pass** (exit 0): every named part works after the run and no update of a named part or included extra failed, also
+  when nothing needed installing;
 - **fail** (a `failed` envelope, exiting with its code's class): the install ran and a named part does not work, or
-  (since `0.5.0`) an included extra that was already installed did not get its newer reviewed version;
-  each part's entry says what to do next. An extra that was not updated is still `added`: its earlier version works;
+  (since `0.5.0`) a named part or an included extra that was already installed did not get its newer
+  reviewed version; each part's entry says what to do next. A part that was not updated is still `ready`, and an extra
+  `added`: the earlier version works;
 - **error** (the failure code's exit status, the ordinary failure envelope under `setup`): it could not start: a
   named part VSift cannot install on this computer (`MISSING_CAPABILITY`, with the do-it-yourself step), an
   included extra it cannot add here (`MISSING_CAPABILITY`, naming the extra it refuses), checks that ran out of time (`DEADLINE_EXCEEDED`), a

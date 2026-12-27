@@ -22,11 +22,12 @@ use crate::{CommandName, OperationResponse};
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SetupOutcome {
-    /// Every named part works, also when nothing needed installing (exit 0).
+    /// Every named part works and no update failed, also when nothing needed
+    /// installing (exit 0).
     Pass,
-    /// The install ran, and a named part does not work or an included extra
-    /// that was already installed did not get its newer reviewed version; its
-    /// entry says what to do next.
+    /// The install ran, and a named part does not work, or a named part or an
+    /// included extra that was already installed did not get its newer reviewed
+    /// version; its entry says what to do next.
     Fail,
 }
 
@@ -117,7 +118,8 @@ pub const SETUP_NEXT_AFTER_VIDEO: &str = "Speech waits for video: once video ins
 pub const SETUP_NEXT_CANCELLED: &str = "The run was stopped; run the same command again.";
 
 /// The remediation of a fail: the install ran and a named part does not
-/// work, or an included extra kept its earlier version; each part's entry in `data` says what to do next.
+/// work, or a named part or included extra kept its earlier version; each
+/// part's entry in `data` says what to do next.
 pub const SETUP_FAILED_REMEDIATION: &str = "The install ran, but a part you named does not work yet or was not updated. data.parts says which part, with its next step; data.install says what the install did.";
 
 /// The failure code of a run with this outcome: `None` for a pass; for a
