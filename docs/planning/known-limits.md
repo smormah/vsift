@@ -321,7 +321,7 @@ Each entry has these fields:
 | [L-319](#l-319) | How assistants follow the new text about marks, the person's terms, the language and the quick reading is untried | agent skill | low | unscheduled | none | open |
 | [L-320](#l-320) | npm can serve an incomplete copy of a package's attestations for a year, which fails `npm audit signatures` on good packages; our release check then uses npm's second host, which keeps saved copies too | process/CI | low | unscheduled | [#762](https://github.com/smormah/vsift/issues/762) | open |
 | [L-321](#l-321) | The FFmpeg build that `0.3.0`, `0.4.0`, `0.4.1` and its candidates install lacks six memory-safety fixes, two in the HEVC decoder that VSift reads frames with and four in the VVC decoder; no severity is published, and "high" is our caution; open only files from sources you trust | security | high | the release after `0.4.1` (W11) | [#773](https://github.com/smormah/vsift/issues/773) | open |
-| [L-323](#l-323) | The yt-dlp that `0.3.0`, `0.4.0` and `0.4.1` install on Ubuntu with the optional web page videos part bundles Brotli and certifi versions with critical advisories; remove it with `vsift setup remove yt_dlp` until the next release; fixed on `main` | security | high | the release after `0.4.1` (W12) | [#ISSUENUMBER](https://github.com/smormah/vsift/issues/ISSUENUMBER) | open |
+| [L-323](#l-323) | The yt-dlp that `0.3.0`, `0.4.0` and `0.4.1` install on Ubuntu with the optional web page videos part bundles Brotli and certifi versions with critical advisories; remove it with `vsift setup remove yt_dlp` until the next release; fixed on `main` | security | high | the release after `0.4.1` (W12) | [#779](https://github.com/smormah/vsift/issues/779) | open |
 
 Counts: 3 high, 76 medium, 196 low (275 entries), recounted on 2026-12-27 from the table and the entries (the `### L-` sections); the table, the sections and this line agree.
 
@@ -6856,7 +6856,7 @@ arrived.**
 - **Why it was missed:** the scan readings looked at yt-dlp's own advisories and not at those of the components inside its executable.
 - **On `main`:** fixed. Ubuntu's pins are yt-dlp 2026.12.12 and Deno 2.9.10, and the old ones are listed as superseded for security fixes, so `setup check` names them ([ADR 0028](../decisions/0028-online-sources.md), amendment of 2026-12-26). Updating VSift does not replace them; `vsift setup --include web-videos` then does, on a yes.
 - **Next step:** this entry stays until a published stable release installs the new pins. The scan reading's procedure gains a step for the components inside every program VSift installs.
-- **Owner:** the release after `0.4.1` (W12). **Issue:** [#ISSUENUMBER](https://github.com/smormah/vsift/issues/ISSUENUMBER). **Status:** open. **Review:** pending.
+- **Owner:** the release after `0.4.1` (W12). **Issue:** [#779](https://github.com/smormah/vsift/issues/779). **Status:** open. **Review:** pending.
 
 ## Review workflow
 
