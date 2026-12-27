@@ -774,6 +774,65 @@ async fn an_included_extra_is_offered_on_its_own() -> TestResult {
     Ok(())
 }
 
+/// An installed extra whose two tools have newer reviewed versions, as an
+/// Ubuntu install of `0.4.1` has them (L-323).
+fn web_videos_with_updates() -> CheckedSetup {
+    let tools = [
+        (
+            ManagedComponent::JsRuntimeDeno,
+            "deno-2.9.7-x86_64-linux-gnu",
+            "deno-2.9.10-x86_64-linux-gnu",
+        ),
+        (
+            ManagedComponent::YtDlp,
+            "yt-dlp-2026.08.19-linux-x86_64",
+            "yt-dlp-2026.12.12-linux-x86_64",
+        ),
+    ];
+    let mut checked = all_ready();
+    checked.optional = vec![(
+        OptionalComponent::OnlineLinks,
+        OptionalCapability::Installed(
+            tools
+                .iter()
+                .map(|(component, earlier, _)| (*component, (*earlier).to_owned()))
+                .collect(),
+        ),
+    )];
+    checked.updates = tools
+        .iter()
+        .map(
+            |(component, earlier, pinned)| vsift_application::ManagedUpdate {
+                component: *component,
+                selected_version: (*earlier).to_owned(),
+                reviewed_version: (*pinned).to_owned(),
+                reason: vsift_application::SupersessionReason::SecurityFixes,
+            },
+        )
+        .collect();
+    checked
+}
+
+/// `vsift setup --include web-videos` plans an installed extra that has a newer
+/// reviewed version, both when it asks and when it does not; without the
+/// option it plans nothing.
+#[tokio::test]
+async fn an_included_extra_with_a_newer_reviewed_version_is_planned() -> TestResult {
+    let web_videos = OptionalComponentSet::EMPTY.with(OptionalComponent::OnlineLinks);
+    for (include, planned) in [(vec![DoorExtra::WebVideos], 1), (Vec::new(), 0)] {
+        let steps = ScriptedSteps::new(vec![web_videos_with_updates()]);
+        let mut console = ScriptedConsole::person(Answer::No);
+        converse(&mut console, &steps, include).await?;
+        assert_eq!(steps.planned.get(), planned);
+    }
+    for (include, planned) in [(web_videos, 1), (OptionalComponentSet::EMPTY, 0)] {
+        let steps = ScriptedSteps::new(vec![web_videos_with_updates(), web_videos_with_updates()]);
+        unattended_including(&steps, CorePartSet::ALL, include, None, OutputMode::Json).await?;
+        assert_eq!(steps.planned.get(), planned);
+    }
+    Ok(())
+}
+
 /// A registered JavaScript runtime that no registered yt-dlp uses changes
 /// nothing at the door: with nothing installed, the extra is still offered.
 #[tokio::test]

@@ -23,7 +23,9 @@ use vsift_contract::{
     setup_door_response, setup_failure_code, setup_next_install,
 };
 
-use super::{CheckedSetup, InstallResults, SetupSteps, Stop, extra_capability, show};
+use super::{
+    CheckedSetup, InstallResults, SetupSteps, Stop, extra_capability, extra_needs_install, show,
+};
 use crate::{
     CommandFailure, human,
     output::{OutputMode, OutputWriter, ProcessExit},
@@ -111,7 +113,7 @@ where
     let needs_core = parts.iter().any(|part| part_missing(&checked, part));
     let needs_extra = include
         .iter()
-        .any(|extra| extra_capability(&checked, extra) == Some(&OptionalCapability::NotInstalled));
+        .any(|extra| extra_needs_install(&checked, extra));
 
     let (installed, after) = if needs_core || needs_extra {
         let plan = steps.plan(parts, include).await?;
