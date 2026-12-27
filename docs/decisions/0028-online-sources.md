@@ -818,6 +818,21 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
   while a program has the file open to write. The watch read the listing, so a file that took more than 120 s, or a
   second one that took more than 30 s, was stopped as `stalled` although data was arriving, and the size limit and the
   room check saw nothing until a file was closed.
+- **Picture size and codec (all systems; the planner's decision of 2026-12-27, a pull request of its own).** VSift gave
+  yt-dlp no order, so its own applied: the largest picture whatever its size and, at one size, AV1 before VP9, H.265 and
+  H.264. A 10-minute page came as 4K, 732 MB, and took 25.5 of the 30 minutes a download may take by default; one 4K
+  frame then took 16 to 28 s. And VSift's macOS FFmpeg decodes AV1 only where the processor does, from M3
+  ([L-216](../planning/known-limits.md#l-216)), so on an older Mac such a page would be fetched and then not open (read
+  in the source, not run). Phase 1 now also has `--format-sort lang,res:1080,vcodec:h264`:
+  - the original language first, so that a larger dubbed version does not win;
+  - then the largest picture up to 1080p. `res` is the smaller side, so an upright 1080x1920 video keeps its size. Where
+    everything is larger, the smallest of those;
+  - then H.264 at that size, and after it H.265, VP9 and AV1. A smaller H.264 does not win over a larger picture in
+    another codec.
+
+  The format selection and phase 2's exact ids stay as they are. The cost: the smallest text of a recording that a site
+  offers in 4K can be harder to read. There is no option for a larger picture yet. The choice is yt-dlp's, so a test runs
+  the real one offline on made-up format lists, on the hosted Windows and macOS runners that fetch the pinned file.
 - **macOS.** Deno has a Developer ID signature and yt-dlp an ad hoc one that verifies. Gatekeeper's assessment rejects
   both, which stops only files that carry a quarantine mark; what VSift downloads carries none, and both ran.
 - **The advice for `extractor_broken`** (section 4.8's remediation) names the command that brings a newer yt-dlp: update

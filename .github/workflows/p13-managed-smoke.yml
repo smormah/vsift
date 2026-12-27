@@ -251,6 +251,15 @@ jobs:
           export VSIFT_P13_USER_YT_DLP
           cargo test --release --locked -p vsift-cli             --test p13_managed_install_real             real_user_supplied_yt_dlp_is_registered_and_reported_as_user_managed             -- --ignored --exact --nocapture
 
+      # ADR 0028, second amendment: only the real yt-dlp shows which picture it chooses.
+      - name: Check the picture it chooses, offline on made-up pages
+        run: |
+          VSIFT_REAL_YT_DLP="$(cygpath -w "$RUNNER_TEMP/yt-dlp.exe")"
+          export VSIFT_REAL_YT_DLP
+          cargo test --release --locked -p vsift-infrastructure --lib \
+            page_acquisition::tests::the_real_yt_dlp_takes_the_largest_picture_up_to_1080p_and_h264_first \
+            -- --ignored --exact --nocapture
+
   user-yt-dlp-macos:
     name: A user-supplied yt-dlp (macOS arm64)
     if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
@@ -274,6 +283,13 @@ jobs:
         run: |
           export VSIFT_P13_USER_YT_DLP="$RUNNER_TEMP/yt-dlp_macos"
           cargo test --release --locked -p vsift-cli             --test p13_managed_install_real             real_user_supplied_yt_dlp_is_registered_and_reported_as_user_managed             -- --ignored --exact --nocapture
+
+      - name: Check the picture it chooses, offline on made-up pages
+        run: |
+          export VSIFT_REAL_YT_DLP="$RUNNER_TEMP/yt-dlp_macos"
+          cargo test --release --locked -p vsift-infrastructure --lib \
+            page_acquisition::tests::the_real_yt_dlp_takes_the_largest_picture_up_to_1080p_and_h264_first \
+            -- --ignored --exact --nocapture
 
   # ADR 0032: the same two checkpoints on Windows x64, built from this ref
   # (a dispatch only; the published mode and the weekly schedule stay on

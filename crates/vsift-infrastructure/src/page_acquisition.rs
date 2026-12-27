@@ -57,6 +57,13 @@ const OUTPUT_STEM: &str = "vsift-page";
 /// HTTPS file, in the admitted containers. `--merge-output-format` is never
 /// given, because `VSift` joins the streams itself.
 const FORMAT_SELECTION: &str = "bv*[protocol=https][ext=mp4]+ba[protocol=https][ext=m4a]/b[protocol=https][ext=mp4]/bv*[protocol=https][ext=webm]+ba[protocol=https][ext=webm]/b[protocol=https][ext=webm]";
+/// Phase 1's order of what the selection admits, ahead of yt-dlp's own: the
+/// original language, then the largest picture up to 1080p (the smaller side,
+/// so an upright video counts by its width), then H.264. Without it yt-dlp
+/// takes 4K, which is slow to fetch and to read, and AV1 before H.264, which
+/// the managed `FFmpeg` cannot decode on a Mac before M3 (L-216). It is an
+/// order and not a filter: where nothing is that small, the smallest is taken.
+const FORMAT_ORDER: &str = "lang,res:1080,vcodec:h264";
 /// yt-dlp's own refusal of anything live; phase 1's checks are the authority.
 /// `!=?` passes a site that reports no status, which is common.
 const LIVE_FILTER: &str =
@@ -490,7 +497,12 @@ impl Run<'_> {
         let time = self.time_left()?.min(METADATA_DEADLINE);
         let request = self.ytdlp_request(
             FORMAT_SELECTION,
-            &["--simulate", "--dump-single-json"],
+            &[
+                "--format-sort",
+                FORMAT_ORDER,
+                "--simulate",
+                "--dump-single-json",
+            ],
             time,
         )?;
         let outcome = self.supervised(request, || None).await?;
@@ -799,6 +811,8 @@ pub(crate) fn sha256_of(text: &str) -> Option<Sha256Hex> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::*;
 
     struct Room(bool);
@@ -962,5 +976,151 @@ mod tests {
             exact_selection(&[format("18", "mp4")]),
             "18[protocol=https]"
         );
+    }
+    /// One HTTPS format of a made-up page.
+    fn offered(id: &str, ext: &str, video: &str, size: (u32, u32), audio: &str) -> Value {
+        let mut format = json!({
+            "format_id": id, "url": format!("https://media.example.test/{id}"),
+            "ext": ext, "protocol": "https", "vcodec": video, "acodec": audio,
+        });
+        if video != "none" {
+            format["width"] = json!(size.0);
+            format["height"] = json!(size.1);
+        }
+        format
+    }
+
+    fn picture(id: &str, codec: &str, width: u32, height: u32) -> Value {
+        offered(id, "mp4", codec, (width, height), "none")
+    }
+
+    fn in_language(mut format: Value, language: &str, preference: i32) -> Value {
+        format["language"] = json!(language);
+        format["language_preference"] = json!(preference);
+        format
+    }
+
+    /// What the real yt-dlp chooses from `formats`, read by `VSift`'s own
+    /// parser. The page is a file: no address is opened.
+    fn chosen(yt_dlp: &Path, formats: &[Value]) -> Result<String, Box<dyn std::error::Error>> {
+        let folder = crate::test_folder::TestFolder::new("vsift-page-choice")?;
+        let page = folder.join("page.json");
+        let info = json!({
+            "_type": "video", "id": "made-up", "title": "made up", "duration": 60,
+            "extractor": "example", "extractor_key": "Example",
+            "webpage_url": "https://video.example.test/made-up", "formats": formats,
+        });
+        std::fs::write(&page, serde_json::to_vec(&info)?)?;
+        let mut run = std::process::Command::new(yt_dlp);
+        run.env_clear()
+            .current_dir(&*folder)
+            .args(FIXED_ARGUMENTS)
+            .args(["--no-js-runtimes", "--format", FORMAT_SELECTION])
+            .args(["--format-sort", FORMAT_ORDER])
+            .args(["--simulate", "--dump-single-json", "--load-info-json"])
+            .arg(&page)
+            .env("YTDLP_NO_PLUGINS", "1");
+        for name in ["TMPDIR", "TEMP", "TMP", "HOME"] {
+            run.env(name, &*folder);
+        }
+        if let Some(system_root) = std::env::var_os("SystemRoot") {
+            run.env("SystemRoot", system_root);
+        }
+        let output = run.output()?;
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).into());
+        }
+        let video = parse_ytdlp_info(&output.stdout, DownloadLimits::DEFAULT)
+            .map_err(|reason| format!("{reason:?}"))?;
+        let ids: Vec<&str> = video.formats.iter().map(|f| f.format_id.as_str()).collect();
+        Ok(ids.join("+"))
+    }
+
+    const AV1: &str = "av01.0.08M.08";
+    const VP9: &str = "vp09.00.40.08";
+    const H264: &str = "avc1.640028";
+    const AAC: &str = "mp4a.40.2";
+
+    fn sound() -> Value {
+        offered("sound", "m4a", "none", (0, 0), AAC)
+    }
+
+    fn full(id: &str, codec: &str) -> Value {
+        picture(id, codec, 1920, 1080)
+    }
+
+    /// What a page offers, and what `VSift` should take of it.
+    type Offer = (&'static str, Vec<Value>, &'static str);
+
+    fn offers_in_one_size_or_language() -> Vec<Offer> {
+        let whole = |id: &str, width, height| offered(id, "mp4", H264, (width, height), AAC);
+        let h264 = full("h264", H264);
+        let vp9 = full("vp9", VP9);
+        let av1 = full("av1", AV1);
+        vec![
+            (
+                "three codecs at one size",
+                vec![h264, vp9.clone(), av1.clone(), sound()],
+                "h264+sound",
+            ),
+            ("no H.264", vec![vp9, av1.clone(), sound()], "vp9+sound"),
+            ("only AV1", vec![av1, sound()], "av1+sound"),
+            (
+                "a larger dubbed version does not win",
+                vec![
+                    in_language(whole("original", 1280, 720), "en", 10),
+                    in_language(whole("dubbed", 1920, 1080), "de", -1),
+                ],
+                "original",
+            ),
+        ]
+    }
+
+    fn offers_in_several_sizes() -> Vec<Offer> {
+        let four_k = picture("av1-4k", AV1, 3840, 2160);
+        vec![
+            (
+                "4K beside 1080p",
+                vec![full("h264", H264), four_k.clone(), sound()],
+                "h264+sound",
+            ),
+            (
+                "an upright video keeps its size",
+                vec![
+                    picture("small", H264, 720, 1280),
+                    picture("full", H264, 1080, 1920),
+                    picture("large", AV1, 1440, 2560),
+                    sound(),
+                ],
+                "full+sound",
+            ),
+            (
+                "everything larger than 1080p",
+                vec![picture("av1-1440", AV1, 2560, 1440), four_k, sound()],
+                "av1-1440+sound",
+            ),
+            (
+                "a smaller H.264 does not win",
+                vec![picture("small", H264, 1280, 720), full("av1", AV1), sound()],
+                "av1+sound",
+            ),
+        ]
+    }
+
+    /// The order is yt-dlp's to apply, so only the real one shows the choice.
+    #[test]
+    #[ignore = "set VSIFT_REAL_YT_DLP to the reviewed yt-dlp; it runs offline"]
+    fn the_real_yt_dlp_takes_the_largest_picture_up_to_1080p_and_h264_first()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let yt_dlp = PathBuf::from(
+            std::env::var_os("VSIFT_REAL_YT_DLP").ok_or("set VSIFT_REAL_YT_DLP to the file")?,
+        );
+        for (name, formats, expected) in offers_in_one_size_or_language()
+            .into_iter()
+            .chain(offers_in_several_sizes())
+        {
+            assert_eq!(chosen(&yt_dlp, &formats)?, expected, "{name}");
+        }
+        Ok(())
     }
 }
