@@ -518,6 +518,27 @@ impl ManagedArtifactStore {
         .map(Some)
     }
 
+    /// Whether a version of `component` is selected, whichever it is and whether
+    /// or not it still verifies: nothing is hashed, changed or created.
+    ///
+    /// # Errors
+    ///
+    /// The root or its selection folder cannot be proved private and `VSift`'s
+    /// own, or cannot be read. A user with no managed root selects nothing.
+    pub fn selects(&self, component: ManagedComponent) -> Result<bool, ManagedArtifactError> {
+        let Some(root) = self.open_existing_root()? else {
+            return Ok(false);
+        };
+        let Some(current) =
+            open_readable_managed_directory(&root, &self.root_path, CURRENT, CURRENT_IDENTITY)?
+        else {
+            return Ok(false);
+        };
+        current
+            .try_exists(format!("{}.current", component.identifier()))
+            .map_err(|_| ManagedArtifactError::Io)
+    }
+
     /// Opens one immutable published runtime without changing selection.
     ///
     /// # Errors

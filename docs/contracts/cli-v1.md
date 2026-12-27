@@ -3678,7 +3678,7 @@ then true of the moment each was observed; the step always follows the first, be
 part of what acceptance compares. Sharing one deadline between the two is not done. On **Ubuntu 24.04
 x86-64** it consults the reviewed, pinned catalogue for the paired FFmpeg and
 FFprobe build, whisper.cpp CLI and multilingual `base` model (**Windows x86-64** and **macOS arm64** have their own catalogues of the same three components: see "Catalogues per target" below). It returns only
-actions needed by the current probe and configured-model presence, with exact
+actions needed by the current probe, the managed tools in use and configured-model presence, with exact
 publisher URL, sizes, SHA-256, archive inventory, installed files, licence and
 notice/source links, known trust limits, private destination and permissions.
 Its lowercase SHA-256 `plan_digest` binds profile, exact target, catalogue
@@ -3699,8 +3699,16 @@ target has an accepted catalogue whose actions it applies.
 A plan has two kinds of member (P13 PR 4). Its **intent** is what the digest binds
 and what `setup install` compares with the saved plan: everything above, including
 the observations of the tools **outside VSift's managed store** (configured paths,
-then `PATH`) that decide which components are needed. Installing a managed
-component changes none of it, so the plan accepted before an install stays
+then `PATH`) that decide which components are needed. **Since `0.5.0`, a core tool is
+also needed when VSift's managed store selects any version of it, although one that works is
+on `PATH`,** because commands use the managed version first; a newer reviewed version is then
+planned as `pending`. A tool whose path is registered (for FFmpeg and FFprobe, both paths) is
+used ahead of the managed version and is not planned for this. The dependency's `disposition`
+still describes the tool outside the store, so it can be `existing_executable_probe_only`
+beside a planned action. **On a machine that has both, the digest therefore differs from the
+one an earlier VSift gave:** a plan saved before is refused as stale, and a new `setup plan`
+is needed once. Reading the selection opens no version and creates nothing. Installing a managed
+component changes none of the intent, so the plan accepted before an install stays
 accepted: a rerun of the same `setup install` continues after a failure, and a
 component already installed at the plan's version is reported `already_current`.
 Its **observed state** is what commands would use now, managed versions included,
