@@ -264,7 +264,7 @@
       }
     },
     "v2": {
-      "description": "Version 2: a revision produced by local speech recognition (transcript retranscribe). It records its run, what it superseded and replaced, the provenance it inherited, and each segment either as recognised by its run or as carried from an earlier revision. inherited is omitted when the record carries nothing, carried_untranscribed (since 0.2.1) when no part the superseded revision left untranscribed lies under a run or file this record inherits, unplaced_ranges (since 0.2.1) when the run left no words that no segment holds, rejected_segments (since the release after 0.4.1, story Q19) when the run rejected no segment, and wordless_ranges (since the same release) when no chunk of the run stopped writing over sound.",
+      "description": "Version 2: a revision produced by local speech recognition (transcript retranscribe). It records its run, what it superseded and replaced, the provenance it inherited, and each segment either as recognised by its run or as carried from an earlier revision. inherited is omitted when the record carries nothing, carried_untranscribed (since 0.2.1) when no part the superseded revision left untranscribed lies under a run or file this record inherits, unplaced_ranges (since 0.2.1) when the run left no words that no segment holds, rejected_segments (since 0.5.0, story Q19) when the run rejected no segment, and wordless_ranges (since the same release) when no chunk of the run stopped writing over sound.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -377,7 +377,7 @@
           "minimum": 0
         },
         "wordless_ranges": {
-          "description": "Since the release after 0.4.1 (story Q19, the coverage rule): the stretches of this record's own run where a chunk stopped writing words over audio that is not silent, in start order, merged, inside the source and inside the range the run covered. See local_asr.wordless_ranges of the revision summary for what a stretch is. Omitted when empty, so such a record is written as before; a release before it reads this member as damage.",
+          "description": "Since 0.5.0 (story Q19, the coverage rule): the stretches of this record's own run where a chunk stopped writing words over audio that is not silent, in start order, merged, inside the source and inside the range the run covered. See local_asr.wordless_ranges of the revision summary for what a stretch is. Omitted when empty, so such a record is written as before; a release before it reads this member as damage.",
           "type": "array",
           "minItems": 1,
           "maxItems": 1024,
@@ -386,7 +386,7 @@
           }
         },
         "rejected_segments": {
-          "description": "Since the release after 0.4.1 (story Q19): the breakdown of the warning provider_segments_rejected by chunk and kind, one entry per chunk and kind, in chunk order and then kind order, whose counts add up to that warning's count. See local_asr.rejected_segments of the revision summary for the kinds. Omitted when the run rejected no segment, so such a record is written as before; a release before it reads this member as damage. A record written before it existed has the count alone.",
+          "description": "Since 0.5.0 (story Q19): the breakdown of the warning provider_segments_rejected by chunk and kind, one entry per chunk and kind, in chunk order and then kind order, whose counts add up to that warning's count. See local_asr.rejected_segments of the revision summary for the kinds. Omitted when the run rejected no segment, so such a record is written as before; a release before it reads this member as damage. A record written before it existed has the count alone.",
           "type": "array",
           "minItems": 1,
           "maxItems": 4096,
@@ -940,7 +940,7 @@
                 ]
               },
               "language": {
-                "description": "Since the release after 0.4.1 (story Q23, decoding profile r0-v3): what the run made of the language of a transcribed chunk with words, judged once and never worked out again. Omitted for every other chunk, and in every earlier record; 0.4.1 and earlier releases read it as damage.",
+                "description": "Since 0.5.0 (story Q23, decoding profile r0-v3): what the run made of the language of a transcribed chunk with words, judged once and never worked out again. Omitted for every other chunk, and in every earlier record; 0.4.1 and earlier releases read it as damage.",
                 "type": "object",
                 "additionalProperties": false,
                 "required": ["written", "heard", "suspected"],
@@ -969,7 +969,7 @@
           }
         },
         "given_language": {
-          "description": "Since the release after 0.4.1 (story Q23): the language a person gave (--language), and whether for this run (given) or for an earlier run that covered all of this one's range (inherited). Omitted when the run found its own; 0.4.1 and earlier releases read this member as damage.",
+          "description": "Since 0.5.0 (story Q23): the language a person gave (--language), and whether for this run (given) or for an earlier run that covered all of this one's range (inherited). Omitted when the run found its own; 0.4.1 and earlier releases read this member as damage.",
           "type": "object",
           "additionalProperties": false,
           "required": ["language", "source"],
@@ -979,7 +979,7 @@
           }
         },
         "prompt_terms": {
-          "description": "Since the release after 0.4.1 (ADR 0040): the person's terms the run was prompted with, in the order given. Omitted when the run had none. Each term is trimmed, 1 to 64 bytes, holds a letter or digit and no comma or control character; no two terms are the same words joined without spaces; joined by \", \" they are at most 200 bytes. A record of a run without terms is written as before; 0.4.1 and earlier releases read this member as damage.",
+          "description": "Since 0.5.0 (ADR 0040): the person's terms the run was prompted with, in the order given. Omitted when the run had none. Each term is trimmed, 1 to 64 bytes, holds a letter or digit and no comma or control character; no two terms are the same words joined without spaces; joined by \", \" they are at most 200 bytes. A record of a run without terms is written as before; 0.4.1 and earlier releases read this member as damage.",
           "type": "array",
           "minItems": 1,
           "maxItems": 32,

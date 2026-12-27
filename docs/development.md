@@ -842,6 +842,7 @@ Since the cut of `0.4.1-rc.1` (2026-12-18) `--complete-for 0.4.1-rc.1` is the ch
 Since the cut of `0.4.1-rc.2` (2026-12-22, on `release/0.4.x`) `--complete-for 0.4.1-rc.2` is the check of the second candidate. It names 17 items at its cut;
 the cut changes no item, and the records pull request after its runs records both candidates' runs (`release.md` 6.33).
 Since the records change after the publish of `0.4.1` (2026-12-27) the ledger's `release_delta` is the stable's (`0.4.1-rc.2` at `8e024c8488d0` to `0.4.1` at `94200ed1563c`, Release run 51975940899), the nine repeat items have their `0.4.1` entries, and `--complete-for 0.4.1 --commit 94200ed1563c03ba833876fc025bd782703bcfa9` passes; `--complete-for 0.4.0` no longer can, because the delta it reads is now `0.4.1`'s. The waivers of RQ-14, RQ-16 and RQ-17 name `0.4.1` only, which the check cannot see (L-179).
+Since the cut of `0.5.0-rc.1` (2026-12-27) `--complete-for 0.5.0-rc.1` is the check of the first candidate of `0.5.0`. Its first reading names 17 items, as `0.4.1-rc.1`'s did; the second, after `0.4.1`'s records, names 19: the sixteen `passed` for `0.4.1` or `0.4.1-rc.2` whose scope changed, and RQ-14, RQ-16 and RQ-17, `planned` again (their waivers for `0.4.1` are kept in each item's `prior`, L-179) (`release.md` 6.35).
 
 - **The ledger's shape** (schema version 1; the Rust types in
   `tools/vsift-governance/src/release_evidence/schema.rs` are the schema, and every struct
@@ -915,8 +916,8 @@ node tools/guide/check-examples.cjs --binary target/debug/vsift
   for the first identifier of that kind an earlier command printed on the same page;
   `<candidate:3>` picks the third. A placeholder with no value yet fails the check rather than
   being guessed.
-- **A version bump re-checks the guide.** The guide names a release (`0.4.1`), not a
-  candidate: `0.4.1-rc.1`, `0.4.1-rc.2` and `0.4.1` are the same release to these tools (and `0.4.0-rc.1`, `0.4.0-rc.2` and `0.4.0` were another, as `0.3.0-rc.1` to `0.3.0-rc.4` and `0.3.0` were another, as `0.2.4-rc.1` and `0.2.4` were another, as `0.2.3-rc.1` and `0.2.3` were, as `0.2.2-rc.1` and `0.2.2` were, as `0.2.1-rc.1` to `0.2.1-rc.3` and `0.2.1` and `0.2.0-rc.1` to `0.2.0-rc.3` and `0.2.0` were), so the stable commit
+- **A version bump re-checks the guide.** The guide names a release (`0.5.0`), not a
+  candidate: `0.5.0-rc.1` and `0.5.0` are the same release to these tools (and `0.4.1-rc.1`, `0.4.1-rc.2` and `0.4.1` were another, as `0.4.0-rc.1`, `0.4.0-rc.2` and `0.4.0` were, as `0.3.0-rc.1` to `0.3.0-rc.4` and `0.3.0` were another, as `0.2.4-rc.1` and `0.2.4` were another, as `0.2.3-rc.1` and `0.2.3` were, as `0.2.2-rc.1` and `0.2.2` were, as `0.2.1-rc.1` to `0.2.1-rc.3` and `0.2.1` and `0.2.0-rc.1` to `0.2.0-rc.3` and `0.2.0` were), so the stable commit
   needs no guide change, which matters because it may differ from its accepted candidate only in
   version-string files, shipped documents and the work record, and the generated reference pages,
   which name the release, are in none of them ([release process, 6.8](operations/release.md)).

@@ -100,7 +100,7 @@
       "properties": { "range": { "$ref": "#/$defs/range" } }
     },
     "retranscribe_step": {
-      "description": "A retranscribe step. Since the release after 0.4.1 (ADR 0040) it may carry terms, the person's terms the recogniser is prompted with, as --terms gives them: each 1 to 64 bytes with a letter or digit and no comma or control character, at most 200 bytes joined by \", \"; terms are trimmed, and terms that are the same words joined without spaces count once. A list --terms would refuse is invalid_terms. Terms bind the request digest only when given, so a request without them keeps its digest; 0.4.1 and earlier releases refuse the member as malformed_request.",
+      "description": "A retranscribe step. Since 0.5.0 (ADR 0040) it may carry terms, the person's terms the recogniser is prompted with, as --terms gives them: each 1 to 64 bytes with a letter or digit and no comma or control character, at most 200 bytes joined by \", \"; terms are trimmed, and terms that are the same words joined without spaces count once. A list --terms would refuse is invalid_terms. Terms bind the request digest only when given, so a request without them keeps its digest; 0.4.1 and earlier releases refuse the member as malformed_request.",
       "type": "object",
       "additionalProperties": false,
       "required": ["range"],

@@ -136,7 +136,7 @@ before quoting. Nothing is hidden or changed: the words are still shown and foun
 sentence said twice is not flagged, and an imported transcript is never flagged. `vsift <video>` marks the same lines in its
 `.txt`.
 
-**Names it should know (the release after 0.4.1 and later, [ADR 0040](../decisions/0040-the-users-terms.md)).** A product name or a technical
+**Names it should know (0.5.0 and later, [ADR 0040](../decisions/0040-the-users-terms.md)).** A product name or a technical
 word the recogniser has not heard is often written as something else, and then search cannot find it. Give it the words,
 separated by commas, when you transcribe: `vsift ./demo.mp4 --terms "Lexeme Forms, Wikidata, SQL"`, or
 `vsift transcript retranscribe <session> --terms "..."`, or `vsift job start <session> --terms "..."`. At most 32 terms and 200
@@ -150,7 +150,7 @@ list and never said, a search for "pay" can find a word the prompt put there; th
 you need the words spelt, and never a secret: other
 programs on the same computer can see them while the recogniser runs ([L-304](../planning/known-limits.md#l-304)).
 
-**The language (the release after 0.4.1 and later).** The recogniser guesses a language for every half minute, and with an accent
+**The language (0.5.0 and later).** The recogniser guesses a language for every half minute, and with an accent
 it can guess wrong and write words of another language. VSift compares each guess with the rest of the recording, transcribes a
 doubtful half minute again in the recording's language, and marks it `May not be in the language spoken` so that you listen first. When you
 know that the whole recording is in one language, say so: `vsift transcript retranscribe <session> --language en`, or
