@@ -712,15 +712,17 @@ folder.
   vsift setup check                                        # no update line is left for a tool that has a newer reviewed version
   ```
 
-  **An optional tool is planned only when you include it.** The release after `0.4.1` pins the OCR runner `0.2.0`, which reads each
+  **An optional tool is updated only when you include it.** Since the release after `0.4.1`, one command does it: update VSift, then
+  run `vsift setup --include <extra>`, which shows what it would download and asks first. (With `--unattended --install video,speech` it
+  does not ask.) The release after `0.4.1` pins the OCR runner `0.2.0`, which reads each
   identical line once and is needed for `vsift ocr --reading quick`. If you added on-screen text with an earlier release, `vsift setup check`
-  prints `Update available: ocr_runner is on ocr-runner-0.1.0-r1-...`, and the plan needs the option:
-  `vsift setup plan --profile desktop --include ocr --json > plan.json`. `vsift setup --include on-screen-text` does not update it: it finds
-  the tool installed. Until then `vsift ocr` keeps working with `0.1.0`. After it, `vsift ocr` on a session you still have open starts a new index and
+  prints `Update available: ocr_runner is on ocr-runner-0.1.0-r1-...`, and
+  `vsift setup --include on-screen-text` updates it. (For a plan to review first:
+  `vsift setup plan --profile desktop --include ocr --json > plan.json`.) Until then `vsift ocr` keeps working with `0.1.0`. After it, `vsift ocr` on a session you still have open starts a new index and
   reads its frames again.
 
   The same release pins yt-dlp 2026.12.12 and Deno 2.9.10 on Ubuntu, for security. If you added web page videos with an
-  earlier release, `vsift setup check` names both, and the plan needs `--include online_links` in the same way.
+  earlier release, you keep the old ones until you run `vsift setup --include web-videos`; `vsift setup check` names both until then.
 
   Only what changed is downloaded (for `0.2.3`, the 10.4 MB whisper.cpp build; for `0.2.4`, the 136 MB FFmpeg build; for `0.3.0` on Ubuntu, the 59 MB FFmpeg build). The old version
   stays installed as the previous version: `vsift setup rollback whisper_cli` selects it again,

@@ -90,8 +90,10 @@ setup for local videos is complete.
 - **Each site's terms apply.** Downloading a video may be against a site's terms, whoever asks for it. VSift is
   not a way round them, and it does not try to get past sign-ins or bot checks; a site that refuses is reported as
   refusing.
-- **Sites change.** A page that worked can stop working until yt-dlp is updated. VSift updates its installed one
-  only with a new release of VSift, and never by itself.
+- **Sites change.** A page that worked can stop working until yt-dlp is updated. A newer yt-dlp comes only with a new
+  release of VSift, and updating VSift does not replace the one you have. So update VSift, then run
+  `vsift setup --include web-videos`: it shows what it would download and asks first. `vsift setup check` says when there
+  is a newer one.
 - **An organisation can leave it out.** VSift installs this part only when someone includes it, so a rollout that
   does not include `online_links` never has it, and the plan for a worker host does not offer it. A setting that
   forbids it even when asked is not in this release.

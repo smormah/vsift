@@ -28,7 +28,8 @@
 //! A second checkpoint does steps 1 to 4 for the optional web page tools
 //! (L-323): `0.4.1` installs yt-dlp 2026.08.19 and Deno 2.9.7 with `--include
 //! online_links`, this build names both as superseded for security fixes, and
-//! its plan with the same option replaces both. It fetches no page.
+//! one command, `vsift setup --unattended --install video,speech --include
+//! web-videos`, replaces both. It fetches no page.
 //!
 //! Every download is the publisher's pinned file, verified by size and
 //! SHA-256 by the binary that asks for it; the requests carry only `VSift`'s
@@ -277,8 +278,17 @@ fn an_earlier_releases_web_page_tools_upgrade_to_the_current_pins() -> TestResul
         assert_eq!(update["reason"], "security_fixes");
     }
 
-    let upgrade = plan_and_install(&base, || base.current(), "current", &INCLUDE, &[])?;
-    let optional = upgrade["data"]["optional_components"]
+    // The one command the guide gives a person, without the question.
+    let output = base
+        .current()?
+        .args(["setup", "--unattended", "--install", "video,speech"])
+        .args(["--include", "web-videos", "--json"])
+        .output()?;
+    let upgrade = json(&output)?;
+    println!("upgrade: {}", serde_json::to_string_pretty(&upgrade)?);
+    assert_eq!(output.status.code(), Some(0), "{}", upgrade["error"]);
+    assert_eq!(upgrade["data"]["outcome"], "pass");
+    let optional = upgrade["data"]["install"]["optional_components"]
         .as_array()
         .ok_or("no optional components")?;
     assert_eq!(optional.len(), WEB_PAGE_TOOLS.len(), "{optional:?}");

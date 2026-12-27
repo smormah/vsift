@@ -6854,7 +6854,7 @@ arrived.**
 - **Impact: high.** A harmful website, or someone who can intercept the connection, could use them against yt-dlp, which runs as the user and is not sandboxed on a desktop ([L-004](#l-004)).
 - **Mitigation:** `vsift setup remove yt_dlp` until the next release.
 - **Why it was missed:** the scan readings looked at yt-dlp's own advisories and not at those of the components inside its executable.
-- **On `main`:** fixed. Ubuntu's pins are yt-dlp 2026.12.12 and Deno 2.9.10, and the old ones are listed as superseded for security fixes, so `setup check` names them ([ADR 0028](../decisions/0028-online-sources.md), amendment of 2026-12-26).
+- **On `main`:** fixed. Ubuntu's pins are yt-dlp 2026.12.12 and Deno 2.9.10, and the old ones are listed as superseded for security fixes, so `setup check` names them ([ADR 0028](../decisions/0028-online-sources.md), amendment of 2026-12-26). Updating VSift does not replace them; `vsift setup --include web-videos` then does, on a yes.
 - **Next step:** this entry stays until a published stable release installs the new pins. The scan reading's procedure gains a step for the components inside every program VSift installs.
 - **Owner:** the release after `0.4.1` (W12). **Issue:** [#ISSUENUMBER](https://github.com/smormah/vsift/issues/ISSUENUMBER). **Status:** open. **Review:** pending.
 

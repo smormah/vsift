@@ -4837,7 +4837,8 @@ person is there when standard input and standard output are both terminals. Then
 
 - when the setup is complete: the verdict `Setup complete: video and speech both work.`, the extras line and `Try it: vsift ./your-video.mp4`;
 - after a timeout: `Next: vsift setup check`, where `--timeout-seconds` allows more time;
-- where something core is missing and the reviewed catalogue has it: the plan `setup plan --profile desktop`
+- where something core is missing, an included extra is not added, or (since the release after `0.4.1`) an included
+  extra has a newer reviewed version, and the reviewed catalogue has it: the plan `setup plan --profile desktop`
   builds (with any `--include web-videos`), shown as one offer (each piece with its publisher, size and licence,
   the total, that each download is checked against a fixed fingerprint and installed for the user only, and that
   `vsift setup plan` shows the exact addresses), then one question, `Install <parts> now? [y/N]`. Only `y` or
@@ -4869,8 +4870,9 @@ digest, or nothing is installed. `--unattended` needs `--install`, and `--instal
 `--unattended` (a parse failure otherwise). It reports one of three outcomes:
 
 - **pass** (exit 0): every named part works after the run, also when nothing needed installing;
-- **fail** (a `failed` envelope, exiting with its code's class): the install ran and a named part does not work;
-  each part's entry says what to do next;
+- **fail** (a `failed` envelope, exiting with its code's class): the install ran and a named part does not work, or
+  (since the release after `0.4.1`) an included extra that was already installed did not get its newer reviewed version;
+  each part's entry says what to do next. An extra that was not updated is still `added`: its earlier version works;
 - **error** (the failure code's exit status, the ordinary failure envelope under `setup`): it could not start: a
   named part VSift cannot install on this computer (`MISSING_CAPABILITY`, with the do-it-yourself step), an
   included extra it cannot add here (`MISSING_CAPABILITY`, naming the extra it refuses), checks that ran out of time (`DEADLINE_EXCEEDED`), a
@@ -4886,7 +4888,7 @@ speech, then each included extra: `part`, `requested`, `status` one of `ready`, 
 data of the install it ran, or `null` when nothing needed installing. A pass is a `complete` envelope (exit 0). A fail is a `failed`
 envelope whose `error.code` is the install's own failure code (for example `DOWNLOAD_FAILED`, exit 7), or
 `MISSING_CAPABILITY` (exit 2) when the install gave none, with one fixed remediation (`The install ran, but a part you
-named does not work yet. ...`); its `data` is still this result, beside the error, so `outcome`, `parts` and `install`
+named does not work yet or was not updated. ...`); its `data` is still this result, beside the error, so `outcome`, `parts` and `install`
 read as before (the planner's ruling on the Fable 0.3.0 review, P-2, amending ADR 0036 before the command first
 shipped: every non-zero exit carries an error of its class). An error, which could not start, has `data` null. `--events` is refused (`INVALID_ARGUMENT`); a script that
 wants progress events uses `setup install --events jsonl`. Without `--json` it writes the heading, one plain line

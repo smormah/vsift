@@ -702,6 +702,82 @@ fn setup_check_names_the_superseded_web_page_tools() -> TestResult {
     Ok(())
 }
 
+/// L-323: when `vsift setup --unattended --include web-videos` cannot download
+/// the newer tools, the earlier ones stay selected and installed, and the result
+/// is a fail that says so. A debug build refuses the network, so the download
+/// always stops; a release build is not asked.
+#[test]
+fn an_update_that_cannot_download_keeps_the_earlier_web_page_tools() -> TestResult {
+    let offered = vsift_infrastructure::accepted_host_catalogue()?.is_some_and(|catalogue| {
+        catalogue
+            .optional_artifacts
+            .iter()
+            .any(|artifact| artifact.component == ManagedComponent::YtDlp)
+    });
+    if !offered || !cfg!(debug_assertions) {
+        println!("skipped: needs a catalogue with online_links and a debug build");
+        return Ok(());
+    }
+    let base = Base::new()?;
+    let store = base.store()?;
+    let tools = [
+        (
+            ManagedComponent::JsRuntimeDeno,
+            ManagedRuntimeRole::Deno,
+            "deno",
+            "deno-2.9.7-x86_64-linux-gnu",
+        ),
+        (
+            ManagedComponent::YtDlp,
+            ManagedRuntimeRole::YtDlp,
+            "yt-dlp",
+            "yt-dlp-2026.08.19-linux-x86_64",
+        ),
+    ];
+    for (component, role, name, earlier) in tools {
+        publish_raw(&store, component, role, name, earlier)?;
+    }
+    let output = base.run(&[
+        "setup",
+        "--unattended",
+        "--install",
+        "video,speech",
+        "--include",
+        "web-videos",
+        "--json",
+    ])?;
+    let value = json(&output)?;
+    validate("operation-response.schema.json", &value)?;
+    validate("setup-install.schema.json", &value["data"]["install"])?;
+    assert_ne!(output.status.code(), Some(0), "{value}");
+    assert_eq!(value["status"], "failed", "{value}");
+    let part = value["data"]["parts"]
+        .as_array()
+        .and_then(|parts| parts.iter().find(|part| part["part"] == "web_videos"))
+        .ok_or("no web_videos part")?;
+    assert_eq!(part["status"], "added", "{value}");
+    assert!(part["next_step"].is_string(), "{value}");
+
+    let list = json(&base.run(&["setup", "list", "--json"])?)?;
+    let components = list["data"]["components"]
+        .as_array()
+        .ok_or("no components")?;
+    for (component, _, _, earlier) in tools {
+        let listed = components
+            .iter()
+            .find(|listed| listed["component"] == component.identifier())
+            .ok_or("a web page tool is not listed")?;
+        assert_eq!(listed["selected_version"], earlier, "{listed}");
+    }
+    let check = json(&base.run(&["setup", "check", "--json"])?)?;
+    assert_eq!(
+        check["managed_updates"].as_array().map(Vec::len),
+        Some(tools.len()),
+        "{check}"
+    );
+    Ok(())
+}
+
 /// Q17 through the binary, on every platform: with the larger speech model
 /// installed and nothing registered, `setup check` names the managed larger
 /// model and says nothing more; once a model registered by an older release

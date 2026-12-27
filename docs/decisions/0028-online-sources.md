@@ -753,8 +753,8 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
   does not reach Deno, as far as the lock files show. Deno moves because the notes of 2.9.8 and 2.9.9 close file accesses
   that skipped the permission check, and yt-dlp relies on Deno running with no permission.
 - **Both old pins are listed as superseded for security fixes,** so `setup check` names them on a machine that has them.
-  They are replaced by a plan that includes `online_links`; `vsift setup --include web-videos` finds the part installed
-  and does not update it.
+  Updating VSift does not replace them. `vsift setup --include web-videos` does, on a yes ([ADR 0036](0036-the-setup-door.md),
+  note of 2026-12-27), and so does a plan that includes `online_links`.
 - **The hosted review** of both files passed on Ubuntu (run 52020813476): the signature, both banners, the 28 flags VSift
   passes, the 25 phrases it reads and the pair probe. Two earlier runs failed on Ubuntu, neither on a fault of the files:
   52019187781 at the download of the signing key, which the tool tried once and reported without a reason (it now tries
