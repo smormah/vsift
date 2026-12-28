@@ -27,6 +27,7 @@ token, credential, cookie or sign-in. A bot wall or a login wall is a result to 
 - **A plain dispatch** fetches one Internet Archive page through the pair VSift installs, on Ubuntu 24.04, Windows x64 and
   macOS arm64. On Windows and macOS the same page also goes through a yt-dlp that the run registers as a person's own.
   Before that, both fetch a pinned file of the same site without yt-dlp, to show how fast the site is from that machine.
+  That step fails, and says that the network was slow, when the page's video could not arrive within the limit below.
 - **Limits:** each fetch has 15 minutes of VSift's own time (`--max-download-seconds 900`), and the test waits longer than
   that, so a slow site ends in VSift's typed answer. While a fetch runs, the log says every 15 seconds how many seconds have
   passed and how many bytes are on disk, and nothing else about the page.

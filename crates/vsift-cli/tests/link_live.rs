@@ -42,7 +42,10 @@ const OWNED_PREFIX: &str = "vsift-link-live-";
 
 /// `VSift`'s own time limit for a fetch here, below its default of 30 minutes,
 /// so that a slow site ends in `VSift`'s typed answer and not in this test's.
-const FETCH_SECONDS: &str = "900";
+const FETCH_SECONDS: u32 = 900;
+/// The size of the video on [`RM06_PAGE`] on 28 December 2026.
+#[cfg(any(windows, target_os = "macos"))]
+const RM06_PAGE_BYTES: u64 = 831_074_170;
 /// How long this test waits for that answer: the limit above, `VSift`'s limit
 /// for reading the finished file once (10 minutes), and 2 minutes for the
 /// tools' check, the first request and the stop.
@@ -193,6 +196,7 @@ fn vsift(root: &OwnedRoot, arguments: &[&str]) -> Result<(Option<i32>, Value), B
 /// still, which a run without an answer could not (dispatch 52321213784).
 fn fetch(root: &OwnedRoot, id: &str, link: &str) -> Result<(Option<i32>, Value), Box<dyn Error>> {
     let sessions = root.0.join("sessions");
+    let limit = FETCH_SECONDS.to_string();
     let started = Instant::now();
     let answer = thread::scope(|scope| {
         let (finished, running) = mpsc::channel::<()>();
@@ -209,13 +213,7 @@ fn fetch(root: &OwnedRoot, id: &str, link: &str) -> Result<(Option<i32>, Value),
         });
         let answer = vsift_bytes(
             root,
-            &[
-                "ingest",
-                "--url",
-                link,
-                "--max-download-seconds",
-                FETCH_SECONDS,
-            ],
+            &["ingest", "--url", link, "--max-download-seconds", &limit],
             FETCH_WAIT,
         );
         drop(finished);
@@ -375,13 +373,39 @@ fn pinned_public_domain_videos_are_fetched_into_sessions_as_their_pinned_bytes()
 }
 
 /// The page's own site without yt-dlp: how fast it is from this machine, to
-/// compare the page's download with. Ubuntu's run fetches the same file in
+/// compare the page's download with. It fails when the page's video could not
+/// arrive in time at that speed: a slow run is not a pass, and the message says
+/// that the network was slow. Ubuntu's run fetches the same file in
 /// `pinned_public_domain_videos_are_fetched_into_sessions_as_their_pinned_bytes`.
 #[cfg(any(windows, target_os = "macos"))]
 #[test]
 #[ignore = "opt-in live check; fetches one public-domain NASA video from the Internet Archive; the manual hosted workflow runs it"]
 fn the_site_of_that_page_serves_a_pinned_file_directly() -> TestResult {
-    fetch_pinned(&RM06)
+    let root = OwnedRoot::new()?;
+    let started = Instant::now();
+    let (code, opened) = fetch(&root, "RM06 file", RM06.link)?;
+    let elapsed = started.elapsed();
+    let reason = &opened["error"]["reason"];
+    assert!(
+        reason != "deadline" && reason != "stalled",
+        "the network was slow: without yt-dlp, {} bytes did not arrive in {} s ({reason})",
+        RM06.bytes,
+        elapsed.as_secs()
+    );
+    assert_eq!(code, Some(0), "{opened}");
+    assert_eq!(opened["data"]["source_bytes"], RM06.bytes);
+    assert_eq!(
+        opened["data"]["source_id"],
+        format!("src_sha256_{}", RM06.sha256)
+    );
+    let rate = u128::from(RM06.bytes) * 1_000 / elapsed.as_millis().max(1);
+    let needed = u128::from(RM06_PAGE_BYTES / u64::from(FETCH_SECONDS));
+    println!("RM06 file: {rate} bytes a second; the page's video needs {needed}");
+    assert!(
+        rate >= needed,
+        "the network was slow: {rate} bytes a second without yt-dlp, and the page's video needs {needed}"
+    );
+    Ok(())
 }
 
 /// The whole path against the real site: the web page answer, the managed

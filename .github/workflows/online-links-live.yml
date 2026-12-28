@@ -72,7 +72,9 @@ jobs:
   # Windows and macOS, one page in two ways, each its own step so that one
   # failure does not hide the other's answer. Before them, a file of the same
   # site without yt-dlp: if that is slow too, the connection is. VSift stops a
-  # fetch after 15 minutes here, so three of them and the build fit in 60.
+  # fetch after 15 minutes here, so three downloads and the build fit in 60. Two
+  # full 10-minute reads of a finished file would not: a job that GitHub ends
+  # at 60 minutes had no answer, which says nothing about the site's speed.
   # ADR 0028 section 4.6: a yt-dlp the user supplies. The publisher's files
   # (2026.12.12, the sizes and SHA-256 of ADR 0028's amendment of 2026-12-27)
   # are fetched by the runner and size-checked here; the test registers them and
