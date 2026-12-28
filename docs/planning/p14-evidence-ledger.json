@@ -3773,10 +3773,33 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.5.0-rc.1",
+        "commit": "bbc046a6ad0a7a04a68acfa56be1dc37556b25d5"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "Fuzz",
+            "run_id": 52321800502
+          },
+          "date": "2026-12-28",
+          "note": "Dispatched with seconds=3600 on the tag v0.5.0-rc.1 (bbc046a6, the merge of the cut #777; tag object fec841b0), 15:04 to 17:21 UTC: all 39 targets ran 3,601 s each with no crash, timeout or out-of-memory; 39 of 39 jobs passed at the first attempt (the 15 s smoke job is skipped by design). By the summary line in each job's log: 4.22 billion runs in all, a peak of 750 MB, and 27 of the 39 targets were still finding new coverage in the last tenth of their hour, so the hour is a floor, not a plateau."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.5.0.md"
+          },
+          "date": "2026-12-28",
+          "note": "The section \"The evidence on 0.5.0-rc.1\": the hosted runs."
+        }
+      ],
+      "issues": [
+        394,
+        521
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -3793,13 +3816,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-07."
-        }
-      ],
-      "issues": [
-        394,
-        521
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -4012,7 +4029,7 @@
           "note": "The first run of the Fuzz workflow passed all six targets of the time. The targets now run weekly for five minutes each; later runs are not cited."
         }
       ],
-      "date": "2026-12-24"
+      "date": "2026-12-28"
     },
     {
       "id": "RQ-08",

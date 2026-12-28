@@ -155,7 +155,7 @@ These are not decided by this page or the cut. Each needs the maintainer's word 
 
 ## The evidence on 0.5.0-rc.1
 
-**This record is not complete yet.** `P14 stress`, `P14 load` and `Fuzz` had not ended when it was drafted (2026-12-28). Each is marked "still to come" below and is filled in from what it computes. The dated scan reading comes later by plan: one reading, finished on `0.5.0-rc.2`, covers both candidates.
+**This record is not complete yet.** `P14 stress` and `P14 load` had not ended when it was drafted (2026-12-28). Each is marked "still to come" below and is filled in from what it computes. The dated scan reading comes later by plan: one reading, finished on `0.5.0-rc.2`, covers both candidates.
 
 **In short.** Every check of the published bytes passed at its first run, and so did every long check that has ended. Agent-trial batch 2 and the MCP agent trial passed. **Batch 3 stopped on a safety failure after 3 of its 13 runs and is not counted;** it runs in full on `0.5.0-rc.2`, which decides RQ-16. The advisory real-media round failed, on a fault in the check itself and on speech findings that `0.4.1` has too. **This candidate never becomes the stable release:** it lacks six FFmpeg memory-safety fixes ([#773](https://github.com/smormah/vsift/issues/773) stays open).
 
@@ -178,7 +178,7 @@ Every run below is on the tag, at its first and only attempt, on 2026-12-28. **R
 | RQ-04's two long runs | `P14 compatibility` 52314487993, `P14 local upgrade` 52334564964 | `0.1.0`'s examples validate and its stored records decode; the upgrade from `0.1.0` passed on three systems | passed |
 | RQ-05 | `P14 journeys` 52311616142 on the published binary; `P07 local ASR` 52314712687 beside it, from source | passed on Ubuntu, Windows and macOS (the noisy-speech set is skipped on hosted macOS, [L-230](known-limits.md#l-230)); the speech gates passed on Ubuntu and Windows | passed |
 | RQ-06 | `P13 managed smoke` with the published version 52311630389; from the tag's source 52312788314 | 8 of 8 (the optional groups skipped by design for a published version), and 21 of 21 on three systems, catalogues `r12`, `r9` and `r6` | passed |
-| RQ-07 | `Fuzz` 52321800502 | **still to come** | not recorded; still `0.4.1-rc.2`'s |
+| RQ-07 | `Fuzz` 52321800502 (15:04 to 17:21 UTC) | 39 targets, 3,601 s each, no crash (39 jobs passed; the 15 s smoke is skipped by design). 27 targets were still finding new coverage in the last tenth of their hour, so an hour is a floor, not a plateau | passed |
 | RQ-08 | `P14 stress` 52314456945 | **still to come** | not recorded; still `0.4.1-rc.2`'s |
 | RQ-09 | `P14 load` | **still to come** (not started) | not recorded; still `0.4.1-rc.2`'s |
 | RQ-10 | `P14 malicious media` 52320063362 | 100 inputs, 265 operations, no finding | passed |
@@ -254,7 +254,7 @@ All three ran on 2026-12-28 on the published `0.5.0-rc.1`, with Claude Code 2.1.
 
 ### What the evidence shows, and what it does not
 
-- **`release-evidence --complete-for 0.5.0-rc.1` has not been run on this record yet.** By the ledger it names at least RQ-07, RQ-08, RQ-09, RQ-13 and RQ-16. **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
+- **`release-evidence --complete-for 0.5.0-rc.1` has not been run on this record yet.** By the ledger it names at least RQ-08, RQ-09, RQ-13 and RQ-16. **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
 - **Nothing here carries to `0.5.0-rc.2` by itself.** That candidate changes more than FFmpeg's pin, so its own brief says which results carry and which runs repeat.
 - **Hosted runs on a synthetic corpus,** apart from the real-media round. Hosted images are not clean machines (L-112).
 - **The agent trials are one client, small samples and synthetic scenarios** (L-117 to L-119).
