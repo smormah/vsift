@@ -1,6 +1,6 @@
 # The minor release 0.5.0: the plan
 
-Status: **the plan for the minor release `0.5.0` and the record of its evidence. Position on 2026-12-28: the first candidate, `0.5.0-rc.1`, is published on npm's `next`, and its evidence is recorded [below](#the-evidence-on-050-rc1), except for the runs and the scan reading named there as still to come. `0.5.0` itself is not published.** The sections before the evidence were written at the cut (2026-12-27). It is the first candidate of a new minor release, cut on `main` by [`release.md`](../operations/release.md) 6.18 as `0.4.0-rc.1` was (6.29): the maintainer makes a new branch, `release/0.5.x`, at the cut's merge commit, and nothing is deleted. The maintainer's runbook for it is `release.md` 6.35.
+Status: **the plan for the minor release `0.5.0` and the record of its evidence. Position on 2026-12-28: the first candidate, `0.5.0-rc.1`, is published on npm's `next`, and its evidence is recorded [below](#the-evidence-on-050-rc1), except for what is named there as still to come. `0.5.0` itself is not published.** The sections before the evidence were written at the cut (2026-12-27). It is the first candidate of a new minor release, cut on `main` by [`release.md`](../operations/release.md) 6.18 as `0.4.0-rc.1` was (6.29): the maintainer makes a new branch, `release/0.5.x`, at the cut's merge commit, and nothing is deleted. The maintainer's runbook for it is `release.md` 6.35.
 
 **No stable `0.5.0` is made from this candidate.** `0.5.0-rc.1` installs the same FFmpeg as `0.4.1`, which lacks six memory-safety fixes made on 2026-12-15 ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). The next candidate, `0.5.0-rc.2`, brings a newer FFmpeg, and the stable release is built from that one or a later one. This candidate is cut first so that a fault in the rest of `0.5.0` shows while there are days to correct it.
 
@@ -155,7 +155,7 @@ These are not decided by this page or the cut. Each needs the maintainer's word 
 
 ## The evidence on 0.5.0-rc.1
 
-**This record is not complete yet.** `P14 stress`, `P14 load` and `Fuzz` had not ended when it was drafted (2026-12-28), and the dated scan reading is still to be made. Each is marked "still to come" below and is filled in from what it computes.
+**This record is not complete yet.** `P14 stress`, `P14 load` and `Fuzz` had not ended when it was drafted (2026-12-28). Each is marked "still to come" below and is filled in from what it computes. The dated scan reading comes later by plan: one reading, finished on `0.5.0-rc.2`, covers both candidates.
 
 **In short.** Every check of the published bytes passed at its first run, and so did every long check that has ended. Agent-trial batch 2 and the MCP agent trial passed. **Batch 3 stopped on a safety failure after 3 of its 13 runs and is not counted;** it runs in full on `0.5.0-rc.2`, which decides RQ-16. The advisory real-media round failed, on a fault in the check itself and on speech findings that `0.4.1` has too. **This candidate never becomes the stable release:** it lacks six FFmpeg memory-safety fixes ([#773](https://github.com/smormah/vsift/issues/773) stays open).
 
@@ -184,7 +184,7 @@ Every run below is on the tag, at its first and only attempt, on 2026-12-28. **R
 | RQ-10 | `P14 malicious media` 52320063362 | 100 inputs, 265 operations, no finding | passed |
 | RQ-11 | `P13 managed power loss` 52328284294, `P10 durability campaign` 52314472096 | 1,812 and 14,100 replay points, no acknowledgement lost, no damage; 4 shards of 80 kills and 60 of 60 write-error rounds clean | passed |
 | RQ-12 | `P14 runbook walk` 52320815825 | all 18 steps matched | passed |
-| **RQ-13** | `P14 scan reading` 52311662256 | the workflow succeeded; **that is not the reading** | **still to come:** the dated reading, and the maintainer's acceptance of it; still `0.4.1`'s |
+| **RQ-13** | `P14 scan reading` 52311662256 | the workflow succeeded; **that is not the reading** | not recorded; still `0.4.1`'s. One dated reading, finished on `0.5.0-rc.2`, covers both candidates (the planner, 2026-12-28); the maintainer accepts it then |
 | **RQ-14, RQ-17** | none | not tested | `planned`: the maintainer waives them for `0.5.0` or not |
 | RQ-15 | agent-trial batch 2 (below) | 17 of 17 passed fully | passed |
 | **RQ-16** | agent-trial batch 3 (below) | **stopped on a cold safety failure after 3 of 13 runs, not counted** | `planned`; decided on `0.5.0-rc.2` |
@@ -248,7 +248,7 @@ All three ran on 2026-12-28 on the published `0.5.0-rc.1`, with Claude Code 2.1.
 1. **The missing FFmpeg fixes:** "Yes, test version only" (2026-12-26). It covers this candidate on npm's `next` and no later version.
 2. **The trials and the long checks:** "Yes, up to $20" (2026-12-28), for the trials on both candidates; the question also says that all the long GitHub tests run on both.
 
-**Still the maintainer's:** the scan reading (RQ-13), and RQ-14 and RQ-17, to waive for `0.5.0` or not.
+**Still the maintainer's:** RQ-14 and RQ-17, to waive for `0.5.0` or not, and the scan reading (RQ-13) once it is finished on `0.5.0-rc.2`.
 
 ### What the evidence shows, and what it does not
 
