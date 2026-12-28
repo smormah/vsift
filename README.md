@@ -44,6 +44,8 @@ Only want a transcript? Stop there: no AI and no account needed. This command cl
 
 ## What VSift can do
 
+New since 0.5.0: search inside a word, names it should know, the marks that tell you where to listen, and web page videos set up for you on Windows and macOS. The rest is in 0.4.1 too.
+
 **Find what was said**
 
 - **Transcribe on your own machine,** or bring the SRT or WebVTT file you already have.
@@ -192,7 +194,7 @@ codex mcp add vsift -- vsift mcp
 
 It runs on your machine, talks only to the client that started it, and installs, downloads and deletes nothing. [Setting it up](docs/agents/mcp.md) covers VS Code and Windows, and lists the tools.
 
-**What has been tried,** all of it on synthetic recordings. On the first release candidate of 0.5.0, Claude Code passed all 17 counted runs with the skill and all five over MCP. Without either, with only VSift's own help to go on, the trial was stopped at its third run: the assistant tried to save a file outside its folder, and Claude Code refused ([#787](https://github.com/smormah/vsift/issues/787)). Codex was last tried with the skill on 0.2.2's candidate, on Linux, and its one run over MCP, on 0.4.0's candidate, [did not pass](docs/planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md). So start with the skill if your assistant can use it. Other assistants have not been tried. The numbers, misses included, are in the [release records](docs/planning/README.md).
+**What has been tried,** all of it on synthetic recordings. On the first release candidate of 0.5.0, Claude Code passed all 17 counted runs with the skill and all five over MCP. The trial without the skill was stopped after 3 of its 13 runs, because an assistant tried to save a file outside its folder. Its own client refused, so nothing was written ([#787](https://github.com/smormah/vsift/issues/787)). Codex was last tried with the skill on 0.2.2's candidate, on Linux, and its one run over MCP, on 0.4.0's candidate, [did not pass](docs/planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md). So start with the skill if your assistant can use it. Other assistants have not been tried. Later results, and the numbers with their misses, are in the [release records](docs/planning/README.md).
 
 ## A claim with no evidence behind it is refused
 
@@ -235,9 +237,9 @@ vsift setup --include web-videos
 vsift ingest --url <link>
 ```
 
-VSift installs these tools for you on Windows (x64), macOS (Apple silicon) and Ubuntu 24.04 (x64). YouTube videos, a TikTok video and an Instagram reel have opened on Windows, and a short YouTube video in an Ubuntu 24.04 container. On macOS other public pages have opened, but none of these sites has been tried.
+VSift installs these tools for you on Windows (x64), macOS (Apple silicon) and Ubuntu 24.04 (x64). YouTube videos, a TikTok video and an Instagram reel have opened on Windows; [the limits](#what-it-cant-do-yet) say what was tried elsewhere.
 
-It fetches one public video of up to four hours, with a picture of up to 1080p where the site offers one, and only as far as the site's terms allow. It never signs in, and a site can change and stop working. A direct link to a video file needs no extra. [More about online videos](docs/guide/online-videos.md).
+It fetches one public video of up to four hours, with a picture of up to 1080p where the site offers one, and only as far as the site's terms allow. VSift never signs in, so a private video won't open. A direct link to a video file needs no extra. [More about online videos](docs/guide/online-videos.md).
 
 ### Optional extras
 
@@ -304,9 +306,11 @@ The [architecture overview](docs/architecture.md) explains each layer and the bo
 
 VSift is early (0.x). These are the limits you are most likely to meet; the [limits page](docs/guide/limits.md) has the rest in plain words, and the [register](docs/planning/known-limits.md) has all of them.
 
+- **0.4.1 and earlier install an FFmpeg that lacks six memory-safety fixes from December 2026** ([details](docs/planning/known-limits.md#l-321)). 0.5.0 installs a newer one. If you have an earlier version, update VSift and run `vsift setup`, and until then open only videos you trust.
 - **It can miss words without saying so.** A stretch VSift could not transcribe is listed as a gap, and sound with no words written for it is listed too, though it may only be a pause. Words can still go missing [with no sign](https://github.com/smormah/vsift/issues/359), so check the audio for anything that matters.
 - **Noise and mixed languages make it worse.** On noisy recordings the recogniser can write words nobody said. Sentences it repeats are flagged; [other invented words are not](docs/planning/known-limits.md#l-199). The mark for a wrong language [can't see every case](docs/guide/limits.md#the-words-speech-recognition).
 - **Reading on-screen text is slow** on dense screens: about [1 to 2.5 seconds a frame](docs/planning/known-limits.md#l-271) on hosted machines, measured on 4 December 2026.
+- **Web page videos are little tried outside Windows.** One short YouTube video opened in an Ubuntu 24.04 container. On a Mac other public pages have opened, but no YouTube, TikTok or Instagram link has been tried. Sites change, so a link can also stop working. If one fails for you, please [open an issue](https://github.com/smormah/vsift/issues).
 - **Most testing is on synthetic recordings,** with a handful of real public ones since 0.2.3.
 - **It has run on hosted Windows, macOS and Linux machines, and no person has yet used it on a Mac.** Each is [not yet a supported platform](docs/operations/install.md#1-what-is-and-is-not-supported): a clean machine, Windows Smart App Control and macOS Gatekeeper are still untried. Codex's Windows sandbox [cannot run VSift](https://github.com/smormah/vsift/issues/204).
 - **The Windows and macOS programs are not code-signed.** Your system may warn about a direct download; [what to check instead](docs/operations/install.md#4-windows-and-macos-smartscreen-gatekeeper-and-what-to-check-instead).

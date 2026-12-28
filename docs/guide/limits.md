@@ -294,8 +294,9 @@ was measured, on what.
 
 - **Two assistants have been tried**, Claude Code and Codex, each with two models, on synthetic videos, with the skill
   (Codex last on 0.2.2-rc.1). On the first candidate of 0.5.0, Claude Code passed all 17 counted runs with the skill and
-  all five over `vsift mcp`. Without either, the trial stopped at its third run, because the assistant tried to save a file
-  outside its folder ([#787](https://github.com/smormah/vsift/issues/787)). The one run with Codex over `vsift mcp`, on
+  all five over `vsift mcp`. The trial without the skill was stopped after 3 of its 13 runs, because an assistant tried
+  to save a file outside its folder; its own client refused, so nothing was written
+  ([#787](https://github.com/smormah/vsift/issues/787)). The one run with Codex over `vsift mcp`, on
   the 0.4.0 candidate, did not pass ([the record](../planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md)).
   Other assistants and models are untested; two models were tried and fell short of the bar
   ([L-082](../planning/known-limits.md#l-082), [L-084](../planning/known-limits.md#l-084)).
