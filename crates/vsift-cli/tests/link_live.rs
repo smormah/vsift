@@ -8,12 +8,13 @@
 //! identity must be the pinned digest; RM09's NASA page, which is a web page
 //! and must be refused as one with no yt-dlp set up; and RM06's Internet Archive
 //! page, fetched through a real managed yt-dlp and Deno (ADR 0028 section 4.9,
-//! #409), which this test installs into its own folder. On Windows and macOS
-//! that page goes through the pinned yt-dlp the workflow fetches and registers
-//! instead, the only way pages work there. One NASA video on a video site is a
-//! separate, dispatch-only check, skipped below. The opt-in platform
-//! qualification (#409) is another: it reads the named list of
-//! `docs/operations/online-video-qualification.md` and keeps a record.
+//! #409), which this test installs into its own folder. A dispatch does that on
+//! Windows and macOS too, and there also sends the page through a yt-dlp the
+//! workflow fetches and registers, as a person with their own does. One NASA
+//! video on a video site is a separate, dispatch-only check, skipped below. The
+//! opt-in platform qualification (#409) is another: it reads the named list of
+//! `docs/operations/online-video-qualification.md` on all three systems and
+//! keeps a record of each.
 //!
 //! ```console
 //! cargo test --release --locked -p vsift-cli --test link_live -- --ignored --skip a_nasa_youtube_page --skip the_listed_videos --nocapture
@@ -68,13 +69,14 @@ const RM06_PAGE: &str = "https://archive.org/details/jsc2023m000168_NTV_VF_Astro
 /// NASA's own upload of Perseverance's landing, on its official channel.
 const NASA_YOUTUBE_PAGE: &str = "https://www.youtube.com/watch?v=4czjS9h4Fpg";
 
-/// The pinned publisher file for this system (ADR 0028 section 4.1).
+/// The publisher's file of yt-dlp 2026.12.12 for this system (ADR 0028's second
+/// amendment, 2026-12-27), the same as the catalogue's.
 #[cfg(windows)]
 const PINNED_USER_YT_DLP_SHA256: &str =
-    "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a";
+    "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6";
 #[cfg(target_os = "macos")]
 const PINNED_USER_YT_DLP_SHA256: &str =
-    "0f192b7ec147ab6288885d6351d9ab67367640029b4377576ef46dd79cf7b202";
+    "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619";
 
 /// One page of the qualification: the named list's id, its link (public, with
 /// no token, so naming it is safe), its licence as the page states it, and,
@@ -511,9 +513,10 @@ fn qualify_one(
 }
 
 /// #409's opt-in platform qualification: every page of the named list, through
-/// the managed pair, from a hosted runner. The record is the product: yt-dlp
-/// and runtime versions, the date, the outcome of each, and whether a real pair
-/// of streams was ever joined. It holds no link, and the test fails only when
+/// the managed pair, from a hosted runner of each system. The record is the
+/// product: the system, yt-dlp and runtime versions, the date, the outcome of
+/// each, and whether a real pair of streams was ever joined. It holds no link,
+/// and the test fails only when
 /// `VSift` itself misbehaves (a link printed, an untyped failure, a refusal case
 /// that gave another reason), never because a site walled the runner.
 #[test]
