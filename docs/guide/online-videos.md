@@ -39,6 +39,10 @@ picture when the site serves them apart. **It takes the largest picture up to 10
 only when the site offers nothing smaller. So a 4K video arrives in a fraction of the size and time, but its smallest text
 may be harder to read. To work with the full 4K picture, open the video file itself. Links that need a sign-in, links to a private or protected video, and links
 to your own network never work, and a playlist or channel, a live stream and a video over four hours are refused.
+Some sites do not say how long a video is. VSift fetches it all the same, and if it turns out to be over four hours, the
+first command that looks into it says that the source is invalid.
+An Instagram post with several photos or videos is not opened, even when one of them is a video: VSift then says `playlist`
+or `extractor_broken`. Download the video and open the file.
 When it fails, the answer says why
 ([troubleshooting](troubleshooting.md#source_fetch_failed-a-video-link-could-not-be-fetched)); your local files are
 not affected.

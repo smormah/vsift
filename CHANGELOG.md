@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A web page that does not say how long its video is no longer fails as `too_long` ([ADR 0028](docs/decisions/0028-online-sources.md) amendment of 2026-12-28; #672 stays open).** This was in `0.3.0` to `0.4.1` and in `0.5.0-rc.1`, and it refused pages that state no length, such as some Instagram reels. VSift now fetches such a video within the same limits on size and time. If it turns out to be over four hours, the first command that looks into it refuses it, as for a file of your own. A video whose stated length is over four hours is still refused before the download.
 - **On Windows, a long download from a web page is no longer stopped although data is arriving (#672 stays open).** This was in `0.3.0` to `0.4.1` and in `0.5.0-rc.1`, on Windows with a yt-dlp of your own. Windows shows an old size for a file that is still being written, so VSift saw no data and stopped the download as `stalled`, about two minutes after it began. For the same reason the size limit and the check for free space did not work while such a download ran; the size was still checked at the end. VSift now asks for each file's real size.
 
 ## [0.5.0-rc.1] - 2026-12-27

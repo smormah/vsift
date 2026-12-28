@@ -243,7 +243,7 @@ pub const fn source_fetch_remediation(reason: SourceFetchReason) -> &'static str
             "Fetching the video link failed; nothing was opened and local video files are not affected. The video is a live stream, or the recording of one that is not finished, and VSift fetches finished videos only (reason live). Ask the user for a finished recording, or for the file."
         }
         SourceFetchReason::TooLong => {
-            "Fetching the video link failed; nothing was opened and local video files are not affected. The video is over four hours long or the site states no length (reason too_long). Ask the user for the file or for a shorter part."
+            "Fetching the video link failed; nothing was opened and local video files are not affected. The video is over four hours long (reason too_long). Ask the user for the file or for a shorter part."
         }
         SourceFetchReason::NotHttpsFormat => {
             "Fetching the video link failed; nothing was opened and local video files are not affected. The site offers this video only as a stream or by a means other than plain HTTPS, in a form VSift does not fetch (reason not_https_format). Ask the user to download the video and give you the file."
