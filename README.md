@@ -237,7 +237,7 @@ vsift ingest --url <link>
 
 VSift installs these tools for you on Windows (x64), macOS (Apple silicon) and Ubuntu 24.04 (x64). YouTube videos, a TikTok video and an Instagram reel have opened on Windows, and a short YouTube video in an Ubuntu 24.04 container. On macOS other public pages have opened, but none of these sites has been tried.
 
-It fetches one public video of up to four hours, at up to 1080p, and only as far as the site's terms allow. It never signs in, and a site can change and stop working. A direct link to a video file needs no extra. [More about online videos](docs/guide/online-videos.md).
+It fetches one public video of up to four hours, with a picture of up to 1080p where the site offers one, and only as far as the site's terms allow. It never signs in, and a site can change and stop working. A direct link to a video file needs no extra. [More about online videos](docs/guide/online-videos.md).
 
 ### Optional extras
 
