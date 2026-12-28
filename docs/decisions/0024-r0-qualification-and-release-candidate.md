@@ -2244,7 +2244,7 @@ This note records the evidence on the two candidates of `0.4.1` (`0.4.1-rc.1`, t
 
 ## Implementation note, 2026-12-28 (the minor release `0.5.0`: the evidence on `0.5.0-rc.1`)
 
-This note records the evidence on the first candidate of `0.5.0` (`0.5.0-rc.1`, tag `v0.5.0-rc.1` at `bbc046a6ad0a`, published 2026-12-28 by Release run 52298777032) and the maintainer's decisions about it so far, relayed by the planner and the coordinator; the full text is in [`release-0.5.0.md`](../planning/release-0.5.0.md) ("The evidence on 0.5.0-rc.1") and in the ledger. It is work record only, recorded by a pull request to `release/0.5.x` (#789) and carried to `main`. No stable `0.5.0` is made from this candidate.
+This note records the evidence on the first candidate of `0.5.0` (`0.5.0-rc.1`, tag `v0.5.0-rc.1` at `bbc046a6ad0a`, published 2026-12-28 by Release run 52298777032) and the maintainer's decisions about it so far, relayed by the planner and the coordinator; the full text is in [`release-0.5.0.md`](../planning/release-0.5.0.md) ("The evidence on 0.5.0-rc.1") and in the ledger. It is work record only, recorded by a pull request to `release/0.5.x`. No stable `0.5.0` is made from this candidate.
 
 1. "Yes, test version only" (2026-12-26), to "May 0.5.0's first test version go out with today's FFmpeg?": the six missing memory-safety fixes (L-321, [#773](https://github.com/smormah/vsift/issues/773)) are accepted for this candidate on npm's `next`, and for no later version.
 2. "Yes, up to $20" (2026-12-28): the agent trials and all the long hosted checks run on both candidates. RQ-15 is `passed` (batch 2, 17 of 17).
