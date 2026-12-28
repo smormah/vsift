@@ -488,9 +488,11 @@ function intersection(a, b) {
 }
 
 /**
- * Whether a coverage statement adds up (cli-v1.md, "Coverage"): transcribed
- * and untranscribed ranges are disjoint and together are the searched range;
- * no-speech ranges lie inside the transcribed ones; and the result is
+ * Whether a coverage statement adds up (cli-v1.md, "Coverage"): transcribed,
+ * untranscribed and, since 0.5.0 (story Q19), wordless ranges are disjoint and
+ * together are the searched range (`wordless_ranges` is absent when there is
+ * none, and always before 0.5.0); no-speech ranges lie inside the transcribed
+ * ones; a wordless range alone is no gap; and the result is
  * `partial` exactly when something is untranscribed or, since 0.4.0 (#678,
  * L-276), a stretch of suspected repetition is listed, which is not a gap. A
  * truncated list is only checked for what it does list.
@@ -504,13 +506,16 @@ function coverageProblems(coverage, status) {
   const searched = coverage.searched_range;
   const transcribed = coverage.transcribed_ranges || [];
   const untranscribed = coverage.untranscribed_ranges || [];
+  const wordless = coverage.wordless_ranges || [];
   const noSpeech = coverage.no_speech_ranges || [];
   if (length(intersection(transcribed, untranscribed)) > 0) problems.push('a range is both transcribed and untranscribed');
+  if (length(intersection(transcribed, wordless)) > 0) problems.push('a range is both transcribed and wordless');
+  if (length(intersection(untranscribed, wordless)) > 0) problems.push('a range is both untranscribed and wordless');
   if (length(noSpeech) - length(intersection(noSpeech, transcribed)) > 0) problems.push('a no-speech range lies outside the transcribed ranges');
   if (searched && !coverage.ranges_truncated) {
     const total = searched.to_us - searched.from_us;
-    const covered = length([...transcribed, ...untranscribed]);
-    if (covered !== total) problems.push(`transcribed and untranscribed ranges cover ${covered} of the ${total} us searched`);
+    const covered = length([...transcribed, ...untranscribed, ...wordless]);
+    if (covered !== total) problems.push(`transcribed, untranscribed and wordless ranges cover ${covered} of the ${total} us searched`);
   }
   const hasGap = untranscribed.length > 0;
   const suspected = (coverage.repetition_suspected_ranges || []).length > 0;

@@ -276,6 +276,39 @@ test('a read that flags suspected repetition (#678) passes the coverage check an
     setup: { passed: true, findings: [] }, items: [{ id: 'RM05', measurements: clean.measurements, verdict: { passed: true, findings: [] } }] }), /repetition suspected/);
 });
 
+test('a read with wordless ranges (story Q19) passes the coverage check, and its totals and times reach the report and the log line, never words', (t) => {
+  const { run } = standIn();
+  const wordless = [{ from_us: 20 * SECOND, to_us: 25.5 * SECOND }, { from_us: 90 * SECOND, to_us: 95 * SECOND }];
+  const split = (step, args, extra) => {
+    const answer = run(step, args, extra);
+    const data = answer.json.data;
+    if (data && data.transcript_coverage) {
+      answer.json.data = { ...data, transcript_coverage: { ...data.transcript_coverage,
+        transcribed_ranges: [{ from_us: 0, to_us: 20 * SECOND }, { from_us: 25.5 * SECOND, to_us: 90 * SECOND }, { from_us: 95 * SECOND, to_us: 120 * SECOND }],
+        no_speech_ranges: [{ from_us: 0, to_us: 2 * SECOND }],
+        // A member no release writes: it must not reach the report.
+        wordless_ranges: wordless.map((range) => ({ ...range, text: 'Alice Hartwell' })) } };
+    }
+    return answer;
+  };
+  const publicItem = { ...PRIVATE_ITEM, id: 'RM05', private: undefined, title: 'T', attribution: 'A', tests: ['#359'] };
+  const report = campaign.investigate(publicItem, FILE, split, { folder: scratch(t), copyFile: () => {}, exists: () => true });
+  assert.deepEqual(report.checks.coverage, { passed: true, findings: [] });
+  assert.equal(report.checks.search.passed, true, 'each search is held to the same rule');
+  assert.deepEqual(report.measurements.coverage, { basis: 'local_asr', transcribed_us: 109.5 * SECOND, untranscribed_us: 0, no_speech_us: 2 * SECOND, wordless_us: 10.5 * SECOND, wordless });
+  const line = 'coverage: transcribed 109.500 s (no speech in 2.000 s of it), untranscribed 0.000 s, wordless 10.500 s (00:00:20.0-00:00:25.5, 00:01:30.0-00:01:35.0)';
+  assert.equal(campaign.coverageLine(report), `RM05: ${line}`);
+
+  const kept = campaign.privateReport(campaign.investigate(PRIVATE_ITEM, FILE, split, { folder: scratch(t), copyFile: () => {}, exists: () => true }));
+  assert.deepEqual(leaks(JSON.stringify(kept)), []);
+  assert.deepEqual(kept.measurements.coverage, report.measurements.coverage, 'the private filter keeps the times');
+  assert.equal(campaign.coverageLine(kept), `P01: ${line}`);
+
+  const none = campaign.investigate(publicItem, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true });
+  assert.equal(campaign.coverageLine(none), 'RM05: coverage: transcribed 120.000 s (no speech in 0.000 s of it), untranscribed 0.000 s, wordless 0.000 s');
+  assert.equal(campaign.coverageLine({ id: 'RM05', measurements: {} }), null, 'an item with no transcript has no line');
+});
+
 test('the decoding counter notes each recogniser run as first or second and runs the real whisper-cli (#678, Q7)', (t) => {
   const script = campaign.decodingCounterScript('/opt/tools/whisper-cli', '/work/run/decoding-counter/decodings.log');
   assert.match(script, /^#!\/bin\/sh\n/, 'a POSIX shell script');
