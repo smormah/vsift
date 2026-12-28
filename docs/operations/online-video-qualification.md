@@ -1,7 +1,20 @@
 # Online video: the opt-in platform qualification (#409)
 
-Status (2026-11-02, `0.3.0`): **done as far as a hosted runner can take it, and one run from an ordinary network added a real pair.** A real pair of streams has been seen once: on 2 November 2026, one NASA video on YouTube, on Windows, with a user-supplied yt-dlp 2026.08.19 and Deno 2.9.7, joined by the person's own FFmpeg (`joined: audio_video`, 97,793,603 bytes). It was a one-off check, not a gate, and is not repeated without the maintainer's word. Not seen: any other site, a hosted runner (YouTube refuses hosted runners with a bot check), macOS and Linux. This page names the public videos the qualification uses, with the licence
-of each, states what the hosted run saw, and says what has not been seen. The record of each run is that run's artifact;
+Status (2026-12-28, for `0.5.0`): **real YouTube links have worked on Windows only.** YouTube refuses hosted runners with a
+bot check, so what a hosted run shows is that VSift installs yt-dlp and Deno and opens other public pages with them.
+
+- **YouTube on Windows:** seen from an ordinary network. The first time was on 2 November 2026: one NASA video, with a
+  user-supplied yt-dlp 2026.08.19 and Deno 2.9.7, joined by the person's own FFmpeg (`joined: audio_video`, 97,793,603
+  bytes). It was a one-off check, not a gate.
+- **YouTube on macOS:** never tried.
+- **YouTube on Linux:** never past the bot check (dispatch 41281919811, hosted Ubuntu).
+- **Another real page on macOS:** yes. Dispatch 51613587076 (24 December 2026, macOS 15 on Apple silicon) fetched an Internet
+  Archive page as one file of 831,074,170 bytes through a user-supplied yt-dlp 2026.08.19.
+- **Not run yet:** a real page through the yt-dlp and Deno that VSift itself installs on Windows and macOS from a hosted
+  runner, and the list below on those two systems. Since 28 December 2026 a dispatch does both.
+
+This page names the public videos the qualification uses, with the licence of each, states what the hosted run saw, and
+says what has not been seen. The record of each run is that run's artifact;
 [L-209](../planning/known-limits.md#l-209) states what stays unseen. #409 stays open.
 
 Online video on public pages is an optional component ([ADR 0028](../decisions/0028-online-sources.md)). The
@@ -11,9 +24,13 @@ token, credential, cookie or sign-in. A bot wall or a login wall is a result to 
 
 ## How it runs
 
+- **A plain dispatch** fetches one Internet Archive page through the pair VSift installs, on Ubuntu 24.04, Windows x64 and
+  macOS arm64. On Windows and macOS the same page also goes through a yt-dlp that the run registers as a person's own.
 - **`qualify`:** dispatch `Online links live` with `qualify` set, once for a change to page fetching and at each re-pin of
-  yt-dlp, beside the existing `youtube` input. It installs the managed pair, then takes each page below through
-  `ingest --url`. The record, `online-video-qualification-record`, is kept for 90 days: the date, the runner, the yt-dlp
+  yt-dlp, beside the existing `youtube` input. On each of the three systems it installs the managed pair, then takes each
+  page below through `ingest --url`. There is one record per system, kept for 90 days:
+  `online-video-qualification-record-ubuntu-24.04-x64`, `-windows-x64` and `-macos-arm64`. Each holds the date, the
+  system, the yt-dlp
   and runtime versions as `setup check` reports them, each page's outcome (fetched and how it was joined, or the typed
   reason), and `pair_seen`. It holds no link. The test fails only when VSift itself misbehaves (a link printed, an
   untyped failure, the refusal case giving another reason), never because a site walled the runner.
@@ -107,5 +124,6 @@ that the person supplied (both checked against their sizes and digests first) an
 session closed, and the tools and logs were deleted.
 
 **This is one video on one site, seen once.** It was a one-off check, not a gate, and it is not repeated without the
-maintainer's word. Not seen: any other site, a hosted runner (YouTube refuses them), macOS and Linux (hosted Ubuntu met only the bot check, and Linux is the one system where yt-dlp is managed, while this run used user-supplied tools). The hosted
+maintainer's word. It says nothing about YouTube on macOS, where it was never tried, or on Linux, where hosted Ubuntu met
+only the bot check. The hosted
 `youtube` input still passes on the typed `bot_check`, which proves nothing about a pair.

@@ -282,8 +282,9 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
 - `setup configure yt_dlp --executable <absolute-path>` registers a yt-dlp. With it, the user may
   register a JavaScript runtime: `setup configure js_runtime --executable <path>`, Deno only in
   `0.3.0`.
-- **On Windows and macOS** this is the way to use pages. On Linux it takes precedence over the
-  managed one, like every configured tool.
+- *(Replaced on 2026-12-26: VSift installs a yt-dlp on Windows and macOS too, and on every system the registered one
+  takes precedence; see the amendment of 2026-12-27.)* **On Windows and macOS** this is the way to use pages. On Linux
+  it takes precedence over the managed one, like every configured tool.
 - **Reporting:** it is reported as user-managed, with its version line and SHA-256, and its lower
   trust: keeping it current is the user's job. A managed yt-dlp is never run with a user's runtime,
   and a user's yt-dlp never with the managed Deno, so the pinned pair is only ever run together.
@@ -297,7 +298,7 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
     managed), the link goes to yt-dlp.
   - Without one, the refusal is `web_page`, whose remediation names the optional component and gives
     the add command with `required_authority: "user_confirmation"` (on Windows and macOS: the
-    `setup configure yt_dlp` path).
+    `setup configure yt_dlp` path, until the amendment of 2026-12-27).
   - VSift keeps no list of sites. A link to a host written as an address, or to an internal name,
     is refused before yt-dlp is started, by section 3's rules.
 - **The environment:** the explicit executable and an argument array, with no shell. The
@@ -838,6 +839,11 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
 - **The advice for `extractor_broken`** (section 4.8's remediation) names the command that brings a newer yt-dlp: update
   VSift, then `vsift setup --include web-videos`. "Plan again" was wrong, because a plan brings nothing new until VSift
   itself is newer.
+- **The live checks, 2026-12-28.** `Online links live` fetched yt-dlp 2026.08.19 for its Windows, macOS and `candidates`
+  jobs; it fetches 2026.12.12 now. A dispatch also fetches the Internet Archive page through the pair VSift installs on
+  Windows and macOS, and `qualify` reads its list on all three systems, with one record of each. The list is unchanged.
+  Hosted runners cannot show YouTube, which refuses them: real YouTube links have worked on Windows only
+  ([L-209](../planning/known-limits.md#l-209)).
 
 ## Consequences
 
