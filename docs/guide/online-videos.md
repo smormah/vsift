@@ -21,6 +21,9 @@ VSift downloads it once into the session, with a limit of 4 GiB and 30 minutes (
 stays out of your shell history. The link is never stored: the session keeps only the host and a fingerprint of it
 (`Fetched from:`).
 
+In a terminal, VSift says that the download has started and after how long it stops it. It shows nothing more until the
+video is there or the download has failed.
+
 ## What the optional part adds
 
 A link to a video's **web page**, such as a video site's page, is not the video file. VSift refuses it
