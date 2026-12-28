@@ -24,9 +24,13 @@ use std::{
     env,
     error::Error,
     fs,
-    path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, RecvTimeoutError},
+    },
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use assert_cmd::Command;
@@ -35,6 +39,18 @@ use serde_json::Value;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const OWNED_PREFIX: &str = "vsift-link-live-";
+
+/// `VSift`'s own time limit for a fetch here, below its default of 30 minutes,
+/// so that a slow site ends in `VSift`'s typed answer and not in this test's.
+const FETCH_SECONDS: &str = "900";
+/// How long this test waits for that answer: the limit above, `VSift`'s limit
+/// for reading the finished file once (10 minutes), and 2 minutes for the
+/// tools' check, the first request and the stop.
+const FETCH_WAIT: Duration = Duration::from_mins(27);
+/// The same for every other command.
+const COMMAND_WAIT: Duration = Duration::from_mins(20);
+/// How often a running fetch says how far it is.
+const REPORT_EVERY: Duration = Duration::from_secs(15);
 
 /// A pinned public-domain file: its link, size and SHA-256, and the host
 /// its bytes come from.
@@ -167,13 +183,97 @@ impl Drop for OwnedRoot {
 }
 
 fn vsift(root: &OwnedRoot, arguments: &[&str]) -> Result<(Option<i32>, Value), Box<dyn Error>> {
-    let (code, stdout) = vsift_bytes(root, arguments)?;
+    let (code, stdout) = vsift_bytes(root, arguments, COMMAND_WAIT)?;
     Ok((code, serde_json::from_slice(&stdout)?))
+}
+
+/// Fetches one link and prints how long the answer took. While it runs, the
+/// elapsed seconds and the bytes on disk are printed: numbers only, never a
+/// name or a link. They tell a slow connection from a download that stands
+/// still, which a run without an answer could not (dispatch 52321213784).
+fn fetch(root: &OwnedRoot, id: &str, link: &str) -> Result<(Option<i32>, Value), Box<dyn Error>> {
+    let sessions = root.0.join("sessions");
+    let started = Instant::now();
+    let answer = thread::scope(|scope| {
+        let (finished, running) = mpsc::channel::<()>();
+        scope.spawn(move || {
+            while running.recv_timeout(REPORT_EVERY) == Err(RecvTimeoutError::Timeout) {
+                let bytes = OnDisk::under(&sessions);
+                println!(
+                    "{id}: {} s, {} bytes of the video, {} bytes in all",
+                    started.elapsed().as_secs(),
+                    bytes.video,
+                    bytes.all
+                );
+            }
+        });
+        let answer = vsift_bytes(
+            root,
+            &[
+                "ingest",
+                "--url",
+                link,
+                "--max-download-seconds",
+                FETCH_SECONDS,
+            ],
+            FETCH_WAIT,
+        );
+        drop(finished);
+        answer
+    });
+    let seconds = started.elapsed().as_secs_f64();
+    let (code, stdout) = answer?;
+    if stdout.is_empty() {
+        return Err(format!("{id}: VSift gave no answer in {seconds:.1} s").into());
+    }
+    println!("{id}: VSift answered after {seconds:.1} s");
+    Ok((code, serde_json::from_slice(&stdout)?))
+}
+
+/// The bytes a running fetch has on disk, in this test's own folder.
+#[derive(Default)]
+struct OnDisk {
+    /// The files yt-dlp writes, and the session's own copy of a source.
+    video: u64,
+    /// Every file, what the one-file yt-dlp unpacks included.
+    all: u64,
+}
+
+impl OnDisk {
+    /// Adds up `folder` without following a link. Each file is asked by its
+    /// path, because a folder's listing on Windows keeps the old size of a
+    /// file that is still being written. What goes away meanwhile counts as 0.
+    fn under(folder: &Path) -> Self {
+        let mut total = Self::default();
+        let Ok(entries) = fs::read_dir(folder) else {
+            return total;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(metadata) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if metadata.is_dir() {
+                let inner = Self::under(&path);
+                total.video = total.video.saturating_add(inner.video);
+                total.all = total.all.saturating_add(inner.all);
+            } else if metadata.is_file() {
+                total.all = total.all.saturating_add(metadata.len());
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if name.starts_with("vsift-page.") || name.starts_with("source-") {
+                    total.video = total.video.saturating_add(metadata.len());
+                }
+            }
+        }
+        total
+    }
 }
 
 fn vsift_bytes(
     root: &OwnedRoot,
     arguments: &[&str],
+    wait: Duration,
 ) -> Result<(Option<i32>, Vec<u8>), Box<dyn Error>> {
     let base = root.0.join("user");
     let output = Command::cargo_bin("vsift")?
@@ -185,7 +285,7 @@ fn vsift_bytes(
         .arg(root.0.join("sessions"))
         .args(arguments)
         .arg("--json")
-        .timeout(Duration::from_mins(20))
+        .timeout(wait)
         .output()?;
     Ok((output.status.code(), output.stdout))
 }
@@ -204,6 +304,7 @@ fn install_online_links(root: &OwnedRoot) -> TestResult {
             "--include",
             "online_links",
         ],
+        COMMAND_WAIT,
     )?;
     assert_eq!(code, Some(0), "setup plan failed");
     let digest = serde_json::from_slice::<Value>(&plan)?["data"]["plan_digest"]
@@ -228,7 +329,7 @@ fn install_online_links(root: &OwnedRoot) -> TestResult {
 
 fn fetch_pinned(item: &Pinned) -> TestResult {
     let root = OwnedRoot::new()?;
-    let (code, opened) = vsift(&root, &["ingest", "--url", item.link])?;
+    let (code, opened) = fetch(&root, item.id, item.link)?;
     println!(
         "{}: {}",
         item.id,
@@ -273,6 +374,16 @@ fn pinned_public_domain_videos_are_fetched_into_sessions_as_their_pinned_bytes()
     Ok(())
 }
 
+/// The page's own site without yt-dlp: how fast it is from this machine, to
+/// compare the page's download with. Ubuntu's run fetches the same file in
+/// `pinned_public_domain_videos_are_fetched_into_sessions_as_their_pinned_bytes`.
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+#[ignore = "opt-in live check; fetches one public-domain NASA video from the Internet Archive; the manual hosted workflow runs it"]
+fn the_site_of_that_page_serves_a_pinned_file_directly() -> TestResult {
+    fetch_pinned(&RM06)
+}
+
 /// The whole path against the real site: the web page answer, the managed
 /// pair, phase 1's checks, the download and the record.
 #[test]
@@ -280,7 +391,7 @@ fn pinned_public_domain_videos_are_fetched_into_sessions_as_their_pinned_bytes()
 fn a_public_page_is_fetched_through_the_managed_yt_dlp() -> TestResult {
     let root = OwnedRoot::new()?;
     install_online_links(&root)?;
-    let (code, opened) = vsift(&root, &["ingest", "--url", RM06_PAGE])?;
+    let (code, opened) = fetch(&root, "RM06 page", RM06_PAGE)?;
     println!(
         "RM06 page: {}",
         opened["data"].get("origin").unwrap_or(&opened["error"])
@@ -319,7 +430,7 @@ fn a_public_page_is_fetched_through_a_registered_yt_dlp() -> TestResult {
         &["setup", "configure", "yt-dlp", "--executable", &supplied],
     )?;
     assert_eq!(code, Some(0), "{configured}");
-    let (code, opened) = vsift(&root, &["ingest", "--url", RM06_PAGE])?;
+    let (code, opened) = fetch(&root, "RM06 page", RM06_PAGE)?;
     println!(
         "RM06 page: {}",
         opened["data"].get("origin").unwrap_or(&opened["error"])
@@ -354,7 +465,7 @@ fn a_public_page_is_fetched_through_a_registered_yt_dlp() -> TestResult {
 fn a_nasa_youtube_page_is_joined_or_refused_as_a_bot_check() -> TestResult {
     let root = OwnedRoot::new()?;
     install_online_links(&root)?;
-    let (code, opened) = vsift(&root, &["ingest", "--url", NASA_YOUTUBE_PAGE])?;
+    let (code, opened) = fetch(&root, "YouTube page", NASA_YOUTUBE_PAGE)?;
     println!(
         "YouTube page: {}",
         opened["data"].get("origin").unwrap_or(&opened["error"])
@@ -404,7 +515,7 @@ fn a_nasa_youtube_page_is_joined_through_registered_tools() -> TestResult {
         )?;
         assert_eq!(code, Some(0), "{configured}");
     }
-    let (code, opened) = vsift(&root, &["ingest", "--url", NASA_YOUTUBE_PAGE])?;
+    let (code, opened) = fetch(&root, "YouTube page", NASA_YOUTUBE_PAGE)?;
     println!(
         "YouTube page: {}",
         opened["data"].get("origin").unwrap_or(&opened["error"])
@@ -424,7 +535,7 @@ fn a_nasa_youtube_page_is_joined_through_registered_tools() -> TestResult {
 #[ignore = "opt-in live check; reads a public NASA web page; the manual hosted workflow runs it"]
 fn a_public_video_page_is_refused_as_a_web_page() -> TestResult {
     let root = OwnedRoot::new()?;
-    let (code, refused) = vsift(&root, &["ingest", "--url", RM09_PAGE])?;
+    let (code, refused) = fetch(&root, "page", RM09_PAGE)?;
     println!("page: {}", refused["error"]);
     assert_eq!(code, Some(3), "{refused}");
     assert_eq!(refused["error"]["code"], "SOURCE_FETCH_FAILED");
@@ -463,9 +574,9 @@ fn qualify_one(
         "host": item.link.split('/').nth(2).unwrap_or(""),
     });
     // An answer that is not JSON must not lose the record of the other pages.
-    let Ok((code, outcome)) = vsift(root, &["ingest", "--url", item.link]) else {
+    let Ok((code, outcome)) = fetch(root, item.id, item.link) else {
         entry["outcome"] = "unreadable".into();
-        problems.push(format!("{}: the answer was not JSON", item.id));
+        problems.push(format!("{}: no answer, or one that was not JSON", item.id));
         println!("{} {entry}", item.id);
         return Ok(entry);
     };

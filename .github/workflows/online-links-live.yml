@@ -70,7 +70,9 @@ jobs:
           --ignored --skip a_nasa_youtube_page --skip the_listed_videos --nocapture
 
   # Windows and macOS, one page in two ways, each its own step so that one
-  # failure does not hide the other's answer.
+  # failure does not hide the other's answer. Before them, a file of the same
+  # site without yt-dlp: if that is slow too, the connection is. VSift stops a
+  # fetch after 15 minutes here, so three of them and the build fit in 60.
   # ADR 0028 section 4.6: a yt-dlp the user supplies. The publisher's files
   # (2026.12.12, the sizes and SHA-256 of ADR 0028's amendment of 2026-12-27)
   # are fetched by the runner and size-checked here; the test registers them and
@@ -101,7 +103,14 @@ jobs:
             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"
           test "$(wc -c < "$RUNNER_TEMP/yt-dlp.exe")" -eq 23676803
 
+      - name: Fetch a file of the page's site without yt-dlp, to compare its speed (release build)
+        run: >-
+          cargo test --release --locked -p vsift-cli --test link_live
+          the_site_of_that_page_serves_a_pinned_file_directly
+          -- --ignored --exact --nocapture
+
       - name: Fetch the page through the user-supplied yt-dlp (release build)
+        if: ${{ !cancelled() }}
         run: |
           VSIFT_LIVE_USER_YT_DLP="$(cygpath -w "$RUNNER_TEMP/yt-dlp.exe")"
           export VSIFT_LIVE_USER_YT_DLP
@@ -137,7 +146,14 @@ jobs:
           test "$(wc -c < "$RUNNER_TEMP/yt-dlp_macos" | tr -d ' ')" -eq 37929376
           chmod 755 "$RUNNER_TEMP/yt-dlp_macos"
 
+      - name: Fetch a file of the page's site without yt-dlp, to compare its speed (release build)
+        run: >-
+          cargo test --release --locked -p vsift-cli --test link_live
+          the_site_of_that_page_serves_a_pinned_file_directly
+          -- --ignored --exact --nocapture
+
       - name: Fetch the page through the user-supplied yt-dlp (release build)
+        if: ${{ !cancelled() }}
         run: |
           export VSIFT_LIVE_USER_YT_DLP="$RUNNER_TEMP/yt-dlp_macos"
           cargo test --release --locked -p vsift-cli --test link_live \
