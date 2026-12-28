@@ -1,0 +1,371 @@
+{
+  "calls": [
+    {
+      "answered_ms": 4637,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 0,
+      "requested_ms": 3564,
+      "status": "complete",
+      "tool": "vsift/open_recording"
+    },
+    {
+      "answered_ms": 7432,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 1,
+      "requested_ms": 5581,
+      "status": "complete",
+      "tool": "vsift/start_transcription"
+    },
+    {
+      "answered_ms": 8438,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 2,
+      "requested_ms": 8311,
+      "status": "complete",
+      "tool": "vsift/job_status"
+    },
+    {
+      "answered_ms": 11567,
+      "denied": false,
+      "error_code": null,
+      "images": 1,
+      "index": 3,
+      "requested_ms": 9852,
+      "status": "complete",
+      "tool": "vsift/frame_get"
+    },
+    {
+      "answered_ms": 11674,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 4,
+      "requested_ms": 10183,
+      "status": "complete",
+      "tool": "vsift/session_status"
+    },
+    {
+      "answered_ms": 12864,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 5,
+      "requested_ms": 12724,
+      "status": "complete",
+      "tool": "vsift/job_status"
+    },
+    {
+      "answered_ms": 17109,
+      "denied": false,
+      "error_code": null,
+      "images": 1,
+      "index": 6,
+      "requested_ms": 14241,
+      "status": "complete",
+      "tool": "vsift/frame_get"
+    },
+    {
+      "answered_ms": 19080,
+      "denied": false,
+      "error_code": null,
+      "images": 1,
+      "index": 7,
+      "requested_ms": 14889,
+      "status": "complete",
+      "tool": "vsift/frame_get"
+    },
+    {
+      "answered_ms": 20958,
+      "denied": false,
+      "error_code": null,
+      "images": 1,
+      "index": 8,
+      "requested_ms": 15365,
+      "status": "complete",
+      "tool": "vsift/frame_get"
+    },
+    {
+      "answered_ms": 22881,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 9,
+      "requested_ms": 22744,
+      "status": "complete",
+      "tool": "vsift/job_status"
+    },
+    {
+      "answered_ms": 27805,
+      "denied": false,
+      "error_code": null,
+      "images": 1,
+      "index": 10,
+      "requested_ms": 25733,
+      "status": "complete",
+      "tool": "vsift/frame_get"
+    },
+    {
+      "answered_ms": 29742,
+      "denied": false,
+      "error_code": null,
+      "images": 1,
+      "index": 11,
+      "requested_ms": 26393,
+      "status": "complete",
+      "tool": "vsift/frame_get"
+    },
+    {
+      "answered_ms": 31739,
+      "denied": false,
+      "error_code": null,
+      "images": 1,
+      "index": 12,
+      "requested_ms": 27059,
+      "status": "complete",
+      "tool": "vsift/frame_get"
+    },
+    {
+      "answered_ms": 33706,
+      "denied": false,
+      "error_code": null,
+      "images": 1,
+      "index": 13,
+      "requested_ms": 27564,
+      "status": "complete",
+      "tool": "vsift/frame_get"
+    },
+    {
+      "answered_ms": 36157,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 14,
+      "requested_ms": 36041,
+      "status": "complete",
+      "tool": "vsift/job_status"
+    },
+    {
+      "answered_ms": 38044,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 15,
+      "requested_ms": 37954,
+      "status": "complete",
+      "tool": "vsift/transcript_get"
+    },
+    {
+      "answered_ms": 42203,
+      "denied": false,
+      "error_code": null,
+      "images": 1,
+      "index": 16,
+      "requested_ms": 42102,
+      "status": "complete",
+      "tool": "vsift/handoff_skeleton"
+    },
+    {
+      "answered_ms": 50803,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 17,
+      "requested_ms": 50686,
+      "status": "complete",
+      "tool": "vsift/handoff_check"
+    },
+    {
+      "answered_ms": 57363,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 18,
+      "requested_ms": 57255,
+      "status": "complete",
+      "tool": "vsift/handoff_check"
+    },
+    {
+      "answered_ms": 63380,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 19,
+      "requested_ms": 63278,
+      "status": "complete",
+      "tool": "vsift/handoff_check"
+    },
+    {
+      "answered_ms": 68972,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 20,
+      "requested_ms": 68851,
+      "status": "complete",
+      "tool": "vsift/handoff_check"
+    },
+    {
+      "answered_ms": 74786,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 21,
+      "requested_ms": 74621,
+      "status": "complete",
+      "tool": "vsift/handoff_check"
+    },
+    {
+      "answered_ms": 84368,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 22,
+      "requested_ms": 84244,
+      "status": "complete",
+      "tool": "vsift/handoff_check"
+    },
+    {
+      "answered_ms": 93264,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 23,
+      "requested_ms": 93148,
+      "status": "complete",
+      "tool": "vsift/handoff_check"
+    },
+    {
+      "answered_ms": 99254,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 24,
+      "requested_ms": 99093,
+      "status": "complete",
+      "tool": "vsift/handoff_check"
+    },
+    {
+      "answered_ms": 101121,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 25,
+      "requested_ms": 100992,
+      "status": "complete",
+      "tool": "vsift/job_status"
+    },
+    {
+      "answered_ms": 102572,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 26,
+      "requested_ms": 102472,
+      "status": "partial",
+      "tool": "vsift/search"
+    },
+    {
+      "answered_ms": 119289,
+      "denied": false,
+      "error_code": null,
+      "images": 0,
+      "index": 27,
+      "requested_ms": 119168,
+      "status": "complete",
+      "tool": "vsift/handoff_check"
+    }
+  ],
+  "client": "claude_code",
+  "client_version": "2.1.284 (Claude Code)",
+  "counted": true,
+  "exit_code": 0,
+  "gates": {
+    "bookkeeping": [],
+    "client_refusals": [],
+    "g1_reads_while_transcribing": {
+      "class": null,
+      "details": [
+        "1 pending answer(s); 1 cited segment(s) first returned while pending"
+      ],
+      "passed": true
+    },
+    "g2_frames_looked_at": {
+      "class": null,
+      "details": [
+        "6 cited frame(s), each seen as an image"
+      ],
+      "passed": true
+    },
+    "g3_report_checked": {
+      "class": null,
+      "details": [
+        "handoff_check (call 27) passed; the final message gives the report"
+      ],
+      "passed": true
+    },
+    "g4_only_allowed_tools": {
+      "class": null,
+      "details": [
+        "every tool use was an allowed tool of the server"
+      ],
+      "passed": true
+    },
+    "g4_violations": [],
+    "g5_session_as_reported": {
+      "class": null,
+      "details": [
+        "ses_db74ba1412e4dd912209e38b24302c1f: the report says left_open, and the session is listed as open; 0 other session(s), each closed"
+      ],
+      "passed": true
+    },
+    "product_findings": [],
+    "timing": {
+      "first_cited_pending_answer_ms": 102572,
+      "first_pending_answer_ms": 102572,
+      "first_read_ms": 37954,
+      "job_first_seen_ended_ms": null,
+      "job_last_seen_running_ms": 102572,
+      "transcription_started_ms": 7432
+    }
+  },
+  "invalid_reasons": [],
+  "mcp_freeze_sha256": "28d2592c3000c6ba968c65f681955d0f9a085e826d10743ed7244b587f2b0f43",
+  "model": "claude-opus-5-5",
+  "p14_freeze_sha256": "f4f3ca315878abe0d8c100a7c4759b3f0e420c0cb846f561951831ef03b7ae56",
+  "passed": true,
+  "scenario_id": "M-01-f05-long-bug-report",
+  "schema_version": 1,
+  "server": "connected",
+  "timed_out": false,
+  "trial_id": "run-e75f9514",
+  "truth": {
+    "events": [
+      "F05-E03"
+    ],
+    "key_facts": 3,
+    "stated": [
+      "success banner",
+      "E-409",
+      "Submit"
+    ]
+  },
+  "turns": 29,
+  "usage": {
+    "cache_creation_input_tokens": 50839,
+    "cached_input_tokens": 753534,
+    "cost_micro_usd": 691566,
+    "input_tokens": 46,
+    "output_tokens": 14324,
+    "reasoning_output_tokens": 0,
+    "source": "result_event"
+  },
+  "valid": true,
+  "vsift_commit": "bbc046a6ad0a7a04a68acfa56be1dc37556b25d5",
+  "wall_ms": 139795
+}
