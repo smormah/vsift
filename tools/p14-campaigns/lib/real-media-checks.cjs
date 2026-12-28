@@ -494,7 +494,8 @@ function intersection(a, b) {
  * none, and always before 0.5.0); no-speech ranges lie inside the transcribed
  * ones; a wordless range alone is no gap; and the result is
  * `partial` exactly when something is untranscribed or, since 0.4.0 (#678,
- * L-276), a stretch of suspected repetition is listed, which is not a gap. A
+ * L-276), a stretch of suspected repetition is listed or, since 0.5.0 (story
+ * Q23), a stretch whose language is in doubt; neither of those is a gap. A
  * truncated list is only checked for what it does list.
  * @param {object} coverage a `transcript_coverage`
  * @param {string} status the result's status
@@ -519,8 +520,12 @@ function coverageProblems(coverage, status) {
   }
   const hasGap = untranscribed.length > 0;
   const suspected = (coverage.repetition_suspected_ranges || []).length > 0;
-  if ((hasGap || suspected) !== (status === 'partial')) {
-    const listed = hasGap ? 'a gap is listed' : (suspected ? 'suspected repetition is listed' : 'no gap and no suspected repetition is listed');
+  const languageInDoubt = (coverage.language_suspected_ranges || []).length > 0;
+  if ((hasGap || suspected || languageInDoubt) !== (status === 'partial')) {
+    let listed = 'no gap, no suspected repetition and no language in doubt is listed';
+    if (hasGap) listed = 'a gap is listed';
+    else if (suspected) listed = 'suspected repetition is listed';
+    else if (languageInDoubt) listed = 'a language in doubt is listed';
     problems.push(`status ${status} but ${listed}`);
   }
   return problems;

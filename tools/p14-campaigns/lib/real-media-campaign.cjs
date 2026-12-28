@@ -500,6 +500,8 @@ function investigate(item, file, run, where) {
       wordless_us: rangeLength(coverage.wordless_ranges),
       // Times only (story Q19), for the job log's line.
       wordless: (coverage.wordless_ranges || []).map((range) => ({ from_us: range.from_us, to_us: range.to_us })),
+      // A list stopped at 100, so the totals above are too small.
+      ranges_truncated: coverage.ranges_truncated === true,
     } : null;
     // #678 (L-276): the stretches the read flags as suspected repetition, as
     // times only (never the words), and how many segments carry the flag. A
@@ -934,9 +936,9 @@ function coverageLine(item) {
   const coverage = item.measurements && item.measurements.coverage;
   if (!coverage) return null;
   const seconds = (us) => `${(us / SECOND).toFixed(3)} s`;
-  const times = coverage.wordless.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ');
+  const times = (coverage.wordless || []).map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ');
   return `${item.id}: coverage: transcribed ${seconds(coverage.transcribed_us)} (no speech in ${seconds(coverage.no_speech_us)} of it), `
-    + `untranscribed ${seconds(coverage.untranscribed_us)}, wordless ${seconds(coverage.wordless_us)}${times ? ` (${times})` : ''}`;
+    + `untranscribed ${seconds(coverage.untranscribed_us)}, wordless ${seconds(coverage.wordless_us)}${times ? ` (${times})` : ''}${coverage.ranges_truncated ? ' (lists cut at 100)' : ''}`;
 }
 
 function markdown(run) {

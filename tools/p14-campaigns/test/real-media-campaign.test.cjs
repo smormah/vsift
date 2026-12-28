@@ -295,7 +295,7 @@ test('a read with wordless ranges (story Q19) passes the coverage check, and its
   const report = campaign.investigate(publicItem, FILE, split, { folder: scratch(t), copyFile: () => {}, exists: () => true });
   assert.deepEqual(report.checks.coverage, { passed: true, findings: [] });
   assert.equal(report.checks.search.passed, true, 'each search is held to the same rule');
-  assert.deepEqual(report.measurements.coverage, { basis: 'local_asr', transcribed_us: 109.5 * SECOND, untranscribed_us: 0, no_speech_us: 2 * SECOND, wordless_us: 10.5 * SECOND, wordless });
+  assert.deepEqual(report.measurements.coverage, { basis: 'local_asr', transcribed_us: 109.5 * SECOND, untranscribed_us: 0, no_speech_us: 2 * SECOND, wordless_us: 10.5 * SECOND, wordless, ranges_truncated: false });
   const line = 'coverage: transcribed 109.500 s (no speech in 2.000 s of it), untranscribed 0.000 s, wordless 10.500 s (00:00:20.0-00:00:25.5, 00:01:30.0-00:01:35.0)';
   assert.equal(campaign.coverageLine(report), `RM05: ${line}`);
 
@@ -306,6 +306,18 @@ test('a read with wordless ranges (story Q19) passes the coverage check, and its
 
   const none = campaign.investigate(publicItem, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true });
   assert.equal(campaign.coverageLine(none), 'RM05: coverage: transcribed 120.000 s (no speech in 0.000 s of it), untranscribed 0.000 s, wordless 0.000 s');
+  const privateNone = campaign.privateReport(campaign.investigate(PRIVATE_ITEM, FILE, run, { folder: scratch(t), copyFile: () => {}, exists: () => true }));
+  const noneLine = 'P01: coverage: transcribed 120.000 s (no speech in 0.000 s of it), untranscribed 0.000 s, wordless 0.000 s';
+  assert.equal(campaign.coverageLine(privateNone), noneLine, 'a private item with no wordless range');
+  const { wordless: _, ...withoutList } = privateNone.measurements.coverage;
+  assert.equal(campaign.coverageLine({ id: 'P01', measurements: { coverage: withoutList } }), noneLine, 'a report without the list still has its line');
+
+  const cut = campaign.privateReport(campaign.investigate(PRIVATE_ITEM, FILE, (step, args, extra) => {
+    const answer = split(step, args, extra);
+    if (answer.json.data && answer.json.data.transcript_coverage) answer.json.data.transcript_coverage.ranges_truncated = true;
+    return answer;
+  }, { folder: scratch(t), copyFile: () => {}, exists: () => true }));
+  assert.equal(campaign.coverageLine(cut), `P01: ${line} (lists cut at 100)`, 'totals of a cut list are too small, and the line says so');
   assert.equal(campaign.coverageLine({ id: 'RM05', measurements: {} }), null, 'an item with no transcript has no line');
 });
 
