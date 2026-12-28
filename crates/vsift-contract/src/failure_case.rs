@@ -81,7 +81,7 @@ pub const SESSION_CLEAN_EXPIRED_REMEDIATION: &str = "session clean removes only 
 /// remediation at all. The cause is not typed any finer than "could not be
 /// opened as a video", so the text lists what that covers and what to do.
 /// Fixed prose; it names no path.
-pub const SOURCE_NOT_A_VIDEO_REMEDIATION: &str = "VSift could not open this file as a video, and nothing was changed. It opens MP4 and MOV files and Matroska and WebM files, with video in H.264, H.265, VP8, VP9, AV1 or MPEG-4 and audio in AAC, MP3, Opus, Vorbis, FLAC or uncompressed PCM. A file of another kind, an AVI, FLV or WMV file, a video in another codec, a damaged file, a file over the size limits and a file that changed while VSift read it are all refused this way. Check that the file plays in an ordinary player and is not being written to. If it is another format, re-save it as MP4 or MKV and open the new file; if it may be the wrong file, ask the user which one they meant.";
+pub const SOURCE_NOT_A_VIDEO_REMEDIATION: &str = "VSift could not open this file as a video, and nothing was changed. It opens MP4 and MOV files and Matroska and WebM files, with video in H.264, H.265, VP8, VP9, AV1 or MPEG-4 and audio in AAC, MP3, Opus, Vorbis, FLAC or uncompressed PCM. A file of another kind, an AVI, FLV or WMV file, a video in another codec, a damaged file, a file over four hours or over the size limits and a file that changed while VSift read it are all refused this way. Check that the file plays in an ordinary player and is not being written to. If it is another format, re-save it as MP4 or MKV and open the new file; if it may be the wrong file, ask the user which one they meant.";
 
 #[cfg(test)]
 mod tests {

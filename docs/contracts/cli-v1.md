@@ -233,7 +233,9 @@ managed Deno; a managed yt-dlp runs with the managed Deno only. A host written a
 name, never reaches yt-dlp (`address_refused`), because yt-dlp connects with no address policy (known limit L-209).
 yt-dlp runs with an explicit argument array and an environment that holds only its private temporary folder, `HOME`
 set to the same folder, the proxy variables VSift honours, and what stops plugins and update checks. The video must
-be one finished video of at most 4 hours, offered over HTTPS as MP4 or WebM; the download limits above hold, counted
+be one finished video of at most 4 hours, offered over HTTPS as MP4 or WebM. A page that states no length is fetched
+(since `0.5.0`), and if its file is over 4 hours, the first command that reads the media refuses it with `INVALID_SOURCE`,
+as for a local file. The download limits above hold, counted
 on disk, and no growth for 30 seconds after the first byte stops it. Separate audio and video are joined by the
 verified FFmpeg as a stream copy. The `origin` has `kind` `platform_page`, `provider`, `video_id` only when the site
 reports the video public and `video_id_sha256` otherwise, `link_sha256`, `yt_dlp` and `js_runtime` (`source`

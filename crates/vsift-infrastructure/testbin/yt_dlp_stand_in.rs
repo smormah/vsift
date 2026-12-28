@@ -9,8 +9,9 @@
 //! record kept there could not be read afterwards.)
 //!
 //! A copy staged under a name that starts `ffmpeg` joins: it writes its two
-//! inputs, one after the other, to its last argument. A copy staged under any
-//! other name is yt-dlp.
+//! inputs, one after the other, to its last argument. One whose name starts
+//! `ffprobe` prints the file its scenario names. A copy staged under any other
+//! name is yt-dlp.
 //!
 //! The scenario's lines, each `<key> <rest of line>`:
 //! - `info <file>`: phase 1 prints that file's bytes;
@@ -28,6 +29,9 @@
 //! - `grow-with-child <name> <hex magic> <bytes>`: the same, after starting a
 //!   second process that holds this run's output pipes, as the one-file build
 //!   does; `child.txt` beside the executable gets this run's process id;
+//! - `pour <name> <hex magic> <bytes>`: writes that much, then goes on writing
+//!   until it is stopped;
+//! - `probe <file>`: the `FFprobe` copy prints that file's bytes;
 //! - `join-fail`: the `FFmpeg` copy exits 1.
 
 use std::{
@@ -42,6 +46,11 @@ use std::{
 const HANG: Duration = Duration::from_secs(600);
 /// The one argument of the second process: it only sleeps.
 const CHILD: &str = "stand-in-child";
+/// How often and how much a `pour` writes, and how often it does so before it
+/// gives up: about a minute, in case nothing stops it.
+const POUR_EVERY: Duration = Duration::from_millis(20);
+const POUR: [u8; 1_024] = [0x5a; 1_024];
+const POURS: u32 = 3_000;
 
 fn main() -> ExitCode {
     match run() {
@@ -78,6 +87,11 @@ fn run() -> io::Result<u8> {
         .unwrap_or_default();
     if name.starts_with("ffmpeg") {
         join(&arguments, &scenario)
+    } else if name.starts_with("ffprobe") {
+        for file in lines(&scenario, "probe") {
+            io::stdout().write_all(&fs::read(beside_me(file)?)?)?;
+        }
+        Ok(0)
     } else {
         yt_dlp(&arguments, &scenario)
     }
@@ -168,6 +182,13 @@ fn yt_dlp(arguments: &[String], scenario: &str) -> io::Result<u8> {
         fs::write(beside_me("child.txt")?, process::id().to_string())?;
         let _still_open = open_media(&output, line)?;
         child.wait()?;
+    }
+    for line in lines(scenario, "pour") {
+        let mut file = open_media(&output, line)?;
+        for _ in 0..POURS {
+            file.write_all(&POUR)?;
+            thread::sleep(POUR_EVERY);
+        }
     }
     Ok(exit_code(scenario, "exit2"))
 }

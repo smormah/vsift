@@ -38,9 +38,10 @@ use vsift_domain::{
     SourceOrigin,
 };
 use vsift_infrastructure::{
-    FilesystemSessionStore, HostIsolation, LinkTestRoute, PageSourceStore, PageTool,
-    PageToolSource, PageTools, ProxyVariables, SITE_PHRASES, SourceError, SourceSnapshot,
-    TestAnswers, TrustedExecutable, YTDLP_PHRASES,
+    FfmpegMedia, FilesystemSessionStore, HostIsolation, LinkTestRoute, MediaError,
+    MediaProviderConformance, PageSourceStore, PageTool, PageToolSource, PageTools,
+    ProcessCancellation, ProxyVariables, SITE_PHRASES, SourceError, SourceSnapshot, TestAnswers,
+    TrustedExecutable, YTDLP_PHRASES,
 };
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
@@ -222,6 +223,19 @@ fn single_info() -> String {
        "availability":"public","live_status":"not_live","duration":61.0,"format_id":"18","protocol":"https","ext":"mp4",
        "url":"https://cdn.example.test/signed?sig=URL-SENTINEL"}"#
         .to_owned()
+}
+
+/// What a site that states no length is read as.
+fn info_without_length() -> String {
+    single_info().replace(r#""duration":61.0,"#, r#""duration":null,"#)
+}
+
+/// `FFprobe`'s answer for one H.264 stream of that length.
+fn probe_answer(seconds: &str) -> String {
+    format!(
+        r#"{{"streams":[{{"index":0,"codec_name":"h264","codec_type":"video","width":320,"height":180,"time_base":"1/16384","start_pts":0}}],
+            "format":{{"start_time":"0.000000","duration":"{seconds}"}}}}"#
+    )
 }
 
 fn pair_info(video_ext: &str, audio_ext: &str) -> String {
@@ -701,6 +715,87 @@ async fn the_size_limit_holds_on_disk() -> TestResult {
             "{line}"
         );
         assert_eq!(root.session_files()?, Vec::<PathBuf>::new(), "{line}");
+    }
+    Ok(())
+}
+
+/// A page that states no length can send bytes for ever: the size limit and the
+/// time limit each stop it, and nothing of it is left.
+#[tokio::test]
+async fn an_endless_download_with_no_stated_length_ends_at_either_limit() -> TestResult {
+    for (limits, expected) in [
+        (
+            DownloadLimits::new(Some(16_384), None)?,
+            SourceFetchReason::Size,
+        ),
+        (
+            DownloadLimits::new(None, Some(10))?,
+            SourceFetchReason::Deadline,
+        ),
+    ] {
+        let root = OwnedRoot::new()?;
+        let store = root.store().await?;
+        let tools = user_tools(&root)?;
+        root.scenario(
+            &info_without_length(),
+            &[format!("pour vsift-page.18.mp4 {MP4} 1024")],
+        )?;
+        assert_eq!(
+            refused(stage(&store, limits, &tools, &NeverCancelled).await)?,
+            expected
+        );
+        assert_eq!(root.calls()?.len(), 2, "the download never began");
+        assert_eq!(root.session_files()?, Vec::<PathBuf>::new(), "{expected:?}");
+    }
+    Ok(())
+}
+
+/// A page that states no length is fetched, and `FFprobe`'s own limit of four
+/// hours then holds for its file exactly as for the same file opened locally.
+#[tokio::test]
+async fn a_page_with_no_stated_length_meets_the_four_hours_when_its_file_is_read() -> TestResult {
+    for (seconds, accepted) in [("14400.000000", true), ("14400.000001", false)] {
+        let root = OwnedRoot::new()?;
+        let store = root.store().await?;
+        let tools = user_tools(&root)?;
+        root.scenario(
+            &info_without_length(),
+            &[
+                format!("write vsift-page.18.mp4 {MP4} 4096"),
+                String::from("probe probe.json"),
+            ],
+        )?;
+        fs::write(root.tools().join("probe.json"), probe_answer(seconds))?;
+        let page = stage(&store, DownloadLimits::DEFAULT, &tools, &NeverCancelled).await?;
+        assert_eq!(page_origin(&page)?.bytes(), 4_096);
+
+        let copy = root.0.join("local.mp4");
+        let staged = root.session_files()?;
+        fs::copy(staged.first().ok_or("nothing was staged")?, &copy)?;
+        let local = SourceSnapshot::stage(
+            &store,
+            &SessionId::parse(SESSION)?,
+            &OperationId::parse("op_2222222222222222")?,
+            &copy,
+        )?;
+        assert_eq!(page.id(), local.id());
+
+        let media = FfmpegMedia::new(
+            MediaProviderConformance::r0(root.stage("ffmpeg-media")?, root.stage("ffprobe")?),
+            HostIsolation::ProcessOnly,
+            &store,
+        );
+        for (name, source) in [("page", &page), ("local", &local)] {
+            let read = media.probe(source, ProcessCancellation::new()).await;
+            if accepted {
+                assert_eq!(read?.duration.as_micros(), 14_400_000_000, "{name}");
+            } else {
+                assert!(
+                    matches!(read, Err(MediaError::InvalidDuration)),
+                    "{name}: {read:?}"
+                );
+            }
+        }
     }
     Ok(())
 }

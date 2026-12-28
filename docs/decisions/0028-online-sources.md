@@ -335,7 +335,7 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
   - a `_type` other than `video`, and any `entries` (playlists, channels);
   - `is_live`, `was_live` and `live_status` other than `not_live`;
   - an `availability` of `private`, `needs_auth`, `premium_only` or `subscriber_only`;
-  - a `duration` over 4 hours, or none;
+  - a `duration` over 4 hours, or none; *(amended 2026-12-28: a missing one is accepted, see the note of that date)*
   - a selected format whose `protocol` is not `https`, or whose `ext` is not `mp4`, `m4a` or
     `webm`;
   - a `filesize` or `filesize_approx` over the cap.
@@ -844,6 +844,22 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
   Windows and macOS, and `qualify` reads its list on all three systems, with one record of each. The list is unchanged.
   Hosted runners cannot show YouTube, which refuses them: real YouTube links have worked on Windows only
   ([L-209](../planning/known-limits.md#l-209)).
+
+*Amendment, 2026-12-28 (#672 stays open): a page that states no length is accepted.* This replaces "or none" in section
+4.7's rule on `duration`. A stated length over 4 hours is still refused as `too_long`.
+
+- **Why.** Seen on 2026-12-28: a short Instagram reel was refused as `too_long`; yt-dlp's answer for it has no length, and
+  with this change it opens. A LinkedIn post was refused as `too_long` the same day; on a second try yt-dlp could not read
+  its page, so its length is not known. Read in the source of the pinned yt-dlp 2026.12.12: its reader for ordinary LinkedIn
+  posts never states a length.
+- **What bounds such a download.** Everything that bounds one with a stated length: the size limit counted on disk, the time
+  limit, 30 seconds without growth, the refusal of a live stream the site reports, and HTTPS formats only. A direct link
+  (section 3) never stated a length before its download either.
+- **What happens to a video that is over 4 hours after all.** It is fetched within those limits, and the session opens.
+  FFprobe's own check refuses it at the first command that reads the media, with `INVALID_SOURCE`, before anything is
+  decoded. A local file over 4 hours is answered the same way. `ingest` with a transcript reads the media at once, so it
+  fails there and leaves no session.
+- **What does not change:** the reason codes and the schemas.
 
 ## Consequences
 
