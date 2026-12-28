@@ -224,9 +224,11 @@ property checks are pure functions in `lib/real-media-checks.cjs`, tested on han
 1. **No failure on valid speech:** no `MISSING_CAPABILITY`, `INTEGRITY_FAILURE`, `INVALID_SOURCE` or `INTERNAL` on any
    step, and every other failure is listed; `setup check` is `ready` with every tool `available` and local ASR `verified`; a
    transcription of an item with speech commits a revision with segments.
-2. **Coverage is stated truthfully:** transcribed and untranscribed ranges are disjoint and together are the range read;
-   `no_speech_ranges` lie inside the transcribed ones; `transcript get` and `search` are `partial` exactly when a gap is
-   listed. (Checking `no_speech_ranges` against the decoded audio's level is not built.)
+2. **Coverage is stated truthfully:** transcribed, untranscribed and, since `0.5.0`, wordless ranges are disjoint and
+   together are the range read; `no_speech_ranges` lie inside the transcribed ones; `transcript get` and `search` are
+   `partial` exactly when a gap, suspected repetition (since `0.4.0`) or a language in doubt (since `0.5.0`) is listed (a
+   wordless range is no gap). The job log gives each item's totals and the times of its wordless ranges, never words.
+   (Checking `no_speech_ranges` against the decoded audio's level is not built.)
 3. **No seam loss:** at each seam of one revision (the stretch two chunks both heard, plus three seconds each side), the
    words the other revision heard mid-chunk are looked for nearby, a word counting as found when a word triple it belongs to
    is there. The same comparison at control stretches inside one chunk measures how much two cuts of the same audio disagree
