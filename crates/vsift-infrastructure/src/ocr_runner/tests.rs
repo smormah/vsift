@@ -1,10 +1,11 @@
 use vsift_application::EngineReading;
 
-use vsift_domain::{ProviderLabel, ScreenTextProvider, Sha256Hex};
+use vsift_domain::{LineOrigin, ProviderLabel, ScreenTextProvider, Sha256Hex};
 
 use super::{
-    CarriedLine, MAX_RUNNER_OUTPUT_BYTES, RunnerOutputError, parse_runner_description,
-    parse_runner_output, parse_runner_output_carried,
+    CarriedLine, MAX_RUNNER_OUTPUT_BYTES, RunnerImage, RunnerOutputError,
+    parse_quick_runner_output, parse_runner_description, parse_runner_output,
+    parse_runner_output_carried,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -22,7 +23,23 @@ fn stream(records: &[&str]) -> Vec<u8> {
 }
 
 const LINE: &str = r#"{"record":"line","image":0,"x":4,"y":5,"width":60,"height":12,"text":"Total","text_cut":false,"confidence":0.9877}"#;
-const SIZE: (u32, u32) = (1280, 720);
+/// Four images of one size, whose frames' timestamps are 100, 200, 300 and 400.
+const IMAGES: [RunnerImage; 4] = [image_at(100), image_at(200), image_at(300), image_at(400)];
+/// The frames two carried lines were recognised on.
+const CARRIED: [i64; 2] = [7, 9];
+
+const fn image_at(pts: i64) -> RunnerImage {
+    RunnerImage {
+        width: 1280,
+        height: 720,
+        pts,
+    }
+}
+
+fn images(count: usize) -> Vec<RunnerImage> {
+    IMAGES.into_iter().take(count).collect()
+}
+
 const IMAGE_ONE: &str =
     r#"{"record":"image","image":0,"width":1280,"height":720,"lines":1,"truncated":false}"#;
 
@@ -35,10 +52,12 @@ fn a_run_gives_each_image_its_lines_or_its_refusal() -> TestResult {
         r#"{"record":"image","image":2,"width":1280,"height":720,"lines":0,"truncated":true}"#,
         r#"{"record":"error","image":3,"code":"inference_failed"}"#,
     ]);
-    let readings = parse_runner_output(&output, &[SIZE; 4])?.readings;
+    let readings = parse_runner_output(&output, &IMAGES)?.readings;
     let Some(EngineReading::Lines {
         lines,
         truncated: false,
+        same_as_previous: false,
+        lines_similar: 0,
     }) = readings.first()
     else {
         return Err("the first image's lines".into());
@@ -54,7 +73,9 @@ fn a_run_gives_each_image_its_lines_or_its_refusal() -> TestResult {
         readings.get(2),
         Some(&EngineReading::Lines {
             lines: Vec::new(),
-            truncated: true
+            truncated: true,
+            same_as_previous: false,
+            lines_similar: 0,
         })
     );
     assert_eq!(readings.get(3), Some(&EngineReading::Failed));
@@ -125,9 +146,9 @@ fn every_departure_from_the_protocol_is_refused() {
             RunnerOutputError::TooLarge,
         ),
     ];
-    for (bytes, images, expected) in cases {
+    for (bytes, count, expected) in cases {
         assert_eq!(
-            parse_runner_output(&bytes, &vec![SIZE; images]),
+            parse_runner_output(&bytes, &images(count)),
             Err(expected),
             "{}",
             String::from_utf8_lossy(bytes.get(..bytes.len().min(160)).unwrap_or_default())
@@ -138,7 +159,7 @@ fn every_departure_from_the_protocol_is_refused() {
 #[test]
 fn a_line_cut_by_the_runner_marks_its_reading_truncated() -> TestResult {
     let cut = LINE.replace("\"text_cut\":false", "\"text_cut\":true");
-    let readings = parse_runner_output(&stream(&[&cut, IMAGE_ONE]), &[SIZE])?.readings;
+    let readings = parse_runner_output(&stream(&[&cut, IMAGE_ONE]), &images(1))?.readings;
     assert!(matches!(
         readings.first(),
         Some(EngineReading::Lines {
@@ -155,7 +176,7 @@ fn more_lines_than_a_frame_holds_are_refused() {
     let records: Vec<&str> =
         std::iter::repeat_n(line, vsift_domain::MAX_SCREEN_TEXT_LINES_PER_FRAME + 1).collect();
     assert_eq!(
-        parse_runner_output(&stream(&records), &[SIZE]),
+        parse_runner_output(&stream(&records), &images(1)),
         Err(RunnerOutputError::OverBound)
     );
 }
@@ -189,13 +210,26 @@ fn the_description_names_the_runtime_profile_and_models() -> TestResult {
 fn the_recorded_protocol_two_run_parses() -> TestResult {
     let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/ocr_runner");
     let bytes = std::fs::read(data.join("four-images-protocol-2.jsonl"))?;
-    let run = parse_runner_output_carried(&bytes, &[SIZE; 4], 1)?;
+    let run = parse_runner_output_carried(&bytes, &IMAGES, &[7])?;
     assert_eq!(run.protocol, 2);
     assert_eq!(run.readings.get(2), Some(&EngineReading::Rejected));
-    let carried: Vec<&str> = run.carry.iter().map(|line| line.text.as_str()).collect();
-    assert_eq!(carried, vec!["Página principal", "Total"]);
+    let carried: Vec<(&str, i64)> = run
+        .carry
+        .iter()
+        .map(|line| (line.text.as_str(), line.recognised_on))
+        .collect();
+    assert_eq!(carried, vec![("Página principal", 400), ("Total", 7)]);
+    // The second image repeats the first, so none of its lines was recognised on it.
+    assert!(matches!(
+        run.readings.get(1),
+        Some(EngineReading::Lines { lines, same_as_previous: true, .. })
+            if lines.iter().map(|line| line.origin).eq([
+                LineOrigin::Identical { pts: 7 },
+                LineOrigin::Identical { pts: 100 },
+            ])
+    ));
     assert_eq!(
-        parse_runner_output(&bytes, &[SIZE; 4]).map(|run| run.readings),
+        parse_runner_output(&bytes, &IMAGES).map(|run| run.readings),
         Err(RunnerOutputError::Inconsistent),
         "a carried line is named, so a run handed none refuses it"
     );
@@ -207,13 +241,13 @@ fn the_recorded_protocol_two_run_parses() -> TestResult {
 #[test]
 fn the_recorded_runs_parse() -> TestResult {
     let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/ocr_runner");
-    let run = parse_runner_output(&std::fs::read(data.join("four-images.jsonl"))?, &[SIZE; 4])?;
+    let run = parse_runner_output(&std::fs::read(data.join("four-images.jsonl"))?, &IMAGES)?;
     assert_eq!(run.greeting.runtime_version.as_str(), "1.31.0");
     let readings = run.readings;
     assert_eq!(readings.len(), 4);
     assert!(matches!(
         readings.first(),
-        Some(EngineReading::Lines { lines, truncated: false }) if lines.len() == 2
+        Some(EngineReading::Lines { lines, truncated: false, .. }) if lines.len() == 2
     ));
     assert_eq!(readings.get(1), Some(&EngineReading::Rejected));
     assert!(matches!(
@@ -233,7 +267,7 @@ fn the_recorded_runs_parse() -> TestResult {
 /// runner version, the runtime and both models agree.
 #[test]
 fn a_greeting_names_one_build_exactly() -> TestResult {
-    let greeting = parse_runner_output(&stream(&[LINE, IMAGE_ONE]), &[SIZE])?.greeting;
+    let greeting = parse_runner_output(&stream(&[LINE, IMAGE_ONE]), &images(1))?.greeting;
     let digest = |fill: char| Sha256Hex::parse(fill.to_string().repeat(64));
     let build = ScreenTextProvider {
         runner_sha256: digest('1')?,
@@ -295,7 +329,7 @@ fn line_two(image: usize, text: &str, digest: char, reused_from: &str) -> String
 
 fn image_two(image: usize, lines: usize, reused_from: &str) -> String {
     format!(
-        r#"{{"record":"image","image":{image},"width":1280,"height":720,"lines":{lines},"truncated":false,"reused_from":{reused_from}}}"#
+        r#"{{"record":"image","image":{image},"width":1280,"height":720,"lines":{lines},"truncated":false,"reused_from":{reused_from},"lines_similar":0}}"#
     )
 }
 
@@ -313,16 +347,30 @@ fn a_protocol_two_run_reads_as_protocol_one_and_names_the_lines_to_carry() -> Te
         String::from(r#"{"record":"error","image":3,"code":"image_invalid"}"#),
     ];
     let borrowed: Vec<&str> = records.iter().map(String::as_str).collect();
-    let run = parse_runner_output_carried(&stream_two(&borrowed), &[SIZE; 4], 2)?;
+    let run = parse_runner_output_carried(&stream_two(&borrowed), &IMAGES, &CARRIED)?;
     assert_eq!(run.protocol, 2);
     assert_eq!(run.readings.len(), 4);
-    let texts: Vec<&str> = match run.readings.get(2) {
-        Some(EngineReading::Lines { lines, .. }) => {
-            lines.iter().map(|line| line.text.as_str()).collect()
-        }
-        _ => Vec::new(),
+    let read = |image: usize| match run.readings.get(image) {
+        Some(EngineReading::Lines {
+            lines,
+            same_as_previous,
+            ..
+        }) => (
+            lines
+                .iter()
+                .map(|line| (line.text.as_str(), line.origin))
+                .collect(),
+            *same_as_previous,
+        ),
+        _ => (Vec::new(), false),
     };
-    assert_eq!(texts, vec!["Total", "Sum"]);
+    // A line reused twice still names the frame it was recognised on, and a
+    // carried one the frame of an earlier run.
+    let total = ("Total", LineOrigin::Identical { pts: 100 });
+    let sum = ("Sum", LineOrigin::Identical { pts: 9 });
+    assert_eq!(read(0), (vec![("Total", LineOrigin::Recognised)], false));
+    assert_eq!(read(1), (vec![total, sum], false));
+    assert_eq!(read(2), (vec![total, sum], true));
     // The last image read is the third: the fourth was refused.
     assert_eq!(
         run.carry,
@@ -332,16 +380,18 @@ fn a_protocol_two_run_reads_as_protocol_one_and_names_the_lines_to_carry() -> Te
                 text: String::from("Total"),
                 text_cut: false,
                 confidence_basis_points: 9_877,
+                recognised_on: 100,
             },
             CarriedLine {
                 crop_sha256: Sha256Hex::parse("b".repeat(64))?,
                 text: String::from("Sum"),
                 text_cut: false,
                 confidence_basis_points: 9_877,
+                recognised_on: 9,
             },
         ]
     );
-    let old = parse_runner_output(&stream(&[LINE, IMAGE_ONE]), &[SIZE])?;
+    let old = parse_runner_output(&stream(&[LINE, IMAGE_ONE]), &images(1))?;
     assert_eq!((old.protocol, old.carry.len()), (1, 0));
     Ok(())
 }
@@ -397,6 +447,17 @@ fn a_reuse_must_name_an_earlier_image_or_a_carried_line() {
             2,
             RunnerOutputError::Inconsistent,
         ),
+        // An image that repeats another holds no line recognised on it.
+        (
+            stream_two(&[
+                &line_two(0, "x", 'a', "null"),
+                &image_two(0, 1, "null"),
+                &line_two(1, "x", 'a', "null"),
+                &image_two(1, 1, "0"),
+            ]),
+            2,
+            RunnerOutputError::Inconsistent,
+        ),
         (
             stream_two(&[
                 &line_two(0, "x", 'a', r#"{"elsewhere":0}"#),
@@ -406,18 +467,24 @@ fn a_reuse_must_name_an_earlier_image_or_a_carried_line() {
             RunnerOutputError::Malformed,
         ),
     ];
-    for (bytes, images, expected) in cases {
+    for (bytes, count, expected) in cases {
         assert_eq!(
-            parse_runner_output_carried(&bytes, &vec![SIZE; images], 2).map(|run| run.readings),
+            parse_runner_output_carried(&bytes, &images(count), &CARRIED).map(|run| run.readings),
             Err(expected)
         );
     }
     let other_size = stream_two(&[
         &image_two(0, 0, "null"),
-        r#"{"record":"image","image":1,"width":640,"height":360,"lines":0,"truncated":false,"reused_from":0}"#,
+        r#"{"record":"image","image":1,"width":640,"height":360,"lines":0,"truncated":false,"reused_from":0,"lines_similar":0}"#,
     ]);
+    let smaller = RunnerImage {
+        width: 640,
+        height: 360,
+        pts: 200,
+    };
     assert_eq!(
-        parse_runner_output_carried(&other_size, &[SIZE, (640, 360)], 0).map(|run| run.readings),
+        parse_runner_output_carried(&other_size, &[image_at(100), smaller], &[])
+            .map(|run| run.readings),
         Err(RunnerOutputError::Inconsistent)
     );
 }
@@ -462,12 +529,40 @@ fn a_reuse_names_its_rule_and_only_identical_is_taken() {
             RunnerOutputError::Malformed,
         ),
     ];
-    for (bytes, images, expected) in cases {
+    for (bytes, count, expected) in cases {
         assert_eq!(
-            parse_runner_output_carried(&bytes, &vec![SIZE; images], 2).map(|run| run.readings),
+            parse_runner_output_carried(&bytes, &images(count), &CARRIED).map(|run| run.readings),
             Err(expected)
         );
     }
+}
+
+/// A line can take a similar reading and be dropped without a record, so the
+/// `image` record's count is what tells of it: required under protocol 2,
+/// refused under protocol 1, and 0 while `VSift` asks only for identical reuse.
+#[test]
+fn an_image_that_counts_similar_lines_is_refused() -> TestResult {
+    let image = image_two(0, 0, "null");
+    let accepted = parse_runner_output(&stream_two(&[&image]), &images(1))?;
+    assert_eq!(accepted.readings.len(), 1);
+    let without = image.replace(r#","lines_similar":0"#, "");
+    assert_ne!(without, image);
+    let one = image.replace(r#""lines_similar":0"#, r#""lines_similar":1"#);
+    let under_protocol_one = IMAGE_ONE.replace(r#""lines":1"#, r#""lines":0"#).replace(
+        r#""truncated":false"#,
+        r#""truncated":false,"lines_similar":0"#,
+    );
+    for bytes in [
+        stream_two(&[&without]),
+        stream_two(&[&one]),
+        stream(&[&under_protocol_one]),
+    ] {
+        assert_eq!(
+            parse_runner_output(&bytes, &images(1)).map(|run| run.readings),
+            Err(RunnerOutputError::Inconsistent)
+        );
+    }
+    Ok(())
 }
 
 #[test]
@@ -477,6 +572,7 @@ fn a_carried_line_is_written_back_as_the_runner_wrote_it() -> TestResult {
         text: String::from("Total \"4,731\""),
         text_cut: true,
         confidence_basis_points: 9_877,
+        recognised_on: 50,
     };
     let written: serde_json::Value = serde_json::from_str(&line.record())?;
     assert_eq!(
@@ -489,4 +585,124 @@ fn a_carried_line_is_written_back_as_the_runner_wrote_it() -> TestResult {
         })
     );
     Ok(())
+}
+
+/// Runner 0.2.0 asked for `--reuse similar`: a quick run takes its lines, says
+/// so, and never carries them, since a carried line passes for exact.
+#[test]
+fn only_a_quick_run_takes_a_similar_line_and_it_is_not_carried() -> TestResult {
+    let similar = line_two(1, "Total 1", 'b', r#"{"image":0}"#)
+        .replace(r#""reuse":"identical""#, r#""reuse":"similar""#);
+    let records = [
+        line_two(0, "Total 1", 'a', "null"),
+        image_two(0, 1, "null"),
+        similar,
+        line_two(1, "Sum", 'c', "null"),
+        with_similar(&image_two(1, 2, "null"), 1),
+    ];
+    let borrowed: Vec<&str> = records.iter().map(String::as_str).collect();
+    let output = stream_two(&borrowed);
+    assert_eq!(
+        parse_runner_output_carried(&output, &images(2), &[]),
+        Err(RunnerOutputError::Inconsistent),
+        "a complete run did not ask for it"
+    );
+    let run = parse_quick_runner_output(&output, &images(2), &[])?;
+    let Some(EngineReading::Lines {
+        lines,
+        lines_similar: 1,
+        ..
+    }) = run.readings.get(1)
+    else {
+        return Err("no reading, or not marked".into());
+    };
+    let origins: Vec<LineOrigin> = lines.iter().map(|line| line.origin).collect();
+    assert_eq!(
+        origins,
+        vec![LineOrigin::Similar { pts: 100 }, LineOrigin::Recognised]
+    );
+    let carried: Vec<&str> = run.carry.iter().map(|line| line.text.as_str()).collect();
+    assert_eq!(carried, vec!["Sum"]);
+    let unnamed = line_two(0, "x", 'a', "null").replace(r#""reuse":null"#, r#""reuse":"similar""#);
+    assert_eq!(
+        parse_quick_runner_output(
+            &stream_two(&[&unnamed, &image_two(0, 1, "null")]),
+            &images(1),
+            &[]
+        ),
+        Err(RunnerOutputError::Inconsistent),
+        "a rule without a frame"
+    );
+    Ok(())
+}
+
+/// The count of an `image` record, which is 0 as `image_two` writes it.
+fn with_similar(image: &str, count: usize) -> String {
+    image.replace(
+        r#""lines_similar":0"#,
+        &format!(r#""lines_similar":{count}"#),
+    )
+}
+
+/// A quick run's counts: a line taken by similarity may have been dropped, so an
+/// image can count more than it writes, and none less. The first image has
+/// nothing to look like, and an image that repeats another has its count.
+#[test]
+fn a_quick_run_counts_the_similar_lines_it_dropped() {
+    let first = image_two(0, 0, "null");
+    let second = with_similar(&image_two(1, 0, "null"), 2);
+    let counts = |records: &[&str], quick: bool| {
+        let output = stream_two(records);
+        let images = images(records.len());
+        let run = if quick {
+            parse_quick_runner_output(&output, &images, &[])
+        } else {
+            parse_runner_output_carried(&output, &images, &[])
+        }?;
+        Ok(run
+            .readings
+            .iter()
+            .map(|reading| match reading {
+                EngineReading::Lines { lines_similar, .. } => *lines_similar,
+                EngineReading::Rejected | EngineReading::Failed => 0,
+            })
+            .collect::<Vec<_>>())
+    };
+    let repeated = with_similar(&image_two(2, 0, "1"), 2);
+    assert_eq!(
+        counts(&[&first, &second, &repeated], true),
+        Ok(vec![0, 2, 2])
+    );
+    for (records, quick, what) in [
+        (
+            vec![first.as_str(), second.as_str()],
+            false,
+            "not asked for",
+        ),
+        (vec![&with_similar(&first, 1)], true, "the first image"),
+        (
+            vec![&first, &second, &image_two(2, 0, "1")],
+            true,
+            "a repeated image with another count",
+        ),
+    ] {
+        assert_eq!(
+            counts(&records, quick),
+            Err(RunnerOutputError::Inconsistent),
+            "{what}"
+        );
+    }
+    let similar = line_two(1, "x", 'b', r#"{"image":0}"#)
+        .replace(r#""reuse":"identical""#, r#""reuse":"similar""#);
+    let uncounted = stream_two(&[
+        &line_two(0, "x", 'a', "null"),
+        &image_two(0, 1, "null"),
+        &similar,
+        &image_two(1, 1, "null"),
+    ]);
+    assert_eq!(
+        parse_quick_runner_output(&uncounted, &images(2), &[]),
+        Err(RunnerOutputError::Inconsistent),
+        "a similar line that is not counted"
+    );
 }

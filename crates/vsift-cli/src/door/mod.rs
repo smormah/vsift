@@ -23,10 +23,10 @@ use std::{
 };
 
 use vsift::{
-    Cancellation, CorePartSet, DEFAULT_LOCAL_ASR_CHECK_BUDGET, Engine, ExecutableSelections,
-    FailureCode, LocalAsrSetupStatus, ManagedPlanAvailability, ManagedUpdate, OptionalCapability,
-    OptionalComponent, OptionalComponentSet, ProgressObserver, RuntimeDependency, RuntimeDiagnosis,
-    SetupCheckRequest, SetupInstallRequest, SpeechModelInUse,
+    Cancellation, CorePart, CorePartSet, DEFAULT_LOCAL_ASR_CHECK_BUDGET, Engine,
+    ExecutableSelections, FailureCode, LocalAsrSetupStatus, ManagedPlanAvailability, ManagedUpdate,
+    OptionalCapability, OptionalComponent, OptionalComponentSet, ProgressObserver,
+    RuntimeDependency, RuntimeDiagnosis, SetupCheckRequest, SetupInstallRequest, SpeechModelInUse,
 };
 use vsift_contract::{CommandName, DependencyLookup, OperationResponse, SavedSetupPlan};
 
@@ -596,17 +596,21 @@ where
 
     let standing = checked.standing();
     let include = options.include_set();
-    let wants_core = standing.video_missing() || standing.speech_missing();
+    let wants_core = standing.video_missing()
+        || standing.speech_missing()
+        || CorePart::ALL
+            .into_iter()
+            .any(|part| core_needs_update(&checked, part));
     let wants_extras = include
         .iter()
-        .any(|extra| extra_capability(&checked, extra) == Some(&OptionalCapability::NotInstalled));
+        .any(|extra| extra_needs_install(&checked, extra));
     if standing.timed_out() || !(wants_core || wants_extras) || !checked.can_install_anything() {
         show(writer, human::door_nothing_to_offer(&checked, include))?;
         return Ok(check_exit);
     }
 
     let plan = steps.plan(CorePartSet::ALL, include).await?;
-    let offer = human::DoorOffer::of(&plan.plan, standing);
+    let offer = human::DoorOffer::of(&plan.plan, &checked);
     if offer.is_empty() {
         show(writer, human::door_nothing_to_offer(&checked, include))?;
         return Ok(check_exit);
@@ -667,6 +671,39 @@ pub(crate) fn extra_capability(
         .iter()
         .find(|(component, _)| *component == extra)
         .map(|(_, capability)| capability.base())
+}
+
+/// Whether a tool of `part` that `VSift` installed has a newer reviewed version
+/// this computer can install (L-321).
+pub(crate) fn core_needs_update(checked: &CheckedSetup, part: CorePart) -> bool {
+    can_install(checked, part)
+        && checked
+            .updates
+            .iter()
+            .any(|update| CorePart::of(update.component) == Some(part))
+}
+
+/// Whether the catalogue can install `part` on this computer.
+pub(crate) fn can_install(checked: &CheckedSetup, part: CorePart) -> bool {
+    let dependency = match part {
+        CorePart::Video => RuntimeDependency::Ffmpeg,
+        CorePart::Speech => RuntimeDependency::Whisper,
+    };
+    checked.by_dependency[setup::dependency_slot(dependency)] == ManagedPlanAvailability::Qualified
+}
+
+/// Whether adding `extra` has something to install: it is not installed, or one
+/// of its tools has a newer reviewed version (L-323), which nothing else in this
+/// command would bring.
+pub(crate) fn extra_needs_install(checked: &CheckedSetup, extra: OptionalComponent) -> bool {
+    match extra_capability(checked, extra) {
+        Some(OptionalCapability::NotInstalled) => true,
+        Some(OptionalCapability::Installed(_)) => checked
+            .updates
+            .iter()
+            .any(|update| extra.components().contains(&update.component)),
+        _ => false,
+    }
 }
 
 pub(crate) mod unattended;

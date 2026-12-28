@@ -24,8 +24,8 @@ use std::{
 };
 
 use vsift_application::{
-    CancelOutcome, CancelRequest, CommitLedger, JobRequest, JobRunError, JobSpec, JobStore,
-    JobStoreError, JobView, Publication, PublishedOpenRevision, RecognitionScope,
+    CancelOutcome, CancelRequest, CommitLedger, DemandOutcome, JobRequest, JobRunError, JobSpec,
+    JobStore, JobStoreError, JobView, Publication, PublishedOpenRevision, RecognitionScope,
     RetranscriptionPorts, RetranscriptionRun, RevisionStore, SessionHead, SessionStorageError,
     TranscribeRangeRequest, cancel_job, job_id, job_status, recognition_key,
     retranscribe_operation_key, retranscribe_request_digest, retranscription_range,
@@ -291,13 +291,20 @@ impl WholeRun {
         let spec = JobSpec {
             session_id: session.clone(),
             job_id: job_id(session, &operation_key).map_err(CampaignError::JobKey)?,
-            request_digest: retranscribe_request_digest(session, None)
-                .map_err(CampaignError::JobKey)?,
+            request_digest: retranscribe_request_digest(
+                session,
+                None,
+                None,
+                vsift_domain::LanguageChoice::Unsaid,
+            )
+            .map_err(CampaignError::JobKey)?,
             operation_key,
             recognition_key: key,
             request: JobRequest::Retranscribe {
                 range: None,
                 share: vsift_domain::RecognitionShare::Whole,
+                terms: None,
+                language: vsift_domain::LanguageChoice::Unsaid,
             },
             planned_chunks: Some(u32::try_from(planned.len()).map_err(|_| CampaignError::StandIn)?),
         };
@@ -567,7 +574,7 @@ impl RevisionStore for Acknowledging<'_, '_, '_> {
         self.store.others_waiting()
     }
 
-    fn demand_capacity(&self) -> Option<Self::Demand> {
+    fn demand_capacity(&self) -> DemandOutcome<Self::Demand> {
         self.store.demand_capacity()
     }
 

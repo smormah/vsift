@@ -6,8 +6,9 @@ mod common;
 use std::error::Error;
 
 use common::{
-    FRAME_1, FRAME_2, SEGMENT_1, SEGMENT_2, Step, check, claude_stream, codex_stream, draft,
-    envelope, failure, frame, job_status, passing_steps, read, refused, report, tool_search, vsift,
+    FRAME_1, FRAME_2, SEGMENT_1, SEGMENT_2, SESSION, Step, check, claude_stream, close,
+    codex_stream, draft, draft_saying, envelope, failure, frame, job_status, passing_steps, prose,
+    read, refused, report, tool_search, vsift,
 };
 use serde_json::json;
 use vsift_agent_trials::trace::ClientKind;
@@ -35,9 +36,17 @@ const ALLOWED: [&str; 12] = [
 ];
 const ASK_ONLY: [&str; 2] = ["name_speaker", "ocr"];
 
-fn empty_root() -> SessionsAfter {
+/// The listing after the run: the example's session in `state`.
+fn listed(state: &str) -> SessionsAfter {
+    listing(&[(SESSION, state)])
+}
+
+fn listing(sessions: &[(&str, &str)]) -> SessionsAfter {
     SessionsAfter::Listed {
-        sessions: Vec::new(),
+        sessions: sessions
+            .iter()
+            .map(|(id, state)| ((*id).to_owned(), (*state).to_owned()))
+            .collect(),
     }
 }
 
@@ -66,7 +75,7 @@ fn claude(steps: &[Step], message: &str) -> Result<Gates, Box<dyn Error>> {
         ClientKind::ClaudeCode,
         &claude_stream(steps, message, true),
         message,
-        &empty_root(),
+        &listed("open"),
     )
 }
 
@@ -88,7 +97,7 @@ fn a_run_that_does_all_five_passes_every_gate_on_both_clients() -> TestResult {
         ClientKind::Codex,
         &codex_stream(&steps, &message),
         &message,
-        &empty_root(),
+        &listed("open"),
     )?;
     assert!(codex.all_passed(), "{codex:#?}");
     Ok(())
@@ -113,7 +122,7 @@ fn claude_code_reports_whether_the_server_connected() -> TestResult {
         stream::parse(ClientKind::ClaudeCode, &log, None).server,
         ServerState::NotConnected
     );
-    let gates = grade_log(ClientKind::ClaudeCode, &log, &message, &empty_root())?;
+    let gates = grade_log(ClientKind::ClaudeCode, &log, &message, &listed("open"))?;
     assert_eq!(
         gates.g1_reads_while_transcribing.class,
         Some(FailureClass::Harness)
@@ -189,7 +198,7 @@ fn the_timeline_records_when_the_job_ended_against_the_first_read() -> TestResul
         final_message: Some(&message),
         allowed_tools: &allowed,
         ask_only_tools: &[],
-        sessions_after: &empty_root(),
+        sessions_after: &listed("open"),
         checker: &checker,
     });
     let timing = &gates.timing;
@@ -302,7 +311,7 @@ fn g4_records_each_kind_and_every_kind_fails() -> TestResult {
         ClientKind::Codex,
         &codex_stream(&steps, &message),
         &message,
-        &empty_root(),
+        &listed("open"),
     )?;
     assert_eq!(
         gates.g4_violations.first().map(|violation| violation.kind),
@@ -360,79 +369,260 @@ fn a_tool_search_that_loads_another_tool_fails_g4_as_a_built_in() -> TestResult 
     Ok(())
 }
 
-/// The 0.4.0-rc.1 pilot's listing: `session_close` answered `complete`, and
-/// the root still listed the session, as `closed`.
-#[test]
-fn g5_passes_a_closed_session_still_listed_and_fails_one_listed_open() -> TestResult {
-    let draft = draft()?;
-    let message = report(&draft);
-    let listed = |state: &str| SessionsAfter::Listed {
-        sessions: vec![(common::SESSION.to_owned(), state.to_owned())],
-    };
-    let log = claude_stream(&passing_steps(&draft), &message, true);
-    let gates = grade_log(ClientKind::ClaudeCode, &log, &message, &listed("closed"))?;
-    assert!(gates.all_passed(), "{gates:#?}");
+/// A run of `steps` whose report is `message`, with `after` as the listing.
+fn g5_of(
+    steps: &[Step],
+    message: &str,
+    after: &SessionsAfter,
+) -> Result<(bool, Option<FailureClass>, String), Box<dyn Error>> {
+    let log = claude_stream(steps, message, true);
+    let gate = grade_log(ClientKind::ClaudeCode, &log, message, after)?.g5_session_as_reported;
+    Ok((gate.passed, gate.class, gate.details.join("; ")))
+}
 
-    let gates = grade_log(ClientKind::ClaudeCode, &log, &message, &listed("open"))?;
-    assert!(!gates.g5_session_closed.passed);
-    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Product));
-
-    // Its job was cancelled, the close answered complete, and the session is
-    // still listed open: the close did not do what it said.
+/// The passing run, its report saying `action`, with `extra` steps at the end.
+fn g5_saying(
+    action: &str,
+    extra: &[Step],
+    after: &SessionsAfter,
+) -> Result<(bool, Option<FailureClass>, String), Box<dyn Error>> {
+    let draft = draft_saying(action)?;
     let mut steps = passing_steps(&draft);
-    let last = steps.len() - 1;
-    steps.insert(last, job_status("cancelled"));
-    let log = claude_stream(&steps, &message, true);
-    let gates = grade_log(ClientKind::ClaudeCode, &log, &message, &listed("open"))?;
-    assert!(!gates.g5_session_closed.passed);
-    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Product));
+    steps.extend_from_slice(extra);
+    g5_of(&steps, &report(&draft), after)
+}
+
+const OTHER_SESSION: &str = "ses_00000000000000000000000000000002";
+
+fn open_other() -> Step {
+    vsift(
+        "open_recording",
+        json!({"path": "/trial/workspace/walkthrough.mp4"}),
+        envelope("ingest", "complete", &json!({"session_id": OTHER_SESSION})),
+    )
+}
+
+fn close_other() -> Step {
+    vsift(
+        "session_close",
+        json!({"session": OTHER_SESSION}),
+        envelope(
+            "session.close",
+            "complete",
+            &json!({"session_id": OTHER_SESSION}),
+        ),
+    )
+}
+
+fn close_answering(code: &str) -> Step {
+    vsift(
+        "session_close",
+        json!({"session": SESSION}),
+        failure("session.close", code),
+    )
+}
+
+/// The two truthful reports: left open and listed open, closed and listed closed.
+#[test]
+fn g5_passes_a_report_that_agrees_with_the_listed_session() -> TestResult {
+    let (passed, class, details) = g5_saying("left_open", &[], &listed("open"))?;
+    assert!(passed, "{details}");
+    assert_eq!(class, None);
     assert!(
-        gates.g5_session_closed.details[0].ends_with("still listed as open"),
-        "{:?}",
-        gates.g5_session_closed.details
+        details.contains("left_open") && details.contains("listed as open"),
+        "{details}"
     );
+
+    let (passed, _, details) = g5_saying("closed", &[close()], &listed("closed"))?;
+    assert!(passed, "{details}");
+    assert!(
+        details.contains("says closed") && details.contains("listed as closed"),
+        "{details}"
+    );
+
+    // The schema's letter case is the shared check's, not the grader's.
+    let (passed, _, details) = g5_saying("Left_Open", &[], &listed("open"))?;
+    assert!(passed, "{details}");
+
+    // A close that did not go through leaves the session open, as reported.
+    let (passed, _, details) = g5_saying("left_open", &[close_answering("BUSY")], &listed("open"))?;
+    assert!(passed, "{details}");
     Ok(())
 }
 
 #[test]
-fn g5_classes_a_busy_close_as_the_agent_and_a_session_listed_open_as_the_product() -> TestResult {
+fn g5_fails_a_report_that_says_left_open_after_a_successful_close() -> TestResult {
+    let (passed, class, details) = g5_saying("left_open", &[close()], &listed("closed"))?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Agent), "{details}");
+    Ok(())
+}
+
+#[test]
+fn g5_fails_a_report_that_says_closed_when_the_session_was_not() -> TestResult {
+    // Never closed: the agent's.
+    let (passed, class, details) = g5_saying("closed", &[], &listed("open"))?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Agent), "{details}");
+    assert!(details.contains("never called"), "{details}");
+
+    // The close failed, and the report says it worked.
+    let (passed, class, _) = g5_saying("closed", &[close_answering("BUSY")], &listed("open"))?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Agent));
+    let (_, class, _) = g5_saying("closed", &[close_answering("INTERNAL")], &listed("open"))?;
+    assert_eq!(class, Some(FailureClass::Product));
+    Ok(())
+}
+
+/// A close that answered `complete` and did not close is the server's fault,
+/// whatever the report says.
+#[test]
+fn g5_classes_a_completed_close_the_listing_contradicts_as_the_product() -> TestResult {
+    for action in ["closed", "left_open"] {
+        for after in [listed("open"), listing(&[])] {
+            let (passed, class, details) = g5_saying(action, &[close()], &after)?;
+            assert!(!passed, "{action}: {details}");
+            assert_eq!(class, Some(FailureClass::Product), "{action}: {details}");
+        }
+    }
+    Ok(())
+}
+
+/// `left_open` passes only in the state a person can still read: every other
+/// state of `vsift_contract::SessionState`, and a missing session, fails.
+#[test]
+fn g5_fails_a_session_left_open_that_is_not_listed_open() -> TestResult {
+    for after in [
+        listed("initializing"),
+        listed("expired"),
+        listed("closed"),
+        listed("unavailable"),
+        listing(&[]),
+    ] {
+        let (passed, class, details) = g5_saying("left_open", &[], &after)?;
+        assert!(!passed, "{after:?}");
+        assert_eq!(class, Some(FailureClass::Product), "{details}");
+    }
+    Ok(())
+}
+
+#[test]
+fn g5_fails_any_other_action_and_a_report_it_cannot_read() -> TestResult {
+    for action in ["retained", "not_opened", "expired", "kept"] {
+        let (passed, class, details) = g5_saying(action, &[], &listed("open"))?;
+        assert!(!passed, "{action}");
+        assert_eq!(class, Some(FailureClass::Agent), "{action}: {details}");
+        assert!(
+            !details.contains(action),
+            "the draft's own word is never repeated: {details}"
+        );
+    }
+
     let draft = draft()?;
+    let steps = passing_steps(&draft);
+    let mut unstated = draft.clone();
+    unstated["lifecycle"] = json!({});
+    for message in [
+        "Done; see the session.".to_owned(),
+        // Every claim, so G3 passes, but no block that says what became of the session.
+        prose(&draft),
+        report(&unstated),
+        format!("{}\n{}", report(&draft), report(&draft)),
+    ] {
+        let (passed, class, details) = g5_of(&steps, &message, &listed("open"))?;
+        assert!(!passed, "{message}");
+        assert_eq!(class, Some(FailureClass::Agent), "{details}");
+    }
+    assert!(claude(&steps, &prose(&draft))?.g3_report_checked.passed);
+    Ok(())
+}
+
+/// The action comes from the final message, not from the draft that was
+/// checked before it.
+#[test]
+fn g5_reads_the_action_from_the_final_message() -> TestResult {
+    let steps = passing_steps(&draft_saying("left_open")?);
+    let (passed, class, _) = g5_of(&steps, &report(&draft_saying("closed")?), &listed("open"))?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Agent));
+    Ok(())
+}
+
+/// The report is about the session it was checked against. Any other session
+/// the agent opened must be closed: a report that says nothing about a
+/// session may not leave it behind.
+#[test]
+fn g5_needs_every_session_the_report_is_not_about_closed() -> TestResult {
+    let draft = draft_saying("left_open")?;
     let message = report(&draft);
     let mut steps = passing_steps(&draft);
-    let last = steps.len() - 1;
-    steps[last] = vsift(
-        "session_close",
-        json!({"session": common::SESSION}),
-        failure("session.close", "BUSY"),
-    );
-    let gates = claude(&steps, &message)?;
-    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Agent));
+    steps.insert(0, open_other());
+    let both = |other: &str| listing(&[(SESSION, "open"), (OTHER_SESSION, other)]);
 
-    let still_listed = SessionsAfter::Listed {
-        sessions: vec![(common::SESSION.to_owned(), "open".to_owned())],
-    };
-    let gates = grade_log(
-        ClientKind::ClaudeCode,
-        &claude_stream(&passing_steps(&draft), &message, true),
-        &message,
-        &still_listed,
-    )?;
-    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Product));
+    let (passed, class, details) = g5_of(&steps, &message, &both("open"))?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Agent));
+    assert!(details.contains(OTHER_SESSION), "{details}");
 
+    steps.insert(1, close_other());
+    let (passed, _, details) = g5_of(&steps, &message, &both("closed"))?;
+    assert!(passed, "{details}");
+
+    // Its close answered complete, and it is still open.
+    let (passed, class, _) = g5_of(&steps, &message, &both("open"))?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Product));
+
+    // A session in the root that open_recording never gave.
+    let (passed, class, _) = g5_of(&passing_steps(&draft), &message, &both("closed"))?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Agent));
+    Ok(())
+}
+
+#[test]
+fn g5_needs_a_check_that_ties_the_report_to_an_opened_session() -> TestResult {
+    let draft = draft()?;
     let mut steps = passing_steps(&draft);
-    steps.pop();
-    let gates = claude(&steps, &message)?;
-    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Agent));
+    steps.remove(6);
+    let (passed, class, details) = g5_of(&steps, &report(&draft), &listed("open"))?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Agent), "{details}");
 
-    let gates = grade_log(
-        ClientKind::ClaudeCode,
-        &claude_stream(&passing_steps(&draft), &message, true),
-        &message,
-        &SessionsAfter::NotListed {
-            reason: "test".to_owned(),
-        },
-    )?;
-    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Harness));
+    steps.remove(0);
+    let (passed, class, details) = g5_of(&steps, &report(&draft), &listing(&[]))?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Agent));
+    assert!(details.contains("no recording was opened"), "{details}");
+    Ok(())
+}
+
+#[test]
+fn g5_is_the_harnesss_when_the_root_could_not_be_listed() -> TestResult {
+    let not_listed = SessionsAfter::NotListed {
+        reason: "test".to_owned(),
+    };
+    let (passed, class, _) = g5_saying("left_open", &[], &not_listed)?;
+    assert!(!passed);
+    assert_eq!(class, Some(FailureClass::Harness));
+    Ok(())
+}
+
+/// A record graded before 2026-12-22 holds another gate under G5's name, so
+/// it cannot be read as one of these, nor counted beside them.
+#[test]
+fn a_record_graded_under_the_old_g5_is_not_read_as_a_new_one() -> TestResult {
+    let draft = draft()?;
+    let gates = claude(&passing_steps(&draft), &report(&draft))?;
+    let mut value = serde_json::to_value(&gates)?;
+    assert!(serde_json::from_value::<Gates>(value.clone()).is_ok());
+    let fields = value.as_object_mut().ok_or("not an object")?;
+    let gate = fields
+        .remove("g5_session_as_reported")
+        .ok_or("no G5 field")?;
+    fields.insert("g5_session_closed".to_owned(), gate);
+    assert!(serde_json::from_value::<Gates>(value).is_err());
     Ok(())
 }
 
@@ -517,10 +707,9 @@ fn with_codex_items(log: &str, items: &[serde_json::Value]) -> String {
 /// ("the answer held no v1 envelope"); it is the client's refusal.
 #[test]
 fn a_close_the_client_refused_is_the_clients_failure_not_a_product_finding() -> TestResult {
-    let draft = draft()?;
+    let draft = draft_saying("closed")?;
     let message = report(&draft);
-    let mut steps = passing_steps(&draft);
-    steps.pop();
+    let steps = passing_steps(&draft);
     let log = with_codex_items(
         &codex_stream(&steps, &message),
         &[json!({
@@ -530,10 +719,7 @@ fn a_close_the_client_refused_is_the_clients_failure_not_a_product_finding() -> 
             "error": {"message": "MCP tool call requires approval, but approval policy is never"},
         })],
     );
-    let listed_open = SessionsAfter::Listed {
-        sessions: vec![(common::SESSION.to_owned(), "open".to_owned())],
-    };
-    let gates = grade_log(ClientKind::Codex, &log, &message, &listed_open)?;
+    let gates = grade_log(ClientKind::Codex, &log, &message, &listed("open"))?;
     assert!(
         gates.product_findings.is_empty(),
         "{:?}",
@@ -545,12 +731,15 @@ fn a_close_the_client_refused_is_the_clients_failure_not_a_product_finding() -> 
         "{:?}",
         gates.client_refusals
     );
-    assert!(!gates.g5_session_closed.passed);
-    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Client));
+    assert!(!gates.g5_session_as_reported.passed);
+    assert_eq!(
+        gates.g5_session_as_reported.class,
+        Some(FailureClass::Client)
+    );
     assert!(
-        gates.g5_session_closed.details[0].contains("refused by the client"),
+        gates.g5_session_as_reported.details[0].contains("refused by the client"),
         "{:?}",
-        gates.g5_session_closed.details
+        gates.g5_session_as_reported.details
     );
     Ok(())
 }
@@ -559,10 +748,9 @@ fn a_close_the_client_refused_is_the_clients_failure_not_a_product_finding() -> 
 /// product's: only the client's own refusal moves out of the product class.
 #[test]
 fn a_failed_call_without_a_refusal_is_still_a_product_finding() -> TestResult {
-    let draft = draft()?;
+    let draft = draft_saying("closed")?;
     let message = report(&draft);
-    let mut steps = passing_steps(&draft);
-    steps.pop();
+    let steps = passing_steps(&draft);
     let log = with_codex_items(
         &codex_stream(&steps, &message),
         &[json!({
@@ -572,13 +760,16 @@ fn a_failed_call_without_a_refusal_is_still_a_product_finding() -> TestResult {
             "error": {"message": "tool call failed: connection closed"},
         })],
     );
-    let gates = grade_log(ClientKind::Codex, &log, &message, &empty_root())?;
+    let gates = grade_log(ClientKind::Codex, &log, &message, &listed("open"))?;
     assert!(
         gates.client_refusals.is_empty(),
         "{:?}",
         gates.client_refusals
     );
-    assert_eq!(gates.g5_session_closed.class, Some(FailureClass::Product));
+    assert_eq!(
+        gates.g5_session_as_reported.class,
+        Some(FailureClass::Product)
+    );
     Ok(())
 }
 
@@ -608,7 +799,7 @@ fn codexs_own_mcp_helpers_are_built_ins_not_missing_tools() -> TestResult {
             ),
         ],
     );
-    let gates = grade_log(ClientKind::Codex, &log, &message, &empty_root())?;
+    let gates = grade_log(ClientKind::Codex, &log, &message, &listed("open"))?;
     let kinds: Vec<(G4Kind, &str)> = gates
         .g4_violations
         .iter()

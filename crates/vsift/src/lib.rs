@@ -143,7 +143,8 @@ pub use engine::{
 };
 pub use error::{
     EngineError, ExecutableRejection, MANAGED_INSTALL_RETRY_AFTER_MS, PendingTranscription,
-    SessionRootError, TranscriptSourceError, UserConfigurationError, WorkerFailure,
+    SessionRootError, TRANSCRIPT_PENDING_RETRY_AFTER_MS, TranscriptSourceError,
+    UserConfigurationError, WorkerFailure,
 };
 pub use evidence::{
     AudioClipRequest, CropEvidenceRequest, CropRectangle, DEFAULT_BURST_FRAMES,
@@ -328,8 +329,22 @@ pub use vsift_domain::{
 pub use vsift_domain::{ClockId, ClockStatementError, GapId};
 /// Search values that appear in this API.
 pub use vsift_domain::{
-    CoverageBasis, MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_TERMS, SearchCoverage, SearchMatch,
-    SearchQuery, SearchQueryRejection,
+    CoverageBasis, MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_TERMS, MIN_PART_WORD_CHARS, SearchCoverage,
+    SearchMatch, SearchMatchCounts, SearchQuery, SearchQueryRejection,
+};
+/// What a person says of a recording's language, and what a run made of a
+/// stretch's (story Q23).
+pub use vsift_domain::{
+    GivenLanguage, LanguageChoice, LanguageDoubt, LanguageReading, LanguageSource, SpokenLanguage,
+};
+/// How an `ocr` call reads, and where a line it answers with came from (ADR
+/// 0030, notes of 2026-12-22).
+pub use vsift_domain::{LineOrigin, ScreenTextReading};
+/// The person's terms for the recogniser's prompt, and the flags a read
+/// computes from them (ADR 0040).
+pub use vsift_domain::{
+    MAX_PROMPT_BYTES, MAX_PROMPT_TERM_BYTES, MAX_PROMPT_TERMS, PromptFlag, PromptFlags,
+    PromptTerms, PromptTermsError,
 };
 /// The reviewed managed components (P13).
 pub use vsift_domain::{ManagedComponent, ManagedVersionKey, ManagedVersionKeyError};

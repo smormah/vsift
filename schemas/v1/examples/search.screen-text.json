@@ -84,6 +84,7 @@
         "period_us": 5000000,
         "planned": 4,
         "read": 4,
+        "read_quickly": 0,
         "scope": "screen_text",
         "unresolved": 0
       },
@@ -105,15 +106,26 @@
             "width": 1280
           },
           "frames": 2,
+          "frames_similar": 0,
           "last_time_us": 6000000,
           "line_id": "stl_00c6d6d00917be8b0ddef115cd4fb948",
           "match": "phrase",
+          "read_on": {
+            "height": 720,
+            "pts": 150,
+            "stream_index": 0,
+            "time_base_denominator": 30,
+            "time_base_numerator": 1,
+            "time_us": 5000000,
+            "width": 1280
+          },
           "region": {
             "height": 32,
             "width": 360,
             "x": 420,
             "y": 300
           },
+          "reuse": null,
           "text": "Dialog R-17"
         },
         {
@@ -133,15 +145,26 @@
             "width": 1280
           },
           "frames": 1,
+          "frames_similar": 0,
           "last_time_us": 10000000,
           "line_id": "stl_753b928bc179339a56ca42a71dcf7416",
           "match": "phrase",
+          "read_on": {
+            "height": 720,
+            "pts": 300,
+            "stream_index": 0,
+            "time_base_denominator": 30,
+            "time_base_numerator": 1,
+            "time_us": 10000000,
+            "width": 1280
+          },
           "region": {
             "height": 24,
             "width": 200,
             "x": 1000,
             "y": 660
           },
+          "reuse": null,
           "text": "Close R-17"
         }
       ],
@@ -160,7 +183,15 @@
         "revision": 1
       },
       "state": "complete",
-      "total_hits": 2
+      "total_hits": 2,
+      "total_hits_by_match": {
+        "all_terms": 0,
+        "inside_number": 0,
+        "inside_word": 0,
+        "part": 0,
+        "phrase": 2,
+        "word_start": 0
+      }
     },
     "session_id": "ses_0123456789abcdef0123456789abcdef",
     "transcript_coverage": {

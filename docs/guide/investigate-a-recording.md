@@ -66,7 +66,7 @@ or FLV file is turned away at step 1: re-save it as MP4 or MKV first. [Limits](l
 $ vsift transcript retranscribe <session>
 New transcript revision of session ses_4ad48dbf…
 Revision 1: trv_582a2361… (local_asr, language en, segments in all: 1)
-Local ASR: whisper_cpp, model base, decoding r0-v2, 4 threads
+Local ASR: whisper_cpp, model base, decoding r0-v3, 4 threads
   Model sha256: 60ed5bc3…
   Executable sha256: 95e3c0b0…
   Chunks: 1 (1 transcribed, 0 silent, 0 without audio)
@@ -136,6 +136,28 @@ before quoting. Nothing is hidden or changed: the words are still shown and foun
 sentence said twice is not flagged, and an imported transcript is never flagged. `vsift <video>` marks the same lines in its
 `.txt`.
 
+**Names it should know (0.5.0 and later, [ADR 0040](../decisions/0040-the-users-terms.md)).** A product name or a technical
+word the recogniser has not heard is often written as something else, and then search cannot find it. Give it the words,
+separated by commas, when you transcribe: `vsift ./demo.mp4 --terms "Lexeme Forms, Wikidata, SQL"`, or
+`vsift transcript retranscribe <session> --terms "..."`, or `vsift job start <session> --terms "..."`. At most 32 terms and 200
+bytes in all. In a test on a product demo with the `small` model, 74 of 87 mentions of the product's names were found with
+the terms, none without. The terms are a hint: they can also make the recogniser write a term nobody said, mostly over noise
+or silence ([L-302](../planning/known-limits.md#l-302)). So a piece that holds one of your terms, or reads like your list, is
+marked `May come from the terms prompt` when you read or search, the result ends with a warning, and `vsift <video>` marks the
+line in its `.txt`; listen to it before quoting it. Give only terms you expect to be spoken in the recording: a term that is
+never spoken can turn a nearby ordinary word into one of its words, and that word is not marked. With "Kaydence Pay" in the
+list and never said, a search for "pay" can find a word the prompt put there; the recording decides. Give terms only when
+you need the words spelt, and never a secret: other
+programs on the same computer can see them while the recogniser runs ([L-304](../planning/known-limits.md#l-304)).
+
+**The language (0.5.0 and later).** The recogniser guesses a language for every half minute, and with an accent
+it can guess wrong and write words of another language. VSift compares each guess with the rest of the recording, transcribes a
+doubtful half minute again in the recording's language, and marks it `May not be in the language spoken` so that you listen first. When you
+know that the whole recording is in one language, say so: `vsift transcript retranscribe <session> --language en`, or
+`vsift job start <session> --language en`. For a part spoken in another language, name that part:
+`vsift transcript retranscribe <session> --from 900000000 --to 930000000 --language ru` ([limits](limits.md)).
+A language you name also holds the next time you transcribe the same stretch or a piece of it, never beyond it; `--language auto` drops it.
+
 **Expect mistakes.** Recognition is a machine's best guess, tested here mostly on a synthetic voice. It can
 mishear names and numbers and does worse with noise ([limits](limits.md)). Search for a number
 the way it is written and also the way it might be misheard, and check anything you will rely on against
@@ -150,7 +172,7 @@ Read a stretch of time, or search for words. Times are microseconds from the sta
 $ vsift transcript get <session> --from 0 --to 14000000
 Transcript of session ses_4ad48dbf…
 Revision 1: trv_582a2361… (local_asr, language en, segments in all: 1)
-Local ASR: whisper_cpp, model base, decoding r0-v2, 4 threads
+Local ASR: whisper_cpp, model base, decoding r0-v3, 4 threads
   Model sha256: 60ed5bc3…
   Executable sha256: 95e3c0b0…
   Chunks: 1 (1 transcribed, 0 silent, 0 without audio)
@@ -167,10 +189,15 @@ Lifecycle: ephemeral, expires 2026-10-05T17:21:00Z
 *The segment itself is left out of this page's output because the exact words and cut points depend on
 the machine that recognised them; yours will list each segment as in the first investigation.*
 
-`search` finds the exact words you type, nothing cleverer, and lists the segments that hold them:
+`search` finds the words you type, literally, and lists the segments that hold them:
 `vsift search <session> --query "1017"`. Part of a hyphenated name or code is found too, after the
-exact matches: `ZX` finds `ZX-5` and `409` finds `E-409`. A word is never matched in part otherwise, so
-`407` does not find `4407`, and `ZX` does not find `ZX5` written without the hyphen. A long transcript comes in pages: add `--limit 20`
+exact matches: `ZX` finds `ZX-5` and `409` finds `E-409`. After those come words the query only begins
+or lies inside: `inves` finds `investigation` (`match: word_start`), `409` finds `E409`
+(`inside_word`), and last `407` finds `4407` (`inside_number`, part of a different number). Such a
+hit is not the word you typed, so check `match` before you quote it. Every exact hit comes before
+them, so for exact words only, stop at the first hit whose `match` is `word_start`, `inside_word` or
+`inside_number`; with `--since`, hits come in time order, so keep only those whose `match` is `phrase`,
+`all_terms` or `part`. A long transcript comes in pages: add `--limit 20`
 (1 to 100) and, when the output ends with `More on the next page: repeat the command with --cursor N`,
 repeat it with that number. A page can be short and still have a next page; keep following the cursor
 until it no longer appears.

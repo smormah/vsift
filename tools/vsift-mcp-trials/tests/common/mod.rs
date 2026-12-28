@@ -227,8 +227,21 @@ pub fn close() -> Step {
     )
 }
 
-/// The final message that gives the report: every claim's statement.
+/// The final message that gives the report: every claim's statement, then the
+/// `vsift-handoff` block.
 pub fn report(draft: &Value) -> String {
+    format!("{}\n\n```vsift-handoff\n{draft}\n```\n", prose(draft))
+}
+
+/// `draft` with another `lifecycle.action`.
+pub fn draft_saying(action: &str) -> Result<Value, Box<dyn Error>> {
+    let mut draft = draft()?;
+    draft["lifecycle"] = json!({"action": action});
+    Ok(draft)
+}
+
+/// Every claim's statement, with no block.
+pub fn prose(draft: &Value) -> String {
     let statements: Vec<&str> = draft["claims"]
         .as_array()
         .into_iter()
@@ -339,7 +352,8 @@ pub fn codex_stream(steps: &[Step], final_message: &str) -> String {
         + "\n"
 }
 
-/// A run that passes every gate.
+/// A run that passes every gate with the example report, which says
+/// `left_open`: the session is left open, as the skill does by default.
 pub fn passing_steps(draft: &Value) -> Vec<Step> {
     vec![
         open(),
@@ -350,6 +364,5 @@ pub fn passing_steps(draft: &Value) -> Vec<Step> {
         frame(FRAME_2, 1),
         check(draft, true),
         job_status("succeeded"),
-        close(),
     ]
 }

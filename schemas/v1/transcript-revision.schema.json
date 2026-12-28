@@ -147,7 +147,7 @@
         "executable_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "model_profile": { "enum": ["base", "base_q5_1", "small", "small_q5_1"] },
         "model_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "decoding_profile": { "enum": ["r0-v1", "r0-v2"] },
+        "decoding_profile": { "enum": ["r0-v1", "r0-v2", "r0-v3"] },
         "window_us": { "type": "integer", "minimum": 1, "maximum": 30000000 },
         "overlap_us": { "type": "integer", "minimum": 0, "maximum": 14999999 },
         "threads": { "type": "integer", "minimum": 1, "maximum": 65535 },
@@ -176,7 +176,7 @@
           "maximum": 1024
         },
         "unplaced_ranges": {
-          "description": "Since 0.2.1 (#359): the stretches of this run where the recogniser wrote words that no segment of the revision holds, in start order and merged. A segment the recogniser wrote whose times could not be placed in its audio is rejected and counted by the warning provider_segments_rejected, which carries no time; when it has a letter or digit in its text, the stretch of its chunk's audio from its start (never before it, whatever its end says; for a start at or after the audio's end, the start of the latest segment before it that starts inside the audio, or the audio's start) to the next segment's start, or to the audio's end when no segment after it starts inside the audio, is where its words may lie (an upper bound: the words took part of it). Since 0.2.3 (#383) that includes an empty range, a start in the padding past the audio and a chunk's last segment, which were only counted before; a segment with no letter or digit has no stretch. What is listed is that stretch less everything a kept segment of any chunk covers, where what is left is longer than half a second (the edge margin of the merge, a figure derived for one configuration of the chunk plan, kept after a measurement on real speech (#381); the same length that the merge leaves uncovered at the end of a kept copy). A search of the revision does not count such a stretch as transcribed unless a segment of the revision or a window the run found silent covers it, so a word said there cannot be found and the search says so. The run's own status is unchanged by it. Absent when there are none, which is every revision whose run rejected nothing of the kind, so such a revision is presented exactly as before 0.2.1. At most 1024; where there would be more the nearest are joined, which marks more and never less. Since 0.4.1 (#678, decoding profile r0-v2) a stretch can also be where a chunk's first decoding wrote a suspected loop (the reading rule of transcript_coverage.repetition_suspected_ranges) and its second decoding wrote no words: the stretch the loop's segments took, less what kept segments cover, as above. Only the time is recorded, never the loop's words, and the audio there may hold speech neither decoding gave.",
+          "description": "Since 0.2.1 (#359): the stretches of this run where the recogniser wrote words that no segment of the revision holds, in start order and merged. A segment the recogniser wrote whose times could not be placed in its audio is rejected and counted by the warning provider_segments_rejected, which carries no time; when it has a letter or digit in its text, the stretch of its chunk's audio from its start (never before it, whatever its end says; for a start at or after the audio's end, the start of the latest segment before it that starts inside the audio, or the audio's start) to the next segment's start, or to the audio's end when no segment after it starts inside the audio, is where its words may lie (an upper bound: the words took part of it). Since 0.2.3 (#383) that includes an empty range, a start in the padding past the audio and a chunk's last segment, which were only counted before; a segment with no letter or digit has no stretch. What is listed is that stretch less everything a kept segment of any chunk covers, where what is left is longer than half a second (the edge margin of the merge, a figure derived for one configuration of the chunk plan, kept after a measurement on real speech (#381); the same length that the merge leaves uncovered at the end of a kept copy). A search of the revision does not count such a stretch as transcribed unless a segment of the revision or a window the run found silent covers it, so a word said there cannot be found and the search says so. The run's own status is unchanged by it. Absent when there are none, which is every revision whose run rejected nothing of the kind, so such a revision is presented exactly as before 0.2.1. At most 1024; where there would be more the nearest are joined, which marks more and never less. Since 0.4.1 (#678, decoding profile r0-v2) a stretch can also be where a chunk's first decoding wrote a suspected loop (the reading rule of transcript_coverage.repetition_suspected_ranges) and its kept second decoding wrote no words there, so the loop was dropped: the stretch the loop's segments took, less what kept segments cover, as above. It can also be where other words of the first decoding went with the loop. Only the time is recorded, never the words, and the audio there may hold speech no decoding gave.",
           "type": "array",
           "minItems": 1,
           "maxItems": 1024,
@@ -185,7 +185,7 @@
           }
         },
         "wordless_ranges": {
-          "description": "Since the release after 0.4.1 (story Q19, the coverage rule): the stretches of this run where a chunk stopped writing words over audio that is not silent, in start order and merged. A chunk's stretch runs from the end of its last written words (its last kept segment, or its last unplaced stretch, whichever ends later; its audio's start when it wrote neither) to the end of the part of the recording only it heard: the next chunk's window start, or the end of its audio for the run's last chunk. It is listed when longer than one second and its audio is above the -50 dBFS silence floor, less what a kept segment of any chunk and unplaced_ranges cover. No words are known lost there: the silence test passes room noise and breathing, so it may be a pause. A search of the revision lists such a stretch in transcript_coverage.wordless_ranges, never as transcribed, unless a segment covers it. The run's own status is unchanged by it. Absent when there are none, so such a revision is presented exactly as before. At most 1024; where there would be more the nearest are joined.",
+          "description": "Since 0.5.0 (story Q19, the coverage rule): the stretches of this run where a chunk stopped writing words over audio that is not silent, in start order and merged. A chunk's stretch runs from the end of its last written words (its last kept segment, or its last unplaced stretch, whichever ends later; its audio's start when it wrote neither) to the end of the part of the recording only it heard: the next chunk's window start, or the end of its audio for the run's last chunk. It is listed when longer than one second and its audio is above the -50 dBFS silence floor, less what a kept segment of any chunk and unplaced_ranges cover. No words are known lost there: the silence test passes room noise and breathing, so it may be a pause. A search of the revision lists such a stretch in transcript_coverage.wordless_ranges, never as transcribed, unless a segment covers it. The run's own status is unchanged by it. Absent when there are none, so such a revision is presented exactly as before. At most 1024; where there would be more the nearest are joined.",
           "type": "array",
           "minItems": 1,
           "maxItems": 1024,
@@ -194,7 +194,7 @@
           }
         },
         "rejected_segments": {
-          "description": "Since the release after 0.4.1 (story Q19): why the run's rejected segments were rejected, and in which chunk. One entry per chunk and kind, in chunk order and then in the order of the kind list; the counts add up to the count of the warning provider_segments_rejected, which this breaks down. chunk_ordinal is the chunk's 1-based position in the run (chunk_index + 1 of a segment's alignment, and the unit of that warning's first_cue). kind is the first that applies, in this order: empty_range (the segment's end is at or before its start), starts_after_audio (it starts at or after the end of the chunk's decoded audio, in the padding of the 30 s window the recogniser works in), end_past_bound (it starts inside the audio and ends past the sanity bound: 30 s from the chunk's start, or two seconds past audio that fills it, whichever is later; one second before story Q19's second change), outside_source (it starts before the video's start or at or after its end). A segment that starts inside the video and ends past its end is not rejected since that release: it is kept, its end_us cut at the video's end. Only chunks whose answer was used are listed (an unusable chunk is counted by provider_chunks_rejected instead). Absent when the run rejected no segment, so such a revision is presented exactly as before; a revision recorded by an earlier release has the warning's count alone. At most 4096 (1024 chunks, four kinds).",
+          "description": "Since 0.5.0 (story Q19): why the run's rejected segments were rejected, and in which chunk. One entry per chunk and kind, in chunk order and then in the order of the kind list; the counts add up to the count of the warning provider_segments_rejected, which this breaks down. chunk_ordinal is the chunk's 1-based position in the run (chunk_index + 1 of a segment's alignment, and the unit of that warning's first_cue). kind is the first that applies, in this order: empty_range (the segment's end is at or before its start), starts_after_audio (it starts at or after the end of the chunk's decoded audio, in the padding of the 30 s window the recogniser works in), end_past_bound (it starts inside the audio and ends past the sanity bound: 30 s from the chunk's start, or two seconds past audio that fills it, whichever is later; one second before story Q19's second change), outside_source (it starts before the video's start or at or after its end). A segment that starts inside the video and ends past its end is not rejected since that release: it is kept, its end_us cut at the video's end. Only chunks whose answer was used are listed (an unusable chunk is counted by provider_chunks_rejected instead). Absent when the run rejected no segment, so such a revision is presented exactly as before; a revision recorded by an earlier release has the warning's count alone. At most 4096 (1024 chunks, four kinds).",
           "type": "array",
           "minItems": 1,
           "maxItems": 4096,
@@ -210,6 +210,26 @@
               "count": { "type": "integer", "minimum": 1 }
             }
           }
+        },
+        "given_language": {
+          "description": "Since 0.5.0 (story Q23): the language a person gave for this run's recording (--language), or for the revision it replaces. Every part of 10 words or more that was heard as another language was recognised again in this one. Present only with language_source; absent for a run that found its own language, so such a run is presented exactly as before.",
+          "allOf": [{ "$ref": "#/$defs/spoken_language" }]
+        },
+        "language_source": {
+          "description": "Since 0.5.0 (story Q23): where given_language comes from: given, when a person gave it for this run, or inherited, when they gave it for an earlier run that covered all of this one's range and said nothing of a language for this run (--language auto drops it). Present exactly when given_language is.",
+          "enum": ["given", "inherited"]
+        },
+        "language_decoded_again_chunks": {
+          "description": "Since 0.5.0 (story Q23, decoding profile r0-v3): chunks whose text is from a second recognition in the recording's language, after they were first heard as another. Absent when there is none.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "prompt_terms": {
+          "description": "Since 0.5.0 (ADR 0040): the person's terms this run's recogniser was prompted with (--terms), in the order given, trimmed, and with terms that are the same words joined without spaces counted once. Absent for a run without terms, so such a run is presented exactly as before. A segment of the run that holds a term, or reads like the list, carries prompt_flags. The prompt is a hint: it is dropped in a fallback pass and can be pushed out late in a chunk (L-303).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
         }
       }
     },
@@ -271,6 +291,17 @@
     }
   ],
   "$defs": {
+    "spoken_language": {
+      "description": "One of whisper.cpp v1.9.5's language codes.",
+      "enum": [
+        "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it", "id",
+        "hi", "fi", "vi", "he", "uk", "el", "ms", "cs", "ro", "da", "hu", "ta", "no", "th", "ur", "hr", "bg",
+        "lt", "la", "mi", "ml", "cy", "sk", "te", "fa", "lv", "bn", "sr", "az", "sl", "kn", "et", "mk", "br",
+        "eu", "is", "hy", "ne", "mn", "bs", "kk", "sq", "sw", "gl", "mr", "pa", "si", "km", "sn", "yo", "so",
+        "af", "oc", "ka", "be", "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo", "ht", "ps", "tk", "nn", "mt",
+        "sa", "lb", "my", "bo", "tl", "mg", "as", "tt", "haw", "ln", "ha", "ba", "jw", "su", "yue"
+      ]
+    },
     "range": {
       "type": "object",
       "additionalProperties": false,

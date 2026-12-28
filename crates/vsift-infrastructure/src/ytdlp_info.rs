@@ -183,10 +183,16 @@ fn check_availability(availability: Option<&str>) -> Result<(), SourceFetchReaso
     }
 }
 
+/// Refuses a stated length over the limit. Some sites state none, for a short
+/// post too, so a missing one refuses nothing here: the limits on bytes and
+/// time bound the download, and `FFprobe` applies the same four hours to the
+/// file before any of it is decoded.
 fn check_duration(duration: Option<f64>) -> Result<(), SourceFetchReason> {
     match duration {
-        Some(seconds) if seconds.is_finite() && seconds <= MAX_DURATION_SECONDS => Ok(()),
-        _ => Err(SourceFetchReason::TooLong),
+        Some(seconds) if !seconds.is_finite() || seconds > MAX_DURATION_SECONDS => {
+            Err(SourceFetchReason::TooLong)
+        }
+        Some(_) | None => Ok(()),
     }
 }
 
@@ -399,7 +405,6 @@ mod tests {
                 with("duration", json!(14_400.5)),
                 SourceFetchReason::TooLong,
             ),
-            (with("duration", Value::Null), SourceFetchReason::TooLong),
             (
                 with("protocol", json!("m3u8_native")),
                 SourceFetchReason::NotHttpsFormat,
@@ -449,6 +454,24 @@ mod tests {
         ];
         for (value, reason) in cases {
             assert_eq!(parse(&value), Err(reason), "{value}");
+        }
+    }
+
+    /// A short Instagram reel was refused as too long on 2026-12-28 because
+    /// yt-dlp's answer for it has no length: only a stated length over the
+    /// limit refuses.
+    #[test]
+    fn an_unstated_length_is_not_too_long() {
+        let mut absent = single();
+        if let Some(object) = absent.as_object_mut() {
+            object.remove("duration");
+        }
+        for value in [
+            absent,
+            with("duration", Value::Null),
+            with("duration", json!(14_400)),
+        ] {
+            assert!(parse(&value).is_ok(), "{value}");
         }
     }
 

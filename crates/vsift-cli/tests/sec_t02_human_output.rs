@@ -499,7 +499,7 @@ fn rejected_command_lines_with_hostile_arguments_are_inert() -> TestResult {
         let lines: Vec<&str> = stderr.lines().collect();
         assert_eq!(
             lines.first().copied(),
-            Some("Error: The command line arguments are invalid. (INVALID_ARGUMENT)"),
+            Some("Error: The arguments of this request are invalid. (INVALID_ARGUMENT)"),
             "{name}: {stderr}"
         );
         assert!(

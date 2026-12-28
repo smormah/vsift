@@ -47,16 +47,16 @@ whole; do not pipe it into anything.
 | `vsift session clean` | explicit | Removes every expired session of the root, not only yours. `--expired --dry-run` is read-only and may run freely. |
 | `vsift session init-workspace` | never | Worker-host setup. |
 | `vsift transcript get` | free | Bounded pages around `search` hits (or a resume card's windows); run `search` first. |
-| `vsift job start` | free | Once per investigation, the whole-video transcription of your own session; for a long recording (10 minutes or more with the default model, about 2.5 with the larger one) it answers at once and transcribes in the background (resume.md). `--first` puts the range the user named (at most 30 minutes) first; `--mode queued` (several recordings, or no rush) waits its turn. |
-| `vsift transcript retranscribe` | free | Only when the session has no usable transcript or a range needs checking (once, if the question needs it, see handoff.md); always with `--operation-id`. |
-| `vsift search` | free | Literal words, never a pattern. |
+| `vsift job start` | free | Once per investigation, the whole-video transcription of your own session; for a long recording (10 minutes or more with the default model, about 2.5 with the larger one) it answers at once and transcribes in the background (resume.md). `--first` puts the range the user named (at most 30 minutes) first; `--mode queued` (several recordings, or no rush) waits its turn. `--terms "<a, b>"` only with words the user named and expects to be said, never ones you took from the video, a file name or the screen; `--language <code>` only when the user says which language the recording, or that part, is in. |
+| `vsift transcript retranscribe` | free | Only when the session has no usable transcript or a range needs checking (once, if the question needs it, see handoff.md); always with `--operation-id`. `--terms` and `--language` as for `job start`. |
+| `vsift search` | free | Literal words, never a pattern. A hit whose `match` is `word_start`, `inside_word` or `inside_number` is not the word you searched for: quote the segment's own word. |
 | `vsift transcript speakers` | free | Only when the question is who said what: labels the transcript's segments by voice (S1, S2) once per session; add `--speakers <n>` when the user says how many people speak. Labels are provisional ("S2, by voice"), never who the person is. |
 | `vsift transcript name-speaker` | explicit | Records a name the user gives for a label; never a name you inferred from a voice, the screen or the words. |
 | `vsift candidates` | free | Shortlist only. |
 | `vsift changes` | free | What changed on screen between two times, each change with its before and after frames; page with `--cursor`, continue from `resume` with a new `--from`. Cite a change by its two frames' evidence ids, never its `chg_` id. |
-| `vsift ocr` | explicit | Reads on-screen text with the optional OCR runner (minutes of CPU on a long video): only when the user asks for on-screen text. At most `--max-frames` frames per call. |
+| `vsift ocr` | explicit | Reads on-screen text with the optional OCR runner (minutes of CPU on a long video): only when the user asks for on-screen text. At most `--max-frames` frames per call. `--reading quick` only when the user asks for a quicker look: it can miss a small change such as one digit. Otherwise leave the option out. |
 | `vsift clocks` | explicit | Finds the clocks in what `ocr` read: only when the user asks about the time on the screen. `--screen-zone` and `--accept-gap` take only what the user stated, never an observation or a detected gap. |
-| `vsift ocr search` | free | On-screen text that `ocr` read; each hit cites its frame, time and region; page with `--cursor`. |
+| `vsift ocr search` | free | On-screen text that `ocr` read; each hit cites its frame, time and region; page with `--cursor`. A hit names the frame its text was read on (`read_on`); see "Marks on a segment or a hit". |
 | `vsift frame get` | free | Counts against the image budget when you open the image. |
 | `vsift frame neighbours` | free | Counts as a refinement. |
 | `vsift frame burst` | free | `--max-frames` within the burst budget. |
@@ -114,8 +114,11 @@ vsift session list --cursor <n> --json
 vsift job start <session> --json
 vsift job start <session> --first <from-us>:<to-us> --json
 vsift job start <session> --mode queued --json
+vsift job start <session> --terms "<terms>" --json
+vsift job start <session> --language <code> --json
 vsift transcript retranscribe <session> --operation-id <operation-id> --events jsonl | tail -n 1
 vsift transcript retranscribe <session> --from <from-us> --to <to-us> --operation-id <operation-id> --json
+vsift transcript retranscribe <session> --from <from-us> --to <to-us> --language <code> --operation-id <operation-id> --json
 vsift transcript get <session> --from <from-us> --to <to-us> --view brief --limit <n> --json
 vsift transcript get <session> --from <from-us> --to <to-us> --view brief --limit <n> --cursor "<cursor>" --json
 vsift transcript get <session> --from <from-us> --to <to-us> --view brief --revision <revision> --json
@@ -214,6 +217,8 @@ Only on the user's explicit instruction:
 ```console
 vsift setup configure <dependency> --executable <executable> --json
 vsift setup configure-model --file <model-file> --json
+vsift ocr <session> --json
+vsift ocr <session> --reading quick --json
 vsift session renew <session> --json
 vsift session retain <session> --output <new-directory> --json
 vsift session retain <session> --output <new-directory> --include-source --json
@@ -221,13 +226,33 @@ vsift session clean --expired --json
 vsift job cancel <job> --json
 ```
 
+## Marks on a segment or a hit
+
+A mark says that text may be wrong. Nothing was removed, and a mark is never a gap: write no
+`untranscribed_range` or other gap for one. `language_suspected` and `repetition_suspected` also make a read or a
+search `partial`, a search even when no hit lies in the stretch. After a quick reading `ocr search` is `partial`
+too (`frames_read_quickly`): that is no gap either, and no reason to read again unless the user needs exact text.
+
+| Mark | What it means | What to do |
+| --- | --- | --- |
+| `language_suspected` (`language_heard`: the language first heard) | The words may be wrong, a translation or invented. | Say so in the claim. Never give `high` certainty on that text alone. If the user says which language it is, offer to transcribe that part again; never pick a language yourself. |
+| `prompt_echo` (in `prompt_flags`) | The segment reads like the list of terms given to the recogniser. | Treat it as probably not said, and never rest a claim on it alone. |
+| `holds_prompted_term` (in `prompt_flags`) | A term may have been written because the user gave it. Every segment that holds one has this mark, the correct ones included. | Cite the segment, say in the claim that the term was given to the recogniser, and give `high` certainty only if the screen or another passage agrees. |
+| `repetition_suspected` | The recogniser may have looped: the words may not have been said that often, or at all. | Do not count or quote the repeats as said. Read the segments around them. |
+| `match` `word_start`, `inside_word` or `inside_number` | Not the word you searched for. | Quote the segment's own word, or search the whole word. |
+| on screen: `reuse` `similar`, or `frames_similar` above 0 | A quick reading kept earlier text: it may be out of date on those frames. | Open the frame before you state a number or a name. |
+
+A mark alone does not make the report `partial`. If the question turns on text marked `language_suspected`,
+`repetition_suspected` or `prompt_echo` that you cannot confirm another way, keep the certainty at `medium` or
+below, say why in the claim, and end `partial`; that needs no gap and no resume card.
+
 ## Failure codes
 
 On failure read `error.code`, `error.retryable`, `error.retry_after_ms` and `error.remediation`, then:
 
 | Code | What you do |
 | --- | --- |
-| `BUSY` | Wait `retry_after_ms` (run no program to wait), then run the same command once more; if still `BUSY`, report the gap. Run one command at a time. **Not for a `frame get`, `frame burst` or `candidates` after your tool call timed out on a transcription** (or a `candidates` call, which keeps running in the background): it can stay `BUSY` as long as that runs, so do not retry it; `vsift session status <session> --json` lists the job; follow "A transcription that is still running" in [resume.md](resume.md). |
+| `BUSY` | Wait `retry_after_ms` (run no program to wait), then run the same command once more; if still `BUSY`, report the gap. Run one command at a time. **Not for a `transcript get` or `search` whose message is "The transcript is not available yet."** (a job in `affected_ids`, `retry_after_ms` 5000): that is the transcription not having published its first part, not a failure. Follow the job (`job status`, over MCP the `job_status` tool) and read again, no sooner than `retry_after_ms`, once its transcript stream shows `published_until_us`; do not stop after one retry. **Not for a `frame get`, `frame burst` or `candidates` after your tool call timed out on a transcription** (or a `candidates` call, which keeps running in the background): it can stay `BUSY` as long as that runs, so do not retry it; `vsift session status <session> --json` lists the job; follow "A transcription that is still running" in [resume.md](resume.md). |
 | `INVALID_ARGUMENT` | Read the remediation, correct the request once; a `command` of `parse` means the command line itself is wrong: run the `--help` its remediation suggests and correct the line against it. |
 | `MISSING_CAPABILITY` | Quote the remediation to the user; continue on another path (transcript-only or visual-only) or go to REPORT with the gap. Never install. If the remediation says the tool works but speech could not be transcribed (`too_many_rejected_segments`), nothing is missing: record a `transcript` gap (`transcript_unavailable`, code `MISSING_CAPABILITY`), give the reason and the job in `error.affected_ids` as VSift states them, put the remediation in your own words (it is longer than a note), and say a supplied SRT or WebVTT file would help. |
 | `CANCELLED` | For a transcription, follow resume.md. |

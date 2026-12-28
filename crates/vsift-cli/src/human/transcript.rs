@@ -5,9 +5,9 @@ use super::{
     text::{Placement, RenderedText, TerminalText, TooLarge},
     time::{push_clock, push_range, push_span},
     view::{
-        BundleSearch, BundleSearchCounts, Envelope, Markup, OcrSearch, Retranscription, Search,
-        SearchScreenText, Since, Speakers, SpeakersResult, TranscriptCoverage, TranscriptPage,
-        TranscriptRevision, TranscriptSegment,
+        BundleSearch, BundleSearchCounts, Envelope, LocalAsrRun, Markup, OcrSearch,
+        Retranscription, Search, SearchScreenText, Since, Speakers, SpeakersResult,
+        TranscriptCoverage, TranscriptPage, TranscriptRevision, TranscriptSegment,
     },
 };
 
@@ -245,6 +245,13 @@ pub(super) fn bundle_search(envelope: &Envelope<BundleSearch>) -> Result<Rendere
             .push_fixed("  session: ")
             .push_value(&hit.session_id)
             .end_line();
+        if hit
+            .segment
+            .as_ref()
+            .is_some_and(|segment| !segment.prompt_flags.is_empty())
+        {
+            text.push_fixed(TERMS_PROMPT_MARK).end_line();
+        }
         if let Some(quoted) = hit.segment.as_ref().or(hit.line.as_ref()) {
             text.push_untrusted(&quoted.display_text, Placement::Quoted);
         }
@@ -337,6 +344,12 @@ fn push_screen_text_hits(text: &mut TerminalText, part: &SearchScreenText) {
             .push_fixed(" failed)");
     }
     text.end_line();
+    if coverage.read_quickly > 0 {
+        text.push_fixed("Frames read quickly, where a small change may not be found: ")
+            .push_unsigned(coverage.read_quickly)
+            .push_fixed(". To read them again: vsift ocr --reading complete")
+            .end_line();
+    }
     if let Some(unavailable) = &part.unavailable {
         let what = if unavailable.index == "screen_text" {
             "The session's screen-text index could not be read ("
@@ -382,6 +395,27 @@ fn push_screen_text_hits(text: &mut TerminalText, part: &SearchScreenText) {
             .push_fixed("x")
             .push_unsigned(hit.region.height)
             .end_line();
+        if hit.read_on.time_us != hit.frame.time_us {
+            let similar = hit.reuse.as_deref() == Some("similar");
+            text.push_fixed(if similar {
+                "  looked the same as on the frame at "
+            } else {
+                "  same pixels as on the frame at "
+            });
+            push_clock(text, hit.read_on.time_us);
+            text.push_fixed(if similar {
+                ", where the text was recognised; it may have changed a little since"
+            } else {
+                ", where the text was recognised"
+            })
+            .end_line();
+        }
+        if hit.frames_similar > 0 {
+            text.push_fixed("  the line only looked the same on ")
+                .push_unsigned(hit.frames_similar)
+                .push_fixed(" of these frames; a small change there may be missed")
+                .end_line();
+        }
         text.push_untrusted(&hit.display_text, Placement::Quoted);
     }
     text.blank_line();
@@ -433,8 +467,50 @@ fn push_coverage_ranges(
         "Repetition suspected (the same words again and again; listen before quoting):",
         &coverage.repetition_suspected_ranges,
     );
+    push_ranges(
+        text,
+        "May not be in the language spoken (heard as another, or reads as one; listen before quoting):",
+        &coverage.language_suspected_ranges,
+    );
     if coverage.ranges_truncated {
         text.push_fixed("Range lists are cut at 100 each; use --json for the full coverage.")
+            .end_line();
+    }
+}
+
+/// The line of a run prompted with the person's terms (ADR 0040): how many
+/// there were, nothing for none. The terms are the person's own text, so only
+/// their number is shown.
+fn push_prompt_terms(text: &mut TerminalText, terms: usize) {
+    if terms == 0 {
+        return;
+    }
+    text.push_fixed("  Terms prompt: ")
+        .push_unsigned(count(terms))
+        .push_fixed(
+            " of your terms were given to the recogniser as a hint (local_asr.prompt_terms \
+             in --json); a segment that may come from it is marked.",
+        )
+        .end_line();
+}
+
+/// Writes the language a person gave the run and how many chunks were
+/// recognised again in the run's language (story Q23), nothing for neither.
+fn push_language(text: &mut TerminalText, run: &LocalAsrRun) {
+    if let Some(language) = &run.given_language {
+        text.push_fixed("  Language: ")
+            .push_value(language)
+            .push_fixed(if run.language_source.as_deref() == Some("inherited") {
+                ", as given with --language for an earlier transcription"
+            } else {
+                ", as given with --language"
+            })
+            .end_line();
+    }
+    if let Some(chunks) = run.language_decoded_again_chunks {
+        text.push_fixed("  Recognised again in the recording's language: ")
+            .push_unsigned(chunks)
+            .push_fixed(" of these chunks, first heard as another")
             .end_line();
     }
 }
@@ -500,9 +576,11 @@ fn push_revision(text: &mut TerminalText, revision: &TranscriptRevision) {
                 .push_fixed(" with an unusable answer");
         }
         text.push_fixed(")").end_line();
+        push_language(text, run);
+        push_prompt_terms(text, run.prompt_terms.len());
         push_ranges_cut_at(
             text,
-            "Words were heard in these stretches, but they are missing from the transcript: their times could not be placed, or they were one phrase written again and again, which a second try dropped. Each stretch is the longest they could cover (they probably took less), and a search counts it as not transcribed. A transcript file for the video, if you have one, can fill them in (ingest the video again with --transcript):",
+            "Words were heard in these stretches, but they are missing from the transcript: their times could not be placed, or they were dropped with one phrase written again and again when the audio was tried again. Each stretch is the longest they could cover (they probably took less), and a search counts it as not transcribed. A transcript file for the video, if you have one, can fill them in (ingest the video again with --transcript):",
             &run.unplaced_ranges,
             MAX_PRINTED_STRETCHES,
         );
@@ -609,7 +687,25 @@ fn push_segment_details(text: &mut TerminalText, segment: &TranscriptSegment) {
         )
         .end_line();
     }
+    if segment.language_suspected {
+        text.push_fixed("  May not be in the language spoken");
+        if let Some(heard) = &segment.language_heard {
+            text.push_fixed(", first heard as ").push_value(heard);
+        }
+        text.push_fixed(
+            ": the recogniser may have translated or invented these words; listen before quoting.",
+        )
+        .end_line();
+    }
+    if !segment.prompt_flags.is_empty() {
+        text.push_fixed(TERMS_PROMPT_MARK).end_line();
+    }
 }
+
+/// The line under a segment, or a kept recording's hit, that carries a flag
+/// of ADR 0040. One text for both, because one rule decides both.
+const TERMS_PROMPT_MARK: &str = "  May come from the terms prompt: it holds one of your terms or reads like \
+     the list of them; listen before quoting.";
 
 /// `transcript speakers` and `transcript name-speaker`: the record's labels.
 pub(super) fn speakers(envelope: &Envelope<SpeakersResult>) -> Result<RenderedText, TooLarge> {

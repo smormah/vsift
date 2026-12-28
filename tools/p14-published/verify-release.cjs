@@ -31,15 +31,14 @@ const {
   REPOSITORY,
   USER_AGENT,
   cleanEnvironment,
-  describeStatus,
   expect,
   githubEnvironment,
   parseArguments,
-  run,
   sha256File,
   succeed,
   writeFile,
 } = require('./lib/common.cjs');
+const { checkNpmSignatures } = require('./lib/npm-signatures.cjs');
 const {
   checkChecksums,
   downloadAssets,
@@ -174,21 +173,12 @@ async function main() {
     return `${PACKAGES.length} of ${PACKAGES.length} tarballs verified`;
   });
 
-  await recorder.check('npm audit signatures: registry signatures and provenance attestations verify', () => {
-    const project = path.join(work, 'audit');
-    writeFile(path.join(project, 'package.json'), `${JSON.stringify({ name: 'vsift-qualification', version: '0.0.0', private: true }, null, 2)}\n`);
-    const readEnv = { ...npmReadEnvironment(env, work), npm_config_cache: path.join(work, 'audit-cache') };
-    succeed('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', `vsift-cli@${version}`], readEnv, { cwd: project });
-    const audit = run('npm', ['audit', 'signatures'], readEnv, { cwd: project, timeout: 300_000 });
-    const text = `${audit.stdout}${audit.stderr}`;
-    expect(audit.status === 0, `${describeStatus(audit)}: ${text.trim().slice(0, 600)}`);
-    const signatures = /(\d+) packages? ha(?:s|ve) verified registry signatures/.exec(text);
-    const attestations = /(\d+) packages? ha(?:s|ve) verified attestations/.exec(text);
-    expect(
-      signatures && attestations && signatures[1] === attestations[1] && Number(signatures[1]) >= 2,
-      `unexpected output: ${text.trim().slice(0, 600)}`,
-    );
-    return `${signatures[1]} packages with verified registry signatures, ${attestations[1]} with verified attestations`;
+  await checkNpmSignatures({
+    recorder,
+    check: 'npm audit signatures: registry signatures and provenance attestations verify',
+    project: path.join(work, 'audit'),
+    version,
+    env: { ...npmReadEnvironment(env, work), npm_config_cache: path.join(work, 'audit-cache') },
   });
 
   let channel = 'pre-release';

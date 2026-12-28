@@ -116,11 +116,7 @@ fn nothing_superseded_is_an_empty_array_never_an_absent_one() -> TestResult {
 #[test]
 fn every_reason_and_component_is_schema_valid_and_the_step_is_bounded() -> TestResult {
     for reason in SupersessionReason::ALL {
-        for component in [
-            ManagedComponent::MediaTools,
-            ManagedComponent::WhisperCli,
-            ManagedComponent::WhisperModel,
-        ] {
+        for component in ManagedComponent::ALL {
             let longest = "a".repeat(64);
             let update = ManagedUpdate {
                 component,
@@ -143,6 +139,25 @@ fn every_reason_and_component_is_schema_valid_and_the_step_is_bounded() -> TestR
         }
     }
     Ok(())
+}
+
+/// A plan holds an optional component only when it is included by name, so the
+/// step for one names the option; the step for a core component does not.
+#[test]
+fn the_step_for_an_optional_component_includes_it_in_the_plan() {
+    let update = ManagedUpdate {
+        component: ManagedComponent::OcrRunner,
+        selected_version: String::from("ocr-runner-0.1.0-r1-linux-x64"),
+        reviewed_version: String::from("ocr-runner-0.2.0-r1-linux-x64"),
+        reason: SupersessionReason::Maintenance,
+    };
+    assert_eq!(
+        managed_update_next_step(&update),
+        "The reviewed build is now ocr-runner-0.2.0-r1-linux-x64: review setup plan --include \
+         ocr, then accept it with setup install, which selects it."
+    );
+    let core = managed_update_next_step(&superseded_whisper(SupersessionReason::Maintenance));
+    assert!(!core.contains("--include"), "{core}");
 }
 
 #[test]

@@ -129,10 +129,12 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
   JSON results already use, is never in a plan unless included, and is never needed for local
   investigation. Including `yt_dlp` includes `js_runtime_deno`, which is installed before it and
   removed with it.
-- **Managed on Linux only (maintainer, 2026-10-21; unchanged by the cross-platform decision):** the
+- *(Replaced on 2026-12-27: managed on Windows and macOS too, and at new pins; see the second amendment, of that date.)*
+  **Managed on Linux only (maintainer, 2026-10-21; unchanged by the cross-platform decision):** the
   managed yt-dlp and Deno are offered on the qualified Linux target, Ubuntu 24.04 x86-64. On Windows
   and macOS the plan lists `yt_dlp` as `unavailable`, and a user-supplied yt-dlp is the way to use
   it there (4.6).
+- *(Replaced on 2026-12-26: both pins below moved, for security; see the amendment of that date.)*
 - **yt-dlp pin:** stable `2026.08.19`, not a nightly. The file is `yt-dlp_linux` from
   `https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux`: 40,446,224 bytes,
   SHA-256 `58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a`. It is a raw-file
@@ -280,8 +282,9 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
 - `setup configure yt_dlp --executable <absolute-path>` registers a yt-dlp. With it, the user may
   register a JavaScript runtime: `setup configure js_runtime --executable <path>`, Deno only in
   `0.3.0`.
-- **On Windows and macOS** this is the way to use pages. On Linux it takes precedence over the
-  managed one, like every configured tool.
+- *(Replaced on 2026-12-27: VSift installs a yt-dlp on Windows and macOS too, and on every system the registered one
+  takes precedence; see the second amendment, of that date.)* **On Windows and macOS** this is the way to use pages. On Linux
+  it takes precedence over the managed one, like every configured tool.
 - **Reporting:** it is reported as user-managed, with its version line and SHA-256, and its lower
   trust: keeping it current is the user's job. A managed yt-dlp is never run with a user's runtime,
   and a user's yt-dlp never with the managed Deno, so the pinned pair is only ever run together.
@@ -295,7 +298,7 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
     managed), the link goes to yt-dlp.
   - Without one, the refusal is `web_page`, whose remediation names the optional component and gives
     the add command with `required_authority: "user_confirmation"` (on Windows and macOS: the
-    `setup configure yt_dlp` path).
+    `setup configure yt_dlp` path, until the amendment of 2026-12-27).
   - VSift keeps no list of sites. A link to a host written as an address, or to an internal name,
     is refused before yt-dlp is started, by section 3's rules.
 - **The environment:** the explicit executable and an argument array, with no shell. The
@@ -332,7 +335,7 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
   - a `_type` other than `video`, and any `entries` (playlists, channels);
   - `is_live`, `was_live` and `live_status` other than `not_live`;
   - an `availability` of `private`, `needs_auth`, `premium_only` or `subscriber_only`;
-  - a `duration` over 4 hours, or none;
+  - a `duration` over 4 hours, or none; *(amended 2026-12-28: a missing one is accepted, see the note of that date)*
   - a selected format whose `protocol` is not `https`, or whose `ext` is not `mp4`, `m4a` or
     `webm`;
   - a `filesize` or `filesize_approx` over the cap.
@@ -356,6 +359,7 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
 
   - The demuxer comes from the magic, `mp4` output for `ftyp` inputs and `matroska` for EBML ones.
     No filter, no re-encode, no other input or protocol.
+    (Since 2026-12-24 each input also names the decoders it may open: ADR 0012's note of that date.)
   - The join runs under the same time and size caps. The slot is written only by FFmpeg, and is
     then hashed like any source.
   - The threat review records that FFmpeg demuxes two hostile inputs, the same exposure as any
@@ -641,6 +645,7 @@ evidence goes back to the planner.
   Windows `SystemRoot`, as W4a's identification does.
 - **The join:** `-protocol_whitelist file` on each input, because it is an input option and section 4.7's line covers
   only the first; MOV inputs also get `-enable_drefs 0 -use_absolute_path 0`, as every other read does.
+  Since 2026-12-24 each input also gets the decoder list of [ADR 0012](0012-p04-source-media-profile.md)'s note of that date.
 - **A new reason, `media_tools_missing`:** a pair with no verified FFmpeg, refused before the download.
 - **The stall:** 120 s to the first byte, because phase 2 reads the page again, then 30 s without growth in the total
   across both streams, with no second allowance.
@@ -728,6 +733,135 @@ evidence goes back to the planner.
   from inside it. Section 4.9's fault tests prove the proxy cases.
 - [L-249](../planning/known-limits.md#l-249) records what the trials leave uncovered. They first run at the `0.3.0` cut.
   #409 stays open.
+
+*Amendment, 2026-12-26 (L-323; #672 stays open): Ubuntu's yt-dlp and Deno move, for security.* This replaces the pins of
+section 4.1; the rest of section 4 holds, "Managed on Linux only" included, until #672's own change.
+
+- **Why.** The executable of yt-dlp 2026.08.19 bundles Brotli 1.2.0 (CVE-2026-111497, critical: an out-of-bounds write
+  in the decoder) and certifi 2026.7.22 (CVE-2026-144304, critical: it trusts a root whose intermediate keys were
+  compromised). yt-dlp offers Brotli to the sites it contacts and uses certifi's roots, so both are on the path of a web
+  page video. yt-dlp's notes say that its executables are fixed from 2026.10.26. This was read in yt-dlp's sources and in
+  the advisories; nothing was run.
+- **yt-dlp `2026.12.12`,** the newest stable release on that day: `yt-dlp_linux`, 41,443,808 bytes, SHA-256
+  `57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a`, key `yt-dlp-2026.12.12-linux-x86_64`, banner
+  `2026.12.12`. The digest is GitHub's and is in the release's signed `SHA2-256SUMS`; the signing key at the tag is the
+  same Git blob, with the same fingerprint, as before.
+- **Deno `2.9.10`,** the newest stable release: `deno-x86_64-unknown-linux-gnu.zip`, 43,006,120 bytes, SHA-256
+  `8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63`, holding `deno` alone, 99,100,152 bytes, SHA-256
+  `33a65bff89cc744cdd766078f37b5076e0b1f3b1b3b0c18d1ef1c0025c0638c2`; key `deno-2.9.10-x86_64-linux-gnu`, banner prefix
+  `deno 2.9.10 `. The two downloads together are 84,449,928 bytes.
+- **Deno and the Brotli advisory.** Deno's lock file at both tags names the Rust decoder `brotli-decompressor` (4.0.1 at
+  2.9.7, 6.4.0 at 2.9.10), not the C decoder the advisory is about, and no advisory names the Rust one. So the advisory
+  does not reach Deno, as far as the lock files show. Deno moves because the notes of 2.9.8 and 2.9.9 close file accesses
+  that skipped the permission check, and yt-dlp relies on Deno running with no permission.
+- **Both old pins are listed as superseded for security fixes,** so `setup check` names them on a machine that has them.
+  Updating VSift does not replace them. `vsift setup --include web-videos` does, on a yes ([ADR 0036](0036-the-setup-door.md),
+  note of 2026-12-27), and so does a plan that includes `online_links`.
+- **The hosted review** of both files passed on Ubuntu (run 52020813476): the signature, both banners, the 28 flags VSift
+  passes, the 25 phrases it reads and the pair probe. Two earlier runs failed on Ubuntu, neither on a fault of the files:
+  52019187781 at the download of the signing key, which the tool tried once and reported without a reason (it now tries
+  three times and names the reason), and 52019876612 at the phrase check, because yt-dlp now quotes YouTube's bot message
+  in a comment.
+- **The phrase check** (section 4.8) now reads yt-dlp's code without its comments, for both lists: a phrase VSift relies
+  on must be in the code, and a site's own phrase must not.
+- **"Please sign in",** which YouTube now answers for some public videos, is `login_required`: yt-dlp adds its sign-in
+  hint to that message, and the hint is in the list.
+
+*Second amendment, 2026-12-27 (#672 stays open): the managed pair on Windows and macOS too.* This replaces section 4.1's
+"Managed on Linux only"; the versions and Ubuntu's pins are those of the amendment above, and the rest of section 4 holds.
+
+- **Where.** `online_links` is offered on every target with a catalogue: Ubuntu 24.04 x86-64, Windows x86-64 and macOS
+  arm64. The pair rule stands: a managed yt-dlp runs with the managed Deno only, and a registered yt-dlp still comes
+  first. The remediation of `web_page` names the optional group on all three.
+- **The new pins,** of the same yt-dlp `2026.12.12` and Deno `2.9.10`:
+
+  | Target | yt-dlp file | Bytes | SHA-256 |
+  | --- | --- | ---: | --- |
+  | Windows | `yt-dlp.exe` | 23,676,803 | `4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6` |
+  | macOS | `yt-dlp_macos` | 37,929,376 | `1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619` |
+
+  | Target | Deno zip | Bytes | SHA-256 of the zip | Its one file, bytes | SHA-256 of that file |
+  | --- | --- | ---: | --- | ---: | --- |
+  | Windows | `deno-x86_64-pc-windows-msvc.zip` | 44,231,544 | `a450f28de01bcad49005eb4a1963883e871c19a0a1f642292882e5d079f3482d` | 101,156,128 | `428008ea031e5de664a50d321e1f628bde45d6d40d333e861868b1af412340b2` |
+  | macOS | `deno-aarch64-apple-darwin.zip` | 39,611,127 | `ca251cc3a3e5372d6e3e45fe897f618b85b810996d23397d5c07c2581e7d0b85` | 83,946,992 | `90b73e204e819c4acdc3ee8be3cbff1730c42a64789dbd0914b6f92523d81c4d` |
+
+  The two downloads together are 67,908,347 bytes on Windows and 77,540,503 on macOS.
+- **Provenance** as in section 4.1: yt-dlp's digests are GitHub's and are in the release's signed `SHA2-256SUMS`; Deno's
+  are GitHub's and its own `.sha256sum` files'.
+- **yt-dlp's one-file build, not its unpacked zip.** The publisher offers both on every target. The one-file build is
+  one raw file with one signed digest, which the store takes as it is. The zip holds 134 to 148 files in nested folders:
+  more than a runtime may hold (128), in a layout the store refuses, so it would change the store, its recovery and its
+  fuzz targets, and every re-pin would list each file. What the one-file build costs was measured on hosted runners
+  (Ubuntu in run 52020813476, Windows and macOS in run 52019187781):
+
+  | | Ubuntu 24.04 | Windows x64 | macOS arm64 |
+  | --- | ---: | ---: | ---: |
+  | One file: first start | 0.62 s | 2.90 s | 0.72 s |
+  | One file: median of 10 more | 0.62 s | 2.57 s | 0.67 s |
+  | Unpacked zip: median of 10 | 0.27 s | 0.57 s | 0.38 s |
+  | One file: unpacked at each start | 89 MB | 31 MB | 76 MB |
+  | One file: left after normal exits | nothing | nothing | nothing |
+  | One file: left after a stop in mid-start | 1.2 MB | 5.9 MB | 5.7 MB |
+
+  A page fetch starts the managed yt-dlp twice, so on Windows the choice costs about 4 s a fetch; `setup check` does not
+  start it. What a stopped start leaves is in the fetch's own temporary folder and goes with it
+  ([L-324](../planning/known-limits.md#l-324)).
+- **Windows.** `yt-dlp.exe` is not signed and `deno.exe` is. Defender's real-time protection was on during these starts
+  and its scan of both files found nothing; other scanners were not tried. A one-file Python build may not start without
+  `SystemRoot`, which the install's smoke did not pass; it does now, as `setup check` and the page fetch already did.
+- **Two more variables when a runtime is passed (all systems), found with real pages on Windows on 2026-12-27.**
+  `DENO_DISABLE_NODE_SHIM=1`: where Deno finds no Node.js on `PATH`, and VSift gives it none, it makes a `node` that
+  points to its own file in its cache folder. On Windows that is a hard link, and the store refuses a file with a
+  second link, so the next page found no usable runtime and answered `web_page`. On Linux and macOS it is a symbolic
+  link, which does not touch the store's file. `DENO_DIR`, a folder inside the one that `HOME` names: on Windows
+  Deno's cache was in the user's own folder, whatever `HOME` said.
+- **The bytes of a running download are read file by file, by path.** Windows keeps the old size in a folder's listing
+  while a program has the file open to write. The watch read the listing, so a file that took more than 120 s, or a
+  second one that took more than 30 s, was stopped as `stalled` although data was arriving, and the size limit and the
+  room check saw nothing until a file was closed.
+- **Picture size and codec (all systems; the planner's decision of 2026-12-27, a pull request of its own).** VSift gave
+  yt-dlp no order, so its own applied: the largest picture whatever its size and, at one size, AV1 before VP9, H.265 and
+  H.264. A 10-minute page came as 4K, 732 MB, and took 25.5 of the 30 minutes a download may take by default; one 4K
+  frame then took 16 to 28 s. And VSift's macOS FFmpeg decodes AV1 only where the processor does, from M3
+  ([L-216](../planning/known-limits.md#l-216)), so on an older Mac such a page would be fetched and then not open (read
+  in the source, not run). Phase 1 now also has `--format-sort lang,res:1080,vcodec:h264`:
+  - the original language first, so that a larger dubbed version does not win;
+  - then the largest picture up to 1080p. `res` is the smaller side, so an upright 1080x1920 video keeps its size. Where
+    everything is larger, the smallest of those;
+  - then H.264 at that size, and after it H.265, VP9 and AV1. A smaller H.264 does not win over a larger picture in
+    another codec.
+
+  The format selection and phase 2's exact ids stay as they are. The cost: the smallest text of a recording that a site
+  offers in 4K can be harder to read. There is no option for a larger picture yet. The choice is yt-dlp's, so a test runs
+  the real one offline on made-up format lists, on the hosted Windows and macOS runners that fetch the pinned file.
+- **macOS.** Deno has a Developer ID signature and yt-dlp an ad hoc one that verifies. Gatekeeper's assessment rejects
+  both, which stops only files that carry a quarantine mark; what VSift downloads carries none, and both ran.
+- **The advice for `extractor_broken`** (section 4.8's remediation) names the command that brings a newer yt-dlp: update
+  VSift, then `vsift setup --include web-videos`. "Plan again" was wrong, because a plan brings nothing new until VSift
+  itself is newer.
+- **The live checks, 2026-12-28.** `Online links live` fetched yt-dlp 2026.08.19 for its Windows, macOS and `candidates`
+  jobs; it fetches 2026.12.12 now. A dispatch also fetches the Internet Archive page through the pair VSift installs on
+  Windows and macOS, and `qualify` reads its list on all three systems, with one record of each. The list is unchanged.
+  What the runs of 2026-12-28 saw, the failed ones included, is on
+  [the qualification's page](../operations/online-video-qualification.md#on-three-systems-28-december-2026).
+  Hosted runners cannot show YouTube, which refuses them: real YouTube links have worked on Windows only
+  ([L-209](../planning/known-limits.md#l-209)).
+
+*Amendment, 2026-12-28 (#672 stays open): a page that states no length is accepted.* This replaces "or none" in section
+4.7's rule on `duration`. A stated length over 4 hours is still refused as `too_long`.
+
+- **Why.** Seen on 2026-12-28: a short Instagram reel was refused as `too_long`; yt-dlp's answer for it has no length, and
+  with this change it opens. A LinkedIn post was refused as `too_long` the same day; on a second try yt-dlp could not read
+  its page, so its length is not known. Read in the source of the pinned yt-dlp 2026.12.12: its reader for ordinary LinkedIn
+  posts never states a length.
+- **What bounds such a download.** Everything that bounds one with a stated length: the size limit counted on disk, the time
+  limit, 30 seconds without growth, the refusal of a live stream the site reports, and HTTPS formats only. A direct link
+  (section 3) never stated a length before its download either.
+- **What happens to a video that is over 4 hours after all.** It is fetched within those limits, and the session opens.
+  FFprobe's own check refuses it at the first command that reads the media, with `INVALID_SOURCE`, before anything is
+  decoded. A local file over 4 hours is answered the same way. `ingest` with a transcript reads the media at once, so it
+  fails there and leaves no session.
+- **What does not change:** the reason codes and the schemas.
 
 ## Consequences
 

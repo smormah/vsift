@@ -117,6 +117,8 @@ impl SpeechRecognizer for StandInRecognizer {
                     model: AsrModel::new(profile, digest),
                     decoding: AsrDecodingProfile::R0V1,
                     threads: NonZeroU16::MIN,
+                    prompt_terms: None,
+                    given_language: None,
                 }),
         };
         std::future::ready(identity)

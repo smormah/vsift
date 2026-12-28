@@ -6,11 +6,15 @@ command's JSON answer ([ADR 0039](../decisions/0039-a-thin-mcp-server.md), contr
 [`mcp-v1.md`](../contracts/mcp-v1.md)). The skill ([`skill.md`](skill.md)) remains the fuller method and
 works alongside it.
 
-**Where it stands.** `vsift mcp` is published in `0.4.0` (2026-12-15), as a first layer. Its first agent trial,
+**Where it stands.** `vsift mcp` is published since `0.4.0` (2026-12-15), as a first layer. Its first agent trial,
 on the candidate of `0.4.0`, did not pass: assistants stopped reading before the transcript was ready, answered
 with a rewrite of the report they had checked, and had no way to give the check image's code
-([`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial"). What this page marks `0.4.1` is
-on the `main` branch and not in a published release yet; the trial runs again on a `0.4.1` candidate.
+([`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial"). `0.4.1` (2026-12-26) has the fixes.
+On its candidate `0.4.1-rc.1` the trial failed on 2026-12-20 and passed on 2026-12-22, 5 of 5 counted runs. The check
+on closing a session was changed in between; under the old one, three of the five would have failed. It was one
+client, Claude Code, on one synthetic recording, and no other client was tried
+([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)). What this page marks with `0.5.0` is not
+in a published release yet; its first candidate, `0.5.0-rc.1`, goes to npm's `next`.
 
 ## What it does and does not do
 
@@ -132,7 +136,7 @@ you about, not to run.
 
 The server also gives the assistant a short method when it connects: open the recording, start the
 transcription, read and search while it runs, look at the frames it cites, start the report from
-`handoff_skeleton`, check it with `handoff_check`, close the session, and answer you with the checked
+`handoff_skeleton`, check it with `handoff_check`, and answer you with the checked
 report: its own account, ending with the `vsift-handoff` block that passed the check, unchanged. Since
 `0.4.1` a valid `handoff_check` hands that block back to the assistant for this.
 
@@ -142,7 +146,20 @@ really reached it as images. If your client does not show images to the assistan
 read the code and leaves its image access `unavailable`; its report then cannot claim it inspected any
 frame. That is the honest answer, not a fault.
 
-**Closing.** `session_close` is marked as a change that is not merely additive (it stops any transcription
+**The session stays open unless you ask for a close.** Since `0.5.0`, the server tells the
+assistant to leave its session open when it finishes, so you can check the citations or ask more, and its
+report says so (`lifecycle.action` `left_open`). The session expires 24 hours after it was opened. Leaving it
+open does not promise that a transcription still running will finish: some clients end everything they started
+when they exit ([L-220](../planning/known-limits.md#l-220)). So the server also tells the assistant to say how
+far the transcription got, and not that it will finish. What was already transcribed can still be read, and
+`vsift job resume <job>` continues the rest while the session is open.
+
+**Ask the assistant to close the session when nobody needs it any more.** Its report then says `closed`, and a
+valid `handoff_check` of such a report tells the assistant to call `session_close` before its final message, so
+the report does not say "closed" of a session that is still open. A closed session cannot be read again, so a
+further question means opening the recording again, and closing stops a transcription that is still running.
+
+`session_close` is marked as a change that is not merely additive (it stops any transcription
 still running and ends the session for good), so your client may ask you to approve it. A client set to
 refuse such tools when nobody is there to approve them cannot close the session: it then expires 24 hours
 after it was opened, and its files stay until `vsift session clean`.

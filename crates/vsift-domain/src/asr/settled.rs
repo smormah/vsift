@@ -137,7 +137,18 @@ use super::{
 /// stretches cover, and a revision never counts it as transcribed. An open
 /// revision published under version 4 counted it as transcribed, so a resume
 /// seals it as stopped rather than extend it under a different coverage.
-pub const MERGE_RULES_VERSION: u32 = 5;
+/// Version 6 (story Q25): where a second decoding replaced a looping first
+/// answer, the time of the words lost beside the loop is a gap too
+/// ([`crate::ChunkLoops::stretches_lost_to`]). An open revision published under
+/// version 5 counted it as transcribed, so the same holds. The decoding profile
+/// stays `r0-v2`: the arguments and the choice between the two answers are the
+/// same.
+///
+/// `0.4.1` has version 6's rule without those of versions 3 to 5, and calls
+/// its rules 3; `0.3.0` to `0.4.1-rc.1` have 2. The number is compared for
+/// equality only, and `main`'s own 3 to 5 are in no published version, so no
+/// two published versions share a number under different rules.
+pub const MERGE_RULES_VERSION: u32 = 6;
 
 /// The most that a chunk's decoded audio, and so any segment of it, may begin
 /// before the window the chunk planned: five seconds.

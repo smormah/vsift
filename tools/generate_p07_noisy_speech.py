@@ -16,14 +16,17 @@ corpus manifest and `generated/speech-provenance.json` (the agent trials' frozen
                 every level of the manifest: digital silence for ``clean``, `office-v1`
                 noise at 20, 10 and 5 dB for the others, with the same noise sequence
                 for one passage at every level. Add one noise-only clip per noisy
-                level. Encode each track as audio-only AAC in MP4 with FFmpeg.
+                level. Encode each track as audio-only AAC in MP4 with the FFmpeg build
+                pinned here (`ENCODER_FFMPEG`).
 ``review``      Print what a reviewer reads before committing: durations, clipping,
                 phonemes and file sizes.
 ``release-assets``  Record where the utterances live in the test-media release and copy
                 them, under their asset names, into a folder for a person to upload. The
                 WAVs are not committed (maintainer decision, 2026-10-20).
+``fetch-ffmpeg``  Download the pinned FFmpeg build that encodes this set.
 ``rebuild``     Rebuild every clip from utterances fetched from the release
-                (`tools/fetch_p07_noisy_utterances.py`) and require the committed bytes.
+                (`tools/fetch_p07_noisy_utterances.py`) and require the committed bytes,
+                which only that build gives.
 
 Every clip is shorter than one 30 s R0 recognition window, so a measured error comes
 from the noise and the recogniser, never from a chunk seam.
@@ -87,6 +90,45 @@ LANGUAGES = frozenset(recipe.VOICES)
 RELEASE_TAG = "test-media-2026-10-19"
 RELEASE_BASE_URL = f"https://github.com/smormah/vsift/releases/download/{RELEASE_TAG}/"
 COMMITTED_PROVENANCE = GENERATED / PROVENANCE_NAME
+
+
+@dataclass(frozen=True)
+class FfmpegBuild:
+    """One FFmpeg archive and its executable, each pinned by size and SHA-256."""
+
+    url: str
+    archive_bytes: int
+    archive_sha256: str
+    executable_bytes: int
+    executable_sha256: str
+
+
+# An old build, on purpose: it encodes this set, in `assemble`, `rebuild` and the tests.
+# - It made the committed clips, and an encoder's output changes between FFmpeg builds:
+#   only this one can show that they come out of this recipe byte for byte.
+# - The shared 9.1 pin can get stuck encoding the tests' tones, and naming its AAC
+#   encoder's earlier method does not prevent that (#727).
+# It has known vulnerabilities, which is why every other pin has moved on. Here it reads
+# nothing but the WAV files this script writes. Everything that decodes or verifies the
+# clips uses the shared pin. Never use this build for anything else, and keep it out of the
+# pins that the product, setup or another workflow reads.
+#
+# Look at this again when the shared pin is an FFmpeg with commit 72844226 (2026-11-10,
+# "bound the frame re-encode loop"), the likely fix for the hang. The tests and any new
+# clips can then use the shared pin; the committed clips' bytes will still need this build.
+#
+# If the release disappears: compare each rebuilt track with its recorded `track_sha256`
+# instead. The tracks are uncompressed and need no FFmpeg, so that still proves the
+# placement and the mix, but no longer the encoded bytes.
+ENCODER_FFMPEG = FfmpegBuild(
+    url=("https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
+         "autobuild-2026-08-31-13-27/"
+         "ffmpeg-n9.0.1-11-ge47273f4d9-linux64-lgpl-9.0.tar.xz"),
+    archive_bytes=113_372_924,
+    archive_sha256="204fc02692b11249c3e688ad18538ce2939129a1fc6abc32a6b2638a024496cf",
+    executable_bytes=116_038_416,
+    executable_sha256="ed57193f048a65bfb0aa3c360639d7f7109ca014405201e3ea478c9ca4ea20fc",
+)
 
 
 class NoisySetError(recipe.GenerationError):
@@ -444,13 +486,36 @@ def release_assets(output: Path, assets_dir: Path) -> dict:
     return record["utterance_release"]
 
 
+def fetch_ffmpeg(destination: Path) -> Path:
+    """Download the pinned build into a new folder and return its verified executable."""
+    # Imported here: only this command needs the reviewed download and extraction.
+    from p06_ubuntu_candidate_smoke import extract_candidate
+    from p06_windows_candidate_smoke import verified_download
+
+    build = ENCODER_FFMPEG
+    with tempfile.TemporaryDirectory(prefix="vsift-p07-ffmpeg-") as temporary:
+        archive = Path(temporary) / "ffmpeg.tar.xz"
+        verified_download(build.url, archive, build.archive_bytes, build.archive_sha256)
+        extract_candidate(archive, destination,
+                          {"bin/ffmpeg": (build.executable_bytes, build.executable_sha256)}, {})
+    return destination / "bin/ffmpeg"
+
+
+def build_difference(recorded: str, actual: str) -> str | None:
+    """Say that this FFmpeg is not the one that made the committed clips, or None."""
+    if actual == recorded:
+        return None
+    return (f"This FFmpeg is not the build that made the committed clips, so their bytes are not "
+            f"expected to match. Committed: {recorded}. This one: {actual}.")
+
+
 def rebuild(utterances_dir: Path, output: Path, ffmpeg: str,
             committed_provenance: Path = COMMITTED_PROVENANCE, manifest_path: Path = MANIFEST) -> list[str]:
     """Rebuild every clip from fetched utterances and require the committed bytes.
 
     `utterances_dir` holds `speech/<passage>-utterance.wav`; `output` must not exist. The
-    committed clips are bit-identical only with the same FFmpeg build (the workflow uses
-    the pinned P06 build), so a mismatch names the clips and the build.
+    committed clips are bit-identical only with the FFmpeg build that made them
+    (`ENCODER_FFMPEG`), so a mismatch names the clips and says whether the build differs.
     """
     committed = recipe.load_json(committed_provenance)
     if committed.get("assembly") is None:
@@ -469,8 +534,10 @@ def rebuild(utterances_dir: Path, output: Path, ffmpeg: str,
                  if any(clip[key] != expected.get(clip["clip"], {}).get(key)
                         for key in ("file", "sha256", "bytes", "track_sha256"))]
     if differing or len(expected) != len(rebuilt["assembly"]["clips"]):
-        raise NoisySetError(f"rebuilt clips differ from the committed ones ({', '.join(differing)}); "
-                            f"FFmpeg {rebuilt['assembly']['ffmpeg_version']}")
+        actual = rebuilt["assembly"]["ffmpeg_version"]
+        reason = build_difference(committed["assembly"]["ffmpeg_version"], actual)
+        raise NoisySetError(f"rebuilt clips differ from the committed ones ({', '.join(differing)}). "
+                            + (reason or f"The build is the committed one: {actual}."))
     return sorted(expected)
 
 
@@ -543,6 +610,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     release_command = commands.add_parser("release-assets", help="record and copy the utterances' release assets")
     release_command.add_argument("--output-dir", required=True, type=Path)
     release_command.add_argument("--assets-dir", required=True, type=Path, help="a folder that does not exist yet")
+    fetch_command = commands.add_parser("fetch-ffmpeg",
+                                        help="download the FFmpeg build that encodes this set (Linux x64)")
+    fetch_command.add_argument("--dest", required=True, type=Path, help="a folder that does not exist yet")
     rebuild_command = commands.add_parser("rebuild", help="rebuild the clips from fetched utterances")
     rebuild_command.add_argument("--utterances-dir", required=True, type=Path)
     rebuild_command.add_argument("--output-dir", required=True, type=Path, help="a folder that does not exist yet")
@@ -560,9 +630,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     elif args.command == "release-assets":
         release = release_assets(args.output_dir.resolve(strict=True), args.assets_dir.resolve())
         print(f"Recorded {len(release['assets'])} release assets of {release['tag']}")
+    elif args.command == "fetch-ffmpeg":
+        print(f"Fetched {recipe.ffmpeg_version(str(fetch_ffmpeg(args.dest.resolve())))}")
     elif args.command == "rebuild":
-        clips = rebuild(args.utterances_dir.resolve(strict=True), args.output_dir.resolve(),
-                        str(Path(args.ffmpeg).resolve(strict=True)))
+        ffmpeg = str(Path(args.ffmpeg).resolve(strict=True))
+        recorded = recipe.load_json(COMMITTED_PROVENANCE)["assembly"]["ffmpeg_version"]
+        # Said before the rebuild too, so a log that ends in a mismatch starts with why.
+        print(build_difference(recorded, recipe.ffmpeg_version(ffmpeg))
+              or f"FFmpeg is the build that made the committed clips: {recorded}", flush=True)
+        clips = rebuild(args.utterances_dir.resolve(strict=True), args.output_dir.resolve(), ffmpeg)
         print(f"Rebuilt {len(clips)} clips, identical to the committed ones")
     else:
         sys.stdout.write(review(args.output_dir.resolve(strict=True)))

@@ -7,8 +7,8 @@ use vsift::{
     AgentClient, ClockId, ClockReading, CropRectangle, DurabilityRequirement, EvidenceId,
     FrameSelection, GapId, IsolationProfile, JobId, ManagedComponent, ManagedVersionKey,
     ManagedVersionKeyError, OperationId, OptionalComponent, OptionalComponentSet,
-    RuntimeDependency, SessionId, SetupProfile, TimeAnchorError, TranscriptRevisionId, UtcOffset,
-    VisualCandidateId,
+    RuntimeDependency, ScreenTextReading, SessionId, SetupProfile, TimeAnchorError,
+    TranscriptRevisionId, UtcOffset, VisualCandidateId,
 };
 use vsift_contract::{CommandName, ResultView};
 
@@ -194,6 +194,17 @@ pub(crate) struct WatchArguments {
     /// and on-screen text is not read.
     #[arg(long, value_name = "FOLDER")]
     pub keep: Option<PathBuf>,
+    /// Names and words the recording uses, such as product names, people or
+    /// technical terms, separated by commas: --terms "Lexeme Forms, SQL". The
+    /// speech recognizer is prompted with them, so they are more often spelt
+    /// right. Give only terms you expect to be spoken: a term that is never
+    /// spoken can turn a nearby ordinary word into one of its words, unmarked.
+    /// The prompt can also write a whole term nobody said, most of all over
+    /// noise: every segment that holds a term, or reads like the list itself,
+    /// is marked for checking against the audio. At most 32 terms, 64 bytes
+    /// each, 200 bytes in all.
+    #[arg(long, value_name = "LIST")]
+    pub terms: Option<String>,
 }
 
 /// Setup namespace arguments: plain `vsift setup` is the setup door (ADR
@@ -204,9 +215,8 @@ pub(crate) struct SetupArguments {
     #[command(subcommand)]
     pub command: Option<SetupCommand>,
     /// Plain `vsift setup` only: also offer an optional extra (repeatable).
-    /// `web-videos` fetches videos from public web pages (Ubuntu 24.04
-    /// x86-64 only for now); `on-screen-text` reads the text shown on screen;
-    /// `speaker-labels` labels who speaks when.
+    /// `web-videos` fetches videos from public web pages; `on-screen-text`
+    /// reads the text shown on screen; `speaker-labels` labels who speaks when.
     #[arg(long = "include", value_enum, value_name = "EXTRA")]
     pub include: Vec<DoorExtra>,
     /// Plain `vsift setup` only: nobody is there to answer. Installs the
@@ -348,13 +358,33 @@ pub(crate) struct SetupPlanArguments {
     pub profile: ExecutionProfile,
     /// Include an optional component (repeatable). `online_links` is what
     /// fetching a video from a public web page needs: yt-dlp and the
-    /// JavaScript runtime it runs (Ubuntu 24.04 x86-64 only). `ocr` is what
+    /// JavaScript runtime it runs. `ocr` is what
     /// reading on-screen text needs: the OCR runner, ONNX Runtime and the
     /// text models. `speakers` is what labelling who speaks needs: the
     /// diarization tool, ONNX Runtime and two speaker models. Ask the
     /// operator first. The plan lists what it leaves out.
     #[arg(long = "include", value_enum, value_name = "NAME")]
     pub include: Vec<OptionalComponentArgument>,
+}
+
+/// How `ocr` reads, named as the JSON results name it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub(crate) enum ReadingArgument {
+    /// Recognise every line, or take a reading that is exact.
+    #[default]
+    Complete,
+    /// Also keep a line's earlier text while it looks unchanged, which can be
+    /// wrong after a small change.
+    Quick,
+}
+
+impl From<ReadingArgument> for ScreenTextReading {
+    fn from(argument: ReadingArgument) -> Self {
+        match argument {
+            ReadingArgument::Complete => Self::Complete,
+            ReadingArgument::Quick => Self::Quick,
+        }
+    }
 }
 
 /// An optional component `setup plan --include` adds, named as the JSON
@@ -935,6 +965,26 @@ pub(crate) struct TranscriptRetranscribeArguments {
     /// `IDEMPOTENCY_CONFLICT`. Checked before anything is read.
     #[arg(long, value_name = "OPERATION_ID", hide_short_help = true)]
     pub operation_id: Option<OperationId>,
+    /// Names and words the recording uses, such as product names, people or
+    /// technical terms, separated by commas: --terms "Lexeme Forms, SQL". The
+    /// speech recognizer is prompted with them, so they are more often spelt
+    /// right. Give only terms you expect to be spoken: a term that is never
+    /// spoken can turn a nearby ordinary word into one of its words, unmarked.
+    /// The prompt can also write a whole term nobody said, most of all over
+    /// noise: every segment that holds a term, or reads like the list itself,
+    /// is marked for checking against the audio. At most 32 terms, 64 bytes
+    /// each, 200 bytes in all.
+    #[arg(long, value_name = "LIST")]
+    pub terms: Option<String>,
+    /// The language spoken in the recording, as its code: --language de. Give it
+    /// when the recording is in one language: the recognizer names a language
+    /// for each half minute by itself, and a wrong guess turns speech into
+    /// another language's words. A part heard as another language is then
+    /// transcribed again in this one. Without it, a language given for an
+    /// earlier transcription still holds if that one covered all of the range
+    /// asked for now, so one given for a part stays with the part; auto drops it.
+    #[arg(long, value_name = "CODE")]
+    pub language: Option<String>,
 }
 
 /// Speaker labels for a transcript revision (ADR 0031).
@@ -1057,6 +1107,11 @@ pub(crate) struct OcrArguments {
     /// 1000000 (one a second) to 600000000; defaults to 10000000 (ten seconds).
     #[arg(long, value_parser = clap::value_parser!(u64).range(1_000_000..=600_000_000), hide_short_help = true)]
     pub period_us: Option<u64>,
+    /// How frames are read. quick may miss a small change in a line, and takes
+    /// less time with OCR runner 0.2.0 or later; an older one reads every line.
+    /// A later complete call reads again the frames that were read quickly.
+    #[arg(long, value_enum, default_value_t = ReadingArgument::Complete)]
+    pub reading: ReadingArgument,
     /// Most frames this call reads, 1 through 200; defaults to 40.
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..=200))]
     pub max_frames: Option<u16>,
@@ -1786,6 +1841,24 @@ pub(crate) struct JobStartArguments {
     /// window's recognition, before the rest.
     #[arg(long, value_name = "FROM_US:TO_US", value_parser = parse_first_window)]
     pub first: Option<FirstWindow>,
+    /// Names and words the recording uses, such as product names, people or
+    /// technical terms, separated by commas: --terms "Lexeme Forms, SQL". The
+    /// speech recognizer is prompted with them, so they are more often spelt
+    /// right. Give only terms you expect to be spoken: a term that is never
+    /// spoken can turn a nearby ordinary word into one of its words, unmarked.
+    /// The prompt can also write a whole term nobody said, most of all over
+    /// noise: every segment that holds a term, or reads like the list itself,
+    /// is marked for checking against the audio. At most 32 terms, 64 bytes
+    /// each, 200 bytes in all.
+    #[arg(long, value_name = "LIST")]
+    pub terms: Option<String>,
+    /// The language spoken in the recording, as its code: --language de. Give it
+    /// when the recording is in one language: the recognizer names a language
+    /// for each half minute by itself, and a wrong guess turns speech into
+    /// another language's words. A part heard as another language is then
+    /// transcribed again in this one.
+    #[arg(long, value_name = "CODE")]
+    pub language: Option<String>,
 }
 
 /// A first window given as `<from_us>:<to_us>`.

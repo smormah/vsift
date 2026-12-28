@@ -34,8 +34,12 @@ CI runs these checks in lanes chosen by what the pull request touches, and the w
 set on all three systems every night (see "The CI lanes" below). If you changed anything under
 `npm/`, also run `node --test npm/test/launcher.test.cjs` (see "npm packages" below).
 
-If you changed a parser the fuzz targets use, or anything in `fuzz/`, also run the
-fuzz harness checks (the workspace excludes `fuzz/`, so the commands above skip it):
+If you changed a parser the fuzz targets use, anything in `fuzz/`, or a file the seed replay
+reads, also run the fuzz harness checks (the workspace excludes `fuzz/`, so the commands above
+skip it). The replay compares its seeds with the examples under `schemas/v1/examples/`, recorded
+test data and fixtures under `crates/` and `fixtures/corpus/`, text in some source files,
+`skills/vsift/` and `docs/operations/worker-host.md`; `fuzz/tests/replay.rs` names each one. When
+such a file changes, its seed changes in the same pull request:
 
 ```console
 cargo fmt --manifest-path fuzz/Cargo.toml --check
@@ -140,10 +144,11 @@ minutes and `P14 local upgrade` 13 to 15 on a code pull request, so neither is p
   in parallel with the full lane); and **on demand**, `gh workflow run p14-local-upgrade.yml --ref
   <ref>`. The build is of the ref the run is on, so for a release the evidence is the run on the
   candidate's tag in the weekly window (`gh workflow run p14-local-upgrade.yml --repo smormah/vsift
-  --ref v<candidate>`; the optional `from_version` input defaults to `0.1.0`). Changing the
-  workflow (the full lane) or `tools/p14-published/` (the docs lane) does not run it on the pull
-  request unless the label is on; use the label, or dispatch it from the branch, when you change
-  the upgrade check itself.
+  --ref v<candidate>`; the optional `from_version` input defaults to `0.1.0`, and `include_ocr=true`
+  with a `from_version` of `0.3.0` or later also follows an install with on-screen text on Ubuntu,
+  see `tools/p14-published/README.md`). Changing the workflow (the full lane) or
+  `tools/p14-published/` (the docs lane) does not run it on the pull request unless the label is on;
+  use the label, or dispatch it from the branch, when you change the upgrade check itself.
 
 **The full run on a pull request (hot fixes).** Add the label `full-ci` to the pull request. The
 label starts a new run at once (the workflow listens for `labeled`) and every push afterwards runs
@@ -838,6 +843,10 @@ passes; `--complete-for 0.3.0` no longer can, because the delta it reads is now 
 Since the cut of `0.4.1-rc.1` (2026-12-18) `--complete-for 0.4.1-rc.1` is the check of the first candidate of `0.4.1`. It names 17 items at its cut: the sixteen
 `passed` for `0.4.0` or `0.4.0-rc.2` whose scope `0.4.1` changed, and RQ-16, `planned` again (its waiver for `0.4.0` is kept in the item's `prior`, L-179).
 `--complete-for 0.4.0` names RQ-16 too from that cut.
+Since the cut of `0.4.1-rc.2` (2026-12-22, on `release/0.4.x`) `--complete-for 0.4.1-rc.2` is the check of the second candidate. It names 17 items at its cut;
+the cut changes no item, and the records pull request after its runs records both candidates' runs (`release.md` 6.33).
+Since the records change after the publish of `0.4.1` (2026-12-27) the ledger's `release_delta` is the stable's (`0.4.1-rc.2` at `8e024c8488d0` to `0.4.1` at `94200ed1563c`, Release run 51975940899), the nine repeat items have their `0.4.1` entries, and `--complete-for 0.4.1 --commit 94200ed1563c03ba833876fc025bd782703bcfa9` passes; `--complete-for 0.4.0` no longer can, because the delta it reads is now `0.4.1`'s. The waivers of RQ-14, RQ-16 and RQ-17 name `0.4.1` only, which the check cannot see (L-179).
+Since the cut of `0.5.0-rc.1` (2026-12-27) `--complete-for 0.5.0-rc.1` is the check of the first candidate of `0.5.0`. Its first reading names 17 items, as `0.4.1-rc.1`'s did; the second, after `0.4.1`'s records, names 19: the sixteen `passed` for `0.4.1` or `0.4.1-rc.2` whose scope changed, and RQ-14, RQ-16 and RQ-17, `planned` again (their waivers for `0.4.1` are kept in each item's `prior`, L-179) (`release.md` 6.35).
 
 - **The ledger's shape** (schema version 1; the Rust types in
   `tools/vsift-governance/src/release_evidence/schema.rs` are the schema, and every struct
@@ -911,8 +920,8 @@ node tools/guide/check-examples.cjs --binary target/debug/vsift
   for the first identifier of that kind an earlier command printed on the same page;
   `<candidate:3>` picks the third. A placeholder with no value yet fails the check rather than
   being guessed.
-- **A version bump re-checks the guide.** The guide names a release (`0.4.1`), not a
-  candidate: `0.4.1-rc.1` and `0.4.1` are the same release to these tools (and `0.4.0-rc.1`, `0.4.0-rc.2` and `0.4.0` were another, as `0.3.0-rc.1` to `0.3.0-rc.4` and `0.3.0` were another, as `0.2.4-rc.1` and `0.2.4` were another, as `0.2.3-rc.1` and `0.2.3` were, as `0.2.2-rc.1` and `0.2.2` were, as `0.2.1-rc.1` to `0.2.1-rc.3` and `0.2.1` and `0.2.0-rc.1` to `0.2.0-rc.3` and `0.2.0` were), so the stable commit
+- **A version bump re-checks the guide.** The guide names a release (`0.5.0`), not a
+  candidate: `0.5.0-rc.1` and `0.5.0` are the same release to these tools (and `0.4.1-rc.1`, `0.4.1-rc.2` and `0.4.1` were another, as `0.4.0-rc.1`, `0.4.0-rc.2` and `0.4.0` were, as `0.3.0-rc.1` to `0.3.0-rc.4` and `0.3.0` were another, as `0.2.4-rc.1` and `0.2.4` were another, as `0.2.3-rc.1` and `0.2.3` were, as `0.2.2-rc.1` and `0.2.2` were, as `0.2.1-rc.1` to `0.2.1-rc.3` and `0.2.1` and `0.2.0-rc.1` to `0.2.0-rc.3` and `0.2.0` were), so the stable commit
   needs no guide change, which matters because it may differ from its accepted candidate only in
   version-string files, shipped documents and the work record, and the generated reference pages,
   which name the release, are in none of them ([release process, 6.8](operations/release.md)).

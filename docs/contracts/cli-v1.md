@@ -226,14 +226,16 @@ files are not affected; it never echoes the link, the server's text or proxy cre
 **A public video page (`0.3.0`, ADR 0028 sections 4.6 to 4.8, #409).** A link that answers with a web page goes
 to yt-dlp when one is set up; with none, the refusal stays `web_page`, whose remediation has `required_authority:
 "user_confirmation"` and names the optional `online_links` group (with `vsift setup plan --profile desktop
---include online_links` as its command on Ubuntu x86-64) or, elsewhere, `vsift setup configure yt-dlp
+--include online_links` as its command on Linux x86-64, Windows x86-64 and macOS arm64; before `0.5.0` on Linux only) or, elsewhere, `vsift setup configure yt-dlp
 --executable <absolute-path>`, with no command because only the user knows the path. VSift keeps no list of sites.
 Resolution is by pair: a registered yt-dlp comes first and runs with the registered runtime or with none, never the
 managed Deno; a managed yt-dlp runs with the managed Deno only. A host written as an address, or an internal
 name, never reaches yt-dlp (`address_refused`), because yt-dlp connects with no address policy (known limit L-209).
 yt-dlp runs with an explicit argument array and an environment that holds only its private temporary folder, `HOME`
 set to the same folder, the proxy variables VSift honours, and what stops plugins and update checks. The video must
-be one finished video of at most 4 hours, offered over HTTPS as MP4 or WebM; the download limits above hold, counted
+be one finished video of at most 4 hours, offered over HTTPS as MP4 or WebM. A page that states no length is fetched
+(since `0.5.0`), and if its file is over 4 hours, the first command that reads the media refuses it with `INVALID_SOURCE`,
+as for a local file. The download limits above hold, counted
 on disk, and no growth for 30 seconds after the first byte stops it. Separate audio and video are joined by the
 verified FFmpeg as a stream copy. The `origin` has `kind` `platform_page`, `provider`, `video_id` only when the site
 reports the video public and `video_id_sha256` otherwise, `link_sha256`, `yt_dlp` and `js_runtime` (`source`
@@ -594,7 +596,7 @@ so), that a watched run starts the transcript after the visual index (and any fi
 assistant over MCP, that the `job_status` tool runs the suggested command; read again once the job's
 `transcript` stream runs or the job ends. **Since `0.4.1`** the running remediation says instead that a
 watched run starts the transcript at once (after any first window) and publishes it in parts, and to read
-again once the `transcript` stream shows `published_until_us` or the job ends. Code, `retryable`, message and command are unchanged. A malformed
+again once the `transcript` stream shows `published_until_us` or the job ends. Code, `retryable`, message and command are unchanged **through `0.4.1`; from `0.5.0` (story Q24, #724) a running or queued job answers `BUSY`** (exit 4, `retryable` true, `retry_after_ms` 5000, the message "The transcript is not available yet."), with the same `affected_ids`, remediation and suggested `job status` command; an interrupted job keeps `INVALID_ARGUMENT` (exit 2) with the message "The transcript is not available: its transcription was interrupted." and `job resume` as its command, because waiting does not help it. This is the one named exception to "changing a published failure code is not additive within v1" (known limit [L-127](../planning/known-limits.md#l-127)), which the maintainer allowed on 2026-12-18: `0.4.0` documented the old code as a stopgap (#517), and it read as a run of failures where waiting is the right behaviour. The examples are [`transcript-get.pending-transcription.json`](../../schemas/v1/examples/transcript-get.pending-transcription.json) (`BUSY`) and [`transcript-get.pending-transcription-interrupted.json`](../../schemas/v1/examples/transcript-get.pending-transcription-interrupted.json). A malformed
 `--revision` is a parse error. `transcript get` never runs a provider. With `--events
 jsonl` the page is streamed as one evidence event per segment followed by one
 terminal event (below). Since `0.2.1` the page also takes `--view brief` ("Views of a
@@ -612,7 +614,7 @@ has the shape of the `transcript_coverage` of a `search` over the same revision 
 (see "P08 transcript search") with a read's meaning: `basis` says where the words came
 from, `scope` is `transcript_text` (on-screen text is not read), `searched_range` is the
 requested range clipped to the video (`null` when it lies wholly outside it),
-`transcribed_ranges`, `untranscribed_ranges` and, since the release after `0.4.1`,
+`transcribed_ranges`, `untranscribed_ranges` and, since `0.5.0`,
 `wordless_ranges` split that range (`no_speech_ranges` lies inside `transcribed_ranges`;
 "A wordless stretch", below), and `ranges_truncated` says a list was cut at 100. It describes the whole requested
 range, not the page: every page of one request states the same coverage, and an empty
@@ -647,8 +649,9 @@ it reads should ask for a smaller page (`--limit`).
 
 - **The status says it too.** The result is `partial`, and still exits 0, exactly when
   `untranscribed_ranges` is not empty or, since `0.4.0` (amended 2026-12-05, #678),
-  `repetition_suspected_ranges` is present ("A stretch of suspected repetition", below; a
-  client reads the envelope's `reasons`, not its `gaps`, to know which). A wordless
+  `repetition_suspected_ranges` is present ("A stretch of suspected repetition", below), or,
+  since `0.5.0`, `language_suspected_ranges` is ("A stretch whose language is
+  in doubt", below; a client reads the envelope's `reasons`, not its `gaps`, to know which). A wordless
   stretch alone does not make it `partial` ("A wordless stretch", below). For a gap the
   envelope `coverage` holds
   `truncated: true`, the gaps as `"<from_us>-<to_us>"` (merged, clipped to the request
@@ -705,7 +708,7 @@ it reads should ask for a smaller page (`--limit`).
   `untranscribed_ranges` of the `transcript retranscribe` that left it name the part the
   run did not transcribe, which can be more than a later read lists where earlier text
   was kept.
-- **A wordless stretch (the release after `0.4.1`, story Q19).** A recogniser can stop
+- **A wordless stretch (since `0.5.0`, story Q19).** A recogniser can stop
   writing words partway through a chunk and not say so: nothing is rejected, so nothing is
   unplaced, and before this release the chunk's window counted the rest as transcribed, so a
   word said there could not be found and a search over it was `complete`. Now, where a chunk
@@ -764,6 +767,40 @@ it reads should ask for a smaller page (`--limit`).
   test's layout, `the_list_of_loops_is_cut_at_one_hundred`), and the warning 362; a flagged
   segment adds 28. They add to the worst case above, which is still far under the result
   budget.
+
+- **A stretch whose language is in doubt (since `0.5.0`, story Q23,
+  [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-22).** The
+  recogniser names a language for each 30-second chunk, and a wrong guess makes it write speech
+  as another language's words. A **locally recognised** segment is flagged when its chunk was
+  heard as another language than the run's (kept as it was, or recognised again), or when its
+  chunk's words do not read as the language they are written in. The run decides this once per
+  chunk and stores it, so every read says the same. **No flag means "checked" only for text
+  recognised with decoding profile `r0-v3` or later** (`alignment.decoding_profile` on each
+  segment, `local_asr.decoding_profile` on the revision). Text of an earlier profile, and a
+  supplied transcript (`alignment.origin` `imported`), was never checked and is never flagged. As for suspected
+  repetition nothing is removed or changed and it is not a gap. What a reader is given:
+  `transcript_coverage.language_suspected_ranges` (one range for each unbroken run of flagged
+  segments, clipped to the range and cut at 100; absent when there is none);
+  `language_suspected: true`, and `language_heard` (the code of the language its chunk was first
+  heard as; the text may be in another), on each flagged segment record, in both views, as `--json` items,
+  as `--events jsonl` evidence records and in a `bundle search` hit (both absent on every other
+  segment); the status `partial` with the envelope reason `language_suspected`, after any other;
+  and one fixed warning, which names no language: `Part of this range may not be in the language that was spoken
+  (transcript_coverage.language_suspected_ranges; each such segment has language_suspected:
+  true, and language_heard names the language it was first heard as): the recogniser heard it
+  as another language than the rest of the recording, or its words do not read as the language
+  it was written in. They may be a translation of what was said, or invented. They are
+  shown and can be found as usual; listen to that stretch (vsift audio with --from and --to)
+  before quoting them. If the whole recording is in one language, vsift transcript
+  retranscribe with --language and its code tells the recogniser so.`
+  The flag means "listen before quoting", not "this is false": a recording that really changes
+  language is flagged where it does. **While a transcript is still being made** (`pending_ranges`),
+  text of the first four chunks can be shown before its language is judged, so a segment read
+  early can gain the flag later; it never loses one, and `--since` does not repeat a segment for
+  it ([L-316](../planning/known-limits.md#l-316)). What the flag cannot see is
+  [L-312](../planning/known-limits.md#l-312). Examples:
+  [`transcript-get.language.json`](../../schemas/v1/examples/transcript-get.language.json) and
+  [`search.language.json`](../../schemas/v1/examples/search.language.json).
 
 **Display text (`display_text`, added to v1 on 2026-09-29).** `text` and
 `original_text` are the payload: they keep every character as written, including
@@ -1151,7 +1188,7 @@ holds `session_id`, `requested_range` (null for the whole video), the new `revis
 `recognised_segment_count`, `untranscribed_ranges` (since `0.2.1`, only when part of the range has no
 transcript: see the unusable chunk above) and, since P10 PR 2, `job` (below). A local-ASR revision summary has `alignment.origin`
 `local_asr`, `sidecar: null`, `local_asr` (provider and model by SHA-256, the pinned
-profile, decoding profile (`r0-v2` for every run since `0.4.1`; `r0-v1` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
+profile, decoding profile (`r0-v3` for every run since `0.5.0`; `r0-v1` or `r0-v2` for a revision an earlier release recorded, which keeps it when read or carried; see below), chunk plan, threads, audio stream, covered range and
 chunk counts: `transcribed_chunks`, `silent_chunks`, `no_audio_chunks` and, only when not zero,
 `unusable_chunks`, and, only when there is any, `unplaced_ranges`), `supersedes`, `replaced_range` and `carried_segment_count`. A local-ASR
 segment has `alignment` with its chunk, the chunk's decoded audio range, the provider's
@@ -1167,10 +1204,15 @@ it has no flagged word and no words over the loop, and the loop's stretch is the
 (above: a search counts it as untranscribed, and only its time is recorded, never the loop's words); otherwise the first
 answer stands, flagged. A loop becomes a gap or stays flagged, never unflagged text (ADR 0017, note of 2026-12-05 on
 `0.4.1`, amended 2026-12-06). The fixed texts over unplaced stretches (the search warning, the
-`provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. Every run since `0.4.1` records `r0-v2`; a revision an earlier
-release recorded keeps `r0-v1`, read or carried, so one revision may hold segments of both, each naming its own. The value
+`provider_segments_rejected` warning and the readable line) name both causes since `0.4.1`. The
+list also holds the time of other words the first answer had where a kept second answer has none (ADR 0017, note of
+2026-12-22). The candidate `0.4.1-rc.1` counted that time as transcribed, under the same profile
+([L-310](../planning/known-limits.md#l-310)). **`r0-v3` (since `0.5.0`, story Q23)** decodes every chunk as
+`r0-v2` does, and decodes a chunk that was heard as another language than the run's once more in the run's ("The recording's
+language", below). `0.4.1` records `r0-v2` and every later run `r0-v3`; a revision an earlier release recorded keeps its
+own, read or carried, so one revision may hold segments of several, each naming its own. The value
 list grew within v1 (as the chunk outcome `unusable` did in `0.2.1`): a consumer that refuses unknown values must accept
-`r0-v2`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged (`INTEGRITY_FAILURE`;
+`r0-v2` and `r0-v3`. A release before `0.4.1` reads a session holding an `r0-v2` revision as damaged, and `0.4.1` one holding an `r0-v3` revision (`INTEGRITY_FAILURE`;
 [L-044](../planning/known-limits.md#l-044)).
 
 **A trimmed end** (`end_trimmed` true, counted as the warning `provider_end_trimmed`) means
@@ -1184,7 +1226,7 @@ which failed a short range as `MISSING_CAPABILITY`. The sanity bound is the wind
 the chunk's start), or two seconds past audio that fills it, whichever is later: an end beyond
 it is not a time of this audio and rejects the segment, as does a segment that starts at or after the
 audio's end, is empty, or runs backwards (`provider_segments_rejected`). **The two seconds
-are since the release after `0.4.1`** (story Q19's second change,
+are since `0.5.0`** (story Q19's second change,
 [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-15): when a
 chunk's audio is cut while speech goes on, at a seam or at the end of a recording, the
 recogniser closes the last words with an end that runs on past the audio, measured at 1.26 to
@@ -1193,7 +1235,7 @@ allowed every chunk) rejected those words. The bound only widens, so every revis
 earlier release stored still reads. A pass that writes no timestamp at all ends 30 s after its
 own start, far beyond the bound, and stays rejected; a kept segment is still cut at the
 audio's end.
-**The end of the video (since the release after `0.4.1`, story Q19,
+**The end of the video (since `0.5.0`, story Q19,
 [ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of 2026-12-15).** A segment that starts inside
 the video and whose end, as reported or cut at the audio's end, lies past the video's end is **kept, and its `end_us` is the
 video's end**; until then it was rejected. The decoded audio of a recording's last chunk can run a little past the video:
@@ -1209,7 +1251,7 @@ end is still rejected (`outside_source`, below). **Rolling back:** a release bef
 end as the audio's and reads the revision as damaged (`INTEGRITY_FAILURE`), as for the other changes below: start a new
 session there ([L-044](../planning/known-limits.md#l-044)). A tail that runs on past the sanity bound, or has an empty
 range, is still rejected and listed ([L-300](../planning/known-limits.md#l-300)).
-**Why each segment was rejected (since the release after `0.4.1`, story Q19).** The warning `provider_segments_rejected`
+**Why each segment was rejected (since `0.5.0`, story Q19).** The warning `provider_segments_rejected`
 counts rejected segments and names the first chunk; it cannot say why, and the causes call for different remedies. So a
 local-ASR revision summary has `local_asr.rejected_segments`, present only when the run rejected a segment: one entry per
 chunk and kind, `{chunk_ordinal, kind, count}`, in chunk order and then in the order of the kinds below, whose counts add
@@ -1334,6 +1376,110 @@ it. It fails for good only when one chunk failed three times with the same code,
 16 attempts, when its range was superseded, or (since `0.2.1`) at once when the
 recogniser's answers were unusable for most chunks, which a resume could only repeat; the same
 command then starts it again from nothing.
+
+### The recording's language (`--language`, since 0.5.0, story Q23)
+
+```console
+vsift transcript retranscribe ses_0123456789abcdef --language en --json
+vsift transcript retranscribe ses_0123456789abcdef --from 900000000 --to 930000000 --language ru --json
+vsift job start ses_0123456789abcdef --language en --json
+```
+
+**One language per run ([ADR 0017](../decisions/0017-local-asr-through-whisper-cpp.md), note of
+2026-12-22).** The recogniser names a language for each 30-second chunk by itself. A run then takes one
+language for the whole: the one a person gave, or else the one most of its chunks were heard as (at least
+three chunks of ten words or more, and more than half of those). A chunk of ten words or more that was
+heard as another language is recognised once more in the run's: always when a person gave the language,
+and otherwise only when the recogniser was unsure of its own guess (a probability below 0.70), so that a stretch really spoken in another language mostly stays in it. Such speech
+can be heard unsurely too, and is then written in the run's language ([L-314](../planning/known-limits.md#l-314)): the flag
+and `language_heard` say where. The new answer is kept unless it loops or is
+unusable; time that only the first answer had words for is listed in `local_asr.unplaced_ranges`. Where a
+chunk's language stays in doubt, its segments are flagged ("A stretch whose language is in doubt",
+above). Without `--language`, nothing is recognised again in a run of three chunks or fewer (up to 80 s), or
+while no language has a majority.
+
+In these rules Chinese, Japanese, Thai, Lao, Khmer and Burmese, written without spaces, count as one word for
+every three letters.
+
+**`--language <CODE>`** is an option of `job start` and `transcript retranscribe`: one of whisper.cpp's
+language codes in lower case (mostly the two letters of ISO 639-1), or `auto`. Give it when the recording,
+or the part, is in one language. Any other value is `INVALID_ARGUMENT` (exit 2) before any work, and the
+refusal does not repeat it. With a host's own recogniser (the embeddable engine) the option is refused the
+same way. Without the option, `transcript retranscribe` keeps a language a person **gave** for an earlier run,
+never one that was only heard, and only when that run covered the whole range now transcribed: a language
+given for a part holds inside the part and never becomes the whole recording's. The revision's own run
+decides when it covers the range, otherwise the runs its kept text comes from; where those were given
+different languages, or one of them none, nothing is kept. `auto` drops it. `vsift <video>`, a `job run`
+request and the MCP tools have no such option ([L-311](../planning/known-limits.md#l-311)). (Added 2026-12-22: before `--language`
+was first released, MCP's `start_transcription` gained it, as `language`.) A given language is part of
+the recognition, seed and operation keys, the request digests and the revision id, and is stored with the
+job, so a resume uses it and the same `--operation-id` with another language is `IDEMPOTENCY_CONFLICT`;
+without one every key and id is computed as if the option did not exist.
+
+**What the result says.** `local_asr.given_language` and `local_asr.language_source`, both only when a person
+gave the language: `given` for this run, or `inherited` from an earlier run (the terms of
+`--terms` are never inherited, so the result says so), and
+`local_asr.language_decoded_again_chunks`, the number of chunks whose text is from the second
+recognition, only when it is not zero. The revision's `language` is the one every
+chunk's text is in, or `null` when they differ. Since `0.5.0` a chunk the recogniser wrote no
+words for has no say in it, in any run: the language it names over silence or music is a guess about nothing.
+
+### The person's terms (`--terms`, since 0.5.0, ADR 0040)
+
+```console
+vsift ./demo.mp4 --terms "Lexeme Forms, Wikidata, SQL"
+vsift transcript retranscribe ses_0123456789abcdef --terms "Lexeme Forms, SQL" --json
+vsift job start ses_0123456789abcdef --terms "Lexeme Forms, SQL" --json
+```
+
+**A hint for names the recogniser does not know
+([ADR 0040](../decisions/0040-the-users-terms.md)).** `--terms <LIST>` on `vsift <video>` (and
+`vsift watch`), `job start` and `transcript retranscribe`, a `terms` array on a `job run`/`job batch`
+`retranscribe` step, and a `terms` argument of the MCP tool `start_transcription` give whisper.cpp
+the person's terms (product names, technical words) as its initial prompt. `LIST` is the terms
+separated by commas. Each is trimmed and empty pieces are dropped; a term is 1 to 64 bytes, holds a
+letter or digit and no control character or comma; terms that are the same words with other case or
+spacing are kept once, the first as given; at most 32 terms, and the prompt (the terms joined by `, `)
+at most 200 bytes, which always fits whisper.cpp's 223-token prompt window whole. Anything else is
+refused before any work: `INVALID_ARGUMENT` (exit 2), with a fixed summary and a remediation that
+names the rule broken and never a term. With a host's own recogniser (the embeddable engine) the
+option is refused the same way: only whisper.cpp takes a prompt.
+
+**Opt-in, and its own work.** Without the option nothing changes: the argument list, every key, job
+id, revision id and record are byte for byte what they were. With it, the recogniser is given
+`--prompt <terms>` as one argument, on every chunk's first decoding and on a chunk's second decoding
+(decoding profiles `r0-v2` and `r0-v3`). The terms are part of the recognition, seed and operation keys, the
+request digests and the revision id, and are stored with the job, so a prompted run never reuses an
+unprompted one, a resume prompts the same way, and the same `--operation-id` with other terms is
+`IDEMPOTENCY_CONFLICT`. The local-ASR preflight runs unprompted and its pass is shared.
+
+**What the result says.** The revision's `local_asr.prompt_terms` lists the terms as kept (absent for
+an unprompted run). Every read decides two flags for a locally recognised segment of a prompted run,
+by the run's own terms (a carried segment by its own run's), and never stores them:
+`holds_prompted_term` when its words hold a term (compared as search compares words; a term matches
+consecutive words joined without spaces, so `watch list` holds `watchlist`), and `prompt_echo` when it
+has at least 2 words and at least 80 % of them are words of the terms. A segment carries those that
+apply as `prompt_flags`, in that order, in both views, in a search hit, in `--events jsonl` records and
+in a `bundle search` hit; it is absent otherwise. An answer that holds a flagged segment carries one
+fixed warning (`PROMPTED_TERMS_IN_RESULT`), which never names a term: `Part of this result was
+transcribed with your terms as a prompt, and some segments hold one of the terms or read like the list
+itself (prompt_flags on each such segment). The prompt helps spell the terms, but it can also make the
+recogniser write a term nobody said, most of all over noise or silence. Listen to a marked segment
+(vsift audio with --from and --to) before quoting it.` The status stays `complete`: the transcript is
+whole, and the flag tells the reader how to weigh a segment
+([L-302](../planning/known-limits.md#l-302)). A term that is never spoken can also turn a nearby ordinary word into one
+of its words; that word is neither a term nor the list, so no flag marks it (measured, ADR 0040 section 12's note). The
+option's help therefore says to give only terms expected to be spoken. The text views print the number of terms (they are the
+person's own text, as a query is) and mark a flagged segment; `vsift <video>`'s transcript file names
+the number in its header and marks each flagged line. Examples:
+[`transcript-get.prompted.json`](../../schemas/v1/examples/transcript-get.prompted.json) and
+[`search.prompted.json`](../../schemas/v1/examples/search.prompted.json).
+
+**Where the terms never appear:** job status, progress and stream events, errors, warnings and logs.
+They are visible to other processes of the same machine while `whisper-cli` runs, because whisper.cpp
+takes the prompt only as an argument ([L-304](../planning/known-limits.md#l-304)): do not put a secret
+in them. The prompt is a hint, not a rule: whisper.cpp drops it in a fallback pass and a later pass
+inside a chunk can push it out ([L-303](../planning/known-limits.md#l-303)).
 
 ### P10 recoverable jobs
 
@@ -1579,8 +1725,8 @@ does one left `cancelling` by a runner that died before it finished cancelling; 
 interrupted one is taken up again (`waiting`). The transcript runs as a whole-source
 retranscription job of its own, so its checkpoints, resume and commit are those of
 "P10 recoverable jobs". A watched recognition takes the root's capacity less one and
-runs one thread fewer than a foreground run on a machine of 4 or more threads (since the
-release after `0.4.1`; before, its threads were the root's capacity less one, which a
+runs one thread fewer than a foreground run on a machine of 4 or more threads (since
+`0.5.0`; before, its threads were the root's capacity less one, which a
 smaller machine keeps), which its provenance records, so its
 revision is not the same revision as a foreground run's (L-154). The transcript's job records that share, so
 `job resume` of it, from `job status` streams or `session status`, recognises with the
@@ -1644,7 +1790,10 @@ standard error is a terminal, `transcript retranscribe`, `job resume` and a quic
 `job start` show one line on standard error, updated at most once a second and cleared
 before the result: `Transcribing 34:10 of 1:30:00 (37%), 2.1x real time, about 27 min left
 (estimate)`. It never appears in JSON or JSON Lines output, nor when standard error is a
-file or a pipe.
+file or a pipe. Under the same conditions `ingest --url` writes one line, which stays, before
+it fetches a link it accepted: `Fetching the video. A long one can take several minutes; VSift
+stops the download after 30 minutes.` It names the `--max-download-seconds` in force and nothing
+of the link.
 
 | Condition | Code |
 | --- | --- |
@@ -1878,7 +2027,8 @@ object, at most 64 KiB and 16 levels deep; every member is required except
 - `target`: `{"ingest": {"source": <path>, "transcript": {"path": <path>, "offset_us":
   <signed us>} | null}}` or `{"session_id": "ses_..."}`;
 - `steps` (at most 8, run in order after the target): `{"retranscribe": {"range":
-  {"from_us", "to_us"} | null}}`, `{"candidates": {"range": ... | null}}`,
+  {"from_us", "to_us"} | null}}` (since 0.5.0 with an optional `"terms": [<term>, ...]`, the
+  person's terms of ADR 0040, 1 to 32 strings, each a term as `--terms` takes it), `{"candidates": {"range": ... | null}}`,
   `{"retain": {"bundle_name": "[a-z0-9][a-z0-9_-]{0,63}", "include_source": bool}}`
   and `{"close": {}}`. `retain` at most once and followed only by `close`; `close` at
   most once and last; a session target needs a step.
@@ -1896,7 +2046,8 @@ rejection and fixed remediation, never an echo of the input: `request_too_large`
 `request_too_deep`, `malformed_request`, `unsupported_schema_version`,
 `invalid_operation_id`, `invalid_session_id`, `invalid_path`,
 `invalid_transcript_offset`, `invalid_deadline`, `invalid_range`, `invalid_bundle_name`,
-`too_many_steps`, `step_order`, `no_work`, `invalid_recorded_at` (0.3.0), and, decided by
+`too_many_steps`, `step_order`, `no_work`, `invalid_recorded_at` (0.3.0), `invalid_terms`
+(since 0.5.0, ADR 0040: a `terms` list `--terms` would refuse), and, decided by
 the host, `path_outside_input_root`, `duplicate_operation_id` (another line of the same
 batch) and `workspace_not_durable`.
 
@@ -2044,7 +2195,7 @@ that does not fit the session root's filesystem" under `ingest`).
 root) limits the work it runs at once by weight: a visual-candidate window's `FFmpeg`
 pass takes 2 units, a source copy, probe or evidence extraction 1, and a local
 speech-recognition attempt its recognizer threads, capped at its share of the root.
-Since the release after `0.4.1` the threads follow the machine: its logical processors,
+Since `0.5.0` the threads follow the machine: its logical processors,
 at most 8, one fewer for a watched (background) run on a machine of 4 or more (a smaller
 machine keeps its count of `0.4.x`); only a workspace's
 `--admission-slots` also caps them. Before, they were capped at the root's capacity, so a desktop root of 4 units ran at
@@ -2104,15 +2255,38 @@ found). A query stays literal: one
 written in notation, such as `<U+202E>`, is the words `u` and `202e` and never
 matches a hidden character. A segment matches as a `phrase` when the query words
 joined without spaces equal consecutive segment words joined without spaces (`AB 731`
-finds `AB-731`, `dialog r 17` finds `Dialog R-17`, `407` never finds `4407`), or by
+finds `AB-731`, `dialog r 17` finds `Dialog R-17`; as a phrase `407` never finds `4407`), or by
 `all_terms` when every query word is one of its words. **Since `0.4.0`** a segment that matches
 neither matches as `part` when one of them would hold once every hyphen-joined word is also read as
 its parts, the words on either side of each joining hyphen: `zx` and `5` find `ZX-5`, `409` finds
 `E-409`, `deploy eu` finds `deploy-eu-west`. A part is a whole hyphen-delimited piece, so `407` still
-never finds `4407`, and a run written without a hyphen (`ZX5`) has no parts (known limit
-[L-270](../planning/known-limits.md#l-270); ADR 0018's note of 2026-12-03). A phrase that continues
-into the next segment is not found. Hits are ranked `phrase`, then `all_terms`, then `part`, then by
-segment start. A query
+never finds `4407` as a part, and a run written without a hyphen (`ZX5`) has no parts (ADR 0018's
+note of 2026-12-03). A phrase that continues into the next segment is not found.
+
+**Part of a word (changed behaviour; ADR 0018's note of 2026-12-15).** A segment that matches in
+none of those tiers is then searched for part of a word, in three more tiers. They compare the words
+**as written**: lowercased, with joining hyphens and thousands commas removed, but before a number word
+becomes its digits or a decimal is trimmed, so `ten` finds `tenant` and `twel` finds `twelve`. Every
+query word must be found in the segment, in any order, and the hit takes the tier of the query word
+found worst: `word_start` when each is a whole word or part, or begins a word or a hyphen part
+(`inves` finds `investigation`, `gate` finds `API-Gateway`, `zx` finds `ZX5`); `inside_word` when each
+lies at least inside a word (`gation` finds `investigation`, `409` finds `E409`, `ai` finds `email`);
+`inside_number` when one only begins or ends strictly inside a run of digits (`407` finds `4407`,
+`127` finds `127.50`, `e40` finds `E409`), where a run of digits holds the decimal point between two
+digits and ends at a joining hyphen. A query word of one character is matched only as a whole word
+or part, never inside a word. Two query words may lie in one text word (`inves tig` finds
+`investigation`), as `all_terms` already allows. Within a tier there is no scoring. **A query that found
+nothing before may now return hits, and a query that found hits may return more, after them.** A
+`word_start`, `inside_word` or `inside_number` hit is not the word typed: read `match`, and quote the
+segment's own word.
+
+Hits are ranked `phrase`, then `all_terms`, then `part`, then `word_start`, `inside_word` and
+`inside_number`, then by segment start, so in a ranked answer every whole-word hit comes before any
+part-word hit and **an exact-only reader stops at the first hit whose `match` is a part-word tier**.
+There is no flag for whole words only. `search --since` returns hits in start order, not rank
+order (ADR 0033), so a part-word hit can come before a whole-word one there, and a page can hold
+part-word hits only: a reader that wants whole words keeps the hits whose `match` is `phrase`,
+`all_terms` or `part`. A query
 is at most 256 bytes and 1 to 16 words; an empty query, a longer one, more words or a
 control character (tab and newline included) is `INVALID_ARGUMENT` with one fixed
 remediation `The search query was rejected (<reason>). ...`, where `<reason>` is `empty`,
@@ -2124,7 +2298,8 @@ searched `revision` summary, `query.terms` (the normalised words), `range` (null
 the whole revision), `items`, `hits`, `next_cursor` and `transcript_coverage`. `items`
 are the matching segments as published transcript evidence records, exactly as
 `transcript get` returns them, in rank order; `hits` lists each item's `segment_id`
-and `match` (`phrase`, `all_terms` or, since `0.4.0`, `part`) in the same order. 20 hits per
+and `match` (`phrase`, `all_terms`, since `0.4.0` `part`, and since ADR 0018's note of
+2026-12-15 `word_start`, `inside_word` or `inside_number`) in the same order. 20 hits per
 page by default, 1 to 100 with `--limit`. **`match` may gain values within v1** (the maintainer's
 decision of 3 Dec 2026, beside D3 below; `part` is the first, in `0.4.0`, here and in `ocr search`,
 `search`'s `screen_text` member and `bundle search`): a reader must not treat it as a closed list, and
@@ -2147,7 +2322,8 @@ warning `Part of the searched range has no transcript, so words said there canno
 found; ...`, and exits 0 like any supported partial result. Since `0.2.3` (#384), when a gap overlaps a stretch the revision
 lists in `local_asr.unplaced_ranges` the warning is instead the fixed prose "Part of the searched range has no transcript, so
 words said there cannot be found; coverage lists the gaps. Some of them are stretches where the recogniser wrote words VSift
-could not place in time (the revision's local_asr.unplaced_ranges); each is an upper bound, because the words took only part of
+could not place in time, or words dropped with a suspected loop when the audio was decoded again (the revision's
+local_asr.unplaced_ranges); each is an upper bound, because the words took only part of
 it. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may
 fill it, but it may give the same stretch back; a transcript file you already have is the sure way: open the video with ingest
 --transcript."; a search whose gaps are all of other causes keeps the earlier text word for word. A complete search has
@@ -2168,9 +2344,14 @@ same fixed warning as a read's, and each hit inside it carries `repetition_suspe
 
 **Paging.** Pass `next_cursor` back with the same session, query (any spelling that
 normalises to the same words), range and revision. It is bound to the revision, the
-normalised query and range, the rank position of the page's last hit and the session
-expiry when it was issued; any other use is `INVALID_ARGUMENT`. Pages never repeat or
-skip a hit.
+normalised query and range, the rank position of the page's last hit (`<tier>-<ordinal>`, tier `1` to
+`6`) and the session expiry when it was issued; any other use is `INVALID_ARGUMENT`. Pages never
+repeat or skip a hit. **Since ADR 0018's note of 2026-12-15** a query whose written words differ from
+its normalised ones (it holds a number word, such as `ten`, or a decimal with trailing zeros, such as
+`125.00`) is bound to its written words too, because `ten` finds `tenant` and `10` does not: such a
+query no longer shares cursors with its digits, and a cursor issued for it by an earlier release is
+refused with the cursor's `INVALID_ARGUMENT`. Run the search again without `--cursor`. Every other
+query keeps its cursors across the upgrade.
 
 **Evidence stream.** `search --events jsonl` writes one evidence event per hit, in rank
 order, whose `record_type` is `transcript_segment` and whose record and key are exactly
@@ -2237,7 +2418,7 @@ counted) with `bundle_limit` or `read_budget`. To search those, name them in ano
 Ctrl-C or `SIGTERM` is honoured between bundles and between records and ends `CANCELLED` (exit 6).
 
 **Ranking.** Literal and deterministic, with no scoring: `phrase`, then `all_terms`, then `part`
-(`0.4.0`), then by
+(`0.4.0`), then `word_start`, `inside_word` and `inside_number` (ADR 0018's note of 2026-12-15), then by
 bundle, then by time within the bundle, a transcript segment before on-screen text at the same
 time. Matching and on-screen grouping are `search`'s and `ocr search`'s. The same bundle found
 twice (the same manifest) is searched once and counted in `duplicates`; two different bundles of
@@ -2245,7 +2426,7 @@ one session or source are both searched, because they can hold different revisio
 
 **Result.** `data` ([`bundle-search-data.schema.json`](../../schemas/v1/bundle-search-data.schema.json),
 example [`bundle-search.json`](../../schemas/v1/examples/bundle-search.json)) holds `query`, `hits`,
-`total_hits`, `next_cursor`, `bundles` (the counts), `sessions` (one entry per bundle opened, never
+`total_hits`, `total_hits_by_match` (see below), `next_cursor`, `bundles` (the counts), `sessions` (one entry per bundle opened, never
 cut) and `not_searched`. A hit names its `kind`, `match`, `bundle`, `manifest_sha256`, `session_id`,
 `source_id`, `evidence_id` and `time_us`, and carries `segment` (as `transcript get` returns it, or
 its brief form with `--view brief`) or `line` (as `ocr search` returns it). `bundle` is the folder's
@@ -2270,14 +2451,15 @@ status is `partial`, with a fixed warning, only for a transcript gap or a bundle
 `bundle_unavailable`, `bundle_limit` and `read_budget`. On-screen gaps are in each `sessions` entry,
 counted in `bundles.screen_text_incomplete` and stated by the human view on every result that has
 any: on-screen text was not read in full for 2 of 3 recordings, so a missing hit there means nothing. A
-`not_private` bundle adds a second fixed warning saying what to do. `lifecycle` is `retained`.
+`not_private` bundle adds a second fixed warning saying what to do, and a bundle with frames read quickly (`ocr --reading quick`) one that says a small change on screen may not be found. `lifecycle` is `retained`.
 
 **Paging.** 20 hits by default, 1 to 100 with `--limit`. `total_hits` is exact on every page, because
-every page reads every bundle. A page ends early when its hits pass 768 KiB, so a page of very long
+every page reads every bundle, and so is `total_hits_by_match`. A page ends early when its hits pass 768 KiB, so a page of very long
 text fits a host's 1 MiB result; what gives way is the size of the page, never a hit, and
 `next_cursor` goes on from the last hit shown. **So a page can hold fewer hits than `--limit` with more
 to come: follow `next_cursor`, and never count hits.** A cursor is bound to the manifests of the bundles
-searched, in order, and the normalised query, and lasts 24 hours. A bundle added, removed, renamed
+searched, in order, and the normalised query (with its written words when they differ, as for
+`search`), and lasts 24 hours. A bundle added, removed, renamed
 or retained again rejects it with `INVALID_ARGUMENT`. Pages never repeat or skip a hit.
 
 **Failures** use existing codes: `INVALID_ARGUMENT` for a rejected query, a path with no bundle, more
@@ -2546,7 +2728,7 @@ vsift ocr ses_0123456789abcdef --from 0 --to 600000000 --period-us 5000000 --max
 vsift search ses_0123456789abcdef --query "invoice 4407" --json
 ```
 
-`ocr <session> [--from <us> --to <us>] [--period-us 1000000..600000000] [--max-frames 1..200]
+`ocr <session> [--from <us> --to <us>] [--reading complete|quick] [--period-us 1000000..600000000] [--max-frames 1..200]
 [--runner <path>] [--threads 1..8]` reads the text shown on the session's video with the
 optional OCR runner and commits what it read to the session's screen-text index
 ([ADR 0030](../decisions/0030-on-screen-text.md)). It is opt-in: nothing else runs it, and
@@ -2570,7 +2752,8 @@ handed to the runner; no pixels are kept.
 pending reads, in time order, within 300 s, then commits them as one new revision of the index and
 stops: every media and runner process of the call is given at most the time the call has left, so
 the bound holds however late a batch starts. Running `ocr` again for the same range continues:
-reads the index has attempted are never read again by the same engine build. The budget is first
+reads the index has attempted are never read again by the same engine build, except that a complete call reads again the
+frames that were read quickly (see "The quick reading" below). The budget is first
 clipped to the room the session's index has left (4,096 frames; 200,000 lines, counted as 256 a
 frame): a call that fills it stops as `index_full`, and a call with no room, or on a session that
 already holds 64 index revisions, reads nothing and fails with `RESOURCE_LIMIT` before the runner
@@ -2610,11 +2793,13 @@ Only Latin script is read (`ppocrv5-latin-v1`); other scripts are later work.
 examples [`ocr.json`](../../schemas/v1/examples/ocr.json) and
 [`ocr.partial.json`](../../schemas/v1/examples/ocr.partial.json)) holds `session_id`, the `range`
 read (clipped to the video), `index` (the newest revision's `index_id`, `revision`, `engine` and
-its `frames` and `lines` counts; null while nothing has been attempted), `read_now` (the frames this
-call attempted), `stopped` (why it ended with reads pending: `frame_limit`, `deadline_exceeded`,
+its `frames` and `lines` counts; null while nothing has been attempted), `reading` (`complete` or `quick`), `read_now` (the frames this
+call attempted), `frames_reused`, `lines_recognised`, `lines_reused` and `lines_reused_similar` (see "Reused readings" and "The quick reading" below),
+`stopped` (why it ended with reads pending: `frame_limit`, `deadline_exceeded`,
 `cancelled`, `engine_failed`, `media_failed`, or `index_full` when the index had room for no more;
-null otherwise), `coverage` and `candidate_gaps`.
-`coverage` (scope `screen_text`) counts the range's planned reads once each: `planned` = `read` +
+null otherwise, and also null when the only reads left pending are frames whose reused reading lost its
+origin, described there), `coverage` and `candidate_gaps`.
+`coverage` (scope `screen_text`) counts the range's planned reads once each (`read_quickly` is a part of `read`): `planned` = `read` +
 `failed` (the runner rejected the image or failed on it; not retried by the same build) +
 `unresolved` + `pending`, with `awaiting_analysis` (reads not planned yet because their visual window is not analysed: always 0 for `vsift ocr`, which analyses missing windows itself; counted by the engine's analysed-windows-only calls for ADR 0033's background `prepare` job), `period_us` and `candidates_complete` (false while a visual window
 of the range can still be analysed, `not_analyzed` or `deadline_exceeded`, so its candidates are not
@@ -2625,18 +2810,70 @@ has been read: ...`, exactly while a read is pending or failed or the candidates
 its `gaps` are the candidate gaps that can still be filled, as `"<from_us>-<to_us>"`, and its
 `reasons` name `frames_pending`, `frames_failed`, `frames_awaiting_analysis` and each of those gaps' reasons. A partial result exits 0.
 
+**Reused readings (since `0.5.0`, story Q22).** With the OCR runner `0.2.0`, which that release installs, a line image
+of the same size and bytes as one already recognised in the call keeps that reading instead of being
+recognised again; the reading is the one the engine would give again. Nothing is reused from an earlier call. **Runner `0.1.0` reuses nothing:**
+a managed install made by an earlier release keeps it until the plan of `setup plan --include ocr` is installed (`setup check` says so in
+`managed_updates`), and with it `read_on` equals `frame` on every hit and `frames_reused` and `lines_reused` are 0. Every hit
+says so: `frame` is where the line is, and `read_on`, in the same terms, is the frame its text was recognised on. The two
+are equal unless the reading was reused; then `read_on` may be earlier or later in the video, because one call can read
+in several rounds. `frames_reused` counts the frames read whose pixels equal the frame read just before, `lines_recognised`
+the lines recognised on their own frame, and `lines_reused` those that took another frame's reading. The counts cover
+this call and the lines the index keeps: a line the runner drops for its low confidence is in neither.
+**A frame can be left out:** when the
+frame a reused line was recognised on turns out to have given no text (its reading failed VSift's checks, or
+another call recorded it as failed first), the frame that reused the line is not committed. It stays pending, is in none of
+these counts nor in `read_now`, and the next `ocr` call for the range recognises it afresh. `stopped` can then be null
+while `coverage.pending` is not 0; as always with pending reads, the result is `partial` and says to run `ocr` again.
+
+**The quick reading (`--reading quick`, since `0.5.0`, story Q22).** It is asked for by name; `complete`
+is the default and is unchanged. A quick call reads the same planned frames, but a line that looks unchanged since the
+frame read just before keeps that line's text instead of being recognised again, within one run of at most eight images.
+**Its text can be wrong:** a small change, such as one digit, can be missed. It needs OCR runner `0.2.0`. **With runner `0.1.0`, which an
+earlier managed install keeps until it is updated, a quick call reads every line and saves no time:** `reading` is `quick`, `lines_reused_similar` and `read_quickly` are 0, what
+it read counts as completely read, and a call that read a frame says so with the fixed warning
+`This OCR runner cannot read quickly, ...`. The rest applies to runner `0.2.0`. Only a call that asks for it reads quickly:
+the engine's calls for ADR 0033's background `prepare` job and `clocks` read completely.
+- **It says what it did.** `reading` names the reading asked for, `lines_reused_similar` counts the lines that kept an earlier
+  text, and `coverage.read_quickly` counts the planned reads, within `read`, on whose frame a line did. It also counts a frame
+  whose such line was left out of the index (it had no text or a low score), because its text may be new. Every on-screen
+  hit has `reuse`: null when its text was recognised on its own `frame`, `identical` when it took the exact reading of the
+  line image on `read_on`, and `similar` when it only looked the same there. That is the hit's first frame alone;
+  `frames_similar` says on how many of its `frames` the line only looked the same.
+- **Where such a frame is counted.** In the result of a quick `ocr` and in every search it is in `read`, and in
+  `read_quickly`. In the result of a complete `ocr` it is in `pending` instead, and `read_quickly` is 0.
+- **A quick call that read its whole range is `complete`,** with the fixed warning `Some frames of the range were read
+  quickly: ...` when there are such frames. `ocr` with `--reading complete` reads only them again and replaces what they hold;
+  one that stops early leaves the rest as they were, for the next. A quick call never replaces a complete reading. If the
+  runner fails on a frame that is read again, that failure is recorded, and frames that took a line from it go back to
+  `pending`; a deadline, a cancellation or a runner that stops leaves the quick readings in place. The lines of a frame
+  read quickly have line ids of their own, so one id never names two texts.
+- **A search's on-screen state is `partial` over them.** `ocr search` is then `partial` as a whole, with the reason
+  `frames_read_quickly`, and when nothing else is missing its warning is `Some frames of the searched range were read quickly: ...`.
+  In `search` and `bundle search` only the state of the on-screen part (`screen_text.state`) is `partial`: their status and
+  envelope coverage stay the transcript's, as for every gap in on-screen text. `bundle search` adds the fixed warning
+  `Some frames of a searched bundle were read quickly: ...`, because a bundle's frames cannot be read again
+  (examples [`ocr.quick.json`](../../schemas/v1/examples/ocr.quick.json) and
+  [`ocr-search.quick.json`](../../schemas/v1/examples/ocr-search.quick.json)).
+- **`clocks` stays complete.** It reads completely, passes over a line that kept an earlier text, and counts the frames
+  read quickly as still to be read by `ocr`.
+- **What it saves and loses:** 16 to 28% less recognition time on four real recordings, with under 1% of the distinct words
+  lost on three of them and about 7% on a talk filmed with a moving camera ([L-318](../planning/known-limits.md#l-318)).
+  The time is the runner's alone, and a line that shows out-of-date text for a moment is not counted as a lost word.
+
 **Search.** Since `0.3.0` a `search` first page has a `screen_text` member
 ([`search.screen-text.json`](../../schemas/v1/examples/search.screen-text.json); the definition is
 `screen-text-data.schema.json#/$defs/search_part`) in the full, brief and stream views alike. It
 lists the query's occurrences in the newest screen-text index within the searched range, matched by
-the transcript's rule (`phrase`, then `all_terms`, then `part`, each by time), at most `--limit`, with
-`total_hits` counting them all. A line read on consecutive read frames with the same words in the
+the transcript's rule (`phrase`, then `all_terms`, then `part`, then the part-word tiers
+`word_start`, `inside_word` and `inside_number`, each by time), at most `--limit`, with `total_hits`
+counting them all and `total_hits_by_match` counting them by tier. A line read on consecutive read frames with the same words in the
 same place (at least half of the smaller region overlapping) is one hit: its first `frame` (stream,
-time base, `pts`, `time_us`, size), its `region` in that frame's displayed pixels, its `text` and
+time base, `pts`, `time_us`, size), `read_on` (the frame its text was recognised on, in the same terms), `reuse` (how it took that frame's reading, or null), its `region` in that frame's displayed pixels, its `text` and
 `display_text`, the runner's uncalibrated `confidence`, `last_time_us` and `frames` (how long it
-stayed), and the `candidate_ids` whose representative frame the first frame is. `state` is
+stayed), `frames_similar` (on how many of those it only looked the same to a quick reading), and the `candidate_ids` whose representative frame the first frame is. `state` is
 `not_run` before `ocr` has read the session, `partial` while its coverage of the searched range is
-not complete and `complete` otherwise; `coverage` is the same block as `ocr`'s. The member never
+not complete or part of it was read quickly, and `complete` otherwise; `coverage` is the same block as `ocr`'s. The member never
 changes the search's status or envelope coverage, which stay the transcript's, and it is absent on
 a page a `--cursor` continues: on-screen hits are not paged. **On-screen text never fails a
 search:** an index the member cannot read is named in an `unavailable` member (`index`
@@ -2652,26 +2889,30 @@ a value.
 --to <us>] [--limit 1..100] [--cursor <token>]` pages every occurrence of the query in the session's
 screen-text index, **with or without a transcript**: a silent recording is searched like any other.
 Matching, grouping and ranking are those of `search`'s `screen_text` member (phrase, then
-`all_terms`, then `part`, each by first appearance; a line held in one place over consecutive read frames is one
+`all_terms`, then `part`, then `word_start`, `inside_word` and `inside_number`, each by first appearance; a line held in one place over consecutive read frames is one
 hit). `data` ([`ocr-search-data.schema.json`](../../schemas/v1/ocr-search-data.schema.json), examples
 [`ocr-search.json`](../../schemas/v1/examples/ocr-search.json) and
 [`ocr-search.not-run.json`](../../schemas/v1/examples/ocr-search.not-run.json)) holds `session_id`,
 `query.terms`, `range`, `state` (`not_run`, `partial`, `complete`), `index`, `hits` (20 by default),
-`total_hits` (the whole search, on every page), `next_cursor` and the screen-text `coverage` of the
-searched range. While the state is not `complete` the envelope `coverage` is `truncated` with reasons
-`not_run`, or `frames_pending`, `frames_failed`, `frames_awaiting_analysis` and `candidates_incomplete`, and the status `partial`
+`total_hits` (the whole search, on every page), `total_hits_by_match`, `next_cursor` and the
+screen-text `coverage` of the searched range. While the state is not `complete` the envelope `coverage` is `truncated` with reasons
+`not_run`, or `frames_pending`, `frames_failed`, `frames_read_quickly`, `frames_awaiting_analysis` and `candidates_incomplete`, and the status `partial`
 with the fixed warning `Not every planned frame of the searched range has been read, ...`; it exits 0.
-The cursor is bound to the session, the index revision, the range and the normalised query, and the
-session's expiry; once `ocr` commits a new revision, or for any other search, it is `INVALID_ARGUMENT`
+The cursor is bound to the session, the index revision, the range and the normalised query (with its
+written words when they differ, as for `search`), and the session's expiry; once `ocr` commits a new revision, or for any other search, it is `INVALID_ARGUMENT`
 with the remediation `The cursor cannot continue this on-screen search: ...`. It runs no tool and
 writes nothing. A rejected query, an empty range and a closed or expired session fail as for `search`.
 
 **Storage.** Each call that attempts a frame commits one `screen_text_index_record` artifact
 (strict versioned JSON, at most 48 MiB, at most 64 per session; the shape is
 [`bundle-screen-text-index-record.schema.json`](../../schemas/v1/bundle-screen-text-index-record.schema.json),
-example [`bundle-screen-text-index-record.json`](../../schemas/v1/examples/bundle-screen-text-index-record.json)).
+examples [`bundle-screen-text-index-record.json`](../../schemas/v1/examples/bundle-screen-text-index-record.json)
+and [`bundle-screen-text-index-record.reused.json`](../../schemas/v1/examples/bundle-screen-text-index-record.reused.json)).
+Its record version is 2 when a line's reading was reused, which adds the line's `read_on_pts` (and `reuse`: `similar` when
+the line only looked the same), and 1 otherwise; 0.4.1 and earlier read version 1 only (L-309).
 It holds what was read and where, never pixels. It is removed with the session and carried by
-`session retain`; `bundle validate` re-checks every record's frames, regions, bounds and identities.
+`session retain`; `bundle validate` re-checks every record's frames, regions, bounds, identities and the frames its
+reused lines name.
 A release before `0.3.0` does not know the artifact kind and refuses a session or bundle that holds
 one (L-203).
 
@@ -2681,7 +2922,7 @@ the user rather than search folders), when the runner cannot describe itself, lo
 models, or answer in its protocol (remediation `The OCR runner could not read the frames: ...`), and
 when FFmpeg or FFprobe is missing, as for `candidates`; `INVALID_ARGUMENT` for an empty or reversed
 range, a video without a video stream and a closed or expired session, and, as parse errors, a
-value of `--period-us`, `--max-frames` or `--threads` outside its bounds or a lone `--from` or
+value of `--reading`, `--period-us`, `--max-frames` or `--threads` outside its bounds or a lone `--from` or
 `--to`; `BUSY` when the admission capacity is in use; `DEADLINE_EXCEEDED` or `CANCELLED` only when
 the call read nothing (otherwise the result is `partial`); `RESOURCE_LIMIT` for a 65th record, a
 record over 48 MiB, an index over its bounds (4,096 frames, 256 lines a frame, 200,000 lines) or a
@@ -3388,8 +3629,8 @@ empty when there is nothing to say:
 
 - An entry is a managed version **this check opened** (the managed tier of a tool that no per-call
   or configured path selects, or the managed model when none is configured) that the release's
-  catalogue **lists as superseded**. `component` is `ffmpeg_ffprobe`, `whisper_cli` or
-  `whisper_model`; `selected_version` is the managed-version key the store selects now and
+  catalogue **lists as superseded**. `component` is a managed component's name, such as `ffmpeg_ffprobe`,
+  `whisper_cli` or, since `0.5.0`, `ocr_runner`, `yt_dlp` and `js_runtime_deno`; `selected_version` is the managed-version key the store selects now and
   `reviewed_version` the one this release pins (the keys `setup list` shows).
 - `reason` is `security_fixes` when the catalogue records that the pin carries fixes for security
   defects of the selected version (whisper.cpp v1.9.2, which lacks the fixes of v1.9.3 to v1.9.5
@@ -3398,7 +3639,8 @@ empty when there is nothing to say:
 - `next_step` is the step in words, at most 240 bytes: review `setup plan`, then accept it with
   `setup install`. The plan proposes the pin because the selected version is not the catalogue's;
   installing it selects it, and the earlier version stays installed (`setup rollback` selects it
-  again, `setup remove --version` deletes it).
+  again, `setup remove --version` deletes it). A plan holds an optional component only when it is included, so for
+  one of those the step names the option (since `0.5.0`): `review setup plan --include ocr, then ...`.
 - A version the catalogue does not list is never reported, even when it differs from the pin (one a
   later release installed before VSift itself was downgraded, say): nothing in this release says it
   is older. Human text prints `[update, security] <component>: the selected managed version is
@@ -3406,7 +3648,7 @@ empty when there is nothing to say:
 - **What it does not cover:** a version the check did not open (a tool the user configured instead
   is not looked at), `setup plan` and `setup list` (they show the selected versions and the plan's
   states, not the reason), and the earlier releases themselves, which have no such field. The
-  catalogue lists only whisper.cpp v1.9.2 today; FFmpeg's entry comes with its re-pin.
+  catalogue lists whisper.cpp v1.9.2, the earlier FFmpeg builds, on Ubuntu yt-dlp 2026.08.19 and Deno 2.9.7 (L-323) and, for `maintenance`, the OCR runner `0.1.0`.
 
 Schema [`setup-check-response.schema.json`](../../schemas/v1/setup-check-response.schema.json)
 (the object is optional for responses from earlier builds); examples
@@ -3441,7 +3683,7 @@ then true of the moment each was observed; the step always follows the first, be
 part of what acceptance compares. Sharing one deadline between the two is not done. On **Ubuntu 24.04
 x86-64** it consults the reviewed, pinned catalogue for the paired FFmpeg and
 FFprobe build, whisper.cpp CLI and multilingual `base` model (**Windows x86-64** and **macOS arm64** have their own catalogues of the same three components: see "Catalogues per target" below). It returns only
-actions needed by the current probe and configured-model presence, with exact
+actions needed by the current probe, the managed tools in use and configured-model presence, with exact
 publisher URL, sizes, SHA-256, archive inventory, installed files, licence and
 notice/source links, known trust limits, private destination and permissions.
 Its lowercase SHA-256 `plan_digest` binds profile, exact target, catalogue
@@ -3462,8 +3704,16 @@ target has an accepted catalogue whose actions it applies.
 A plan has two kinds of member (P13 PR 4). Its **intent** is what the digest binds
 and what `setup install` compares with the saved plan: everything above, including
 the observations of the tools **outside VSift's managed store** (configured paths,
-then `PATH`) that decide which components are needed. Installing a managed
-component changes none of it, so the plan accepted before an install stays
+then `PATH`) that decide which components are needed. **Since `0.5.0`, a core tool is
+also needed when VSift's managed store selects any version of it, although one that works is
+on `PATH`,** because commands use the managed version first; a newer reviewed version is then
+planned as `pending`. A tool whose path is registered (for FFmpeg and FFprobe, both paths) is
+used ahead of the managed version and is not planned for this. The dependency's `disposition`
+still describes the tool outside the store, so it can be `existing_executable_probe_only`
+beside a planned action. **On a machine that has both, the digest therefore differs from the
+one an earlier VSift gave:** a plan saved before is refused as stale, and a new `setup plan`
+is needed once. Reading the selection opens no version and creates nothing. Installing a managed
+component changes none of the intent, so the plan accepted before an install stays
 accepted: a rerun of the same `setup install` continues after a failure, and a
 component already installed at the plan's version is reported `already_current`.
 Its **observed state** is what commands would use now, managed versions included,
@@ -4152,7 +4402,8 @@ crash-consistent (one rename per selection, removals and sweeps a rerun finishes
 
 [ADR 0032](../decisions/0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md) adds **optional
 components**: named groups of managed components that a plan installs only when asked. This release has three:
-`online_links` (yt-dlp and the Deno runtime it needs, offered on Ubuntu 24.04 x86-64 only), `ocr` (VSift's OCR
+`online_links` (yt-dlp and the Deno runtime it needs, offered on Ubuntu 24.04 x86-64 and, since `0.5.0`, on Windows
+x86-64 and macOS arm64), `ocr` (VSift's OCR
 runner with its ONNX Runtime library, the two text models and their licence files, one component, `ocr_runner`,
 offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64) and `speakers` (sherpa-onnx's speaker-diarization
 tool with its ONNX Runtime library, the pyannote segmentation 3.0 model and the `NeMo` `TitaNet` small model, three
@@ -4305,8 +4556,10 @@ full view names each segment's model in `alignment.local_asr.model_profile`, fro
   and a published failure code stays).
 - **A search hit's `match` may grow too (the maintainer's decision of 3 Dec 2026, beside D3).** `search`, `ocr
   search`, `search`'s `screen_text` member and `bundle search` may gain tiers within v1; `0.4.0` adds `part` (ADR
-  0018's note of 2026-12-03). A reader treats an unknown value as a match it does not rank. Hits stay in rank
-  order, so the page order itself is never in doubt.
+  0018's note of 2026-12-03), and the note of 2026-12-15 adds `word_start`, `inside_word` and `inside_number`. A
+  reader treats an unknown value as a match it does not rank. Hits stay in rank order, so the page order itself
+  is never in doubt. `total_hits_by_match` gains a member for each new value, so a reader must not treat its
+  members as a closed list either.
 
 ### `watch`: `vsift <video>` (0.3.0, ADR 0037, first pull request)
 
@@ -4598,10 +4851,12 @@ person is there when standard input and standard output are both terminals. Then
 
 - when the setup is complete: the verdict `Setup complete: video and speech both work.`, the extras line and `Try it: vsift ./your-video.mp4`;
 - after a timeout: `Next: vsift setup check`, where `--timeout-seconds` allows more time;
-- where something core is missing and the reviewed catalogue has it: the plan `setup plan --profile desktop`
+- where something core is missing, an included extra is not added, or (since `0.5.0`) a core tool
+  VSift installed or an included extra has a newer reviewed version, and the reviewed catalogue has it: the plan `setup plan --profile desktop`
   builds (with any `--include web-videos`), shown as one offer (each piece with its publisher, size and licence,
   the total, that each download is checked against a fixed fingerprint and installed for the user only, and that
-  `vsift setup plan` shows the exact addresses), then one question, `Install <parts> now? [y/N]`. Only `y` or
+  `vsift setup plan` shows the exact addresses), then one question, `Install <parts> now? [y/N]` (`Add` for extras alone, `Update` for parts that only get newer
+  versions). Only `y` or
   `yes`, in any case, is yes; Enter, any other answer, a closed input, Ctrl-C or ten minutes without an answer is
   no, and nothing is installed. On yes it installs through `setup install`'s transaction, accepting the plan it
   showed by that plan's own digest, then prints one line per piece and the table again, ending with the one step;
@@ -4629,9 +4884,12 @@ reviewed catalogue and verified before use. `--accept-plan` is the stricter form
 digest, or nothing is installed. `--unattended` needs `--install`, and `--install` and `--accept-plan` need
 `--unattended` (a parse failure otherwise). It reports one of three outcomes:
 
-- **pass** (exit 0): every named part works after the run, also when nothing needed installing;
-- **fail** (a `failed` envelope, exiting with its code's class): the install ran and a named part does not work;
-  each part's entry says what to do next;
+- **pass** (exit 0): every named part works after the run and no update of a named part or included extra failed, also
+  when nothing needed installing;
+- **fail** (a `failed` envelope, exiting with its code's class): the install ran and a named part does not work, or
+  (since `0.5.0`) a named part or an included extra that was already installed did not get its newer
+  reviewed version; each part's entry says what to do next. A part that was not updated is still `ready`, and an extra
+  `added`: the earlier version works;
 - **error** (the failure code's exit status, the ordinary failure envelope under `setup`): it could not start: a
   named part VSift cannot install on this computer (`MISSING_CAPABILITY`, with the do-it-yourself step), an
   included extra it cannot add here (`MISSING_CAPABILITY`, naming the extra it refuses), checks that ran out of time (`DEADLINE_EXCEEDED`), a
@@ -4647,7 +4905,7 @@ speech, then each included extra: `part`, `requested`, `status` one of `ready`, 
 data of the install it ran, or `null` when nothing needed installing. A pass is a `complete` envelope (exit 0). A fail is a `failed`
 envelope whose `error.code` is the install's own failure code (for example `DOWNLOAD_FAILED`, exit 7), or
 `MISSING_CAPABILITY` (exit 2) when the install gave none, with one fixed remediation (`The install ran, but a part you
-named does not work yet. ...`); its `data` is still this result, beside the error, so `outcome`, `parts` and `install`
+named does not work yet or was not updated. ...`); its `data` is still this result, beside the error, so `outcome`, `parts` and `install`
 read as before (the planner's ruling on the Fable 0.3.0 review, P-2, amending ADR 0036 before the command first
 shipped: every non-zero exit carries an error of its class). An error, which could not start, has `data` null. `--events` is refused (`INVALID_ARGUMENT`); a script that
 wants progress events uses `setup install --events jsonl`. Without `--json` it writes the heading, one plain line
@@ -4870,6 +5128,12 @@ package is refused (another version, an executable that does not match its recor
 digest) or cannot start, having written a readable message on stderr (starting
 `vsift (npm launcher):`) and nothing on stdout, in every output mode; vsift did not run. Every other status comes from vsift.
 
+**The one exception to "a published failure code does not change within v1" (2026-12-18, story Q24, #724).** A `transcript get` or `search` asked before a transcription's first part is published, while its job runs or waits, answers `BUSY` (exit 4) from `0.5.0`; `0.4.0` and `0.4.1` answered `INVALID_ARGUMENT` (exit 2). It was allowed once, for that answer, because the old code was a documented stopgap (#517) that made waiting look like a failure. Any other change of a published code needs its own decision, and [L-127](../planning/known-limits.md#l-127) still holds for every other answer.
+
+**The message** is fixed prose chosen by the code, and for four answers by a closed list of case sentences (from `0.5.0`): the pending transcript above (two sentences), plain `setup` asked for JSON or events ("This command needs a person at a terminal.") and `session clean` without `--expired` ("The --expired option is required."). From `0.5.0` the sentence of `INVALID_ARGUMENT` is "The arguments of this request are invalid." (it said "The command line arguments are invalid.", which was wrong over MCP, where there is no command line). The message is prose for a reader and is not part of the code contract; reading `error.code` is.
+
+**Remediations that were empty (from `0.5.0`).** `session clean` without `--expired` names the option and suggests `session clean --expired --dry-run`; plain `setup` with `--json` or `--events` says it needs a terminal, names the unattended install command with the caller's own `--include` values and suggests `setup check --json`; and a file that cannot be opened as a video (`watch`, `ingest`, `vsift <file>`, and a later read that probes the source) keeps `INVALID_SOURCE` (exit 3) and gains a remediation that lists the formats VSift opens and what else is refused the same way.
+
 Every machine error includes a stable code, safe message, retryability, optional retry
 delay, affected identifiers, and structured remediation. Evidence or provider text is
 not interpolated into the public message. A remediation command (since P10 PR 3:
@@ -5014,7 +5278,7 @@ the schema, and absent otherwise, so a response with nothing to say is exactly w
 before); a reader written against an older copy of the schema ignores it. The optional
 members so far are `local_asr.unusable_chunks` and the `untranscribed_ranges` of a
 retranscription (0.2.1, #353), `local_asr.unplaced_ranges` (the second candidate of
-0.2.1, #359), `local_asr.rejected_segments` (the release after `0.4.1`, story Q19, with the record member
+0.2.1, #359), `local_asr.rejected_segments` (since `0.5.0`, story Q19, with the record member
 `rejected_segments`, which an older release reads as damage), and, in `0.3.0`, `time_anchor` (ingest and session data) and `clock_time`
 (every timestamped item), present only when the session has a time anchor (ADR 0029); the `origin` of ingest and session data and `error.reason`
 (present for `SOURCE_FETCH_FAILED`, ADR 0028; the code `SOURCE_FETCH_FAILED` itself is

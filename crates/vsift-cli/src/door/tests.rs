@@ -774,6 +774,296 @@ async fn an_included_extra_is_offered_on_its_own() -> TestResult {
     Ok(())
 }
 
+/// An installed extra whose two tools have newer reviewed versions, as an
+/// Ubuntu install of `0.4.1` has them (L-323).
+fn web_videos_with_updates() -> CheckedSetup {
+    let tools = [
+        (
+            ManagedComponent::JsRuntimeDeno,
+            "deno-2.9.7-x86_64-linux-gnu",
+            "deno-2.9.10-x86_64-linux-gnu",
+        ),
+        (
+            ManagedComponent::YtDlp,
+            "yt-dlp-2026.08.19-linux-x86_64",
+            "yt-dlp-2026.12.12-linux-x86_64",
+        ),
+    ];
+    let mut checked = all_ready();
+    checked.optional = vec![(
+        OptionalComponent::OnlineLinks,
+        OptionalCapability::Installed(
+            tools
+                .iter()
+                .map(|(component, earlier, _)| (*component, (*earlier).to_owned()))
+                .collect(),
+        ),
+    )];
+    checked.updates = tools
+        .iter()
+        .map(
+            |(component, earlier, pinned)| vsift_application::ManagedUpdate {
+                component: *component,
+                selected_version: (*earlier).to_owned(),
+                reviewed_version: (*pinned).to_owned(),
+                reason: vsift_application::SupersessionReason::SecurityFixes,
+            },
+        )
+        .collect();
+    checked
+}
+
+/// `vsift setup --include web-videos` plans an installed extra that has a newer
+/// reviewed version, both when it asks and when it does not; without the
+/// option it plans nothing.
+#[tokio::test]
+async fn an_included_extra_with_a_newer_reviewed_version_is_planned() -> TestResult {
+    let web_videos = OptionalComponentSet::EMPTY.with(OptionalComponent::OnlineLinks);
+    for (include, planned) in [(vec![DoorExtra::WebVideos], 1), (Vec::new(), 0)] {
+        let steps = ScriptedSteps::new(vec![web_videos_with_updates()]);
+        let mut console = ScriptedConsole::person(Answer::No);
+        converse(&mut console, &steps, include).await?;
+        assert_eq!(steps.planned.get(), planned);
+    }
+    for (include, planned) in [(web_videos, 1), (OptionalComponentSet::EMPTY, 0)] {
+        let steps = ScriptedSteps::new(vec![web_videos_with_updates(), web_videos_with_updates()]);
+        unattended_including(&steps, CorePartSet::ALL, include, None, OutputMode::Json).await?;
+        assert_eq!(steps.planned.get(), planned);
+    }
+    Ok(())
+}
+
+/// A complete setup whose `FFmpeg` has a newer reviewed version, as an install
+/// of `0.4.1` has it (L-321).
+fn ffmpeg_with_an_update(mut checked: CheckedSetup) -> CheckedSetup {
+    checked.updates.push(vsift_application::ManagedUpdate {
+        component: ManagedComponent::MediaTools,
+        selected_version: String::from("ffmpeg-old"),
+        reviewed_version: String::from("ffmpeg-new"),
+        reason: vsift_application::SupersessionReason::SecurityFixes,
+    });
+    checked
+}
+
+fn ffmpeg_action() -> Value {
+    action("ffmpeg_ffprobe", "ffmpeg-new", "BtbN", 59_000_000)
+}
+
+/// Plain `vsift setup` offers a newer `FFmpeg` as an update, installs it on a
+/// yes and ends complete.
+#[tokio::test]
+async fn a_newer_core_tool_is_offered_as_an_update() -> TestResult {
+    let steps = ScriptedSteps::new(vec![ffmpeg_with_an_update(all_ready()), all_ready()])
+        .with_plan(plan(vec![ffmpeg_action()])?)
+        .with_install(Ok(install_results(
+            json!([component("ffmpeg_ffprobe", "activated", None, None)]),
+            None,
+        )?));
+    let mut console = ScriptedConsole::person(Answer::Yes);
+
+    let (exit, stdout, _) = converse(&mut console, &steps, Vec::new()).await?;
+
+    for words in [
+        "VSift can update video for you:",
+        "  FFmpeg  from BtbN  about 59 MB",
+        "Update video now? [y/N] ",
+        "Updating video: 1 download, about 59 MB",
+        "Setup complete: video and speech both work.",
+    ] {
+        assert!(stdout.contains(words), "{words}: {stdout}");
+    }
+    assert_eq!(exit, ProcessExit::Success);
+    assert_eq!(steps.installed.get(), 1);
+    Ok(())
+}
+
+/// What is missing is installed or added and what is here is updated, each by
+/// its own word.
+#[tokio::test]
+async fn an_offer_says_what_is_new_and_what_is_updated() -> TestResult {
+    let missing = video_ready_speech_missing(ManagedPlanAvailability::Qualified);
+    let mut speech = speech_plan()?;
+    let actions = speech["data"]["actions"]
+        .as_array_mut()
+        .ok_or("no actions")?;
+    actions.insert(0, ffmpeg_action());
+    let mut extra = web_videos_plan()?;
+    extra["data"]["actions"] = json!([ffmpeg_action()]);
+    for (checked, plan, include, question) in [
+        (
+            missing,
+            speech,
+            Vec::new(),
+            "Install speech and update video now? [y/N] ",
+        ),
+        (
+            all_ready(),
+            extra.clone(),
+            vec![DoorExtra::WebVideos],
+            "Add web videos and update video now? [y/N] ",
+        ),
+        (
+            web_videos_with_updates(),
+            extra,
+            vec![DoorExtra::WebVideos],
+            "Update video and web videos now? [y/N] ",
+        ),
+    ] {
+        let steps = ScriptedSteps::new(vec![ffmpeg_with_an_update(checked)]).with_plan(plan);
+        let mut console = ScriptedConsole::person(Answer::No);
+        let (_, stdout, _) = converse(&mut console, &steps, include).await?;
+        assert!(stdout.contains(question), "{question}: {stdout}");
+    }
+    Ok(())
+}
+
+/// Nobody at a terminal: the update's own command is named and nothing runs.
+/// An expired catalogue can bring no update, so nothing is named.
+#[tokio::test]
+async fn without_a_terminal_a_newer_core_tool_names_the_unattended_command() -> TestResult {
+    let mut expired = ffmpeg_with_an_update(all_ready());
+    expired.by_dependency = [ManagedPlanAvailability::CatalogueExpired; 3];
+    for (checked, named) in [(ffmpeg_with_an_update(all_ready()), true), (expired, false)] {
+        let steps = ScriptedSteps::new(vec![checked]);
+        let mut console = ScriptedConsole::nobody();
+        let (_, stdout, _) = converse(&mut console, &steps, Vec::new()).await?;
+        assert_eq!(
+            stdout.contains(
+                "To update without questions: vsift setup --unattended --install video\n"
+            ),
+            named,
+            "{stdout}"
+        );
+        assert_eq!(steps.planned.get(), 0);
+    }
+    Ok(())
+}
+
+/// Unattended, a named part's newer tool is installed; when it does not
+/// arrive, the run is a fail with the download's code, and the part is still
+/// `ready`. A part the caller did not name is left alone.
+#[tokio::test]
+async fn an_unattended_run_updates_the_named_core_parts() -> TestResult {
+    let mut failed = component(
+        "ffmpeg_ffprobe",
+        "failed",
+        Some("download"),
+        Some("offline"),
+    );
+    failed["failure_code"] = json!("DOWNLOAD_FAILED");
+    let updated = component("ffmpeg_ffprobe", "activated", None, None);
+    for (piece, failure, after) in [
+        (updated, None, all_ready()),
+        (
+            failed,
+            Some(FailureCode::DownloadFailed),
+            ffmpeg_with_an_update(all_ready()),
+        ),
+    ] {
+        let steps = ScriptedSteps::new(vec![ffmpeg_with_an_update(all_ready()), after])
+            .with_plan(plan(vec![ffmpeg_action()])?)
+            .with_install(Ok(install_results(json!([piece]), failure)?));
+        let (exit, stdout, _) =
+            unattended(&steps, CorePartSet::ALL, None, OutputMode::Json).await?;
+        let result: Value = serde_json::from_str(&stdout)?;
+        let video = &result["data"]["parts"][0];
+        assert_eq!(video["status"], "ready", "{result}");
+        if let Some(code) = failure {
+            assert_eq!(result["data"]["outcome"], "fail");
+            assert_eq!(result["error"]["code"], code.identifier());
+            assert_eq!(video["next_step"], vsift_contract::SETUP_NEXT_CONNECTION);
+            assert_eq!(exit, ProcessExit::from(code.class()));
+        } else {
+            assert_eq!(result["data"]["outcome"], "pass");
+            assert_eq!(video["next_step"], Value::Null);
+            assert_eq!(exit, ProcessExit::Success);
+        }
+    }
+
+    let steps = ScriptedSteps::new(vec![ffmpeg_with_an_update(all_ready())]);
+    let (exit, _, _) = unattended(&steps, SPEECH, None, OutputMode::Json).await?;
+    assert_eq!((exit, steps.planned.get()), (ProcessExit::Success, 0));
+    Ok(())
+}
+
+/// The plan of an included web videos extra, both tools to download.
+fn web_videos_plan() -> Result<Value, Box<dyn std::error::Error>> {
+    let mut plan = plan(Vec::new())?;
+    plan["data"]["optional_components"] = json!([{
+        "name": "online_links",
+        "status": "included",
+        "summary": "Downloading is subject to each site's terms.",
+        "add_command": null,
+        "actions": [
+            action("js_runtime_deno", "deno-2.9.10-x86_64-linux-gnu", "Deno Land deno", 43_006_120),
+            action("yt_dlp", "yt-dlp-2026.12.12-linux-x86_64", "yt-dlp", 41_443_808),
+        ],
+        "next_step": "Ask the operator before accepting."
+    }]);
+    Ok(plan)
+}
+
+/// The offer of an update names each tool it brings, so a person sees what a
+/// yes downloads.
+#[tokio::test]
+async fn an_update_of_an_included_extra_is_offered_by_its_tools() -> TestResult {
+    let steps = ScriptedSteps::new(vec![web_videos_with_updates()]).with_plan(web_videos_plan()?);
+    let mut console = ScriptedConsole::person(Answer::No);
+
+    let (_, stdout, _) = converse(&mut console, &steps, vec![DoorExtra::WebVideos]).await?;
+
+    for tool in ["  yt-dlp ", "  Deno "] {
+        assert!(
+            stdout
+                .lines()
+                .any(|line| line.starts_with(tool) && line.contains(" MB")),
+            "{tool}: {stdout}"
+        );
+    }
+    assert!(stdout.contains("Update web videos now? [y/N] "), "{stdout}");
+    assert_eq!((console.asked.get(), steps.installed.get()), (1, 0));
+    Ok(())
+}
+
+/// An unattended update whose download stops is a fail with the download's own
+/// code and exit. The extra is still `added`: its earlier version works.
+#[tokio::test]
+async fn an_unattended_update_that_fails_says_so_and_keeps_the_extra() -> TestResult {
+    let mut deno = component(
+        "js_runtime_deno",
+        "failed",
+        Some("download"),
+        Some("offline"),
+    );
+    deno["failure_code"] = json!("DOWNLOAD_FAILED");
+    let yt_dlp = component("yt_dlp", "failed", None, Some("blocked"));
+    let steps = ScriptedSteps::new(vec![web_videos_with_updates(), web_videos_with_updates()])
+        .with_plan(web_videos_plan()?)
+        .with_install(Ok(install_results(json!([deno, yt_dlp]), None)?));
+
+    let (exit, stdout, _) = unattended_including(
+        &steps,
+        CorePartSet::ALL,
+        OptionalComponentSet::EMPTY.with(OptionalComponent::OnlineLinks),
+        None,
+        OutputMode::Json,
+    )
+    .await?;
+
+    let result: Value = serde_json::from_str(&stdout)?;
+    assert_eq!(result["status"], "failed", "{result}");
+    assert_eq!(result["error"]["code"], "DOWNLOAD_FAILED");
+    assert_eq!(exit, ProcessExit::from(FailureCode::DownloadFailed.class()));
+    assert_eq!(result["data"]["outcome"], "fail");
+    let part = result["data"]["parts"]
+        .as_array()
+        .and_then(|parts| parts.iter().find(|part| part["part"] == "web_videos"))
+        .ok_or("no web_videos part")?;
+    assert_eq!(part["status"], "added", "{result}");
+    assert_eq!(part["next_step"], vsift_contract::SETUP_NEXT_CONNECTION);
+    Ok(())
+}
+
 /// A registered JavaScript runtime that no registered yt-dlp uses changes
 /// nothing at the door: with nothing installed, the extra is still offered.
 #[tokio::test]
@@ -1156,9 +1446,9 @@ async fn an_included_on_screen_text_extra_is_offered_with_its_own_words() -> Tes
         "add_command": null,
         "actions": [action(
             "ocr_runner",
-            "ocr-runner-0.1.0-r1-linux-x64",
+            "ocr-runner-0.2.0-r1-linux-x64",
             "VSift engine release",
-            23_268_888
+            23_306_148
         )],
         "next_step": "Ask the operator before accepting."
     }]);
@@ -1278,9 +1568,9 @@ async fn a_failed_on_screen_text_test_points_to_the_visual_cpp_runtime_on_window
         "add_command": null,
         "actions": [action(
             "ocr_runner",
-            "ocr-runner-0.1.0-r1-windows-x64",
+            "ocr-runner-0.2.0-r1-windows-x64",
             "VSift engine release",
-            18_437_413
+            18_472_152
         )],
         "next_step": "Ask the operator before accepting."
     }]);
@@ -1334,9 +1624,9 @@ async fn a_non_smoke_on_screen_text_failure_gets_the_ordinary_advice() -> TestRe
         "add_command": null,
         "actions": [action(
             "ocr_runner",
-            "ocr-runner-0.1.0-r1-windows-x64",
+            "ocr-runner-0.2.0-r1-windows-x64",
             "VSift engine release",
-            18_437_413
+            18_472_152
         )],
         "next_step": "Ask the operator before accepting."
     }]);
@@ -1367,7 +1657,7 @@ async fn a_non_smoke_on_screen_text_failure_gets_the_ordinary_advice() -> TestRe
 async fn unattended_reports_the_on_screen_text_part() -> TestResult {
     let installed = OptionalCapability::Installed(vec![(
         ManagedComponent::OcrRunner,
-        String::from("ocr-runner-0.1.0-r1-linux-x64"),
+        String::from("ocr-runner-0.2.0-r1-linux-x64"),
     )]);
     let steps = ScriptedSteps::new(vec![with_on_screen_text(all_ready(), installed)]);
 

@@ -37,15 +37,15 @@ use vsift_application::{
     DEFAULT_SCREEN_TEXT_FRAMES_PER_CALL, EngineReading, EvidenceControl, EvidenceMediaError,
     EvidenceStop, FrameExtractor, MAX_SCREEN_TEXT_FRAMES_PER_CALL, ReadScreenTextRequest,
     ScreenTextBuildError, ScreenTextExtension, ScreenTextImage, ScreenTextReadError,
-    ScreenTextReader, ScreenTextStop, SessionStorageError, merge_screen_text,
+    ScreenTextReader, ScreenTextReuse, ScreenTextStop, SessionStorageError, merge_screen_text,
     read_screen_text_within,
 };
 use vsift_domain::{
     CandidateOmission, CursorError, DEFAULT_READ_PERIOD_MICROS, FailureCode,
     MAX_READ_PERIOD_MICROS, MIN_READ_PERIOD_MICROS, MediaTime, ReadTarget, SCREEN_TEXT_THREADS,
     ScreenTextCoverage, ScreenTextError, ScreenTextIndex, ScreenTextProfile, ScreenTextProvider,
-    SessionArtifactKind, SessionId, TimeRange, VisualCandidateId, VisualCoverageGap,
-    VisualStreamError, plan_reads, screen_text_threads,
+    ScreenTextReading, SessionArtifactKind, SessionId, TimeRange, VisualCandidateId,
+    VisualCoverageGap, VisualStreamError, plan_reads, screen_text_threads,
 };
 use vsift_infrastructure::{
     BoundSource, ExecutableResolutionError, ExecutableResolver, FfmpegFrameExtractor, FfmpegMedia,
@@ -115,6 +115,9 @@ pub struct ScreenTextRequest {
     /// The period of the frames read between candidates, from one second to
     /// ten minutes; `None` for ten seconds.
     pub period_micros: Option<u64>,
+    /// How the call reads. A quick reading takes less time and may miss small
+    /// changes; a later complete one reads those frames again.
+    pub reading: ScreenTextReading,
     /// Most frames this call reads, 1 to 200; `None` for 40.
     pub max_frames: Option<u16>,
     /// The runner executable for this call only; `None` resolves it.
@@ -137,12 +140,28 @@ pub struct ScreenTextResults {
     plan: Vec<ReadTarget>,
     coverage: ScreenTextCoverage,
     read_now: usize,
+    reuse: ScreenTextReuse,
     stop: Option<ScreenTextStop>,
     visual_gaps: Vec<VisualCoverageGap>,
     period_micros: u64,
+    reading: ScreenTextReading,
+    read_as: ScreenTextReading,
 }
 
 impl ScreenTextResults {
+    /// How the call was asked to read.
+    #[must_use]
+    pub const fn reading(&self) -> ScreenTextReading {
+        self.reading
+    }
+
+    /// How the engine read: completely, whatever was asked, when it cannot read
+    /// quickly (an OCR runner before 0.2.0).
+    #[must_use]
+    pub const fn read_as(&self) -> ScreenTextReading {
+        self.read_as
+    }
+
     /// Session state observed after the call.
     #[must_use]
     pub const fn session(&self) -> &SessionSnapshot {
@@ -167,7 +186,8 @@ impl ScreenTextResults {
         &self.plan
     }
 
-    /// How much of the plan the index has read.
+    /// How much of the plan the index has read, as this call's reading sees it:
+    /// to a complete one, a frame that was read quickly is still pending.
     #[must_use]
     pub const fn coverage(&self) -> ScreenTextCoverage {
         self.coverage
@@ -177,6 +197,12 @@ impl ScreenTextResults {
     #[must_use]
     pub const fn read_now(&self) -> usize {
         self.read_now
+    }
+
+    /// How much of what this call read was recognised, and how much reused.
+    #[must_use]
+    pub const fn reuse(&self) -> ScreenTextReuse {
+        self.reuse
     }
 
     /// Why this call stopped before the plan was done, if it did.
@@ -362,6 +388,7 @@ pub(crate) struct ReadCall<'a> {
     pub(crate) status: vsift_infrastructure::SessionStatus,
     /// The runner; `None` when the host supplies its own reader.
     pub(crate) runner: Option<OcrRunner>,
+    pub(crate) reading: ScreenTextReading,
     pub(crate) max_frames: u16,
     pub(crate) period: u64,
     pub(crate) cancellation: ProcessCancellation,
@@ -380,6 +407,7 @@ struct RoundsStart<'a> {
     session_id: &'a SessionId,
     source_id: &'a vsift_domain::SourceId,
     previous: Option<&'a ScreenTextIndex>,
+    reading: ScreenTextReading,
     max_frames: u16,
     revisions_left: usize,
     period: u64,
@@ -404,6 +432,7 @@ where
     let mut held = start.previous.cloned();
     let mut total: Option<ScreenTextExtension> = None;
     let mut left = start.max_frames;
+    let mut left_out: Vec<i64> = Vec::new();
     for _ in 0..MAX_READ_ROUNDS {
         let plan = next(held.as_ref());
         if plan.is_empty() && total.is_some() {
@@ -416,15 +445,22 @@ where
                 profile: ScreenTextProfile::PpOcrV5LatinV1,
                 previous: held.as_ref(),
                 plan: &plan,
+                reading: start.reading,
                 max_frames: left,
                 revisions_left: start.revisions_left,
+                left_out: &left_out,
             },
             extractor,
             reader,
             control,
         )
         .await?;
-        let read = u16::try_from(extension.frames.len()).unwrap_or(u16::MAX);
+        // A frame left out was read too, so it counts against the budget; a round
+        // that kept nothing would only leave the same frames out again.
+        let kept_none = extension.frames.is_empty();
+        let read = extension.frames.len() + extension.left_out.len();
+        let read = u16::try_from(read).unwrap_or(u16::MAX);
+        left_out.extend_from_slice(&extension.left_out);
         let stopped = extension.stop.is_some();
         if let Some(merged) = merge_screen_text(held.as_ref(), &extension, start.period)? {
             held = Some(merged);
@@ -434,7 +470,7 @@ where
             None => extension,
         });
         left = left.saturating_sub(read);
-        if stopped || read == 0 || left == 0 {
+        if stopped || kept_none || left == 0 {
             break;
         }
     }
@@ -463,6 +499,8 @@ fn absorbed(mut earlier: ScreenTextExtension, later: ScreenTextExtension) -> Scr
     earlier.frames.sort_by_key(|frame| frame.frame.pts);
     earlier.unresolved.extend(later.unresolved);
     earlier.stop = later.stop;
+    earlier.repeated.extend(later.repeated);
+    earlier.left_out.extend(later.left_out);
     earlier
 }
 
@@ -573,6 +611,7 @@ impl Engine {
                     previous,
                     status,
                     runner,
+                    reading: request.reading,
                     max_frames,
                     period,
                     cancellation: request.cancellation.0.clone(),
@@ -592,6 +631,7 @@ impl Engine {
                     .as_ref()
                     .filter(|index| index.scope().provider == extension.scope.provider),
             )
+            .seen_by(request.reading)
         };
         Ok(ScreenTextResults {
             session: SessionSnapshot::observe(&status, now),
@@ -600,9 +640,12 @@ impl Engine {
             plan,
             coverage,
             read_now,
+            reuse: extension.reuse(),
             stop: extension.stop,
             visual_gaps,
             period_micros: period,
+            reading: request.reading,
+            read_as: extension.read_as,
         })
     }
 
@@ -625,6 +668,7 @@ impl Engine {
             previous,
             status,
             runner,
+            reading,
             max_frames,
             period,
             cancellation,
@@ -672,6 +716,7 @@ impl Engine {
             session_id: session,
             source_id: &source_id,
             previous: previous.as_ref(),
+            reading,
             max_frames,
             revisions_left,
             period,
@@ -698,7 +743,7 @@ impl Engine {
         };
         drop(extractor);
         drop(media);
-        let extension = extension.map_err(|error| match error {
+        let mut extension = extension.map_err(|error| match error {
             ScreenTextBuildError::Engine(error) => EngineError::Ocr(OcrError::Failed(error)),
             ScreenTextBuildError::IndexFull => EngineError::Ocr(OcrError::BudgetExhausted),
             ScreenTextBuildError::ScopeMismatch => {
@@ -706,8 +751,7 @@ impl Engine {
             }
             ScreenTextBuildError::Index(error) => EngineError::Ocr(OcrError::Index(error)),
         })?;
-        let read_now = extension.frames.len();
-        if read_now == 0
+        if extension.frames.is_empty()
             && extension.unresolved.is_empty()
             && extension.joined.is_empty()
             && let Some(stop) = extension.stop
@@ -721,6 +765,9 @@ impl Engine {
         let index =
             self.commit_screen_text(store, session, previous, status, &extension, period)?;
         drop(snapshot);
+        // What the commit left out is still pending, so it was not read now.
+        extension.keep_committed(index.as_ref());
+        let read_now = extension.frames.len();
         Ok(ReadDone {
             index,
             extension,
@@ -884,10 +931,12 @@ type ReadingFuture<'a> =
 pub(crate) trait HostScreenTextReader: Send + Sync {
     fn identity_boxed(&self) -> ProviderFuture<'_>;
     fn max_images_boxed(&self) -> usize;
+    fn reads_as_boxed(&self, asked: ScreenTextReading) -> ScreenTextReading;
     fn read_boxed<'a>(
         &'a self,
         build: &'a ScreenTextProvider,
         images: &'a [ScreenTextImage<'a>],
+        reading: ScreenTextReading,
     ) -> ReadingFuture<'a>;
 }
 
@@ -900,12 +949,17 @@ impl<Reader: ScreenTextReader> HostScreenTextReader for Reader {
         self.max_images_per_run()
     }
 
+    fn reads_as_boxed(&self, asked: ScreenTextReading) -> ScreenTextReading {
+        self.reads_as(asked)
+    }
+
     fn read_boxed<'a>(
         &'a self,
         build: &'a ScreenTextProvider,
         images: &'a [ScreenTextImage<'a>],
+        reading: ScreenTextReading,
     ) -> ReadingFuture<'a> {
-        Box::pin(self.read(build, images))
+        Box::pin(self.read(build, images, reading))
     }
 }
 
@@ -921,12 +975,17 @@ impl ScreenTextReader for HostScreenTextRef<'_> {
         self.0.max_images_boxed()
     }
 
+    fn reads_as(&self, asked: ScreenTextReading) -> ScreenTextReading {
+        self.0.reads_as_boxed(asked)
+    }
+
     async fn read(
         &self,
         build: &ScreenTextProvider,
         images: &[ScreenTextImage<'_>],
+        reading: ScreenTextReading,
     ) -> Result<Vec<EngineReading>, ScreenTextReadError> {
-        self.0.read_boxed(build, images).await
+        self.0.read_boxed(build, images, reading).await
     }
 }
 

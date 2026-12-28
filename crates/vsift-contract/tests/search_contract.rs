@@ -28,10 +28,10 @@ use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
     AsrProviderBuild, AsrRun, AsrRunParts, ChunkPlan, ChunkTime, CueSource, CueText, CueTiming,
     FailureCode, ImportedCue, MediaTime, PageLimit, ParsedTranscript, ProviderChunkOutput,
-    ProviderSegment, ProviderToken, ProviderTokenKind, SearchQuery, SearchQueryRejection,
-    SessionId, Sha256Hex, SidecarIdentity, SourceId, TimeRange, TranscriptFormat, TranscriptOffset,
-    TranscriptRevision, TranscriptWarnings, audible_tail, merge_chunks, plan_chunks,
-    validate_chunk_output,
+    ProviderSegment, ProviderToken, ProviderTokenKind, SearchMatch, SearchQuery,
+    SearchQueryRejection, SessionId, Sha256Hex, SidecarIdentity, SourceId, TimeRange,
+    TranscriptFormat, TranscriptOffset, TranscriptRevision, TranscriptWarnings, audible_tail,
+    merge_chunks, plan_chunks, validate_chunk_output,
 };
 
 mod common;
@@ -643,6 +643,46 @@ fn part_of_a_hyphenated_identifier_is_a_part_hit() -> TestResult {
     Ok(())
 }
 
+/// ADR 0018's note of 2026-12-15: part of a word is a `word_start` or
+/// `inside_word` hit in every view and in the stream; every `match` value a
+/// release writes is one the v1 schemas accept, and a value none writes is
+/// still refused.
+#[test]
+fn part_of_a_word_is_a_word_start_or_inside_word_hit() -> TestResult {
+    for (query, expected) in [("displ", "word_start"), ("layed", "inside_word")] {
+        let page = search(&f10_revision()?, query, None, 20)?;
+        validate("operation-response.schema.json", &page.json)?;
+        validate("search-data.schema.json", &page.json["data"])?;
+        validate("operation-response.schema.json", &page.brief)?;
+        validate("search-brief-data.schema.json", &page.brief["data"])?;
+        for line in parsed(&page.lines)? {
+            validate_line(&line)?;
+        }
+        let data = &page.json["data"];
+        assert_eq!(data["hits"].as_array().map(Vec::len), Some(1), "{query}");
+        assert_eq!(data["hits"][0]["match"], expected, "{query}");
+        assert_eq!(data["items"][0]["text"], "Dialog R-17 is displayed now.");
+        assert_eq!(page.brief["data"]["hits"], data["hits"]);
+        // query.terms stays the normalised words, as before.
+        assert_eq!(data["query"]["terms"], serde_json::json!([query]));
+    }
+    let page = search(&f10_revision()?, "displ", None, 20)?;
+    let data = &page.json["data"];
+    for tier in SearchMatch::ALL {
+        let mut written = data.clone();
+        written["hits"][0]["match"] = Value::from(tier.identifier());
+        assert!(
+            is_valid("search-data.schema.json", &written)?,
+            "{}",
+            tier.identifier()
+        );
+    }
+    let mut unknown = data.clone();
+    unknown["hits"][0]["match"] = Value::from("substring");
+    assert!(!is_valid("search-data.schema.json", &unknown)?);
+    Ok(())
+}
+
 /// "dialog r 17" is the same phrase spelled as spoken; it cites the same
 /// segment as "R-17".
 #[test]
@@ -1085,6 +1125,6 @@ fn the_unplaced_words_warning_names_both_causes() {
     assert!(UNPLACED_WORDS_SEARCH_WARNING.contains("could not place in time"));
     assert!(
         UNPLACED_WORDS_SEARCH_WARNING
-            .contains("or wrote as a suspected loop that a second decoding dropped")
+            .contains("or words dropped with a suspected loop when the audio was decoded again")
     );
 }

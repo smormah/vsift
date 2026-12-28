@@ -1,0 +1,147 @@
+{
+  "command": "ocr.search",
+  "coverage": {
+    "gaps": [],
+    "reasons": [
+      "frames_read_quickly"
+    ],
+    "truncated": true
+  },
+  "data": {
+    "coverage": {
+      "awaiting_analysis": 0,
+      "candidates_complete": true,
+      "failed": 0,
+      "pending": 0,
+      "period_us": 5000000,
+      "planned": 4,
+      "read": 4,
+      "read_quickly": 1,
+      "scope": "screen_text",
+      "unresolved": 0
+    },
+    "hits": [
+      {
+        "candidate_ids": [],
+        "confidence": {
+          "origin": "provider_uncalibrated",
+          "value_basis_points": 9731
+        },
+        "display_text": "Dialog R-17",
+        "frame": {
+          "height": 720,
+          "pts": 150,
+          "stream_index": 0,
+          "time_base_denominator": 30,
+          "time_base_numerator": 1,
+          "time_us": 5000000,
+          "width": 1280
+        },
+        "frames": 2,
+        "frames_similar": 1,
+        "last_time_us": 6000000,
+        "line_id": "stl_402045a4dbcafa7d88882fb799147847",
+        "match": "phrase",
+        "read_on": {
+          "height": 720,
+          "pts": 150,
+          "stream_index": 0,
+          "time_base_denominator": 30,
+          "time_base_numerator": 1,
+          "time_us": 5000000,
+          "width": 1280
+        },
+        "region": {
+          "height": 32,
+          "width": 360,
+          "x": 420,
+          "y": 300
+        },
+        "reuse": null,
+        "text": "Dialog R-17"
+      },
+      {
+        "candidate_ids": [],
+        "confidence": {
+          "origin": "provider_uncalibrated",
+          "value_basis_points": 8412
+        },
+        "display_text": "Close R-17",
+        "frame": {
+          "height": 720,
+          "pts": 300,
+          "stream_index": 0,
+          "time_base_denominator": 30,
+          "time_base_numerator": 1,
+          "time_us": 10000000,
+          "width": 1280
+        },
+        "frames": 1,
+        "frames_similar": 0,
+        "last_time_us": 10000000,
+        "line_id": "stl_cc1bf688bbb50419ad74d8b92ffaa0f9",
+        "match": "phrase",
+        "read_on": {
+          "height": 720,
+          "pts": 300,
+          "stream_index": 0,
+          "time_base_denominator": 30,
+          "time_base_numerator": 1,
+          "time_us": 10000000,
+          "width": 1280
+        },
+        "region": {
+          "height": 24,
+          "width": 200,
+          "x": 1000,
+          "y": 660
+        },
+        "reuse": null,
+        "text": "Close R-17"
+      }
+    ],
+    "index": {
+      "engine": {
+        "detector_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "profile": "ppocrv5-latin-v1",
+        "recognizer_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "runner_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "runner_version": "0.2.0",
+        "runtime_version": "1.31.0"
+      },
+      "frames": 4,
+      "index_id": "sti_2c65d343f5f9851bf276a0ca0afc90ae",
+      "lines": 4,
+      "revision": 1
+    },
+    "next_cursor": null,
+    "query": {
+      "terms": [
+        "r17"
+      ]
+    },
+    "range": null,
+    "session_id": "ses_0123456789abcdef0123456789abcdef",
+    "state": "partial",
+    "total_hits": 2,
+    "total_hits_by_match": {
+      "all_terms": 0,
+      "inside_number": 0,
+      "inside_word": 0,
+      "part": 0,
+      "phrase": 2,
+      "word_start": 0
+    }
+  },
+  "error": null,
+  "lifecycle": {
+    "expires_at": "2026-09-25T00:00:00Z",
+    "mode": "ephemeral"
+  },
+  "operation_id": null,
+  "schema_version": "1",
+  "status": "partial",
+  "warnings": [
+    "Some frames of the searched range were read quickly: a line that looked unchanged kept its earlier text, so a small change may not be found, and a hit with frames_similar above 0 may show old text there. coverage.read_quickly counts those reads. Run ocr for the range with --reading complete, then search again."
+  ]
+}

@@ -471,12 +471,15 @@ fn the_merge_rules_version_names_what_the_merge_makes() -> TestResult {
     // merge comes out the same, so the digest stays. Version 5 (story Q19,
     // the coverage rule) reports chunks' wordless tails, which the digest now
     // takes in; the sweep's chunks carry none (a tail is judged from audio,
-    // which the sweep has not), so the digest stays again.
-    const VERSION_5_DIGEST: u64 = 9_263_716_986_213_698_812;
-    assert_eq!(crate::asr::MERGE_RULES_VERSION, 5);
+    // which the sweep has not), so the digest stays again. Version 6 (story
+    // Q25) lists the time of words lost beside a dropped loop, which is judged
+    // before the merge from a chunk's two answers; the sweep has no such chunk,
+    // so the digest stays once more.
+    const VERSION_6_DIGEST: u64 = 9_263_716_986_213_698_812;
+    assert_eq!(crate::asr::MERGE_RULES_VERSION, 6);
     assert_eq!(
         merge_rules_digest()?,
-        VERSION_5_DIGEST,
+        VERSION_6_DIGEST,
         "the merge rules changed: bump MERGE_RULES_VERSION and record the new digest"
     );
     Ok(())

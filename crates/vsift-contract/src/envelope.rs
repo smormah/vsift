@@ -5,7 +5,7 @@ use vsift_domain::{
     FailureCode, OperationId, OperationStatus, SessionLifetime, SessionLifetimePolicy,
 };
 
-use crate::EventKind;
+use crate::{EventKind, FailureCase};
 
 /// Most identifiers a failure names in `affected_ids`.
 pub const MAX_AFFECTED_IDS: usize = 100;
@@ -20,9 +20,11 @@ pub const CONTRACT_VERSION: &str = "1";
 
 /// Stable error shape carried by failed JSON and JSONL terminal records.
 ///
-/// The message is fixed prose chosen by failure code. It never interpolates
-/// arguments, paths or provider output, so an error cannot leak untrusted or
-/// sensitive text into agent-visible results.
+/// The message is fixed prose chosen by failure code, or, for a few named
+/// cases whose code's sentence says the wrong thing, by the closed
+/// [`FailureCase`] list (Q24). It never interpolates arguments, paths or
+/// provider output, so an error cannot leak untrusted or sensitive text into
+/// agent-visible results.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct ErrorResponse {
     code: &'static str,
@@ -347,6 +349,22 @@ impl OperationResponse<serde_json::Value> {
         response
     }
 
+    /// Replaces the code's sentence with the case's own, when the failure has
+    /// the case's code; any other response is unchanged. The sentence is one
+    /// of the closed, fixed [`FailureCase`] list, so no caller text reaches
+    /// the message (Q24).
+    #[must_use]
+    pub fn with_failure_case(mut self, case: FailureCase) -> Self {
+        if let Some(error) = self
+            .error
+            .as_mut()
+            .filter(|error| error.code == case.code().identifier())
+        {
+            error.message = case.sentence();
+        }
+        self
+    }
+
     /// Adds the failure's typed reason (`error.reason`), a fixed identifier
     /// such as `address_refused`; a complete result is unchanged.
     #[must_use]
@@ -540,7 +558,7 @@ impl TerminalEventResponse {
 const fn safe_message(code: FailureCode) -> &'static str {
     match code {
         FailureCode::Internal => "VSift encountered an unexpected internal failure.",
-        FailureCode::InvalidArgument => "The command line arguments are invalid.",
+        FailureCode::InvalidArgument => "The arguments of this request are invalid.",
         FailureCode::UnsupportedSchema => "The request schema version is unsupported.",
         FailureCode::MissingCapability => "A required local capability is unavailable.",
         FailureCode::IsolationUnavailable => {

@@ -108,7 +108,7 @@ function info(durationUnits) {
 
 /**
  * One track entry.
- * @param {{ number: number, type: 1|2, codec: string, width?: number, height?: number, codecPrivate?: Buffer, sampleRate?: number, channels?: number }} spec
+ * @param {{ number: number, type: 1|2|17, codec: string, width?: number, height?: number, codecPrivate?: Buffer, sampleRate?: number, channels?: number }} spec
  */
 function track(spec) {
   const parts = [
@@ -124,7 +124,7 @@ function track(spec) {
       element(IDS.pixelWidth, uint(spec.width || 16)),
       element(IDS.pixelHeight, uint(spec.height || 16)),
     ])));
-  } else {
+  } else if (spec.type === 2) {
     parts.push(element(IDS.audio, Buffer.concat([
       element(IDS.samplingFrequency, float32(spec.sampleRate || 16000)),
       element(IDS.channels, uint(spec.channels || 1)),
@@ -135,8 +135,22 @@ function track(spec) {
 
 /** A cluster holding one keyframe block for track `trackNumber`. */
 function cluster(trackNumber, frame) {
-  const block = Buffer.concat([vint(trackNumber), Buffer.from([0, 0, 0x80]), frame]);
-  return element(IDS.cluster, Buffer.concat([element(IDS.timestamp, uint(0)), element(IDS.simpleBlock, block)]));
+  return clusterOf(0, [{ track: trackNumber, at: 0, key: true, data: frame }]);
+}
+
+/**
+ * A cluster at `start` holding `blocks` in the given (decoding) order, their times in the segment's units.
+ * @param {number} start
+ * @param {{ track: number, at: number, key: boolean, data: Buffer }[]} blocks
+ */
+function clusterOf(start, blocks) {
+  const written = blocks.map((block) => {
+    const head = Buffer.alloc(3);
+    head.writeInt16BE(block.at - start, 0);
+    head[2] = block.key ? 0x80 : 0;
+    return element(IDS.simpleBlock, Buffer.concat([vint(block.track), head, block.data]));
+  });
+  return element(IDS.cluster, Buffer.concat([element(IDS.timestamp, uint(start)), ...written]));
 }
 
 /** A whole file: header, then a segment of the given parts. */
@@ -158,5 +172,5 @@ function bitmapInfo(width, height, fourcc) {
 }
 
 module.exports = {
-  IDS, vint, UNKNOWN_SIZE, element, elementClaiming, unknownSized, uint, float64, float32, header, info, track, cluster, file, bitmapInfo,
+  IDS, vint, UNKNOWN_SIZE, element, elementClaiming, unknownSized, uint, float64, float32, header, info, track, cluster, clusterOf, file, bitmapInfo,
 };

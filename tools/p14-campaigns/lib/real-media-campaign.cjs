@@ -497,6 +497,11 @@ function investigate(item, file, run, where) {
       transcribed_us: rangeLength(coverage.transcribed_ranges),
       untranscribed_us: rangeLength(coverage.untranscribed_ranges),
       no_speech_us: rangeLength(coverage.no_speech_ranges),
+      wordless_us: rangeLength(coverage.wordless_ranges),
+      // Times only (story Q19), for the job log's line.
+      wordless: (coverage.wordless_ranges || []).map((range) => ({ from_us: range.from_us, to_us: range.to_us })),
+      // A list stopped at 100, so the totals above are too small.
+      ranges_truncated: coverage.ranges_truncated === true,
     } : null;
     // #678 (L-276): the stretches the read flags as suspected repetition, as
     // times only (never the words), and how many segments carry the flag. A
@@ -913,6 +918,29 @@ function mediaState(item, file) {
   return item.private ? 'ready' : 'differs';
 }
 
+/** A time in the recording as `hh:mm:ss.t`. */
+function clock(us) {
+  const tenths = Math.floor(us / (SECOND / 10));
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${pad(Math.floor(tenths / 36000))}:${pad(Math.floor(tenths / 600) % 60)}:${pad(Math.floor(tenths / 10) % 60)}.${tenths % 10}`;
+}
+
+/**
+ * The job log's line on what the read of an item's transcript covers: the four
+ * totals and where no words were written over sound (story Q19). Times only,
+ * so it is given a public item's report or a private item's `privateReport`.
+ * @param {{ id: string, measurements?: object }} item
+ * @returns {string | null} null when the item has no coverage statement
+ */
+function coverageLine(item) {
+  const coverage = item.measurements && item.measurements.coverage;
+  if (!coverage) return null;
+  const seconds = (us) => `${(us / SECOND).toFixed(3)} s`;
+  const times = (coverage.wordless || []).map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ');
+  return `${item.id}: coverage: transcribed ${seconds(coverage.transcribed_us)} (no speech in ${seconds(coverage.no_speech_us)} of it), `
+    + `untranscribed ${seconds(coverage.untranscribed_us)}, wordless ${seconds(coverage.wordless_us)}${times ? ` (${times})` : ''}${coverage.ranges_truncated ? ' (lists cut at 100)' : ''}`;
+}
+
 function markdown(run) {
   const lines = ['# Real-media campaign', '', `- Binary: ${run.binary.version} (SHA-256 \`${run.binary.sha256}\`)`,
     `- Started ${run.started}, finished ${run.finished}; ${run.platform}`,
@@ -934,11 +962,6 @@ function markdown(run) {
     lines.push(`| ${item.id} | ${item.verdict.passed ? 'pass' : '**fail**'} | ${t ? `${t.seconds.toFixed(0)} s (${t.real_time_factor.toFixed(2)})` : 'n/a'} | ${s ? `${fmt(s.seam_recall)} / ${fmt(s.control_recall)}` : 'n/a'} | ${m.seam_repeats ? m.seam_repeats.count : 'n/a'} | ${m.timing_differences && m.timing_differences.start.p95_us !== null ? `${(m.timing_differences.start.p95_us / 1000).toFixed(0)} ms` : 'n/a'} | ${m.candidates ? fmt(m.candidates.per_minute) : 'n/a'} | ${m.small_text && m.small_text.line_heights.lines > 0 ? `${m.small_text.line_heights.min_px} / ${m.small_text.line_heights.median_px} px (${m.small_text.line_heights.lines})` : 'n/a'} | ${findings} |`);
   }
   // One short line per item that left speech unplaced: the ranges as clock times.
-  const clock = (us) => {
-    const tenths = Math.floor(us / (SECOND / 10));
-    const pad = (value) => String(value).padStart(2, '0');
-    return `${pad(Math.floor(tenths / 36000))}:${pad(Math.floor(tenths / 600) % 60)}:${pad(Math.floor(tenths / 10) % 60)}.${tenths % 10}`;
-  };
   const unplacedLines = run.items
     .filter((item) => item.measurements && item.measurements.transcription && Array.isArray(item.measurements.transcription.unplaced) && item.measurements.transcription.unplaced.length > 0)
     .map((item) => `- ${item.id}: speech not placed in ${item.measurements.transcription.unplaced.map((range) => `${clock(range.from_us)}-${clock(range.to_us)}`).join(', ')}`);
@@ -977,4 +1000,4 @@ function markdown(run) {
   return lines.join('\n');
 }
 
-module.exports = { allSegments, countDecodings, decodingCounterScript, WATCH_MAX_FRAMES, watchItem, takeChanges, KEPT_CROPS_PER_ITEM, KEPT_CROPS_PER_RUN, MAX_KEPT_SEGMENT_US, MAX_KEPT_SEGMENT_RANGES, RECORDED_CPU_FLAGS, mayKeepCrops, mayKeepSegments, parseKeepSegments, SECOND, setup, investigate, privateReport, markdown, measurementsOnly, shiftPoint, mediaState, runnerIdentity, segmentFingerprints };
+module.exports = { allSegments, countDecodings, decodingCounterScript, WATCH_MAX_FRAMES, watchItem, takeChanges, KEPT_CROPS_PER_ITEM, KEPT_CROPS_PER_RUN, MAX_KEPT_SEGMENT_US, MAX_KEPT_SEGMENT_RANGES, RECORDED_CPU_FLAGS, mayKeepCrops, mayKeepSegments, parseKeepSegments, SECOND, setup, investigate, privateReport, coverageLine, markdown, measurementsOnly, shiftPoint, mediaState, runnerIdentity, segmentFingerprints };

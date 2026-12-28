@@ -13,8 +13,8 @@
 use std::io::Write;
 
 use vsift::{
-    Cancellation, CorePart, CorePartSet, FailureCode, ManagedPlanAvailability, OptionalCapability,
-    OptionalComponent, OptionalComponentSet, RuntimeDependency,
+    Cancellation, CorePart, CorePartSet, FailureCode, OptionalCapability, OptionalComponent,
+    OptionalComponentSet,
 };
 use vsift_contract::{
     CommandName, LARGER_MODEL_NOT_IN_USE_NEXT_STEP, SETUP_NEXT_AFTER_VIDEO, SETUP_NEXT_AGAIN,
@@ -23,12 +23,16 @@ use vsift_contract::{
     setup_door_response, setup_failure_code, setup_next_install,
 };
 
-use super::{CheckedSetup, InstallResults, SetupSteps, Stop, extra_capability, show};
+use super::{
+    CheckedSetup, InstallResults, SetupSteps, Stop, can_install, core_needs_update,
+    extra_capability, extra_needs_install, show,
+};
 use crate::{
-    CommandFailure, human,
+    CommandFailure,
+    human::{self, InstallComponent},
     output::{OutputMode, OutputWriter, ProcessExit},
     piece_lines::{self, PieceDisplay},
-    setup, signal,
+    signal,
 };
 
 /// The remediation of checks that ran out of time.
@@ -108,10 +112,12 @@ where
     } = run;
     let checked = steps.check().await?;
     refuse_what_cannot_run(&checked, parts, include)?;
-    let needs_core = parts.iter().any(|part| part_missing(&checked, part));
+    let needs_core = parts
+        .iter()
+        .any(|part| part_missing(&checked, part) || core_needs_update(&checked, part));
     let needs_extra = include
         .iter()
-        .any(|extra| extra_capability(&checked, extra) == Some(&OptionalCapability::NotInstalled));
+        .any(|extra| extra_needs_install(&checked, extra));
 
     let (installed, after) = if needs_core || needs_extra {
         let plan = steps.plan(parts, include).await?;
@@ -150,7 +156,11 @@ where
     };
 
     let response = response(&after, parts, include, installed.as_ref());
-    let install_failure = installed.as_ref().and_then(|installed| installed.failure);
+    let install_failure = installed.as_ref().and_then(|installed| {
+        installed
+            .failure
+            .or_else(|| failed_update_code(&after, include, installed))
+    });
     // The exit and the envelope's `error.code` come from one rule, so every
     // non-zero exit carries an error of its class (Fable review P-2).
     let exit = setup_failure_code(response.outcome, install_failure)
@@ -214,15 +224,6 @@ fn part_missing(checked: &CheckedSetup, part: CorePart) -> bool {
     }
 }
 
-/// Whether the catalogue can install `part` on this computer.
-fn can_install(checked: &CheckedSetup, part: CorePart) -> bool {
-    let dependency = match part {
-        CorePart::Video => RuntimeDependency::Ffmpeg,
-        CorePart::Speech => RuntimeDependency::Whisper,
-    };
-    checked.by_dependency[setup::dependency_slot(dependency)] == ManagedPlanAvailability::Qualified
-}
-
 const fn part_name(part: CorePart) -> SetupPartName {
     match part {
         CorePart::Video => SetupPartName::Video,
@@ -242,7 +243,10 @@ fn response(
     for part in CorePart::ALL {
         let requested = parts.contains(part);
         let ready = !part_missing(after, part);
-        if requested && !ready {
+        // As for an extra: the earlier version works, the newer did not arrive.
+        let not_updated =
+            requested && core_needs_update(after, part) && part_failed(installed, part);
+        if requested && (!ready || not_updated) {
             outcome = SetupOutcome::Fail;
         }
         results.push(SetupPartResult {
@@ -253,7 +257,7 @@ fn response(
             } else {
                 SetupPartStatus::NotSetUp
             },
-            next_step: if ready {
+            next_step: if ready && !not_updated {
                 None
             } else if requested {
                 Some(next_after_install(installed, part).to_owned())
@@ -265,7 +269,14 @@ fn response(
     for extra in include.iter() {
         // `extra_capability` looks through a registered runtime that nothing
         // uses, so the state is the component's own.
-        let status = match extra_capability(after, extra) {
+        let capability = extra_capability(after, extra);
+        // An installed extra whose newer reviewed version did not arrive: the
+        // earlier one still works, and the caller asked for the newer (L-323).
+        let not_updated = still_on_an_earlier_version(after, extra);
+        if not_updated {
+            outcome = SetupOutcome::Fail;
+        }
+        let status = match capability {
             Some(capability) if capability.is_usable() => SetupPartStatus::Added,
             Some(OptionalCapability::Unavailable) => SetupPartStatus::NotAvailableHere,
             Some(_) | None => SetupPartStatus::NotAdded,
@@ -279,7 +290,12 @@ fn response(
             },
             requested: true,
             status,
-            next_step: if status != SetupPartStatus::Added {
+            next_step: if not_updated {
+                let reason = installed
+                    .and_then(|installed| failed_piece(installed, extra))
+                    .and_then(|piece| piece.reason.as_deref());
+                Some(next_for_reason(reason).to_owned())
+            } else if status != SetupPartStatus::Added {
                 Some(SETUP_NEXT_AGAIN.to_owned())
             } else if extra == OptionalComponent::SpeechSmall
                 && after.speech_model.larger_model_hidden_by().is_some()
@@ -299,6 +315,55 @@ fn response(
     }
 }
 
+/// Whether the install reports a failed piece of `part`.
+fn part_failed(installed: Option<&InstallResults>, part: CorePart) -> bool {
+    installed.is_some_and(|installed| {
+        installed.components.iter().any(|piece| {
+            piece.status == "failed" && human::core_part_of(&piece.component) == Some(part)
+        })
+    })
+}
+
+/// Whether `extra` is installed and one of its tools still has a newer reviewed
+/// version.
+fn still_on_an_earlier_version(checked: &CheckedSetup, extra: OptionalComponent) -> bool {
+    matches!(
+        extra_capability(checked, extra),
+        Some(OptionalCapability::Installed(_))
+    ) && extra_needs_install(checked, extra)
+}
+
+/// The first piece of `extra` that failed for a reason of its own, not because
+/// another piece did.
+fn failed_piece(installed: &InstallResults, extra: OptionalComponent) -> Option<&InstallComponent> {
+    installed.components.iter().find(|piece| {
+        piece.status == "failed"
+            && piece.reason.as_deref() != Some("blocked")
+            && extra
+                .components()
+                .iter()
+                .any(|component| component.identifier() == piece.component)
+    })
+}
+
+/// The failure code of an included extra that was not updated. The install
+/// itself gives none for an extra, because the core is ready without it.
+fn failed_update_code(
+    after: &CheckedSetup,
+    include: OptionalComponentSet,
+    installed: &InstallResults,
+) -> Option<FailureCode> {
+    include
+        .iter()
+        .filter(|extra| still_on_an_earlier_version(after, *extra))
+        .find_map(|extra| {
+            let code = failed_piece(installed, extra)?.failure_code.as_deref()?;
+            FailureCode::ALL
+                .into_iter()
+                .find(|known| known.identifier() == code)
+        })
+}
+
 /// The next step of a named part that does not work after the install,
 /// from the first failure among its pieces.
 fn next_after_install(installed: Option<&InstallResults>, part: CorePart) -> &'static str {
@@ -316,6 +381,13 @@ fn next_after_install(installed: Option<&InstallResults>, part: CorePart) -> &'s
         .find_map(|component| component.reason.as_deref());
     match reason {
         Some("blocked") if part == CorePart::Speech => SETUP_NEXT_AFTER_VIDEO,
+        reason => next_for_reason(reason),
+    }
+}
+
+/// The next step after a piece failed for `reason`, whatever part it is of.
+fn next_for_reason(reason: Option<&str>) -> &'static str {
+    match reason {
         Some("cancelled") => SETUP_NEXT_CANCELLED,
         Some("offline" | "tls" | "proxy_auth" | "redirect_policy" | "http_status") => {
             SETUP_NEXT_CONNECTION

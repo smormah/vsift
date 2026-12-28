@@ -21,7 +21,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -38,9 +38,10 @@ use vsift_domain::{
     SourceOrigin,
 };
 use vsift_infrastructure::{
-    FilesystemSessionStore, HostIsolation, LinkTestRoute, PageSourceStore, PageTool,
-    PageToolSource, PageTools, ProxyVariables, SITE_PHRASES, SourceError, SourceSnapshot,
-    TestAnswers, TrustedExecutable, YTDLP_PHRASES,
+    FfmpegMedia, FilesystemSessionStore, HostIsolation, LinkTestRoute, MediaError,
+    MediaProviderConformance, PageSourceStore, PageTool, PageToolSource, PageTools,
+    ProcessCancellation, ProxyVariables, SITE_PHRASES, SourceError, SourceSnapshot, TestAnswers,
+    TrustedExecutable, YTDLP_PHRASES,
 };
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
@@ -224,6 +225,19 @@ fn single_info() -> String {
         .to_owned()
 }
 
+/// What a site that states no length is read as.
+fn info_without_length() -> String {
+    single_info().replace(r#""duration":61.0,"#, r#""duration":null,"#)
+}
+
+/// `FFprobe`'s answer for one H.264 stream of that length.
+fn probe_answer(seconds: &str) -> String {
+    format!(
+        r#"{{"streams":[{{"index":0,"codec_name":"h264","codec_type":"video","width":320,"height":180,"time_base":"1/16384","start_pts":0}}],
+            "format":{{"start_time":"0.000000","duration":"{seconds}"}}}}"#
+    )
+}
+
 fn pair_info(video_ext: &str, audio_ext: &str) -> String {
     format!(
         r#"{{"_type":"video","id":"abc-2","extractor_key":"Generic","availability":"unlisted","duration":61.0,
@@ -371,6 +385,8 @@ fn allowed_variable(name: &str) -> bool {
             | "HOME"
             | "YTDLP_NO_PLUGINS"
             | "DENO_NO_UPDATE_CHECK"
+            | "DENO_DISABLE_NODE_SHIM"
+            | "DENO_DIR"
             | "NO_COLOR"
             | "HTTPS_PROXY"
             | "https_proxy"
@@ -438,6 +454,8 @@ async fn one_file_is_fetched_with_the_exact_invocation_and_recorded() -> TestRes
         tail(&[
             "--format",
             PHASE_ONE_SELECTION,
+            "--format-sort",
+            "lang,res:1080,vcodec:h264",
             "--simulate",
             "--dump-single-json"
         ])
@@ -453,7 +471,13 @@ async fn one_file_is_fetched_with_the_exact_invocation_and_recorded() -> TestRes
         }
         assert_eq!(call.variable("YTDLP_NO_PLUGINS"), Some("1"));
         assert_eq!(call.variable("DENO_NO_UPDATE_CHECK"), Some("1"));
+        // Deno must not link its own file into a cache folder, and its cache
+        // is the session's, not the user's.
+        assert_eq!(call.variable("DENO_DISABLE_NODE_SHIM"), Some("1"));
         let home = call.variable("HOME").ok_or("no HOME")?;
+        let cache = call.variable("DENO_DIR").ok_or("no DENO_DIR")?;
+        assert_eq!(Path::new(cache).parent(), Some(Path::new(home)));
+        assert!(!Path::new(cache).starts_with(&output));
         for name in ["TMPDIR", "TEMP", "TMP"] {
             assert_eq!(call.variable(name), Some(home), "{name}");
         }
@@ -522,6 +546,7 @@ async fn a_users_ytdlp_runs_with_no_runtime_when_it_has_none() -> TestResult {
         assert!(call.arguments.iter().any(|a| a == "--no-js-runtimes"));
         assert!(!call.arguments.iter().any(|a| a == "--js-runtimes"));
         assert_eq!(call.variable("DENO_NO_UPDATE_CHECK"), None);
+        assert_eq!(call.variable("DENO_DIR"), None);
     }
     let origin = page_origin(&snapshot)?;
     assert!(matches!(
@@ -669,22 +694,109 @@ async fn anything_but_the_expected_files_is_refused() -> TestResult {
 }
 
 /// Bytes are counted on disk: a file over the limit is stopped whatever the
-/// page declared, and yt-dlp's text never decides it.
+/// page declared, and yt-dlp's text never decides it. That holds for a finished
+/// file and for one that yt-dlp still has open, whose size a folder's listing
+/// does not show on Windows.
 #[tokio::test]
 async fn the_size_limit_holds_on_disk() -> TestResult {
-    let root = OwnedRoot::new()?;
-    let store = root.store().await?;
-    let tools = user_tools(&root)?;
-    root.scenario(
-        &single_info(),
-        &[format!("write vsift-page.18.mp4 {MP4} 4096")],
-    )?;
-    let limits = DownloadLimits::new(Some(1_024), None)?;
-    assert_eq!(
-        refused(stage(&store, limits, &tools, &NeverCancelled).await)?,
-        SourceFetchReason::Size
-    );
-    assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
+    for line in ["write", "grow"] {
+        let root = OwnedRoot::new()?;
+        let store = root.store().await?;
+        let tools = user_tools(&root)?
+            .with_waits_for_tests(Duration::from_secs(20), Duration::from_secs(20));
+        root.scenario(
+            &single_info(),
+            &[format!("{line} vsift-page.18.mp4 {MP4} 4096")],
+        )?;
+        let limits = DownloadLimits::new(Some(1_024), None)?;
+        assert_eq!(
+            refused(stage(&store, limits, &tools, &NeverCancelled).await)?,
+            SourceFetchReason::Size,
+            "{line}"
+        );
+        assert_eq!(root.session_files()?, Vec::<PathBuf>::new(), "{line}");
+    }
+    Ok(())
+}
+
+/// A page that states no length can send bytes for ever: the size limit and the
+/// time limit each stop it, and nothing of it is left.
+#[tokio::test]
+async fn an_endless_download_with_no_stated_length_ends_at_either_limit() -> TestResult {
+    for (limits, expected) in [
+        (
+            DownloadLimits::new(Some(16_384), None)?,
+            SourceFetchReason::Size,
+        ),
+        (
+            DownloadLimits::new(None, Some(10))?,
+            SourceFetchReason::Deadline,
+        ),
+    ] {
+        let root = OwnedRoot::new()?;
+        let store = root.store().await?;
+        let tools = user_tools(&root)?;
+        root.scenario(
+            &info_without_length(),
+            &[format!("pour vsift-page.18.mp4 {MP4} 1024")],
+        )?;
+        assert_eq!(
+            refused(stage(&store, limits, &tools, &NeverCancelled).await)?,
+            expected
+        );
+        assert_eq!(root.calls()?.len(), 2, "the download never began");
+        assert_eq!(root.session_files()?, Vec::<PathBuf>::new(), "{expected:?}");
+    }
+    Ok(())
+}
+
+/// A page that states no length is fetched, and `FFprobe`'s own limit of four
+/// hours then holds for its file exactly as for the same file opened locally.
+#[tokio::test]
+async fn a_page_with_no_stated_length_meets_the_four_hours_when_its_file_is_read() -> TestResult {
+    for (seconds, accepted) in [("14400.000000", true), ("14400.000001", false)] {
+        let root = OwnedRoot::new()?;
+        let store = root.store().await?;
+        let tools = user_tools(&root)?;
+        root.scenario(
+            &info_without_length(),
+            &[
+                format!("write vsift-page.18.mp4 {MP4} 4096"),
+                String::from("probe probe.json"),
+            ],
+        )?;
+        fs::write(root.tools().join("probe.json"), probe_answer(seconds))?;
+        let page = stage(&store, DownloadLimits::DEFAULT, &tools, &NeverCancelled).await?;
+        assert_eq!(page_origin(&page)?.bytes(), 4_096);
+
+        let copy = root.0.join("local.mp4");
+        let staged = root.session_files()?;
+        fs::copy(staged.first().ok_or("nothing was staged")?, &copy)?;
+        let local = SourceSnapshot::stage(
+            &store,
+            &SessionId::parse(SESSION)?,
+            &OperationId::parse("op_2222222222222222")?,
+            &copy,
+        )?;
+        assert_eq!(page.id(), local.id());
+
+        let media = FfmpegMedia::new(
+            MediaProviderConformance::r0(root.stage("ffmpeg-media")?, root.stage("ffprobe")?),
+            HostIsolation::ProcessOnly,
+            &store,
+        );
+        for (name, source) in [("page", &page), ("local", &local)] {
+            let read = media.probe(source, ProcessCancellation::new()).await;
+            if accepted {
+                assert_eq!(read?.duration.as_micros(), 14_400_000_000, "{name}");
+            } else {
+                assert!(
+                    matches!(read, Err(MediaError::InvalidDuration)),
+                    "{name}: {read:?}"
+                );
+            }
+        }
+    }
     Ok(())
 }
 
@@ -724,6 +836,45 @@ async fn a_hung_tool_and_a_stalled_download_are_stopped() -> TestResult {
             "{name}"
         );
         assert_eq!(root.session_files()?, Vec::<PathBuf>::new(), "{name}");
+    }
+    Ok(())
+}
+
+/// yt-dlp's one-file build does its work in a second process that holds the
+/// same output pipes. A stalled download ends both, and the answer does not
+/// wait for the pipes. `VSift` starts yt-dlp as the leader of its own process
+/// group, so the group's id is the first process's.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stalled_download_ends_the_tool_and_its_child() -> TestResult {
+    use rustix::{
+        io::Errno,
+        process::{Pid, test_kill_process_group},
+    };
+
+    let root = OwnedRoot::new()?;
+    let store = root.store().await?;
+    let tools = user_tools(&root)?
+        .with_waits_for_tests(Duration::from_secs(20), Duration::from_millis(400));
+    root.scenario(
+        &single_info(),
+        &[format!("grow-with-child vsift-page.18.mp4 {MP4} 1024")],
+    )?;
+    assert_eq!(
+        refused(stage(&store, DownloadLimits::DEFAULT, &tools, &NeverCancelled).await)?,
+        SourceFetchReason::Stalled
+    );
+    assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
+    let group = fs::read_to_string(root.tools().join("child.txt"))?.parse::<i32>()?;
+    let group = Pid::from_raw(group).ok_or("no process group")?;
+    // The system reaps the second process, whose parent is gone, soon after.
+    let waited = std::time::Instant::now();
+    while test_kill_process_group(group) != Err(Errno::SRCH) {
+        assert!(
+            waited.elapsed() < Duration::from_secs(20),
+            "a process of the tool's group is left"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
     }
     Ok(())
 }
@@ -908,6 +1059,48 @@ async fn a_cancelled_fetch_stops_the_tool_and_leaves_nothing() -> TestResult {
     root.scenario(&single_info(), &[String::from("hang-phase 1")])?;
     let result = stage(&store, DownloadLimits::DEFAULT, &tools, &CancelledNow).await;
     assert!(matches!(result, Err(SourceError::Cancelled)));
+    assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
+    Ok(())
+}
+
+/// Cancelled once the session's work folder holds a file, which it counts.
+struct CancelledOnceUnpacked<'a> {
+    root: &'a OwnedRoot,
+    seen: AtomicUsize,
+}
+
+impl StageCancellation for CancelledOnceUnpacked<'_> {
+    fn is_cancelled(&self) -> bool {
+        let unpacked = self.root.session_files().map_or(0, |files| {
+            files
+                .iter()
+                .filter(|file| file.ends_with("_MEI1/unpacked.bin"))
+                .count()
+        });
+        self.seen.fetch_max(unpacked, Ordering::SeqCst);
+        unpacked > 0
+    }
+}
+
+/// L-324: yt-dlp's one-file build unpacks itself at each start and leaves the
+/// files when it is stopped. They are in the session's own work folder, and the
+/// end of the fetch removes them.
+#[tokio::test]
+async fn what_a_stopped_tool_had_unpacked_goes_with_the_fetch() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let store = root.store().await?;
+    let tools = user_tools(&root)?;
+    root.scenario(
+        &single_info(),
+        &[String::from("unpack _MEI1"), String::from("hang-phase 1")],
+    )?;
+    let cancellation = CancelledOnceUnpacked {
+        root: &root,
+        seen: AtomicUsize::new(0),
+    };
+    let result = stage(&store, DownloadLimits::DEFAULT, &tools, &cancellation).await;
+    assert!(matches!(result, Err(SourceError::Cancelled)));
+    assert_eq!(cancellation.seen.load(Ordering::SeqCst), 1);
     assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
     Ok(())
 }

@@ -219,6 +219,8 @@ fn identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         model: AsrModel::new(AsrModelProfile::Base, digest),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
+        prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -351,12 +353,19 @@ fn resolve(
         spec: JobSpec {
             session_id: session.clone(),
             job_id: job_id(session, &operation_key)?,
-            request_digest: retranscribe_request_digest(session, requested)?,
+            request_digest: retranscribe_request_digest(
+                session,
+                requested,
+                None,
+                vsift_domain::LanguageChoice::Unsaid,
+            )?,
             operation_key,
             recognition_key: key,
             request: JobRequest::Retranscribe {
                 range: requested,
                 share: vsift_domain::RecognitionShare::Whole,
+                terms: None,
+                language: vsift::LanguageChoice::Unsaid,
             },
             planned_chunks: Some(u32::try_from(planned.len())?),
         },
@@ -583,6 +592,74 @@ fn job_grammar_is_validated_before_any_io() -> TestResult {
     Ok(())
 }
 
+/// `--terms` (ADR 0040) is checked before anything is read: a list past a
+/// bound or with a bad term is this command's `INVALID_ARGUMENT`, whose
+/// remediation names the rule and never a term, and nothing is created.
+#[test]
+fn a_refused_list_of_terms_names_no_term() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let many: Vec<String> = (0..33).map(|index| format!("Zorblat{index}")).collect();
+    let many = many.join(", ");
+    let long = format!("Zorblat{}", "q".repeat(64));
+    for (list, reason) in [
+        (many.as_str(), "too_many_terms"),
+        (long.as_str(), "term_too_long"),
+        ("Zorblat, ---", "term_without_letter_or_digit"),
+        (" , ", "no_terms"),
+    ] {
+        for (command, arguments) in [
+            (
+                "transcript.retranscribe",
+                vec![
+                    "transcript",
+                    "retranscribe",
+                    SESSION,
+                    "--terms",
+                    list,
+                    "--json",
+                ],
+            ),
+            (
+                "job.start",
+                vec!["job", "start", SESSION, "--terms", list, "--json"],
+            ),
+        ] {
+            let output = vsift(&root, &arguments)?;
+            let value = assert_failure(&output, command, "INVALID_ARGUMENT", 2)?;
+            let text = value.to_string();
+            assert!(!text.contains("Zorblat"), "a term leaked: {text}");
+            assert!(text.contains(reason), "{reason}: {text}");
+        }
+    }
+    assert!(!root.sessions().exists());
+    Ok(())
+}
+
+/// `--language` (story Q23) is checked before anything is read: a word that is
+/// not one of the recogniser's codes is this command's `INVALID_ARGUMENT`,
+/// which never repeats it, and nothing is created.
+#[test]
+fn a_refused_language_is_not_repeated() -> TestResult {
+    let root = OwnedRoot::new()?;
+    for (command, start) in [
+        ("transcript.retranscribe", ["transcript", "retranscribe"]),
+        ("job.start", ["job", "start"]),
+    ] {
+        for wrong in ["zorblat", "EN", ""] {
+            let output = vsift(
+                &root,
+                &[start[0], start[1], SESSION, "--language", wrong, "--json"],
+            )?;
+            let value = assert_failure(&output, command, "INVALID_ARGUMENT", 2)?;
+            let text = value.to_string();
+            assert!(!text.contains("zorblat"), "{text}");
+            assert!(text.contains("--language en"), "{text}");
+        }
+    }
+    assert!(!root.sessions().exists());
+    Ok(())
+}
+
 /// `job batch` (P11 PR 4) runs only in an existing worker workspace: a
 /// missing root is refused before the request file is opened, and nothing
 /// is created.
@@ -776,8 +853,8 @@ fn a_live_job_is_busy_and_cancel_only_asks_its_owner() -> TestResult {
 }
 
 /// #517: a read of a session with no transcript yet, while a transcription of
-/// it is running, waiting or interrupted, keeps the published failure code but
-/// names the job: the job in `affected_ids`, the matching suggested command,
+/// it is running, waiting or interrupted, names the job (`BUSY` while it runs or
+/// waits, after 0.4.1; `INVALID_ARGUMENT` when it was interrupted): the job in `affected_ids`, the matching suggested command,
 /// and a remediation that never suggests starting another transcription. With
 /// no such job the answer is the plain one, which still does.
 #[test]
@@ -844,15 +921,24 @@ fn a_read_with_no_transcript_names_the_job_that_will_publish_one() -> TestResult
             }
             _ => {}
         }
+        // Q24 (#724): a job that is queued or running answers `BUSY` (exit 4,
+        // retryable, five seconds); an interrupted one keeps `INVALID_ARGUMENT`
+        // (exit 2), because only `job resume` helps it.
+        let (code, exit, waits) = if state == "interrupted" {
+            ("INVALID_ARGUMENT", 2, false)
+        } else {
+            ("BUSY", 4, true)
+        };
         for arguments in reads {
-            let named = assert_failure(
-                &vsift(&root, arguments)?,
-                command_of(arguments),
-                "INVALID_ARGUMENT",
-                2,
-            )?;
+            let named =
+                assert_failure(&vsift(&root, arguments)?, command_of(arguments), code, exit)?;
             let error = &named["error"];
-            assert_eq!(error["retryable"], false, "{state}: {named}");
+            assert_eq!(error["retryable"], waits, "{state}: {named}");
+            assert_eq!(
+                error["retry_after_ms"],
+                if waits { json!(5_000) } else { Value::Null },
+                "{state}: {named}"
+            );
             assert_eq!(
                 error["affected_ids"],
                 json!([SESSION, job.as_str()]),
@@ -1075,6 +1161,70 @@ fn a_cancel_that_cannot_seal_its_revision_says_so_and_names_the_cancel() -> Test
     Ok(())
 }
 
+/// What a person finds when an assistant left its session open and its client
+/// took the background runner with it (L-220): the job is interrupted and can
+/// be resumed, the session is still listed as `open`, and the part of the
+/// transcript published before the interruption is still read, the rest named
+/// as pending (ADR 0039, the amendment of 2026-12-22).
+#[test]
+fn an_open_session_whose_job_was_interrupted_still_reads_what_was_published() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let session = seed_session(&root)?;
+    let store = store(&root)?;
+    let resolved = resolve(&store, &session, None)?;
+    let job = resolved.spec.job_id.clone();
+    let publication = vsift_application::Publication::AsItGoes {
+        interval: Duration::ZERO,
+    };
+    assert!(!run_publishing(
+        &store,
+        &resolved,
+        None,
+        Some(1),
+        publication
+    )?);
+    drop(store);
+
+    let status = job_result(
+        &vsift(&root, &["job", "status", job.as_str(), "--json"])?,
+        "job.status",
+    )?;
+    assert_eq!(status["data"]["state"], "interrupted");
+    assert_eq!(status["data"]["resumable"], true);
+    let listed = json(&vsift(&root, &["session", "list", "--json"])?)?;
+    assert_eq!(listed["data"]["items"][0]["session_id"], SESSION);
+    assert_eq!(listed["data"]["items"][0]["state"], "open", "{listed}");
+
+    let to = SOURCE_MICROS.to_string();
+    let read = json(&vsift(
+        &root,
+        &[
+            "transcript",
+            "get",
+            SESSION,
+            "--from",
+            "0",
+            "--to",
+            &to,
+            "--json",
+        ],
+    )?)?;
+    assert_eq!(read["status"], "partial", "{read}");
+    assert!(
+        read["data"]["items"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty()),
+        "{read}"
+    );
+    assert!(
+        read["data"]["transcript_coverage"]["pending_ranges"]
+            .as_array()
+            .is_some_and(|ranges| !ranges.is_empty()),
+        "{read}"
+    );
+    Ok(())
+}
+
 /// A job whose session was closed cannot continue: `job resume` fails before
 /// anything runs with the session and job named and the renew-or-reopen
 /// remediation; `job status` says why it is not resumable.
@@ -1280,8 +1430,14 @@ fn started_prepare(
     root: &OwnedRoot,
     session: &SessionId,
 ) -> Built<(vsift_infrastructure::FilesystemJobOwner, JobId)> {
-    let spec =
-        vsift_application::prepare_spec(session, vsift_domain::JobMode::Watched, None, None)?;
+    let spec = vsift_application::prepare_spec(
+        session,
+        vsift_domain::JobMode::Watched,
+        None,
+        None,
+        None,
+        vsift_domain::LanguageChoice::Unsaid,
+    )?;
     let job = spec.job_id.clone();
     let (mut owner, created) = store(root)?.open_or_create(&spec, now()?)?;
     assert!(created);
@@ -1369,6 +1525,8 @@ fn a_dead_head_of_the_queue_does_not_hold_up_a_live_job() -> TestResult {
         vsift_domain::JobMode::Queued,
         Some(range(0, 30 * SECOND)?),
         None,
+        None,
+        vsift_domain::LanguageChoice::Unsaid,
     )?;
     drop(store.open_or_create(&dead, now()?)?);
     store.enqueue_job(&session, &dead.job_id, now()?.saturating_sub(3_600))?;
@@ -1589,6 +1747,8 @@ fn a_captured_queued_job_start_answers_while_its_runner_waits() -> TestResult {
         vsift_domain::JobMode::Queued,
         Some(range(0, 30 * SECOND)?),
         None,
+        None,
+        vsift_domain::LanguageChoice::Unsaid,
     )?;
     let (owner, created) = store.open_or_create(&ahead, now()?)?;
     assert!(created);

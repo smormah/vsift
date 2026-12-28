@@ -34,23 +34,24 @@ use vsift_domain::{
     JobId, LanguageTag, ListingTail, MAX_CUE_TEXT_BYTES, MAX_LISTED_FRAMES, MAX_MANAGED_KEY_BYTES,
     MAX_RECORD_ITEMS, MAX_RECORD_SELECTIONS, MAX_SCREEN_TEXT_CHARS, MAX_SCREEN_TEXT_FRAMES,
     MAX_SCREEN_TEXT_LINES, MAX_SCREEN_TEXT_LINES_PER_FRAME, MAX_SEARCH_QUERY_BYTES,
-    MAX_SEARCH_TERMS, MAX_TRANSCRIPT_CUES, MAX_WINDOW_CANDIDATES, ManagedVersionKey,
-    MediaStreamKind, MediaTime, OperationId, OperationKey, PlannedChunk, SearchMatch, SearchQuery,
-    SessionId, Sha256Hex, SourceId, SourceSegmentId, SpeakerLabel, TimeRange, TranscriptFormat,
-    TranscriptRevisionId, TranscriptSegmentId, VISUAL_FRAME_BYTES, VisualCandidate,
-    VisualCandidateId, VisualChangePolicy, VisualHash, VisualIndexId, VisualIndexWindow,
-    VisualSample, VisualWindow, VisualWindowOutcome, analyse_window, is_canonical_managed_key,
-    normalise_search_parts, normalise_search_text, validate_chunk_output,
+    MAX_SEARCH_TERMS, MAX_TRANSCRIPT_CUES, MAX_WINDOW_CANDIDATES, MIN_PART_WORD_CHARS,
+    ManagedVersionKey, MediaStreamKind, MediaTime, OperationId, OperationKey, PlannedChunk,
+    SearchMatch, SearchQuery, SessionId, Sha256Hex, SourceId, SourceSegmentId, SpeakerLabel,
+    TimeRange, TranscriptFormat, TranscriptRevisionId, TranscriptSegmentId, VISUAL_FRAME_BYTES,
+    VisualCandidate, VisualCandidateId, VisualChangePolicy, VisualHash, VisualIndexId,
+    VisualIndexWindow, VisualSample, VisualWindow, VisualWindowOutcome, analyse_window,
+    is_canonical_managed_key, normalise_search_parts, normalise_search_text,
+    normalise_search_written, normalise_search_written_parts, validate_chunk_output,
 };
 use vsift_infrastructure::{
     ArchiveEntry, ArchiveEntryKind, ArchiveInventoryBounds, BatchFileError, BatchLine as FileLine,
     BatchLines, CgroupLimit, CgroupMembership, FrameListingWindow, MAX_ARCHIVE_ENTRIES,
     MAX_ARCHIVE_EXPANDED_BYTES, MAX_BZIP2_ARCHIVE_BYTES, MAX_CGROUP_DEPTH, MAX_DIAGNOSTIC_BYTES,
     MAX_GZIP_ARCHIVE_BYTES, MAX_LISTING_DIAGNOSTIC_BYTES, MAX_NET_DEV_BYTES, MAX_OS_RELEASE_BYTES,
-    MAX_TAR_STREAM_BYTES, MAX_XZ_ARCHIVE_BYTES, MountDevice, NetworkInterfaces, SourceContainer,
-    VisualSamplingWindow, WhisperOutputLimits, classify_mountinfo, classify_os_release,
-    classify_root_mount, decode_chunk_checkpoint, decode_evidence_record, decode_job_record,
-    decode_png_pixels, decode_request_record, decode_screen_text_index_record,
+    MAX_TAR_STREAM_BYTES, MAX_XZ_ARCHIVE_BYTES, MountDevice, NetworkInterfaces, RunnerImage,
+    RunnerRun, SourceContainer, VisualSamplingWindow, WhisperOutputLimits, classify_mountinfo,
+    classify_os_release, classify_root_mount, decode_chunk_checkpoint, decode_evidence_record,
+    decode_job_record, decode_png_pixels, decode_request_record, decode_screen_text_index_record,
     decode_transcript_parts, decode_transcript_record, decode_visual_index_record,
     encode_chunk_checkpoint, encode_evidence_record, encode_job_record, encode_request_record,
     encode_screen_text_index_record, encode_transcript_part, encode_transcript_record,
@@ -58,9 +59,9 @@ use vsift_infrastructure::{
     inspect_tar_inventory, inspect_xz_tar_inventory, inspect_zip_inventory,
     inspect_zip_selected_files, is_safe_format_id, parse_ashowinfo_start, parse_cgroup_limit,
     parse_cpu_max, parse_ffprobe_metadata, parse_frame_listing, parse_frame_showinfo,
-    parse_net_dev, parse_png_sequence, parse_proc_cgroup, parse_runner_description,
-    parse_runner_output_carried, parse_supplied_transcript, parse_visual_samples,
-    parse_whisper_full_json, parse_ytdlp_info,
+    parse_net_dev, parse_png_sequence, parse_proc_cgroup, parse_quick_runner_output,
+    parse_runner_description, parse_runner_output_carried, parse_supplied_transcript,
+    parse_visual_samples, parse_whisper_full_json, parse_ytdlp_info,
 };
 #[cfg(unix)]
 use vsift_infrastructure::{BundleSourcePolicy, FilesystemSessionStore};
@@ -87,9 +88,20 @@ pub const SCREEN_TEXT_FUZZ_SESSION: &str = "ses_0123456789abcdef";
 /// The images every [`Target::OcrRunnerOutput`] run is parsed against: four
 /// 1280x720 frames, as the recorded run under
 /// `crates/vsift-infrastructure/tests/data/ocr_runner/` read them.
-pub const OCR_FUZZ_IMAGES: [(u32, u32); 4] = [(1_280, 720); 4];
-/// The carried lines a fuzzed runner run was handed (protocol 2's `--carry`).
-pub const OCR_FUZZ_CARRIED: usize = 3;
+pub const OCR_FUZZ_IMAGES: [RunnerImage; 4] =
+    [ocr_image(0), ocr_image(1), ocr_image(2), ocr_image(3)];
+/// The frames of the carried lines a fuzzed runner run was handed (protocol 2's
+/// `--carry`): none is an image of the run.
+pub const OCR_FUZZ_CARRIED: [i64; 3] = [10, 11, 12];
+
+const fn ocr_image(pts: i64) -> RunnerImage {
+    RunnerImage {
+        width: 1_280,
+        height: 720,
+        pts,
+    }
+}
+
 /// The displayed frame every [`Target::CropRect`] outer rectangle is parsed
 /// against: the 1440x900 frame of the domain's own crop tests.
 pub const CROP_FRAME_WIDTH: u32 = 1_440;
@@ -244,7 +256,7 @@ pub enum Target {
     /// input is the compressed file.
     Bzip2TarInventory,
     /// The OCR runner's standard output (0.3.0, ADR 0030) through
-    /// `parse_runner_output_carried` for [`OCR_FUZZ_IMAGES`] and
+    /// `parse_runner_output_carried` and `parse_quick_runner_output` for [`OCR_FUZZ_IMAGES`] and
     /// [`OCR_FUZZ_CARRIED`] carried lines, and the same bytes through
     /// `parse_runner_description`. The input is the output.
     OcrRunnerOutput,
@@ -930,14 +942,45 @@ fn check_visual_samples(data: &[u8]) -> Result<(), Violation> {
     Ok(())
 }
 
+/// How many lines the images of a run took by similarity, by their own counts, or
+/// `None` when an image wrote more such lines than it counted.
+fn similar_lines(run: &RunnerRun) -> Option<usize> {
+    let mut total = 0_usize;
+    for reading in &run.readings {
+        if let EngineReading::Lines {
+            lines,
+            lines_similar,
+            ..
+        } = reading
+        {
+            let written = lines.iter().filter(|line| line.origin.is_similar()).count();
+            if written > *lines_similar {
+                return None;
+            }
+            total = total.saturating_add(*lines_similar);
+        }
+    }
+    Some(total)
+}
+
 fn check_ocr_runner_output(data: &[u8]) -> Result<(), Violation> {
     // The description parser must only accept or refuse, never panic.
     let _ = parse_runner_description(data);
-    let Ok(run) = parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, OCR_FUZZ_CARRIED) else {
+    let complete = parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, &OCR_FUZZ_CARRIED);
+    let quick = parse_quick_runner_output(data, &OCR_FUZZ_IMAGES, &OCR_FUZZ_CARRIED);
+    // A complete run takes no line by similarity, and a quick one takes all
+    // that a complete one does, the same way.
+    if let Ok(run) = &complete
+        && (quick.as_ref() != Ok(run) || similar_lines(run) != Some(0))
+    {
+        return Err(Violation::OcrRunnerOutputInconsistent);
+    }
+    let Ok(run) = quick else {
         return Ok(());
     };
     // Lines to carry are those of one image, and only protocol 2 names them.
-    if run.carry.len() > MAX_SCREEN_TEXT_LINES_PER_FRAME
+    if similar_lines(&run).is_none()
+        || run.carry.len() > MAX_SCREEN_TEXT_LINES_PER_FRAME
         || (run.protocol < 2 && !run.carry.is_empty())
     {
         return Err(Violation::OcrRunnerOutputInconsistent);
@@ -946,11 +989,23 @@ fn check_ocr_runner_output(data: &[u8]) -> Result<(), Violation> {
     if readings.len() != OCR_FUZZ_IMAGES.len() {
         return Err(Violation::OcrRunnerOutputInconsistent);
     }
-    for reading in &readings {
+    for (at, reading) in readings.iter().enumerate() {
+        // A line is recognised on its own image, or names an image before it
+        // or the frame of a carried line.
+        let known = |origin: i64| {
+            OCR_FUZZ_CARRIED.contains(&origin)
+                || OCR_FUZZ_IMAGES
+                    .iter()
+                    .take(at)
+                    .any(|image| image.pts == origin)
+        };
         if let EngineReading::Lines { lines, .. } = reading
             && (lines.len() > MAX_SCREEN_TEXT_LINES_PER_FRAME
                 || lines.iter().any(|line| {
-                    line.confidence_basis_points > 10_000
+                    line.origin
+                        .other_frame()
+                        .is_some_and(|origin| !known(origin))
+                        || line.confidence_basis_points > 10_000
                         || line.text.len() > MAX_SCREEN_TEXT_CHARS.saturating_mul(4)
                 }))
         {
@@ -1098,7 +1153,8 @@ fn check_search_query(data: &[u8]) -> Result<(), Violation> {
         return Err(Violation::SearchWordsOutOfBounds);
     }
     // The third tier reads every hyphen-joined word as its parts (ADR 0018's
-    // note of 2026-12-03); a part is one of them, never a prefix or substring.
+    // note of 2026-12-03); a part is one of them, never a prefix or substring:
+    // those are the part-word tiers after it (the note of 2026-12-15).
     let parts = normalise_search_parts(text);
     let phrase = terms.concat();
     let in_parts = (0..parts.len()).any(|start| {
@@ -1111,19 +1167,101 @@ fn check_search_query(data: &[u8]) -> Result<(), Violation> {
     let every_part = terms
         .iter()
         .all(|term| words.contains(term) || parts.contains(term));
-    let consistent = match query.classify(text) {
+    let found = query.classify(text);
+    let consistent = match found {
         // A phrase is a run of consecutive words, so it lies within them joined.
         Some(SearchMatch::Phrase) => words.concat().contains(&phrase),
         Some(SearchMatch::AllTerms) => terms.iter().all(|term| words.contains(term)),
         Some(SearchMatch::Part) => in_parts || every_part,
-        // Every query word being a text word or part is at least a part match.
-        None => !every_part && !in_parts,
+        // Every query word being a text word or part is at least a part
+        // match; below that, the part-word tiers are what the written words
+        // say (ADR 0018's note of 2026-12-15).
+        Some(SearchMatch::WordStart | SearchMatch::InsideWord | SearchMatch::InsideNumber)
+        | None => {
+            !every_part && !in_parts && found == expected_part_word(&query, text, &words, &parts)
+        }
     };
     if consistent {
         Ok(())
     } else {
         Err(Violation::SearchMatchInconsistent)
     }
+}
+
+/// An independent statement of the part-word tiers (ADR 0018's note of
+/// 2026-12-15): every position of every written word is tried, a hyphen part
+/// begins where the written parts say, and the query word found worst sets the
+/// tier. The matcher instead searches the whole written text once per query
+/// word and stops at the first word start.
+fn expected_part_word(
+    query: &SearchQuery,
+    text: &str,
+    words: &[String],
+    parts: &[String],
+) -> Option<SearchMatch> {
+    let mut pieces = normalise_search_written_parts(text).into_iter();
+    let located: Vec<(String, BTreeSet<usize>)> = normalise_search_written(text)
+        .into_iter()
+        .map(|word| {
+            let mut starts = BTreeSet::new();
+            let mut at = 0;
+            while at < word.len() {
+                let Some(piece) = pieces.next() else {
+                    break;
+                };
+                starts.insert(at);
+                at = at.saturating_add(piece.len());
+            }
+            (word, starts)
+        })
+        .collect();
+    let mut worst = SearchMatch::WordStart;
+    for (term, written) in query.terms().iter().zip(query.written_terms()) {
+        let found = if words.contains(term) || parts.contains(term) {
+            SearchMatch::WordStart
+        } else if written.chars().count() < MIN_PART_WORD_CHARS {
+            return None;
+        } else {
+            located
+                .iter()
+                .filter_map(|(word, starts)| best_occurrence(word, starts, written))
+                .min()?
+        };
+        worst = worst.max(found);
+    }
+    Some(worst)
+}
+
+/// The best tier of `wanted` at any position of the written word `word`, whose
+/// hyphen parts begin at `starts`.
+fn best_occurrence(word: &str, starts: &BTreeSet<usize>, wanted: &str) -> Option<SearchMatch> {
+    let bytes = word.as_bytes();
+    let in_run = |at: usize| {
+        bytes
+            .get(at)
+            .is_some_and(|byte| byte.is_ascii_digit() || *byte == b'.')
+    };
+    let cuts = |at: usize| {
+        at.checked_sub(1)
+            .is_some_and(|before| in_run(before) && in_run(at) && !starts.contains(&at))
+    };
+    word.char_indices()
+        .map(|(start, _)| start)
+        .filter(|&start| {
+            word.get(start..)
+                .is_some_and(|rest| rest.starts_with(wanted))
+        })
+        .map(|start| {
+            let end = start.saturating_add(wanted.len());
+            if cuts(start) || cuts(end) {
+                SearchMatch::InsideNumber
+            } else if starts.contains(&start) {
+                SearchMatch::WordStart
+            } else {
+                SearchMatch::InsideWord
+            }
+        })
+        .min()
 }
 
 /// `data` followed by an indented copy of each of its lines, the way `FFmpeg`

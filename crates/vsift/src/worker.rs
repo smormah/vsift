@@ -64,8 +64,8 @@ use vsift_contract::{
 };
 use vsift_domain::{
     ADMISSION_RETRY_AFTER, AdmissionWait, CoverageGapReason, DurabilityRequirement, FailureCode,
-    JobId, ProgressStage, ProgressUpdate, RecordedRequest, RequestAdmission, SessionId,
-    SessionPhase, Sha256Hex, StepRetry, TimeRange, VisualCoverageGap, WorkspacePolicy,
+    JobId, LanguageChoice, ProgressStage, ProgressUpdate, RecordedRequest, RequestAdmission,
+    SessionId, SessionPhase, Sha256Hex, StepRetry, TimeRange, VisualCoverageGap, WorkspacePolicy,
     admit_request, ends_request, step_may_start, step_retry,
 };
 use vsift_infrastructure::{
@@ -719,7 +719,7 @@ impl Engine {
         match planned {
             PlannedStep::Ingest => self.ingest_step(context, session).await,
             PlannedStep::Requested { index, step } => match step {
-                WorkStep::Retranscribe { range } => {
+                WorkStep::Retranscribe { range, terms } => {
                     let operation_id = worker_step_operation_id(run.request.operation_id(), *index)
                         .map_err(|_| EngineError::JobInvariant)?;
                     let outcome = self
@@ -738,6 +738,10 @@ impl Engine {
                             publication: crate::RetranscribePublication::AtTheSeal,
                             share: crate::RecognitionShare::Whole,
                             seed: None,
+                            terms: terms.clone(),
+                            // A request line cannot name a language (known
+                            // limit L-311).
+                            language: LanguageChoice::Unsaid,
                         })
                         .await
                         .map_err(|error| StepError {

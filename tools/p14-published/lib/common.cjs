@@ -125,14 +125,19 @@ class Recorder {
     this.results = [];
   }
 
-  /** Runs one check; returns whether it passed. A thrown failure is recorded, not rethrown. */
+  /**
+   * Runs one check; returns whether it passed. A thrown failure is recorded, not rethrown. The
+   * action returns the detail to show, or `{verdict, detail}` when it passed in a way that must
+   * not read as an ordinary pass: the report then shows that verdict instead of `pass`.
+   */
   async check(name, action) {
     const started = process.hrtime.bigint();
     process.stdout.write(`- ${name} ... `);
     try {
-      const detail = await action();
-      this.results.push({ name, ok: true, detail: detail || '' });
-      process.stdout.write(`pass (${Math.round(elapsedMs(started))} ms)\n`);
+      const outcome = await action();
+      const { verdict, detail } = outcome !== null && typeof outcome === 'object' ? outcome : { detail: outcome };
+      this.results.push({ name, ok: true, verdict, detail: detail || '' });
+      process.stdout.write(`${verdict === undefined ? 'pass' : `${verdict}: ${detail}`} (${Math.round(elapsedMs(started))} ms)\n`);
       return true;
     } catch (error) {
       const detail = error instanceof QualificationError ? error.message : `${error && error.stack}`;
@@ -157,7 +162,7 @@ class Recorder {
     const lines = [`### ${title}`, '', '| Check | Result | Detail |', '| --- | --- | --- |'];
     for (const result of this.results) {
       const detail = result.detail.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').slice(0, 400);
-      const verdict = result.ok ? (result.observation ? 'observed' : 'pass') : '**FAIL**';
+      const verdict = result.ok ? (result.observation ? 'observed' : (result.verdict ?? 'pass').replace(/\|/g, '\\|')) : '**FAIL**';
       lines.push(`| ${result.name.replace(/\|/g, '\\|')} | ${verdict} | ${detail} |`);
     }
     return `${lines.join('\n')}\n`;
@@ -224,7 +229,11 @@ function run(command, args, env, options = {}) {
 
 /** Like `run`, and a nonzero exit status is a failure naming what it printed. */
 function succeed(command, args, env, options) {
-  const result = run(command, args, env, options);
+  return requireSuccess(run(command, args, env, options), command, args);
+}
+
+/** Requires the exit status of a finished command to be 0; returns its result. */
+function requireSuccess(result, command, args) {
   expect(
     result.status === 0,
     `${path.basename(command)} ${args.join(' ')} exited ${result.status} (signal ${result.signal}): ` +
@@ -425,6 +434,7 @@ module.exports = {
   githubEnvironment,
   parseArguments,
   parseJson,
+  requireSuccess,
   run,
   sha256File,
   sha256Hex,

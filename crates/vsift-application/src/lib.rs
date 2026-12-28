@@ -37,10 +37,10 @@ pub use agent_skill::{
 };
 pub use asr::{
     AsrCancellation, AsrFailure, AsrFailureReason, AsrRevisionRequest, AsrRunFailure, AsrStage,
-    AsrTranscription, CheckpointScope, CheckpointUse, ChunkGate, ChunkSeed, NoObserver, NoProgress,
-    ProgressSink, RecognizerIdentity, RevisionSplice, RunObserver, RunSoFar, SeedPort,
-    SpeechAudioError, SpeechAudioSource, SpeechPcm, SpeechRecognitionError, SpeechRecognizer,
-    TranscribeRangeRequest, UnusableChunk, UnusableChunks, build_asr_revision,
+    AsrTranscription, CheckpointScope, CheckpointUse, ChunkGate, ChunkSeed, DecodingPass,
+    NoObserver, NoProgress, ProgressSink, RecognizerIdentity, RevisionSplice, RunObserver,
+    RunSoFar, SeedPort, SpeechAudioError, SpeechAudioSource, SpeechPcm, SpeechRecognitionError,
+    SpeechRecognizer, TranscribeRangeRequest, UnusableChunk, UnusableChunks, build_asr_revision,
     build_open_asr_revision, build_stopped_asr_revision, retranscription_range, transcribe_range,
     transcribe_range_checkpointed,
 };
@@ -72,26 +72,28 @@ pub use install::{
 };
 pub use job::{
     CancelOutcome, CancelRequest, CheckpointRead, CheckpointStoreError, ChunkCheckpoints,
-    CommitAdmission, CommitGuard, CommitLedger, JobChange, JobCommit, JobKeyError, JobLiveness,
-    JobOwner, JobProgressLog, JobRecord, JobReport, JobRequest, JobRunError, JobSpec, JobStore,
-    JobStoreError, JobView, LIVE_JOB_RETRY_AFTER, MAX_JOB_OPERATION_IDS, MAX_RECORDED_FAILURES,
-    MAX_SESSION_JOBS, NoCheckpoints, OperationLookup, PrepareError, PrepareOutcome,
-    PrepareProgress, PrepareStreams, Publication, PublishedOpenRevision, PublishingStopped,
-    RecognitionScope, Reconciled, RequestDigest, Resumability, RetranscriptionOutcome,
-    RetranscriptionPorts, RetranscriptionRun, RetryTimer, RevisionStore, SessionHead, StreamEnd,
-    StreamPhase, StreamProgress, StreamStop, cancel_job, commit_operation_id, job_id, job_status,
-    lookup_operation, observed_state, part_operation_id, planned_streams, prepare_operation_key,
-    prepare_request_digest, prepare_spec, recognition_key, reconcile, resumable_request,
-    retranscribe_operation_key, retranscribe_request_digest, run_prepare, run_retranscription,
-    seal_stopped, seal_stopped_now, seed_key, stop_operation_id, worker_step_operation_id,
+    CommitAdmission, CommitGuard, CommitLedger, DemandOutcome, JobChange, JobCommit, JobKeyError,
+    JobLiveness, JobOwner, JobProgressLog, JobRecord, JobReport, JobRequest, JobRunError, JobSpec,
+    JobStore, JobStoreError, JobView, LIVE_JOB_RETRY_AFTER, MAX_JOB_OPERATION_IDS,
+    MAX_RECORDED_FAILURES, MAX_SESSION_JOBS, NoCheckpoints, OperationLookup, PrepareError,
+    PrepareOutcome, PrepareProgress, PrepareStreams, Publication, PublishedOpenRevision,
+    PublishingStopped, RecognitionScope, Reconciled, RequestDigest, Resumability,
+    RetranscriptionOutcome, RetranscriptionPorts, RetranscriptionRun, RetryTimer, RevisionStore,
+    SessionHead, StreamEnd, StreamPhase, StreamProgress, StreamStop, cancel_job,
+    commit_operation_id, job_id, job_status, lookup_operation, observed_state, part_operation_id,
+    planned_streams, prepare_operation_key, prepare_request_digest, prepare_spec, recognition_key,
+    reconcile, resumable_request, retranscribe_operation_key, retranscribe_request_digest,
+    run_prepare, run_retranscription, seal_stopped, seal_stopped_now, seed_key, stop_operation_id,
+    worker_step_operation_id,
 };
 pub use screen_text::{
     AnalysedPlanError, AnalysedWindowsPlan, DEFAULT_SCREEN_TEXT_FRAMES_PER_CALL, EngineLine,
     EngineReading, MAX_SCREEN_TEXT_FRAMES_PER_CALL, MAX_SHARED_LISTING_MICROS,
     ReadScreenTextRequest, ScreenTextBuildError, ScreenTextExtension, ScreenTextImage,
-    ScreenTextReadError, ScreenTextReader, ScreenTextStop, continued_index, frames_with_room,
-    merge_screen_text, pending_targets, plan_analysed_windows, read_screen_text_within,
-    screen_text_index_id, screen_text_line_id, verify_screen_text_identities,
+    ScreenTextReadError, ScreenTextReader, ScreenTextReuse, ScreenTextStop, continued_index,
+    frames_with_room, merge_screen_text, pending_targets, plan_analysed_windows,
+    quick_screen_text_line_id, read_screen_text_within, screen_text_index_id, screen_text_line_id,
+    verify_screen_text_identities,
 };
 pub use screen_text_search::{
     ScreenTextPage, ScreenTextPageRequest, page_screen_text, screen_text_plan_coverage,
@@ -188,10 +190,10 @@ pub use watch::{
     ClaimedOutputs, EarlierWatch, FinalisedOutputs, FrameRefusal, OpenedWatchSession, PrepareStop,
     PreparedRun, PreparedTranscript, PublishedPart, Repetition, SNAPSHOT_INTERVAL_SECONDS,
     ScreenChange, ScreenChangeEntry, ScreenChangeSummary, ScreenChanges, SessionFrame,
-    SnapshotState, TranscriptEntry, TranscriptLine, UnfinishedWatch, WatchClaimLog, WatchDocuments,
-    WatchError, WatchFile, WatchFrame, WatchKept, WatchOutcome, WatchOutputError, WatchOutputKind,
-    WatchOutputs, WatchProgress, WatchProvenance, WatchSnapshot, WatchSteps, WrittenFrame,
-    run_watch,
+    SnapshotState, TermsPrompt, TranscriptEntry, TranscriptLine, UnfinishedWatch, WatchClaimLog,
+    WatchDocuments, WatchError, WatchFile, WatchFrame, WatchKept, WatchOutcome, WatchOutputError,
+    WatchOutputKind, WatchOutputs, WatchProgress, WatchProvenance, WatchSnapshot, WatchSteps,
+    WrittenFrame, run_watch,
 };
 
 /// Port used to inspect one specialist runtime dependency.

@@ -1,0 +1,111 @@
+{
+  "engine": {
+    "detector_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "recognizer_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "runner_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "runner_version": "0.2.0",
+    "runtime_version": "1.31.0"
+  },
+  "format": "vsift.screen_text_index_record",
+  "frames": [
+    {
+      "height": 720,
+      "lines": [
+        {
+          "confidence_bp": 9912,
+          "height": 14,
+          "id": "stl_c9ce82a336bd4c905df7c3b577e85695",
+          "text": "Invoice total",
+          "width": 300,
+          "x": 40,
+          "y": 28
+        },
+        {
+          "confidence_bp": 8001,
+          "height": 14,
+          "id": "stl_a9a2f25b33534ae8caeadd33f642d333",
+          "text": "4,731,145",
+          "width": 200,
+          "x": 40,
+          "y": 60
+        }
+      ],
+      "outcome": "read",
+      "pts": 30,
+      "targets": [
+        {
+          "time_us": 1000000
+        },
+        {
+          "candidate_id": "vcd_cccccccccccccccccccccccccccccccc",
+          "time_us": 1000000
+        }
+      ],
+      "time_base": [
+        1,
+        30
+      ],
+      "time_us": 1000000,
+      "truncated": false,
+      "width": 1280
+    },
+    {
+      "height": 720,
+      "outcome": "image_rejected",
+      "pts": 300,
+      "targets": [
+        {
+          "time_us": 10000000
+        }
+      ],
+      "time_base": [
+        1,
+        30
+      ],
+      "time_us": 10000000,
+      "width": 1280
+    },
+    {
+      "height": 720,
+      "lines": [
+        {
+          "confidence_bp": 9912,
+          "height": 14,
+          "id": "stl_8d157de668ea5fde518642993f3ce64e",
+          "read_on_pts": 30,
+          "text": "Invoice total",
+          "width": 300,
+          "x": 40,
+          "y": 28
+        }
+      ],
+      "outcome": "read",
+      "pts": 360,
+      "targets": [
+        {
+          "time_us": 12000000
+        }
+      ],
+      "time_base": [
+        1,
+        30
+      ],
+      "time_us": 12000000,
+      "truncated": false,
+      "width": 1280
+    }
+  ],
+  "index_id": "sti_e9709fb28e69c0bea1a35ba1ae4070f2",
+  "period_us": 10000000,
+  "profile": "ppocrv5-latin-v1",
+  "revision": 3,
+  "schema_version": 2,
+  "session_id": "ses_0123456789abcdef",
+  "source_id": "src_sha256_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "stream_index": 0,
+  "unresolved": [
+    {
+      "time_us": 60000000
+    }
+  ]
+}

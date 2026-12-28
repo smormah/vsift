@@ -132,6 +132,7 @@ mod delivered_path;
 mod envelope;
 mod events;
 mod evidence;
+mod failure_case;
 mod growth;
 mod handoff;
 mod input;
@@ -203,9 +204,10 @@ pub use workspace::{
 
 pub use bundle_search::{
     BUNDLE_CURSOR_REMEDIATION, BUNDLE_LIMIT_REASON, BUNDLE_NOT_PRIVATE_WARNING,
-    BUNDLE_SEARCH_PARTIAL_WARNING, BUNDLE_UNAVAILABLE_REASON, BundleSearchData,
-    NO_BUNDLES_REMEDIATION, NO_TRANSCRIPT_REASON, READ_BUDGET_REASON, TOO_MANY_ENTRIES_REMEDIATION,
-    TOO_MANY_PATHS_REMEDIATION, bundle_search_remediation, bundle_search_response,
+    BUNDLE_READ_QUICKLY_WARNING, BUNDLE_SEARCH_PARTIAL_WARNING, BUNDLE_UNAVAILABLE_REASON,
+    BundleSearchData, NO_BUNDLES_REMEDIATION, NO_TRANSCRIPT_REASON, READ_BUDGET_REASON,
+    TOO_MANY_ENTRIES_REMEDIATION, TOO_MANY_PATHS_REMEDIATION, bundle_search_remediation,
+    bundle_search_response,
 };
 pub use candidates::{
     CANDIDATE_CURSOR_REMEDIATION, CandidatesBriefData, CandidatesData, CandidatesEvidenceStream,
@@ -224,6 +226,9 @@ pub use envelope::{
     OperationResponse, TerminalEventResponse, utc_seconds_rfc3339,
 };
 pub use evidence::{ConfidenceResponse, FrameTimingResponse};
+pub use failure_case::{
+    FailureCase, SESSION_CLEAN_EXPIRED_REMEDIATION, SOURCE_NOT_A_VIDEO_REMEDIATION,
+};
 pub use handoff::{
     COMPACT_BUDGET, HANDOFF_DRAFT_NOT_UTF8_REMEDIATION, HANDOFF_DRAFT_TOO_LARGE_REMEDIATION,
     HANDOFF_FILE_REMEDIATION, HANDOFF_SCHEMA_JSON, HANDOFF_SKELETON_FILL,
@@ -256,8 +261,8 @@ pub use lifecycle::{
     repair_fix_command, setup_remove_failure_summary,
 };
 pub use link::{
-    DirectOriginData, OriginData, PageOriginData, PageToolData, source_fetch_command,
-    source_fetch_remediation,
+    DirectOriginData, MANAGED_YT_DLP_OFFERED, OriginData, PageOriginData, PageToolData,
+    source_fetch_command, source_fetch_remediation,
 };
 pub use local_asr::{
     CANCELLATION_TOO_LATE_WARNING, CHECKPOINT_DISCARDED_WARNING, IDEMPOTENCY_CONFLICT_REMEDIATION,
@@ -291,16 +296,18 @@ pub use screen_changes::{
 };
 pub use screen_text::{
     CANDIDATES_INCOMPLETE_REASON, FRAMES_AWAITING_ANALYSIS_REASON, FRAMES_FAILED_REASON,
-    FRAMES_PENDING_REASON, NOT_RUN_REASON, OCR_FAILED_REMEDIATION, OCR_INDEX_FULL_REMEDIATION,
-    OCR_RUNNER_REMEDIATION, OCR_SEARCH_CURSOR_REMEDIATION, OCR_SEARCH_PARTIAL_WARNING,
-    SCREEN_TEXT_PARTIAL_WARNING, SCREEN_TEXT_SCOPE, ScreenTextData, ScreenTextHitData,
-    ScreenTextHitPresentation, ScreenTextPresentation, ScreenTextSearchData,
+    FRAMES_PENDING_REASON, FRAMES_READ_QUICKLY_REASON, NOT_RUN_REASON, OCR_FAILED_REMEDIATION,
+    OCR_INDEX_FULL_REMEDIATION, OCR_RUNNER_REMEDIATION, OCR_SEARCH_CURSOR_REMEDIATION,
+    OCR_SEARCH_PARTIAL_WARNING, OCR_SEARCH_QUICK_WARNING, QUICK_READING_UNAVAILABLE_WARNING,
+    SCREEN_TEXT_PARTIAL_WARNING, SCREEN_TEXT_QUICK_WARNING, SCREEN_TEXT_SCOPE, ScreenTextData,
+    ScreenTextHitData, ScreenTextHitPresentation, ScreenTextPresentation, ScreenTextSearchData,
     ScreenTextSearchPageData, ScreenTextSearchPagePresentation, ScreenTextSearchPresentation,
     ScreenTextUnavailable, UnreadableIndex, UnreadableReason, screen_text_response,
     screen_text_search_response,
 };
 pub use search::{
-    MAX_COVERAGE_RANGES, REPETITION_SUSPECTED_REASON, REPETITION_SUSPECTED_WARNING,
+    LANGUAGE_SUSPECTED_REASON, LANGUAGE_SUSPECTED_WARNING, MAX_COVERAGE_RANGES,
+    PROMPTED_TERMS_IN_RESULT_WARNING, REPETITION_SUSPECTED_REASON, REPETITION_SUSPECTED_WARNING,
     SearchBriefData, SearchData, SearchEvidenceStream, SearchPresentation, SearchStreamData,
     UNPLACED_WORDS_SEARCH_WARNING, UNTRANSCRIBED_SEARCH_WARNING, search_query_rejection_summary,
     search_response, search_response_with_speakers, search_response_with_view,

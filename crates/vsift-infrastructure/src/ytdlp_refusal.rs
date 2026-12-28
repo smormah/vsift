@@ -91,12 +91,12 @@ pub const YTDLP_PHRASES: [(SourceFetchReason, &[&str]); 12] = [
 pub const SITE_PHRASES: [(SourceFetchReason, &[&str]); 4] = [
     (
         SourceFetchReason::LoginRequired,
-        // YouTube's `reason`, passed on at extractor/youtube/_video.py:4053-4076.
+        // YouTube's `reason`, passed on at extractor/youtube/_video.py:4216-4244.
         &["Join this channel to get access", "members-only content"],
     ),
     (
         SourceFetchReason::BotCheck,
-        // YouTube's `reason`, passed on at extractor/youtube/_video.py:4053-4076.
+        // YouTube's `reason`, passed on at extractor/youtube/_video.py:4216-4244.
         &[
             "Sign in to confirm you\u{2019}re not a bot",
             "confirm you're not a bot",
@@ -110,7 +110,7 @@ pub const SITE_PHRASES: [(SourceFetchReason, &[&str]); 4] = [
     (
         SourceFetchReason::ProxyAuth,
         // The proxy's status line, in the HTTP library's error, which
-        // networking/_requests.py:344-345 and _urllib.py:434 wrap as the cause.
+        // networking/_requests.py:344-345 and _urllib.py:464 wrap as the cause.
         &["407 Proxy Authentication Required"],
     ),
 ];
@@ -184,6 +184,8 @@ mod tests {
                 SourceFetchReason::BotCheck,
             ),
             ("Sign in to view this", SourceFetchReason::LoginRequired),
+            // What YouTube answers for some public videos since late 2026.
+            ("Please sign in", SourceFetchReason::LoginRequired),
         ] {
             let text = format!("ERROR: [youtube] abc: {message}. {hint}");
             assert_eq!(classify_ytdlp_failure(text.as_bytes()), reason, "{message}");

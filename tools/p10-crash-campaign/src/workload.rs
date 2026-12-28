@@ -42,8 +42,8 @@ use vsift_application::{
 use vsift_contract::decode_work_request;
 use vsift_domain::{
     ChunkPlan, DurabilityRequirement, EvidenceProfile, FailureCode, FrameSelection, FrameTolerance,
-    MediaTime, OperationId, PublicationGuarantee, SessionId, Sha256Hex, SourceCheck,
-    StorageGeneration, TimeRange, TranscriptRevision, plan_chunks,
+    LanguageChoice, MediaTime, OperationId, PublicationGuarantee, SessionId, Sha256Hex,
+    SourceCheck, StorageGeneration, TimeRange, TranscriptRevision, plan_chunks,
 };
 use vsift_infrastructure::{
     EvidenceMediaFile, FilesystemSessionStore, MAX_EVIDENCE_ARTIFACTS, encode_evidence_record,
@@ -731,6 +731,8 @@ fn retranscription(range: Option<TimeRange>) -> JobRequest {
     JobRequest::Retranscribe {
         range,
         share: vsift_domain::RecognitionShare::Whole,
+        terms: None,
+        language: LanguageChoice::Unsaid,
     }
 }
 
@@ -796,11 +798,13 @@ async fn retranscribe(
             .map_err(CampaignError::JobKey)?;
     let planned =
         plan_chunks(segment.id(), replaced, ChunkPlan::R0).map_err(|_| CampaignError::StandIn)?;
+    let request_digest =
+        retranscribe_request_digest(session, requested, None, LanguageChoice::Unsaid)
+            .map_err(CampaignError::JobKey)?;
     let spec = JobSpec {
         session_id: session.clone(),
         job_id: job_id(session, &operation_key).map_err(CampaignError::JobKey)?,
-        request_digest: retranscribe_request_digest(session, requested)
-            .map_err(CampaignError::JobKey)?,
+        request_digest,
         operation_key,
         recognition_key: key,
         request: retranscription(requested),

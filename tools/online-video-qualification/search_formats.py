@@ -34,6 +34,8 @@ FORMAT_SELECTION = (
     "/bv*[protocol=https][ext=webm]+ba[protocol=https][ext=webm]"
     "/b[protocol=https][ext=webm]"
 )
+# The order ADR 0028's note of 2026-12-27 (picture size and codec) puts before yt-dlp's own.
+FORMAT_ORDER = "lang,res:1080,vcodec:h264"
 # `!=?` passes a site that reports no status; plain `!=` is false for it and drops the page.
 MATCH_FILTER = "!is_live & !was_live & live_status!=?is_upcoming & live_status!=?post_live"
 
@@ -202,7 +204,16 @@ def search_one(executable: str, link: str, home: str, runtime: str | None) -> di
     try:
         phase_one = run_yt_dlp(
             executable,
-            ["-f", FORMAT_SELECTION, "--simulate", "--dump-single-json", "--", link],
+            [
+                "-f",
+                FORMAT_SELECTION,
+                "--format-sort",
+                FORMAT_ORDER,
+                "--simulate",
+                "--dump-single-json",
+                "--",
+                link,
+            ],
             home,
             runtime,
         )

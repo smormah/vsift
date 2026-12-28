@@ -2,8 +2,9 @@
 
 The fake synthesizer of `test_p07_speech.py` stands in for Kokoro. The FFmpeg-backed
 tests run when FFmpeg and FFprobe are found through `VSIFT_P07_FFMPEG`/`VSIFT_P07_FFPROBE`
-or on `PATH`, and are skipped otherwise; the generation workflow runs them against its
-pinned build.
+or on `PATH`, and are skipped otherwise. `VSIFT_P07_NOISY_FFMPEG` names another build to
+encode with: the generation workflow gives the one pinned in the recipe, because its other
+FFmpeg can get stuck on these tests' tones (#727). Without it, one build does both.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import hashlib
 import io
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -21,6 +23,7 @@ import unittest
 import fetch_p07_noisy_utterances as fetcher
 import generate_p07_noisy_speech as noisy
 import generate_p07_speech as recipe
+import p06_ubuntu_candidate_smoke as shared_pins
 import verify_p07_noisy_speech as verifier
 from test_p07_speech import FFMPEG, FFPROBE, FakeSynthesizer
 
@@ -172,6 +175,28 @@ class MixTests(unittest.TestCase):
         self.assertEqual(argv[-1], "out.m4a")
 
 
+class EncoderFfmpegTests(unittest.TestCase):
+    """The old build that encodes this set, and that nothing else may use (#727)."""
+
+    def test_the_pin_is_the_build_that_made_the_committed_clips(self) -> None:
+        assembly = recipe.load_json(noisy.COMMITTED_PROVENANCE)["assembly"]
+        self.assertEqual(noisy.ENCODER_FFMPEG.executable_sha256, assembly["ffmpeg_sha256"])
+        version = assembly["ffmpeg_version"].split()[2].rsplit("-", 1)[0]
+        self.assertIn(f"/ffmpeg-{version}-linux64-lgpl-", noisy.ENCODER_FFMPEG.url)
+
+    def test_the_old_build_stays_out_of_the_shared_pin(self) -> None:
+        shared_url, _, shared_digest = shared_pins.ARCHIVES["ffmpeg"]
+        self.assertNotEqual(noisy.ENCODER_FFMPEG.url, shared_url)
+        self.assertNotEqual(noisy.ENCODER_FFMPEG.archive_sha256, shared_digest)
+
+    def test_another_build_is_named_beside_the_committed_one(self) -> None:
+        self.assertIsNone(noisy.build_difference("ffmpeg version A", "ffmpeg version A"))
+        difference = noisy.build_difference("ffmpeg version A", "ffmpeg version B")
+        self.assertIn("not the build that made the committed clips", difference)
+        self.assertIn("Committed: ffmpeg version A.", difference)
+        self.assertIn("This one: ffmpeg version B.", difference)
+
+
 class FakeResponse(io.BytesIO):
     def __init__(self, data: bytes, url: str) -> None:
         super().__init__(data)
@@ -241,6 +266,9 @@ class FetchTests(unittest.TestCase):
                 fetcher.pins(record)
 
 
+ENCODER = os.environ.get("VSIFT_P07_NOISY_FFMPEG") or FFMPEG
+
+
 @unittest.skipUnless(FFMPEG and FFPROBE, "FFmpeg and FFprobe are required for the assembly tests")
 class AssemblyWithFfmpegTests(unittest.TestCase):
     @classmethod
@@ -251,8 +279,8 @@ class AssemblyWithFfmpegTests(unittest.TestCase):
         noisy.synthesize(cls.first, FakeSynthesizer(), facts())
         cls.second = Path(cls.temporary.name) / "second"
         shutil.copytree(cls.first, cls.second)
-        cls.record = noisy.assemble(cls.first, str(FFMPEG))
-        noisy.assemble(cls.second, str(FFMPEG))
+        cls.record = noisy.assemble(cls.first, str(ENCODER))
+        noisy.assemble(cls.second, str(ENCODER))
         cls.report = verifier.verify(str(FFMPEG), str(FFPROBE), cls.first, cls.first / noisy.PROVENANCE_NAME)
 
     @classmethod
@@ -286,7 +314,7 @@ class AssemblyWithFfmpegTests(unittest.TestCase):
 
     def test_assembly_refuses_to_run_twice_into_one_directory(self) -> None:
         with self.assertRaises(recipe.GenerationError):
-            noisy.assemble(self.first, str(FFMPEG))
+            noisy.assemble(self.first, str(ENCODER))
 
     def test_release_assets_are_recorded_and_the_clips_rebuild_from_them(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -302,7 +330,7 @@ class AssemblyWithFfmpegTests(unittest.TestCase):
             fetched = Path(temporary) / "fetched"
             shutil.copytree(committed / "speech", fetched / "speech")
             shutil.rmtree(committed / "speech")
-            clips = noisy.rebuild(fetched, Path(temporary) / "rebuilt", str(FFMPEG),
+            clips = noisy.rebuild(fetched, Path(temporary) / "rebuilt", str(ENCODER),
                                   committed / noisy.PROVENANCE_NAME)
             self.assertEqual(len(clips), len(MANIFEST["passages"]) * 4 + 3)
             report = verifier.verify(str(FFMPEG), str(FFPROBE), committed, committed / noisy.PROVENANCE_NAME,
@@ -315,8 +343,12 @@ class AssemblyWithFfmpegTests(unittest.TestCase):
             record = json.loads(record_path.read_text(encoding="utf-8"))
             record["assembly"]["clips"][0]["sha256"] = "0" * 64
             record_path.write_text(json.dumps(record), encoding="utf-8")
-            with self.assertRaisesRegex(recipe.GenerationError, "EN01-clean"):
-                noisy.rebuild(fetched, Path(temporary) / "rebuilt-again", str(FFMPEG), record_path)
+            with self.assertRaisesRegex(recipe.GenerationError, "EN01-clean.*The build is the committed one"):
+                noisy.rebuild(fetched, Path(temporary) / "rebuilt-again", str(ENCODER), record_path)
+            record["assembly"]["ffmpeg_version"] = "ffmpeg version of another day"
+            record_path.write_text(json.dumps(record), encoding="utf-8")
+            with self.assertRaisesRegex(recipe.GenerationError, "EN01-clean.*not the build that made"):
+                noisy.rebuild(fetched, Path(temporary) / "rebuilt-elsewhere", str(ENCODER), record_path)
 
     def test_tampering_and_a_wrong_level_fail_verification(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

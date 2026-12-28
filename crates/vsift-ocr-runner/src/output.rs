@@ -105,6 +105,10 @@ pub struct ImageRecord {
     /// The earlier image of this run whose pixels were the same and whose reading
     /// this image took, without detecting again.
     pub reused_from: Option<usize>,
+    /// How many lines of the image took a reading by the rule `similar`, written
+    /// or not ([`FrameReading::similar`]). An image that takes an earlier image's
+    /// whole reading takes its count too.
+    pub lines_similar: usize,
 }
 
 /// An image the runner could not read, or a failure that ends the run.
@@ -140,6 +144,7 @@ pub fn reading_records(
         lines: reading.lines.len(),
         truncated: reading.truncated,
         reused_from,
+        lines_similar: reading.similar,
     }));
     records
 }
@@ -216,6 +221,7 @@ mod tests {
                 reused_from: None,
             }],
             truncated: true,
+            similar: 3,
         };
         let records = reading_records(2, 1280, 720, &reading, None);
         let digest = "ab".repeat(32);
@@ -223,7 +229,7 @@ mod tests {
             records,
             vec![
                 format!(r#"{{"record":"line","image":2,"x":4,"y":5,"width":60,"height":12,"text":"Total \"4,731\"","text_cut":false,"confidence":0.9877,"crop_sha256":"{digest}","reused_from":null,"reuse":null}}"#),
-                r#"{"record":"image","image":2,"width":1280,"height":720,"lines":1,"truncated":true,"reused_from":null}"#.to_owned(),
+                r#"{"record":"image","image":2,"width":1280,"height":720,"lines":1,"truncated":true,"reused_from":null,"lines_similar":3}"#.to_owned(),
             ]
         );
     }
@@ -257,6 +263,7 @@ mod tests {
                 })),
             ],
             truncated: false,
+            similar: 1,
         };
         let records = reading_records(1, 8, 8, &reading, Some(0));
         assert!(records.first().is_some_and(|record| {
@@ -268,7 +275,7 @@ mod tests {
         assert!(
             records
                 .get(2)
-                .is_some_and(|record| record.ends_with(r#""reused_from":0}"#))
+                .is_some_and(|record| record.ends_with(r#""reused_from":0,"lines_similar":1}"#))
         );
     }
 

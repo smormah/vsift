@@ -206,8 +206,8 @@ pub use media_tool_verification_cache::{
 pub use ocr_runner::{
     CarriedLine, MAX_RUNNER_EXECUTABLE_BYTES, MAX_RUNNER_IMAGES, MAX_RUNNER_OUTPUT_BYTES,
     OLDEST_RUNNER_PROTOCOL, OcrRunner, OcrScreenTextReader, RUNNER_PROTOCOL, RunnerDescription,
-    RunnerOutputError, RunnerRun, parse_runner_description, parse_runner_output,
-    parse_runner_output_carried,
+    RunnerImage, RunnerOutputError, RunnerRun, parse_quick_runner_output, parse_runner_description,
+    parse_runner_output, parse_runner_output_carried,
 };
 pub use offline_artifact_import::{ArtifactImportError, import_reviewed_artifact};
 pub use page_acquisition::{PageTool, PageTools, ProxyVariables};
@@ -284,9 +284,9 @@ pub use whisper_build::{
 };
 pub use whisper_cli::{
     MAX_WHISPER_MODEL_BYTES, SECOND_DECODING_ARGUMENTS, WHISPER_CHUNK_DEADLINE,
-    WHISPER_STDERR_LIMIT, WHISPER_STDOUT_LIMIT, WhisperCli, WhisperDecoding, WhisperError,
-    WhisperOutputError, WhisperOutputLimits, WhisperSpeechRecognizer, encode_speech_wav,
-    parse_whisper_full_json, whisper_chunk_deadline,
+    WHISPER_PROMPT_FLAG, WHISPER_STDERR_LIMIT, WHISPER_STDOUT_LIMIT, WhisperCli, WhisperDecoding,
+    WhisperError, WhisperOutputError, WhisperOutputLimits, WhisperSpeechRecognizer,
+    encode_speech_wav, parse_language_detection, parse_whisper_full_json, whisper_chunk_deadline,
 };
 pub use xz_tar_inventory::{
     MAX_XZ_ARCHIVE_BYTES, XzTarInventoryError, inspect_xz_tar_inventory,

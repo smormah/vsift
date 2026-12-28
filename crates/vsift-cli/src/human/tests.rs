@@ -172,6 +172,57 @@ fn many_unplaced_stretches_are_cut_where_a_search_cuts_its_ranges() -> TestResul
     Ok(())
 }
 
+/// ADR 0040: a read and a search of a run prompted with the person's terms
+/// print the number of terms (the list is in `--json` only) and mark each
+/// flagged segment.
+#[test]
+fn prompted_examples_render_the_count_and_the_marks() -> TestResult {
+    for (command, file, snapshot) in [
+        (
+            CommandName::Search,
+            "search.prompted.json",
+            "search-prompted",
+        ),
+        (
+            CommandName::TranscriptGet,
+            "transcript-get.prompted.json",
+            "transcript-get-prompted",
+        ),
+    ] {
+        let text = render(command, &example(file)?)?;
+        assert!(text.contains("May come from the terms prompt"), "{text}");
+        assert!(text.contains("Terms prompt: 3 of your terms"), "{text}");
+        check_snapshot(snapshot, &text)?;
+    }
+    Ok(())
+}
+
+/// Story Q23: a read and a search of a run in which two chunks were heard as
+/// another language mark each segment of theirs and name that language.
+#[test]
+fn language_examples_render_the_marks() -> TestResult {
+    for (command, file, snapshot) in [
+        (
+            CommandName::Search,
+            "search.language.json",
+            "search-language",
+        ),
+        (
+            CommandName::TranscriptGet,
+            "transcript-get.language.json",
+            "transcript-get-language",
+        ),
+    ] {
+        let text = render(command, &example(file)?)?;
+        assert!(
+            text.contains("May not be in the language spoken, first heard as"),
+            "{text}"
+        );
+        check_snapshot(snapshot, &text)?;
+    }
+    Ok(())
+}
+
 /// Every frozen example of a PR 2a command renders; its snapshot is the
 /// text a person reads.
 #[test]
@@ -1512,6 +1563,9 @@ fn part_two_examples_render_as_readable_text() -> TestResult {
         (CommandName::Clocks, "clocks.not-run.json", "clocks-not-run"),
         (CommandName::Ocr, "ocr.json", "ocr"),
         (CommandName::Ocr, "ocr.partial.json", "ocr-partial"),
+        // Pending frames without a stop still say to run `ocr` again (story Q22).
+        (CommandName::Ocr, "ocr.reused.json", "ocr-reused"),
+        (CommandName::Ocr, "ocr.quick.json", "ocr-quick"),
         (
             CommandName::BundleSearch,
             "bundle-search.json",
@@ -1522,6 +1576,11 @@ fn part_two_examples_render_as_readable_text() -> TestResult {
             CommandName::OcrSearch,
             "ocr-search.not-run.json",
             "ocr-search-not-run",
+        ),
+        (
+            CommandName::OcrSearch,
+            "ocr-search.quick.json",
+            "ocr-search-quick",
         ),
         (
             CommandName::Search,

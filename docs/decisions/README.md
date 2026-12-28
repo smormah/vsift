@@ -43,3 +43,4 @@ Architecture decision records explain decisions that constrain future implementa
 - [0037: The action: `vsift <video>` (explicitly `vsift watch <video>`), files beside the video](0037-vsift-video-the-action.md) (Accepted by the planner 2026-10-27; the name is the maintainer's)
 - [0038: AI integration without MCP: workflows, the skill everywhere, and the CLI alone](0038-ai-integration-without-mcp.md) (Accepted by the planner 2026-10-28, with conditions; D1 is the maintainer's)
 - [0039: A thin MCP server: `vsift mcp`, over stdio, running the CLI's own commands](0039-a-thin-mcp-server.md) (Accepted by the planner 2026-12-03, with four conditions; built in `0.4.0`)
+- [0040: The user's terms: `--terms`, a speech prompt that is recorded and flagged](0040-the-users-terms.md) (Accepted by the planner 2026-12-16, with D1 to D4 as recommended and three additions; built for the release after `0.4.1`)

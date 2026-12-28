@@ -46,14 +46,15 @@ mod tests;
 use std::{error::Error, fmt, time::Duration};
 
 use vsift_domain::{
-    AttemptFailure, ChunkCheckpoint, ChunkPlan, JobId, JobKind, JobMode, JobState,
-    JobTransitionError, OperationId, OperationKey, RecognitionKey, RecognitionShare, SessionId,
-    Sha256Hex, SourceId, StorageGeneration, TimeRange, TranscriptRevisionId,
+    AttemptFailure, ChunkCheckpoint, ChunkPlan, GivenLanguage, JobId, JobKind, JobMode, JobState,
+    JobTransitionError, LanguageChoice, OperationId, OperationKey, PromptTerms, RecognitionKey,
+    RecognitionShare, SessionId, Sha256Hex, SourceId, StorageGeneration, TimeRange,
+    TranscriptRevisionId,
 };
 
 use crate::{
     MediaToolFingerprint, RecognizerIdentity, SessionStorageError,
-    transcript::{derived_identity, sha256_hex},
+    transcript::{derived_identity, person_lines, sha256_hex},
 };
 
 pub use prepare::{
@@ -66,7 +67,7 @@ pub use publish::{
     stop_operation_id,
 };
 pub use run::{
-    CommitAdmission, CommitGuard, JobReport, JobRunError, PublishedOpenRevision,
+    CommitAdmission, CommitGuard, DemandOutcome, JobReport, JobRunError, PublishedOpenRevision,
     RetranscriptionOutcome, RetranscriptionPorts, RetranscriptionRun, RetryTimer, RevisionStore,
     SessionHead, run_retranscription,
 };
@@ -127,6 +128,19 @@ fn digest_lines(domain: &str, lines: &[&str]) -> Result<Sha256Hex, JobKeyError> 
     Sha256Hex::parse(sha256_hex(material.as_bytes())).map_err(|_| JobKeyError::NotCanonical)
 }
 
+/// [`digest_lines`] with `given` appended: the lines that only some requests
+/// carry (the person's terms, ADR 0040, and the language they named), so the
+/// digest of every request without them stays what it was.
+fn digest_lines_and(
+    domain: &str,
+    lines: &[&str],
+    given: &[String],
+) -> Result<Sha256Hex, JobKeyError> {
+    let mut all = lines.to_vec();
+    all.extend(given.iter().map(String::as_str));
+    digest_lines(domain, &all)
+}
+
 fn range_text(range: Option<TimeRange>) -> String {
     range.map_or_else(
         || "range=none".to_owned(),
@@ -142,20 +156,28 @@ fn range_text(range: Option<TimeRange>) -> String {
 
 /// The request digest of `transcript retranscribe` (`vsift.retranscribe-request.v1`).
 ///
+/// `terms`, the person's terms (ADR 0040), add a line only when given, so the
+/// same operation id with other terms, or with terms where there were none, is
+/// another request (`IDEMPOTENCY_CONFLICT`). So does `language`, when the
+/// person said anything about it (story Q23).
+///
 /// # Errors
 ///
 /// [`JobKeyError::NotCanonical`] only through an internal fault.
 pub fn retranscribe_request_digest(
     session_id: &SessionId,
     range: Option<TimeRange>,
+    terms: Option<&PromptTerms>,
+    language: LanguageChoice,
 ) -> Result<RequestDigest, JobKeyError> {
-    digest_lines(
+    digest_lines_and(
         "vsift.retranscribe-request.v1",
         &[
             session_id.as_str(),
             RETRANSCRIBE_COMMAND,
             &range_text(range),
         ],
+        &person_lines(terms, language.code()),
     )
     .map(RequestDigest)
 }
@@ -182,6 +204,11 @@ pub struct RecognitionScope<'a> {
 
 /// The recognition key of `scope` (`vsift.recognition.v1`).
 ///
+/// A recognizer prompted with the person's terms adds their line (ADR 0040),
+/// and a run whose language the person gave adds that one (story Q23), so such
+/// a run never takes another's chunks, or the reverse; every other key is the
+/// value it had before either existed.
+///
 /// # Errors
 ///
 /// [`JobKeyError::NotCanonical`] only through an internal fault.
@@ -191,7 +218,11 @@ pub fn recognition_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, J
         || "none".to_owned(),
         |fingerprint| sha256_hex_of_digest(fingerprint.digest()),
     );
-    digest_lines(
+    let given = person_lines(
+        recognizer.prompt_terms.as_ref(),
+        recognizer.given_language.map(GivenLanguage::code),
+    );
+    digest_lines_and(
         "vsift.recognition.v1",
         &[
             scope.session_id.as_str(),
@@ -209,6 +240,7 @@ pub fn recognition_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, J
             &recognizer.threads.get().to_string(),
             &fingerprint,
         ],
+        &given,
     )
     .map(RecognitionKey::new)
 }
@@ -227,7 +259,11 @@ pub fn seed_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, JobKeyEr
         || "none".to_owned(),
         |fingerprint| sha256_hex_of_digest(fingerprint.digest()),
     );
-    digest_lines(
+    let given = person_lines(
+        recognizer.prompt_terms.as_ref(),
+        recognizer.given_language.map(GivenLanguage::code),
+    );
+    digest_lines_and(
         "vsift.recognition-seed.v1",
         &[
             scope.session_id.as_str(),
@@ -243,6 +279,7 @@ pub fn seed_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, JobKeyEr
             &recognizer.threads.get().to_string(),
             &fingerprint,
         ],
+        &given,
     )
     .map(RecognitionKey::new)
 }
@@ -338,7 +375,7 @@ pub fn worker_step_operation_id(
 }
 
 /// What a job was asked to do, as its record keeps it for a resume.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum JobRequest {
     /// `transcript retranscribe`, of one range or (`None`) the whole source.
     Retranscribe {
@@ -347,6 +384,12 @@ pub enum JobRequest {
         /// The share of the root's capacity it recognises with (ADR 0033,
         /// D4): part of its recognition key, so a resume uses it again.
         share: RecognitionShare,
+        /// The person's terms the recogniser is prompted with (ADR 0040), so
+        /// a resume prompts with them again.
+        terms: Option<PromptTerms>,
+        /// What the person said of the language (story Q23), so a resume says
+        /// it again.
+        language: LanguageChoice,
     },
     /// `job start`: the preparation of a session (ADR 0033).
     Prepare {
@@ -354,13 +397,17 @@ pub enum JobRequest {
         mode: JobMode,
         /// The window to transcribe first (`--first`), when one was named.
         first: Option<TimeRange>,
+        /// The person's terms its transcription is prompted with (ADR 0040).
+        terms: Option<PromptTerms>,
+        /// What the person said of its language (story Q23).
+        language: LanguageChoice,
     },
 }
 
 impl JobRequest {
     /// The kind of job the request runs as.
     #[must_use]
-    pub const fn kind(self) -> JobKind {
+    pub const fn kind(&self) -> JobKind {
         match self {
             Self::Retranscribe { .. } => JobKind::Retranscribe,
             Self::Prepare { .. } => JobKind::Prepare,
@@ -370,9 +417,9 @@ impl JobRequest {
     /// The range a retranscription was asked for (`None` for the whole
     /// source, and for every other kind).
     #[must_use]
-    pub const fn range(self) -> Option<TimeRange> {
+    pub const fn range(&self) -> Option<TimeRange> {
         match self {
-            Self::Retranscribe { range, .. } => range,
+            Self::Retranscribe { range, .. } => *range,
             Self::Prepare { .. } => None,
         }
     }
@@ -382,13 +429,25 @@ impl JobRequest {
     /// the recognition key already, and two shares that give the recognizer
     /// the same threads (a root of one unit, or a host's recognizer, which
     /// reports its own) name the same job, which keeps the share it was
-    /// created with.
+    /// created with. The terms and the language are compared: others are other
+    /// work.
     #[must_use]
-    pub fn same_work(self, other: Self) -> bool {
+    pub fn same_work(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Retranscribe { range, .. }, Self::Retranscribe { range: other, .. }) => {
-                range == other
-            }
+            (
+                Self::Retranscribe {
+                    range,
+                    terms,
+                    language,
+                    ..
+                },
+                Self::Retranscribe {
+                    range: other_range,
+                    terms: other_terms,
+                    language: other_language,
+                    ..
+                },
+            ) => range == other_range && terms == other_terms && language == other_language,
             (Self::Prepare { .. }, Self::Prepare { .. }) => self == other,
             _ => false,
         }
@@ -397,18 +456,18 @@ impl JobRequest {
     /// The share of the root's capacity a retranscription recognises with;
     /// `None` for every other kind.
     #[must_use]
-    pub const fn share(self) -> Option<RecognitionShare> {
+    pub const fn share(&self) -> Option<RecognitionShare> {
         match self {
-            Self::Retranscribe { share, .. } => Some(share),
+            Self::Retranscribe { share, .. } => Some(*share),
             Self::Prepare { .. } => None,
         }
     }
 
     /// The mode a `prepare` job runs in; `None` for every other kind.
     #[must_use]
-    pub const fn mode(self) -> Option<JobMode> {
+    pub const fn mode(&self) -> Option<JobMode> {
         match self {
-            Self::Prepare { mode, .. } => Some(mode),
+            Self::Prepare { mode, .. } => Some(*mode),
             Self::Retranscribe { .. } => None,
         }
     }
@@ -416,10 +475,27 @@ impl JobRequest {
     /// The window a `prepare` job transcribes first; `None` without one and
     /// for every other kind.
     #[must_use]
-    pub const fn first(self) -> Option<TimeRange> {
+    pub const fn first(&self) -> Option<TimeRange> {
         match self {
-            Self::Prepare { first, .. } => first,
+            Self::Prepare { first, .. } => *first,
             Self::Retranscribe { .. } => None,
+        }
+    }
+
+    /// The person's terms the job's recognition is prompted with (ADR 0040),
+    /// if any. They are kept for a resume and never shown in its status.
+    #[must_use]
+    pub const fn terms(&self) -> Option<&PromptTerms> {
+        match self {
+            Self::Retranscribe { terms, .. } | Self::Prepare { terms, .. } => terms.as_ref(),
+        }
+    }
+
+    /// What the person said of the recording's language (story Q23).
+    #[must_use]
+    pub const fn language(&self) -> LanguageChoice {
+        match self {
+            Self::Retranscribe { language, .. } | Self::Prepare { language, .. } => *language,
         }
     }
 }
@@ -505,7 +581,7 @@ impl JobRecord {
             request_digest: spec.request_digest.clone(),
             operation_key: spec.operation_key.clone(),
             recognition_key: spec.recognition_key.clone(),
-            request: spec.request,
+            request: spec.request.clone(),
             planned_chunks: spec.planned_chunks,
             operation_ids: Vec::new(),
             state: JobState::Queued,
@@ -729,7 +805,7 @@ pub enum CheckpointRead {
     /// No checkpoint was stored for the chunk.
     Absent,
     /// A checkpoint that decoded strictly and whose payload matched its digest.
-    Found(ChunkCheckpoint),
+    Found(Box<ChunkCheckpoint>),
     /// A checkpoint file that could not be used (truncated, forged, a newer
     /// version, over its bound); the store has already removed it.
     Unusable,

@@ -12,7 +12,8 @@
 //!
 //! One more opt-in test interrupts a real whisper.cpp run after its first
 //! checkpoint (by cancelling it) and resumes it; it also needs
-//! `VSIFT_TEST_WHISPER_CLI` and `VSIFT_TEST_WHISPER_MODEL`.
+//! `VSIFT_TEST_WHISPER_CLI` and `VSIFT_TEST_WHISPER_MODEL`. So does the one that
+//! gives a `prepare` job a language (story Q23), which `P07 local ASR` runs.
 
 use std::{
     env,
@@ -37,7 +38,7 @@ use vsift::{
     EngineConfig, EngineError, EnginePorts, FailureCode, FrameGetRequest, FrameSelection,
     FrameTarget, HostIsolation, IdentifierGenerationError, IdentifierSource, IngestRequest,
     JobCancelOutcome, JobId, JobMode, JobProgress, JobResumeRequest, JobStartRequest, JobState,
-    LanguageTag, LocalAsrVerification, LocalAsrVerifier, ManagedRootLocation,
+    LanguageChoice, LanguageTag, LocalAsrVerification, LocalAsrVerifier, ManagedRootLocation,
     MediaToolVerification, MediaToolVerifier, OperationId, PendingTranscription, PlannedChunk,
     PrepareStream, ProgressObserver, ProgressStage, ProviderChunkOutput, ProviderSegment,
     ProviderToken, ProviderTokenKind, RecognizerIdentity, RetranscribeRange, RetranscribeRequest,
@@ -133,6 +134,8 @@ fn identity() -> Result<RecognizerIdentity, SpeechRecognitionError> {
         model: AsrModel::new(AsrModelProfile::Base, digest),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
+        prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -321,6 +324,8 @@ fn retranscription(range: Option<TimeRange>) -> JobRequest {
     JobRequest::Retranscribe {
         range,
         share: vsift_domain::RecognitionShare::Whole,
+        terms: None,
+        language: LanguageChoice::Unsaid,
     }
 }
 
@@ -342,6 +347,8 @@ fn request(
         publication: vsift::RetranscribePublication::AtTheSeal,
         share: vsift::RecognitionShare::Whole,
         seed: None,
+        terms: None,
+        language: LanguageChoice::Unsaid,
     }
 }
 
@@ -480,7 +487,7 @@ async fn committed_watched<T: RetryTimer>(
     let spec = JobSpec {
         session_id: session.clone(),
         job_id: job_id(session, &operation_key)?,
-        request_digest: retranscribe_request_digest(session, range)?,
+        request_digest: retranscribe_request_digest(session, range, None, LanguageChoice::Unsaid)?,
         operation_key,
         recognition_key: key,
         request: retranscription(range),
@@ -549,6 +556,24 @@ impl vsift_application::ProgressSink for QueuedWaitSeen {
     }
 }
 
+/// A transcription of `session` on its own task and store, reporting to `seen`
+/// and waiting for real.
+fn transcribing(
+    harness: &Harness,
+    session: &SessionId,
+    seen: &Arc<QueuedWaitSeen>,
+) -> Built<tokio::task::JoinHandle<Result<(JobId, TranscriptRevision), String>>> {
+    let store = harness.store()?;
+    let session = session.clone();
+    let seen = Arc::clone(seen);
+    Ok(tokio::spawn(async move {
+        let operation = OperationId::parse(OPERATION).map_err(|error| error.to_string())?;
+        committed_watched(&store, &session, None, &operation, seen.as_ref(), &Sleeping)
+            .await
+            .map_err(|error| error.to_string())
+    }))
+}
+
 /// ADR 0033 section 6, on the real store: a transcription that finds the
 /// root's capacity held by queued work says at once that it waits for it,
 /// demands it (so the queued work gives it back at its next chunk boundary),
@@ -566,22 +591,7 @@ async fn a_transcription_says_it_waits_for_queued_work_then_commits() -> TestRes
     let queued = store.try_admit_queued(vsift_infrastructure::DEFAULT_ADMISSION_CAPACITY)?;
 
     let seen = Arc::new(QueuedWaitSeen::default());
-    let watcher = Arc::clone(&seen);
-    let run_store = harness.store()?;
-    let run_session = session.clone();
-    let run = tokio::spawn(async move {
-        let operation = OperationId::parse(OPERATION).map_err(|error| error.to_string())?;
-        committed_watched(
-            &run_store,
-            &run_session,
-            None,
-            &operation,
-            watcher.as_ref(),
-            &Sleeping,
-        )
-        .await
-        .map_err(|error| error.to_string())
-    });
+    let run = transcribing(&harness, &session, &seen)?;
     tokio::time::timeout(Duration::from_secs(10), seen.0.notified())
         .await
         .map_err(|_| "the run never said it waits for queued work")?;
@@ -589,6 +599,65 @@ async fn a_transcription_says_it_waits_for_queued_work_then_commits() -> TestRes
         store.capacity_demanded(),
         "the run does not demand capacity"
     );
+    assert!(!run.is_finished(), "admitted while queued work held it");
+    drop(queued);
+    let (_job, revision) = tokio::time::timeout(Duration::from_secs(30), run).await???;
+    assert_eq!(revision.number(), 1);
+    assert_eq!(seen.1.load(Ordering::SeqCst), 1);
+    assert!(!store.capacity_demanded());
+    Ok(())
+}
+
+/// ADR 0033 section 6, the note of 2026-12-22, on the real store: queued work
+/// looks for waiting callers by taking the demand lock exclusively for an
+/// instant. A transcription that asks for the capacity at that instant still
+/// waits for the queued work, says so, records its demand at a later poll and
+/// commits. The test holds the look from before the run starts, so the two meet
+/// every time. Before the correction the run took the unrecorded demand for
+/// "no queued work holds the capacity" and was refused as busy at once.
+#[tokio::test]
+async fn a_transcription_that_meets_the_queued_works_look_still_waits() -> TestResult {
+    let harness = Harness::new(Recognizer::default())?;
+    let engine = harness.engine();
+    harness.stand_in_tools(&engine)?;
+    let source = harness.root.path("placeholder.mp4");
+    fs::write(&source, PLACEHOLDER_SOURCE)?;
+    let session = harness.session(&engine, source).await?;
+    let store = harness.store()?;
+    let queued = store.try_admit_queued(vsift_infrastructure::DEFAULT_ADMISSION_CAPACITY)?;
+    let queued_works_look = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(
+            harness
+                .root
+                .path("sessions")
+                .join("coordination")
+                .join("admission-demand.lock"),
+        )?;
+    queued_works_look.try_lock()?;
+
+    let seen = Arc::new(QueuedWaitSeen::default());
+    let mut run = transcribing(&harness, &session, &seen)?;
+    tokio::select! {
+        () = seen.0.notified() => {}
+        ended = &mut run => {
+            return Err(format!("the run ended instead of waiting: {:?}", ended?.err()).into());
+        }
+        () = tokio::time::sleep(Duration::from_secs(10)) => {
+            return Err("the run never said it waits for queued work".into());
+        }
+    }
+    queued_works_look.unlock()?;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !store.capacity_demanded() {
+        if Instant::now() > deadline {
+            return Err("the run never demanded the capacity".into());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert!(!run.is_finished(), "admitted while queued work held it");
     drop(queued);
     let (_job, revision) = tokio::time::timeout(Duration::from_secs(30), run).await???;
@@ -785,7 +854,7 @@ async fn a_frame_during_a_transcription_of_its_session_is_busy_and_names_the_job
     let spec = JobSpec {
         session_id: session.clone(),
         job_id: job_id(&session, &operation_key)?,
-        request_digest: retranscribe_request_digest(&session, None)?,
+        request_digest: retranscribe_request_digest(&session, None, None, LanguageChoice::Unsaid)?,
         operation_key,
         recognition_key: key,
         request: retranscription(None),
@@ -908,7 +977,7 @@ async fn reads_with_a_job_at(at: JobAtRead) -> Built<(EngineError, EngineError, 
     let spec = JobSpec {
         session_id: session.clone(),
         job_id: job_id(&session, &operation_key)?,
-        request_digest: retranscribe_request_digest(&session, None)?,
+        request_digest: retranscribe_request_digest(&session, None, None, LanguageChoice::Unsaid)?,
         operation_key,
         recognition_key: key,
         request: retranscription(None),
@@ -960,8 +1029,10 @@ async fn reads_with_a_job_at(at: JobAtRead) -> Built<(EngineError, EngineError, 
     Ok((transcript, search, session, spec.job_id))
 }
 
-/// #517: with a transcription running, the read of a session with no
-/// transcript yet names the job, keeping the code of the plain answer.
+/// #517, Q24 (#724): with a transcription running, the read of a session with
+/// no transcript yet names the job and answers `BUSY` with the retry hint
+/// (the one deliberate change of a published v1 code, L-127); through `0.4.1`
+/// it kept the code of the plain answer, `INVALID_ARGUMENT`.
 #[tokio::test]
 async fn a_read_with_no_transcript_names_the_running_job() -> TestResult {
     let (transcript, search, session, job) = reads_with_a_job_at(JobAtRead::Running).await?;
@@ -974,14 +1045,19 @@ async fn a_read_with_no_transcript_names_the_running_job() -> TestResult {
                 progress: PendingTranscription::Running,
             }
         );
-        assert_eq!(refused.failure_code(), FailureCode::InvalidArgument);
+        assert_eq!(refused.failure_code(), FailureCode::Busy);
+        assert_eq!(
+            refused.retry_after_ms(),
+            Some(vsift::TRANSCRIPT_PENDING_RETRY_AFTER_MS)
+        );
         assert_eq!(refused.affected_session(), Some(&session));
         assert_eq!(refused.affected_job(), Some(&job));
     }
     Ok(())
 }
 
-/// #517: a recorded job that has not started is reported as waiting.
+/// #517, Q24: a recorded job that has not started is reported as waiting, and
+/// answers `BUSY` as a running one does.
 #[tokio::test]
 async fn a_read_with_no_transcript_names_the_queued_job() -> TestResult {
     let (transcript, search, session, job) = reads_with_a_job_at(JobAtRead::Queued).await?;
@@ -994,7 +1070,11 @@ async fn a_read_with_no_transcript_names_the_queued_job() -> TestResult {
                 progress: PendingTranscription::Queued,
             }
         );
-        assert_eq!(refused.failure_code(), FailureCode::InvalidArgument);
+        assert_eq!(refused.failure_code(), FailureCode::Busy);
+        assert_eq!(
+            refused.retry_after_ms(),
+            Some(vsift::TRANSCRIPT_PENDING_RETRY_AFTER_MS)
+        );
     }
     Ok(())
 }
@@ -1018,7 +1098,8 @@ async fn a_read_with_no_transcript_names_a_job_waiting_with_its_runner_as_queued
     Ok(())
 }
 
-/// #517: an interrupted job is named as one `job resume` continues.
+/// #517, Q24: an interrupted job is named as one `job resume` continues, and
+/// keeps `INVALID_ARGUMENT` with no retry hint: waiting does not help it.
 #[tokio::test]
 async fn a_read_with_no_transcript_names_the_interrupted_job() -> TestResult {
     let (transcript, search, session, job) = reads_with_a_job_at(JobAtRead::Interrupted).await?;
@@ -1032,6 +1113,7 @@ async fn a_read_with_no_transcript_names_the_interrupted_job() -> TestResult {
             }
         );
         assert_eq!(refused.failure_code(), FailureCode::InvalidArgument);
+        assert_eq!(refused.retry_after_ms(), None);
     }
     Ok(())
 }
@@ -1409,8 +1491,95 @@ async fn a_real_whisper_run_interrupted_after_its_first_checkpoint_resumes() -> 
     Ok(())
 }
 
+/// Story Q23: `job start --first` transcribes a window and then the whole
+/// recording on top of it. A language the person gave reaches both runs, as
+/// given for each; with none given neither run records one, whatever the window
+/// was heard as, and no later run finds one to inherit. The recording is in
+/// English and the language given is Turkish, so a run that was not told would
+/// be seen: every chunk with words is in doubt, first heard as English.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "opt-in: needs ffmpeg/ffprobe on PATH, VSIFT_TEST_WHISPER_CLI and VSIFT_TEST_WHISPER_MODEL"]
+async fn a_jobs_language_reaches_its_first_window_and_its_whole_run() -> TestResult {
+    let turkish = LanguageChoice::parse("tr").ok_or("no such language")?;
+    for language in [turkish, LanguageChoice::Unsaid] {
+        let root = OwnedRoot::new()?;
+        let engine = whisper_engine(&root)?;
+        let session = engine
+            .ingest(IngestRequest {
+                source: looped_clip(&root, "F05-speech.mp4", 5)?,
+                transcript: None,
+                cancellation: Cancellation::new(),
+                durability: vsift::DurabilityRequirement::Ephemeral,
+            })
+            .await?
+            .session
+            .session_id;
+        let plan = engine.job_start(&JobStartRequest {
+            session: session.clone(),
+            mode: Some(JobMode::Watched),
+            first: Some(RetranscribeRange {
+                from_micros: 60 * SECOND,
+                to_micros: 70 * SECOND,
+            }),
+            terms: None,
+            language,
+        })?;
+        let report = engine
+            .job_resume(JobResumeRequest {
+                job: plan.job_id().clone(),
+                cancellation: Cancellation::new(),
+                progress: ProgressObserver::none(),
+                admission: vsift::AdmissionWait::Immediate,
+                publication: vsift::RetranscribePublication::AtTheSeal,
+            })
+            .await?;
+        assert_eq!(report.status().state(), JobState::Succeeded);
+
+        let whole = report.outcome().revision().clone();
+        let window = whole.supersedes().ok_or("no first window")?.clone();
+        let window = engine
+            .transcript(TranscriptQuery {
+                session: session.clone(),
+                revision: Some(window),
+                from_micros: 50 * SECOND,
+                to_micros: 80 * SECOND,
+                limit: Some(100),
+                cursor: None,
+                since: None,
+            })?
+            .revision()
+            .clone();
+        for revision in [&window, &whole] {
+            let vsift_domain::TranscriptProvenance::LocalAsr(run) = revision.provenance() else {
+                return Err("not a local recognition".into());
+            };
+            assert_eq!(
+                run.given_language(),
+                language.over(None, revision.source_segment().range()),
+                "{language:?}"
+            );
+            assert!(!revision.segments().is_empty(), "nothing was heard");
+            for segment in revision.segments() {
+                let doubt = vsift_domain::language_doubt_of(revision, segment);
+                assert_eq!(
+                    doubt.map(|doubt| doubt.heard),
+                    (language == turkish).then_some(vsift::SpokenLanguage::ENGLISH),
+                    "{language:?}"
+                );
+            }
+        }
+        assert_eq!(
+            LanguageChoice::Unsaid
+                .over(Some(&whole), whole.source_segment().range())
+                .map(|given| (given.code(), given.source)),
+            (language == turkish).then_some(("tr", vsift::LanguageSource::Inherited))
+        );
+    }
+    Ok(())
+}
+
 /// `0.4.1` (story Q7, #678): a job interrupted under one recogniser (here
-/// `r0-v1`, as before the upgrade) is not continued by another (`r0-v2`):
+/// `r0-v2`, as `0.4.1` decodes) is not continued by another (`r0-v3`, story Q23):
 /// `job resume` refuses it with `INVALID_ARGUMENT` before anything is
 /// recognised, whether or not the job published part of its revision. The
 /// remediation then works end to end: `job cancel` ends the job and seals
@@ -1431,7 +1600,8 @@ async fn a_job_of_another_recogniser_is_refused_and_cancelling_it_lets_the_comma
             true,
         ),
     ] {
-        let harness = Harness::new(Recognizer::failing_once_at(1))?;
+        let harness =
+            Harness::new(Recognizer::failing_once_at(1).decoding_with(AsrDecodingProfile::R0V2))?;
         let engine = harness.engine();
         let clip = looped_clip(&harness.root, "F05-speech.mp4", 3)?;
         let session = harness.session(&engine, clip).await?;
@@ -1446,7 +1616,7 @@ async fn a_job_of_another_recogniser_is_refused_and_cancelling_it_lets_the_comma
         };
         assert_eq!(engine.job_status(&job)?.state(), JobState::Interrupted);
 
-        let upgraded = Recognizer::default().decoding_with(AsrDecodingProfile::R0V2);
+        let upgraded = Recognizer::default().decoding_with(AsrDecodingProfile::R0V3);
         let engine = harness.engine_with(upgraded.clone());
         let refused = engine
             .job_resume(JobResumeRequest {
@@ -1490,7 +1660,7 @@ async fn a_job_of_another_recogniser_is_refused_and_cancelling_it_lets_the_comma
                 return Err("the rerun recorded an import".into());
             }
         };
-        assert_eq!(run.decoding(), AsrDecodingProfile::R0V2);
+        assert_eq!(run.decoding(), AsrDecodingProfile::R0V3);
         // What the cancelled job published was sealed as stopped and kept:
         // the rerun's revision comes after it.
         let expected_number = if published { 2 } else { 1 };
@@ -1540,6 +1710,8 @@ async fn a_prepare_job_lists_the_streams_it_will_run_before_any_begins() -> Test
         session: session.clone(),
         mode: Some(JobMode::Watched),
         first: None,
+        terms: None,
+        language: LanguageChoice::Unsaid,
     })?;
     let job = plan.job_id().clone();
     assert_eq!(
@@ -1589,6 +1761,8 @@ async fn a_prepare_job_lists_the_streams_it_will_run_before_any_begins() -> Test
             from_micros: 0,
             to_micros: 30 * SECOND,
         }),
+        terms: None,
+        language: LanguageChoice::Unsaid,
     })?;
     assert_eq!(
         listed_streams(&engine, plan.job_id())?,

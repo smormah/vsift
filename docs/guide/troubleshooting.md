@@ -10,7 +10,7 @@ people meet most. If you are an AI assistant or a program, the same facts are in
 A failure goes to the error stream, prints nothing else, and ends the command with a non-zero exit status:
 
 ```text
-Error: The command line arguments are invalid. (INVALID_ARGUMENT)
+Error: The arguments of this request are invalid. (INVALID_ARGUMENT)
 Fix: The requested time is at or after the end of the video, so no frame is displayed there. Nothing was changed. Request a time before the end of the video.
 ```
 
@@ -43,7 +43,7 @@ The exit status is the command's own, so a script can tell the classes apart. Th
 | `IDEMPOTENCY_CONFLICT` | 2 | A worker request reused an operation id for a different request. | Use a new operation id. Operators only: [runbook](../operations/worker-host.md). |
 | `INVALID_SOURCE` | 3 | VSift cannot use the video or the transcript you named. | [Below](#invalid_source-the-video-or-the-transcript-cannot-be-used). |
 | `SOURCE_FETCH_FAILED` | 3 | From 0.3.0: a link given with `vsift ingest --url` could not be fetched. Nothing was opened; local video files are not affected. | Read `reason` and the `Fix:` line. [Below](#source_fetch_failed-a-video-link-could-not-be-fetched). |
-| `BUSY` | 4 | Another VSift process is using the same session or the machine's share of capacity. It is meant to be retried. | Wait for the `Retry after:` time and run the same command again. If it is still busy, a transcription or a visual analysis may hold the capacity (for minutes): wait for it to end. Running the commands for one session one at a time avoids it. Since 0.2.2, when a transcription of the same session is what holds it, the answer says so, names the job (`Affected:`) and gives `Run: vsift job status <job>`: run that, and ask again once the job is no longer running. |
+| `BUSY` | 4 | Another VSift process is using the same session or the machine's share of capacity. It is meant to be retried. | Wait for the `Retry after:` time and run the same command again. If it is still busy, a transcription or a visual analysis may hold the capacity (for minutes): wait for it to end. Running the commands for one session one at a time avoids it. From 0.5.0, a `transcript get` or `search` asked before a transcription has published its first part answers `BUSY` too, with "The transcript is not available yet.", `Retry after:` five seconds and the job: that is waiting, not a failure; run `vsift job status <job>` and read again once the transcript has begun to appear (over MCP, the `job_status` tool). Since 0.2.2, when a transcription of the same session is what holds it, the answer says so, names the job (`Affected:`) and gives `Run: vsift job status <job>`: run that, and ask again once the job is no longer running. |
 | `DEADLINE_EXCEEDED` | 5 | The command ran past its time limit. | Ask for a smaller range of the video and run it again. Work that was already finished, such as the chunks of a transcription, is kept. |
 | `RESOURCE_LIMIT` | 5 | The request is larger than a built-in limit: too many frames or results, a file over a size bound, a recogniser that ran out of memory. | Ask for less: a shorter range, fewer frames, a smaller file. [Limits](limits.md) lists the numbers. |
 | `CANCELLED` | 6 | You pressed Ctrl-C, or a supervisor stopped the command. | Run it again. Long work (a transcription) continues from where it stopped. |
@@ -72,20 +72,22 @@ Lifecycle: ephemeral, expires 2026-10-05T19:00:00Z
 <!-- check: exit 2 -->
 ```console
 $ vsift search <session> --query hello
-Error: The command line arguments are invalid. (INVALID_ARGUMENT)
+Error: The arguments of this request are invalid. (INVALID_ARGUMENT)
 Fix: This session has no transcript yet. Open the video again with ingest --transcript to import a SubRip or WebVTT file, or run transcript retranscribe with this session to transcribe its speech locally with whisper.cpp.
 ```
 
 If a transcription of the session is already running, waiting or interrupted, the fix names that job instead
 (`job status <job>`, or `job resume <job>` for an interrupted one): do not start another transcription; read again
-as its parts are published.
+as its parts are published. A running or waiting transcription answers `BUSY` (exit 4, "The transcript is not
+available yet.", from 0.5.0; 0.4.1 and earlier answered `INVALID_ARGUMENT` here); an interrupted one stays
+`INVALID_ARGUMENT`, because only `job resume` helps it.
 
 **A time past the end of the video:**
 
 <!-- check: exit 2 -->
 ```console
 $ vsift frame get <session> --at 99000000
-Error: The command line arguments are invalid. (INVALID_ARGUMENT)
+Error: The arguments of this request are invalid. (INVALID_ARGUMENT)
 Fix: The requested time is at or after the end of the video, so no frame is displayed there. Nothing was changed. Request a time before the end of the video.
 ```
 
@@ -107,13 +109,15 @@ Other causes you will meet:
 
 ## `INVALID_SOURCE`: the video or the transcript cannot be used
 
-VSift refuses a file it cannot trust or read, and for most reasons it says nothing more than that the source is
-invalid:
+VSift refuses a file it cannot trust or read. When it cannot open a file as a video, the `Fix:` line says what
+VSift opens, what else is refused the same way and what to try (from 0.5.0; 0.4.1 and earlier print only the
+`Error:` line there):
 
 <!-- check: exit 3 -->
 ```console
 $ vsift ingest ./not-a-video.mp4
 Error: The source is invalid or unsupported. (INVALID_SOURCE)
+Fix: VSift could not open this file as a video, and nothing was changed. It opens MP4 and MOV files and Matroska and WebM files, with video in H.264, H.265, VP8, VP9, AV1 or MPEG-4 and audio in AAC, MP3, Opus, Vorbis, FLAC or uncompressed PCM. A file of another kind, an AVI, FLV or WMV file, a video in another codec, a damaged file, a file over four hours or over the size limits and a file that changed while VSift read it are all refused this way. Check that the file plays in an ordinary player and is not being written to. If it is another format, re-save it as MP4 or MKV and open the new file; if it may be the wrong file, ask the user which one they meant.
 ```
 
 Go through these, in order:
@@ -129,8 +133,8 @@ Go through these, in order:
 3. **Is it too big?** Over 20 GiB, or four hours, or very many streams, or pictures larger than 16 megapixels.
    [Limits](limits.md) has the numbers.
 4. **Did it take ten minutes and then fail?** Then nothing is wrong with the video, whatever the first line says.
-   Opening a video copies it into VSift's own folder, and the copy is stopped after ten minutes. This one has a
-   `Fix:` line, which begins "Copying this video into VSift's session took longer than the ten-minute limit". It
+   Opening a video copies it into VSift's own folder, and the copy is stopped after ten minutes. It has a `Fix:`
+   line of its own, which begins "Copying this video into VSift's session took longer than the ten-minute limit". It
    happens with a big video on a network drive, a memory stick, an SD card or a folder that downloads from the cloud
    when first read. Copy the video to a disk in your computer and open that copy: that usually fixes it. If VSift's
    own folder is on a network drive or a slow disk, that can be the slow side instead. Trying again from the same
@@ -324,11 +328,11 @@ chunks wrote the overlap differently (not yet checked on a real recording). The 
 under `local_asr.unplaced_ranges` (in the readable text, under a line that begins `Words were heard in these stretches`): the
 recogniser wrote words there whose times could not be placed, so VSift dropped them and says
 where they may lie, as an upper bound. Since `0.4.1` such a stretch can also be a suspected loop (one sentence written
-again and again) that a second decoding of its 30 s chunk dropped without putting any words there: the loop's words are
-not kept, and the audio under it, often crowd noise, may hold real speech, such as a chant. Listen to it if it matters.
+again and again) that a second decoding of its 30 s chunk dropped without putting any words there, and
+words beside the loop that went with it: the words are not kept, and the audio under it, often crowd noise, may hold real speech, such as a chant. Listen to it if it matters.
 Transcribing just that stretch again cuts the audio at other points and may cover
 it, but may give the same stretch; a transcript file you supply is the sure remedy (`vsift ingest <video> --transcript <file>`).
-After `0.4.1`, `--json` also says why each dropped piece was dropped and in which 30 s chunk
+From `0.5.0`, `--json` also says why each dropped piece was dropped and in which 30 s chunk
 (`local_asr.rejected_segments`): `end_past_bound` at the end of a chunk or a recording means the recogniser ran on past
 the audio further than VSift accepts (more than two seconds past a full chunk, since story Q19's second change), which is
 a known loss ([L-300](../planning/known-limits.md#l-300)); a recording's
@@ -343,6 +347,14 @@ one word said over and over in one piece), and on a noisy recording that usually
 text, and a transcript file you have is the sure remedy. Transcribing the stretch again may loop the same way
 ([limits](limits.md), [L-276](../planning/known-limits.md#l-276)).
 
+**`search` or `transcript get` is `partial` with nothing missing, and segments say `May not be in the language spoken` (
+0.5.0 and later).** Nothing is missing: the recogniser heard that half minute as another language than the rest of the
+recording, or its words do not read as the language they are written in. They may be a translation, or invented. In `--json` the
+envelope's `reasons` holds `language_suspected` while `gaps` stays empty. Listen to the stretch before you quote it
+(`vsift audio <session> --from <from_us> --to <to_us>`). If the whole recording is in one language, transcribe it again and name
+it: `vsift transcript retranscribe <session> --language en`. If the stretch really is in another language, name that language for
+that stretch, with `--from`, `--to` and `--language` ([limits](limits.md), [L-188](../planning/known-limits.md#l-188)).
+
 ## `SOURCE_FETCH_FAILED`: a video link could not be fetched
 
 From 0.3.0, `vsift ingest --url <link>` fetches one video from a direct `https://` link to the file (MP4, MOV,
@@ -354,15 +366,15 @@ The link itself is never printed or stored.
 | --- | --- | --- |
 | `not_https`, `credentials_in_link`, `port_not_allowed` | The link is not `https://`, carries a user name or password, or names another port than 443. | Ask for a plain `https://` link to the file, or for the file. |
 | `address_refused` | The link, or a redirect, points at a private, local or internal address. VSift never fetches those. | If the video is on your own network, download it and open the file. |
-| `web_page` | The link is a web page and no yt-dlp is set up to read it. | On Ubuntu x86-64, add the optional part: `vsift setup plan --profile desktop --include online_links` shows it. Elsewhere, register your own: `vsift setup configure yt-dlp --executable <absolute-path>`. Each site's terms apply. Or use the link to the video file, or open a file you downloaded. |
+| `web_page` | The link is a web page and no yt-dlp is set up to read it. | On Windows x64, macOS on Apple silicon and Ubuntu 24.04, add the optional part: `vsift setup plan --profile desktop --include online_links` shows it. Elsewhere, register your own: `vsift setup configure yt-dlp --executable <absolute-path>`. Each site's terms apply. Or use the link to the video file, or open a file you downloaded. |
 | `not_a_video` | What the link or the page served is not a video file. | Use the link to the video file itself, or download the video and open the file. |
 | `login_required`, `age_restricted`, `private` | The site shows this video only after a sign-in. VSift never signs in and uses no cookies. | Download the video yourself, if you may, and open the file. |
 | `bot_check` | The site asked for proof that a person is asking, which is common from shared and cloud addresses. | Download the video yourself and open the file. |
 | `drm`, `region_blocked` | The video is protected against copying, or not offered where you are. VSift does not get around either. | Use another copy you may use. |
 | `removed`, `unsupported_site` | The site says the video is gone, or yt-dlp has no way to read the site. | Check the link, or find the video file's own link. |
-| `extractor_broken` | yt-dlp could not read the site as it is today, which happens when a site changes. This is not a VSift defect. | With a yt-dlp VSift installed, run `vsift setup plan` for a newer reviewed one. A yt-dlp you supplied is yours to update. |
+| `extractor_broken` | yt-dlp could not read the site as it is today, which happens when a site changes. This is not a VSift defect. An Instagram post with several photos or videos can end here too. | If VSift installed yt-dlp, update VSift, then run `vsift setup --include web-videos`: it brings a newer reviewed yt-dlp if there is one. A yt-dlp you supplied is yours to update. For an Instagram post with several items, download the video and open the file. |
 | `js_runtime_missing` | The site needs a JavaScript runtime that yt-dlp could not use. | With a yt-dlp you supplied, register Deno: `vsift setup configure js-runtime --executable <absolute-path>`. Otherwise run `vsift setup check`. |
-| `playlist`, `live`, `too_long`, `not_https_format` | The link is a playlist or channel, a stream that is live or not finished, a video over four hours or with no stated length, or offered only as a stream VSift does not fetch. | Use the link to one finished video, or open a file. |
+| `playlist`, `live`, `too_long`, `not_https_format` | The link is a playlist or channel, an Instagram post with several photos or videos, a stream that is live or not finished, a video over four hours, or offered only as a stream VSift does not fetch. | Use the link to one finished video, or open a file. |
 | `media_tools_missing` | The site offers separate audio and video, and joining them needs FFmpeg. | Run `vsift setup check`, then the command again. |
 | `network`, `unexpected_output`, `online_step_failed` | yt-dlp could not reach the site, left something other than the file expected (all of it was removed), or failed for a cause VSift cannot name. | Run the command again later. If you supplied yt-dlp, it may be out of date. |
 | `tls`, `proxy_auth`, `offline`, `stalled`, `truncated` | The network: a certificate that is not trusted, a proxy that wants credentials, no connection, no data for 30 seconds, a connection that ended early. | Check the network and run the command again. Proxy settings come from `HTTPS_PROXY` (or `ALL_PROXY`) and `NO_PROXY` (see below). |

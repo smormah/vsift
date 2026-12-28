@@ -12,8 +12,8 @@ use std::{
 use vsift_domain::{
     DEFAULT_READ_PERIOD_MICROS, FrameDimensions, FrameListing, ListedFrame, ListingTail, MediaTime,
     ProviderLabel, ReadTarget, ScreenTextCoverage, ScreenTextFailure, ScreenTextIndex,
-    ScreenTextOutcome, ScreenTextProfile, ScreenTextProvider, SessionId, Sha256Hex, SourceId,
-    TimeBase, TimeRange, VisualCandidateId, plan_reads,
+    ScreenTextOutcome, ScreenTextProfile, ScreenTextProvider, ScreenTextReading, SessionId,
+    Sha256Hex, SourceId, TimeBase, TimeRange, VisualCandidateId, plan_reads,
 };
 
 use super::{
@@ -26,6 +26,8 @@ use crate::{
     EvidenceControl, EvidenceMediaError, EvidenceStop, ExtractedFrame, FrameExtractor,
     VideoStreamFacts,
 };
+
+mod reuse;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Built<T> = Result<T, Box<dyn std::error::Error>>;
@@ -219,8 +221,11 @@ impl Scripted {
                             height: 20,
                             text: format!("frame {name}"),
                             confidence_basis_points: 9_900,
+                            origin: vsift_domain::LineOrigin::Recognised,
                         }],
                         truncated: false,
+                        same_as_previous: false,
+                        lines_similar: 0,
                     },
                 }
             })
@@ -244,6 +249,7 @@ impl ScreenTextReader for Scripted {
         &self,
         build: &ScreenTextProvider,
         images: &[ScreenTextImage<'_>],
+        _reading: ScreenTextReading,
     ) -> impl Future<Output = Result<Vec<EngineReading>, ScreenTextReadError>> + Send {
         ready(self.reading(build, images))
     }
@@ -297,8 +303,10 @@ async fn read(
             profile: ScreenTextProfile::PpOcrV5LatinV1,
             previous,
             plan,
+            reading: ScreenTextReading::Complete,
             max_frames,
             revisions_left: 64,
+            left_out: &[],
         },
         video,
         engine,
@@ -332,6 +340,7 @@ fn held_index(engine: &Scripted, frames: usize, lines: usize) -> Built<ScreenTex
                     9_000,
                     vsift_domain::ConfidenceOrigin::ProviderUncalibrated,
                 )?,
+                origin: vsift_domain::LineOrigin::Recognised,
             });
         }
         held.push(vsift_domain::ScreenTextFrame {
@@ -349,6 +358,7 @@ fn held_index(engine: &Scripted, frames: usize, lines: usize) -> Built<ScreenTex
             outcome: ScreenTextOutcome::Read {
                 lines: read,
                 truncated: false,
+                reading: ScreenTextReading::Complete,
             },
         });
     }
@@ -423,8 +433,10 @@ async fn no_revision_left_runs_nothing() -> TestResult {
             profile: ScreenTextProfile::PpOcrV5LatinV1,
             previous: None,
             plan: &plan,
+            reading: ScreenTextReading::Complete,
             max_frames: 40,
             revisions_left: 0,
+            left_out: &[],
         },
         &video,
         &engine,
@@ -496,6 +508,7 @@ async fn a_plan_is_read_in_bounded_calls_until_complete() -> TestResult {
         ScreenTextCoverage {
             planned: 9,
             read: 8,
+            read_quickly: 0,
             failed: 0,
             unresolved: 1,
             pending: 0,
@@ -564,8 +577,11 @@ async fn an_invalid_or_refused_reading_fails_its_frame_and_nothing_else() -> Tes
                 height: 20,
                 text: String::from("outside"),
                 confidence_basis_points: 9_000,
+                origin: vsift_domain::LineOrigin::Recognised,
             }],
             truncated: false,
+            same_as_previous: false,
+            lines_similar: 0,
         },
     ));
     let extension = read(&plan, None, &video, &engine, 40).await?;
@@ -674,8 +690,10 @@ async fn a_cancelled_call_reads_nothing() -> TestResult {
             profile: ScreenTextProfile::PpOcrV5LatinV1,
             previous: None,
             plan: &plan,
+            reading: ScreenTextReading::Complete,
             max_frames: 40,
             revisions_left: 64,
+            left_out: &[],
         },
         &video,
         &Scripted::new('1'),

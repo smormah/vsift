@@ -83,6 +83,20 @@ jobs:
         if: ${{ !inputs.tail_probe }}
         run: cargo test --release --locked -p vsift-cli --test p07_local_asr_e2e -- --ignored --nocapture
 
+      # Story Q23: `job start --first`, with and without `--language`, through
+      # the real recogniser. A host's own cannot be told a language, and the
+      # engine takes only a reviewed model, so no stand-in can take its place.
+      - name: A job's language reaches its first window and its whole run (base)
+        if: ${{ !inputs.tail_probe }}
+        # A name that matches no test passes with nothing run, so the count is checked.
+        # Not a release build: this package's tests switch on fault injection, which
+        # refuses one. The recogniser is a program of its own, so it is as fast.
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p vsift --test engine_jobs -- --ignored --nocapture --exact a_jobs_language_reaches_its_first_window_and_its_whole_run | tee "$RUNNER_TEMP/job-language.log"
+          grep -q '^test result: ok\. 1 passed' "$RUNNER_TEMP/job-language.log"
+
       # Time anchoring (ADR 0029): the pinned FFmpeg writes recording-time tags
       # (MP4, MOV with the recorder's tag, Matroska, an implausible date) and
       # a plain ingest reads them through the restricted probe.

@@ -236,6 +236,20 @@ fn failures_are_tool_errors_and_only_an_unknown_tool_is_a_protocol_error() -> Te
         );
     }
 
+    // A language code the recognizer does not have gets the command's own
+    // refusal: the server adds no rule of its own.
+    let result = client.call(
+        "start_transcription",
+        json!({"session": SESSION, "language": "english"}),
+    )?;
+    assert_eq!(result["isError"], true, "{result}");
+    let envelope = &result["structuredContent"];
+    assert_eq!(envelope["error"]["code"], "INVALID_ARGUMENT", "{envelope}");
+    assert_eq!(
+        *envelope,
+        root.cli(&["job", "start", SESSION, "--language=english"])?
+    );
+
     let before = fs::read_dir(root.sessions())?.count();
     let result = client.call("open_recording", json!({"path": "placeholder.mp4"}))?;
     assert_eq!(result["isError"], true);
@@ -472,6 +486,49 @@ fn session_and_handoff_tools_answer_what_their_commands_answer() -> TestResult {
     Ok(())
 }
 
+/// A report must not say "closed" of a session that is open: a valid draft
+/// that says so is handed back with the close asked for first, until the
+/// session is closed; a second close would only fail.
+#[test]
+fn a_valid_closed_draft_asks_for_the_close_until_the_session_is_closed() -> TestResult {
+    let root = OwnedRoot::new()?;
+    seed_session(&root)?;
+    let mut client = root.client()?;
+    let skeleton = client.envelope(
+        "handoff_skeleton",
+        json!({"session": SESSION, "question": "What does the recording show?"}),
+    )?;
+    let mut draft = skeleton["data"]["handoff"].clone();
+    draft["lifecycle"]["action"] = json!("closed");
+    let arguments = json!({"session": SESSION, "draft": draft});
+    let asks_for_the_close = |result: &Value| -> Built<bool> {
+        assert_eq!(
+            result["structuredContent"]["data"]["valid"], true,
+            "{result}"
+        );
+        let texts = text_blocks(result)?;
+        let handed_back = texts.get(1).ok_or("no checked block handed back")?;
+        assert!(handed_back.contains("```vsift-handoff\n"), "{handed_back}");
+        Ok(handed_back.contains("Call session_close now"))
+    };
+
+    let checked = client.call("handoff_check", arguments.clone())?;
+    assert!(asks_for_the_close(&checked)?, "{checked}");
+    let closed = client.envelope("session_close", json!({"session": SESSION}))?;
+    assert_eq!(closed["status"], "complete", "{closed}");
+
+    let again = client.call("handoff_check", arguments)?;
+    assert_eq!(
+        again["structuredContent"]["data"]["session"]["gap"], "session_closed",
+        "{again}"
+    );
+    assert!(!asks_for_the_close(&again)?, "{again}");
+    let second = client.envelope("session_close", json!({"session": SESSION}))?;
+    assert_eq!(second["status"], "failed", "{second}");
+    assert!(client.close()?.success());
+    Ok(())
+}
+
 /// The session ids `session list` shows.
 fn listed(root: &OwnedRoot) -> Built<Vec<String>> {
     let list = root.cli(&["session", "list"])?;
@@ -536,6 +593,8 @@ fn start_transcription_answers_while_its_runner_is_still_alive() -> TestResult {
             MediaTime::from_micros(30 * SECOND),
         )?),
         None,
+        None,
+        vsift_domain::LanguageChoice::Unsaid,
     )?;
     let (owner, created) = store.open_or_create(&ahead, now()?)?;
     assert!(created);

@@ -285,6 +285,10 @@ pub struct FrameReading {
     pub lines: Vec<FrameLine>,
     /// True when the frame held more lines than the limit.
     pub truncated: bool,
+    /// How many of the frame's lines took a reading by [`LineReuse::Similar`],
+    /// the dropped ones included: a line past the limit, or whose reading was
+    /// unsure or empty, is in no other count, though its text may have changed.
+    pub similar: usize,
 }
 
 /// Reads `frame`: its text lines in reading order, at most `max_lines`, with
@@ -338,6 +342,7 @@ pub fn read_frame_reusing(
     let boxes = detected_boxes(&map, &scale, settings).map_err(ReadError::Detection)?;
     let mut lines = Vec::new();
     let mut found = 0_usize;
+    let mut by_similarity = 0_usize;
     let mut held = Vec::new();
     for detected in &boxes {
         let line = line_image(frame, detected).map_err(ReadError::Recognition)?;
@@ -363,7 +368,9 @@ pub fn read_frame_reusing(
             (cached, LineReuse::Identical)
         } else if let Some(source) = &similar {
             // Not kept under `digest`: a similar reading is not this line
-            // image's own, and identical reuse must stay exact.
+            // image's own, and identical reuse must stay exact. Counted here,
+            // before any line is dropped.
+            by_similarity += 1;
             (source.reading.clone(), LineReuse::Similar)
         } else {
             let tensor = recognition_input(&[&line]).map_err(ReadError::Recognition)?;
@@ -431,6 +438,7 @@ pub fn read_frame_reusing(
     Ok(FrameReading {
         truncated: found > lines.len(),
         lines,
+        similar: by_similarity,
     })
 }
 
@@ -549,14 +557,14 @@ pub(crate) mod tests {
     }
 
     /// Three line blocks, the first two of the same size.
-    const BLOCKS: [(usize, usize, usize, usize); 3] = [
+    pub(crate) const BLOCKS: [(usize, usize, usize, usize); 3] = [
         (100, 100, 300, 120),
         (100, 200, 300, 220),
         (100, 300, 500, 330),
     ];
 
     /// A frame of grey 200 whose blocks are filled with `fills`.
-    fn painted(fills: [u8; 3]) -> Result<RgbImage, Box<dyn std::error::Error>> {
+    pub(crate) fn painted(fills: [u8; 3]) -> Result<RgbImage, Box<dyn std::error::Error>> {
         let side = 736;
         let mut pixels = vec![200_u8; side * side * 3];
         for (&(left, top, right, bottom), fill) in BLOCKS.iter().zip(fills) {
@@ -682,6 +690,7 @@ pub(crate) mod tests {
                 let fresh = fresh_texts(*fills).map_err(fail)?;
                 let texts: Vec<String> = reading.lines.iter().map(|line| line.line.text.clone()).collect();
                 prop_assert_eq!(texts, fresh);
+                prop_assert_eq!(reading.similar, 0);
                 prop_assert!(reading.lines.iter().all(|line| line.reused_from.is_none_or(|reused| reused.rule == LineReuse::Identical)));
             }
         }
@@ -820,6 +829,78 @@ pub(crate) mod tests {
             Some(None),
             "under identical the changed line is recognised again"
         );
+        Ok(())
+    }
+
+    /// The two frames read as one run under `similar`, each fresh line answered
+    /// from `answers` in turn, at most `max_lines` kept.
+    fn scripted_pair(
+        frames: [[u8; 3]; 2],
+        answers: Vec<(Vec<usize>, f32)>,
+        max_lines: usize,
+    ) -> Result<[FrameReading; 2], Box<dyn std::error::Error>> {
+        let dictionary = Dictionary::from_lines("a\nb\nc\n")?;
+        let mut runtime = Scripted {
+            blocks: BLOCKS.to_vec(),
+            lines: answers,
+            next: 0,
+            fail: None,
+        };
+        let mut cache = LineCache::new(LineReuse::Similar, &[]);
+        let mut read = |fills, image| -> Result<FrameReading, Box<dyn std::error::Error>> {
+            Ok(read_frame_reusing(
+                &mut runtime,
+                &painted(fills)?,
+                &dictionary,
+                &DetectionSettings::PP_OCR_V5,
+                max_lines,
+                &mut cache,
+                image,
+            )?)
+        };
+        let [first, second] = frames;
+        Ok([read(first, 0)?, read(second, 1)?])
+    }
+
+    fn rules(reading: &FrameReading) -> Vec<Option<LineReuse>> {
+        reading
+            .lines
+            .iter()
+            .map(|line| line.reused_from.map(|reused| reused.rule))
+            .collect()
+    }
+
+    #[test]
+    fn a_line_that_looks_like_a_dropped_one_is_counted_and_not_written() -> TestResult {
+        // The first line is read unsurely and the second as nothing. Both
+        // change a little in the next frame, so both are dropped there too.
+        let answers = vec![(vec![1], 0.3), (vec![0], 0.0), (vec![2], 0.9)];
+        let [first, second] = scripted_pair([[40, 41, 90], [50, 51, 90]], answers, 10)?;
+        assert_eq!((first.lines.len(), first.similar), (1, 0));
+        assert_eq!(rules(&second), vec![Some(LineReuse::Identical)]);
+        assert_eq!(second.similar, 2);
+        assert!(!second.truncated);
+        Ok(())
+    }
+
+    #[test]
+    fn a_similar_line_past_the_limit_is_counted_and_not_written() -> TestResult {
+        let answers = vec![(vec![1], 0.9), (vec![2], 0.9), (vec![3], 0.9)];
+        let [first, second] = scripted_pair([[40, 41, 90], [40, 51, 90]], answers.clone(), 1)?;
+        assert_eq!((first.truncated, first.similar), (true, 0));
+        assert_eq!(rules(&second), vec![Some(LineReuse::Identical)]);
+        assert_eq!((second.truncated, second.similar), (true, 1));
+        // With room for it, the same line is written and counted once.
+        let [_, second] = scripted_pair([[40, 41, 90], [40, 51, 90]], answers, 10)?;
+        assert_eq!(
+            rules(&second),
+            vec![
+                Some(LineReuse::Identical),
+                Some(LineReuse::Similar),
+                Some(LineReuse::Identical)
+            ]
+        );
+        assert_eq!(second.similar, 1);
         Ok(())
     }
 

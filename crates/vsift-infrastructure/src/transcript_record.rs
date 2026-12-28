@@ -18,6 +18,10 @@
 //! carries, and each carried segment stores the revision and segment it came
 //! from and its original origin. Both are omitted when empty, so a revision
 //! that carries nothing is written exactly as increment 3a wrote it.
+//!
+//! A version-2 run prompted with the person's terms (ADR 0040) stores them as
+//! `prompt_terms`, in the order given; a run without terms omits the field, so
+//! its record is unchanged.
 
 use std::num::{NonZeroU16, NonZeroU32};
 
@@ -25,14 +29,15 @@ use serde::{Deserialize, Serialize};
 use vsift_application::SessionStorageError;
 use vsift_domain::{
     AsrChunkOutcome, AsrChunkRecord, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
-    AsrProviderBuild, AsrRun, AsrRunParts, CarriedFrom, ChunkPlan, ChunkTime, Confidence,
-    ConfidenceOrigin, CueSource, CueText, CueTiming, InheritedRevision, LanguageTag,
-    LanguageTagError, MediaTime, PlannedChunk, ProviderEndTrim, SegmentOrigin,
+    AsrProviderBuild, AsrRun, AsrRunParts, CarriedFrom, ChunkLanguage, ChunkPlan, ChunkTime,
+    Confidence, ConfidenceOrigin, CueSource, CueText, CueTiming, DetectionProbability,
+    GivenLanguage, InheritedRevision, LanguageReading, LanguageSource, LanguageTag,
+    LanguageTagError, MediaTime, PlannedChunk, PromptTerms, ProviderEndTrim, SegmentOrigin,
     SegmentRejectionCount, SegmentRejectionKind, Sha256Hex, SidecarIdentity, SourceId,
-    SourceSegment, SourceSegmentId, SourceSegmentState, SpeakerLabel, TimeRange, TranscriptFormat,
-    TranscriptOffset, TranscriptProvenance, TranscriptRevision, TranscriptRevisionId,
-    TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentId, TranscriptSegmentParts,
-    TranscriptWarning, TranscriptWarningKind, TranscriptWarnings,
+    SourceSegment, SourceSegmentId, SourceSegmentState, SpeakerLabel, SpokenLanguage, TimeRange,
+    TranscriptFormat, TranscriptOffset, TranscriptProvenance, TranscriptRevision,
+    TranscriptRevisionId, TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentId,
+    TranscriptSegmentParts, TranscriptWarning, TranscriptWarningKind, TranscriptWarnings,
 };
 
 /// Largest encoded transcript record a session will store or read.
@@ -560,6 +565,23 @@ struct StoredAsrRun {
     threads: u16,
     audio_stream: u32,
     chunks: Vec<StoredChunk>,
+    /// The person's terms the run was prompted with (ADR 0040); omitted when
+    /// there were none, so a run without terms is written as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prompt_terms: Option<Vec<String>>,
+    /// The language a person gave for the run (story Q23); omitted when the
+    /// run found its own, so such a run is written as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    given_language: Option<StoredGivenLanguage>,
+}
+
+/// The language a person gave, and whether for this run or for the one it
+/// supersedes.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct StoredGivenLanguage {
+    language: String,
+    source: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -586,6 +608,8 @@ enum StoredDecodingProfile {
     R0V1,
     #[serde(rename = "r0-v2")]
     R0V2,
+    #[serde(rename = "r0-v3")]
+    R0V3,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -596,6 +620,56 @@ struct StoredChunk {
     end_us: u64,
     outcome: StoredChunkOutcome,
     audio: Option<StoredRange>,
+    /// What the run made of the chunk's language (decoding profile `r0-v3`,
+    /// story Q23); omitted when it made nothing of it, as every earlier run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language: Option<StoredChunkLanguage>,
+}
+
+/// A transcribed chunk's language, judged once and never worked out again.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct StoredChunkLanguage {
+    /// The language its text is written in.
+    written: String,
+    /// The language it was first heard as.
+    heard: String,
+    /// How sure the recogniser was of `heard`, in millionths; omitted when it
+    /// did not matter or could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    probability_millionths: Option<u32>,
+    /// Whether a reader is told to check it against the audio.
+    suspected: bool,
+}
+
+impl StoredChunkLanguage {
+    fn from_domain(language: &ChunkLanguage) -> Self {
+        Self {
+            written: language.written().code().to_owned(),
+            heard: language.heard().code().to_owned(),
+            probability_millionths: language.probability().map(DetectionProbability::millionths),
+            suspected: match language.reading() {
+                LanguageReading::Suspected => true,
+                LanguageReading::AsWritten => false,
+            },
+        }
+    }
+
+    fn into_domain(self) -> Option<ChunkLanguage> {
+        Some(ChunkLanguage::new(
+            SpokenLanguage::parse(&self.written)?,
+            SpokenLanguage::parse(&self.heard)?,
+            match self.probability_millionths {
+                Some(value) => Some(DetectionProbability::from_millionths(value)?),
+                None => None,
+            },
+            if self.suspected {
+                LanguageReading::Suspected
+            } else {
+                LanguageReading::AsWritten
+            },
+        ))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -809,6 +883,7 @@ impl StoredAsrRun {
             decoding_profile: match run.decoding() {
                 AsrDecodingProfile::R0V1 => StoredDecodingProfile::R0V1,
                 AsrDecodingProfile::R0V2 => StoredDecodingProfile::R0V2,
+                AsrDecodingProfile::R0V3 => StoredDecodingProfile::R0V3,
             },
             window_us: run.plan().window_us(),
             overlap_us: run.plan().overlap_us(),
@@ -838,13 +913,39 @@ impl StoredAsrRun {
                         end_us: record.chunk().window().end().as_micros(),
                         outcome,
                         audio: audio.map(StoredRange::from_domain),
+                        language: record.language().map(StoredChunkLanguage::from_domain),
                     }
                 })
                 .collect(),
+            prompt_terms: run.prompt_terms().map(|terms| terms.terms().to_vec()),
+            given_language: run.given_language().map(|given| StoredGivenLanguage {
+                language: given.code().to_owned(),
+                source: given.source.identifier().to_owned(),
+            }),
         }
     }
 
     fn into_domain(self, source_segment: &SourceSegmentId) -> Option<AsrRun> {
+        // Stored terms are held to the rules they were accepted under: a list
+        // that would be refused, trimmed or merged today is not one a run
+        // wrote, so the record is refused.
+        let prompt_terms = match self.prompt_terms {
+            Some(stored) => {
+                let terms = PromptTerms::from_terms(stored.iter().map(String::as_str)).ok()?;
+                if terms.terms() != stored.as_slice() {
+                    return None;
+                }
+                Some(terms)
+            }
+            None => None,
+        };
+        let given_language = match self.given_language {
+            Some(stored) => Some(GivenLanguage {
+                language: SpokenLanguage::parse(&stored.language)?,
+                source: LanguageSource::parse(&stored.source)?,
+            }),
+            None => None,
+        };
         let mut chunks = Vec::with_capacity(self.chunks.len());
         for chunk in self.chunks {
             let audio = match chunk.audio {
@@ -862,14 +963,25 @@ impl StoredAsrRun {
                 (StoredChunkOutcome::NotReached, None) => AsrChunkOutcome::NotReached,
                 _ => return None,
             };
-            chunks.push(AsrChunkRecord::new(
-                PlannedChunk::new(
-                    source_segment.clone(),
-                    chunk.index,
-                    stored_range(chunk.start_us, chunk.end_us)?,
-                ),
-                outcome,
-            ));
+            let language = match chunk.language {
+                // Only text has a language.
+                Some(language) if matches!(outcome, AsrChunkOutcome::Transcribed { .. }) => {
+                    Some(language.into_domain()?)
+                }
+                Some(_) => return None,
+                None => None,
+            };
+            chunks.push(
+                AsrChunkRecord::new(
+                    PlannedChunk::new(
+                        source_segment.clone(),
+                        chunk.index,
+                        stored_range(chunk.start_us, chunk.end_us)?,
+                    ),
+                    outcome,
+                )
+                .with_language(language),
+            );
         }
         AsrRun::new(AsrRunParts {
             provider: AsrProviderBuild::new(
@@ -891,6 +1003,7 @@ impl StoredAsrRun {
             decoding: match self.decoding_profile {
                 StoredDecodingProfile::R0V1 => AsrDecodingProfile::R0V1,
                 StoredDecodingProfile::R0V2 => AsrDecodingProfile::R0V2,
+                StoredDecodingProfile::R0V3 => AsrDecodingProfile::R0V3,
             },
             plan: ChunkPlan::new(self.window_us, self.overlap_us).ok()?,
             threads: NonZeroU16::new(self.threads)?,
@@ -898,6 +1011,10 @@ impl StoredAsrRun {
             chunks,
         })
         .ok()
+        .map(|run| {
+            run.with_prompt_terms(prompt_terms)
+                .with_given_language(given_language)
+        })
     }
 }
 

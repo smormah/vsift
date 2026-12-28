@@ -182,6 +182,39 @@ fn json_and_events_are_refused_with_a_typed_failure() -> TestResult {
         remediation.contains("setup --unattended --install <parts> --json"),
         "{remediation}"
     );
+    // Q24 (#724): the message says what is wrong, not that the arguments are
+    // invalid, and it never mentions a command line; the suggested command
+    // is the read-only one.
+    assert_eq!(
+        value["error"]["message"],
+        "This command needs a person at a terminal."
+    );
+    assert_eq!(
+        value["error"]["remediation"][0]["command"],
+        serde_json::json!({"executable": "vsift", "arguments": ["setup", "check", "--json"]})
+    );
+
+    // The caller's own `--include` values, and only those, are repeated in
+    // the install command the answer names.
+    let output = vsift(
+        &root,
+        &["--json", "setup", "--include", "larger-speech-model"],
+    )?;
+    let value: Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        value["error"]["message"],
+        "This command needs a person at a terminal."
+    );
+    let remediation = value["error"]["remediation"][0]["summary"]
+        .as_str()
+        .ok_or("no remediation")?;
+    assert!(
+        remediation.contains(
+            "vsift setup --unattended --install <parts> --include larger-speech-model --json"
+        ),
+        "{remediation}"
+    );
 
     let output = vsift(&root, &["--events", "jsonl", "setup"])?;
     let stdout = String::from_utf8(output.stdout)?;

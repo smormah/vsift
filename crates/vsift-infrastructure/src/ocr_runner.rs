@@ -28,7 +28,10 @@ use std::{
     fmt, io,
     io::Write,
     num::{NonZeroU16, NonZeroUsize},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -39,8 +42,8 @@ use vsift_application::{
     EngineLine, EngineReading, ScreenTextImage, ScreenTextReadError, ScreenTextReader,
 };
 use vsift_domain::{
-    MAX_SCREEN_TEXT_LINES_PER_FRAME, ProviderLabel, ScreenTextProfile, ScreenTextProvider,
-    Sha256Hex,
+    LineOrigin, MAX_SCREEN_TEXT_LINES_PER_FRAME, ProviderLabel, ScreenTextProfile,
+    ScreenTextProvider, ScreenTextReading, Sha256Hex,
 };
 
 use crate::{
@@ -142,6 +145,10 @@ enum Record {
         /// Protocol 2 only.
         #[serde(default)]
         reused_from: Option<usize>,
+        /// Protocol 2 only: the lines that took a reading by the rule `similar`,
+        /// also those that have no `line` record.
+        #[serde(default)]
+        lines_similar: Option<usize>,
     },
     Error {
         image: Option<usize>,
@@ -165,15 +172,16 @@ enum ReusedFrom {
 enum ReuseRule {
     /// A line image of the same size and bytes: the reading is exact.
     Identical,
-    /// A line that looked unchanged; the reading may be wrong. `VSift` does
-    /// not ask for it yet, so a run that answers with it is refused.
+    /// A line that looked unchanged; the reading may be wrong. Only a quick
+    /// reading asks for it, so any other run that answers with it is refused.
     Similar,
 }
 
 /// A line one run read, handed to the next run so that a line image of the same
 /// size and bytes takes its reading (runner protocol 2). It is the runner's own
 /// output, given back as it was written, so the reading is the one the runner
-/// would give again.
+/// would give again. A line read by similarity is therefore never carried: the
+/// runner names a carried reading `identical`, and it would pass for exact.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CarriedLine {
     /// SHA-256 of the line image, as the runner wrote it.
@@ -184,6 +192,21 @@ pub struct CarriedLine {
     pub text_cut: bool,
     /// The confidence in basis points, as the runner wrote it to four places.
     pub confidence_basis_points: u16,
+    /// The timestamp of the frame the line was recognised on. It is not written
+    /// to the carry file: the runner names the line by its place there, and
+    /// `VSift` keeps which frame that was.
+    pub recognised_on: i64,
+}
+
+/// An image handed to the runner, as its output is checked against.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RunnerImage {
+    /// Its width in pixels.
+    pub width: u32,
+    /// Its height in pixels.
+    pub height: u32,
+    /// Its frame's timestamp.
+    pub pts: i64,
 }
 
 impl CarriedLine {
@@ -237,11 +260,11 @@ pub struct RunnerRun {
     /// The readings, in the order the images were given.
     pub readings: Vec<EngineReading>,
     /// The lines of the run's last image that was read, to carry to the next
-    /// run; none under protocol 1.
+    /// run, without those read by similarity; none under protocol 1.
     pub carry: Vec<CarriedLine>,
 }
 
-/// Parses one run's output for images of `dimensions` (width, height), in order:
+/// Parses one run's output for `images`, in order:
 /// the greeting, then each image's lines and its `image` record, or its `error`
 /// record. A line the runner cut at its length bound marks its image's reading
 /// as truncated.
@@ -254,25 +277,51 @@ pub struct RunnerRun {
 /// `image` record whose size is not the image's.
 pub fn parse_runner_output(
     stdout: &[u8],
-    dimensions: &[(u32, u32)],
+    images: &[RunnerImage],
 ) -> Result<RunnerRun, RunnerOutputError> {
-    parse_runner_output_carried(stdout, dimensions, 0)
+    parse_runner_output_carried(stdout, images, &[])
 }
 
-/// [`parse_runner_output`] for a run handed `carried` carried lines: a protocol 2
+/// [`parse_runner_output`] for a run handed carried lines, whose frames'
+/// timestamps `carried` gives in the order they were written: a protocol 2
 /// line may name one of them, by its place, as where its reading came from, and
 /// an earlier image of the run; an `image` record may name an earlier image of
-/// the same size whose reading it took.
+/// the same size whose reading it took. A line read by similarity is refused:
+/// [`parse_quick_runner_output`] takes one.
 ///
 /// # Errors
 ///
 /// As [`parse_runner_output`], and [`RunnerOutputError::Inconsistent`] for a
-/// reuse that names no earlier image or carried line, or protocol 2's fields in
-/// a protocol 1 run, or their absence in a protocol 2 one.
+/// reuse that names no earlier image or carried line, a line or a count that
+/// tells of similar reuse, or protocol 2's fields in a protocol 1 run, or their
+/// absence in a protocol 2 one.
 pub fn parse_runner_output_carried(
     stdout: &[u8],
-    dimensions: &[(u32, u32)],
-    carried: usize,
+    images: &[RunnerImage],
+    carried: &[i64],
+) -> Result<RunnerRun, RunnerOutputError> {
+    parse_asked(stdout, images, carried, ScreenTextReading::Complete)
+}
+
+/// [`parse_runner_output_carried`] for a run asked for a quick reading, whose
+/// lines may also name the rule `similar` ([`LineOrigin::Similar`]).
+///
+/// # Errors
+///
+/// As [`parse_runner_output_carried`].
+pub fn parse_quick_runner_output(
+    stdout: &[u8],
+    images: &[RunnerImage],
+    carried: &[i64],
+) -> Result<RunnerRun, RunnerOutputError> {
+    parse_asked(stdout, images, carried, ScreenTextReading::Quick)
+}
+
+fn parse_asked(
+    stdout: &[u8],
+    images: &[RunnerImage],
+    carried: &[i64],
+    asked: ScreenTextReading,
 ) -> Result<RunnerRun, RunnerOutputError> {
     if stdout.len() > MAX_RUNNER_OUTPUT_BYTES {
         return Err(RunnerOutputError::TooLarge);
@@ -302,10 +351,11 @@ pub fn parse_runner_output_carried(
         Some(Err(_)) => return Err(RunnerOutputError::Malformed),
     };
     let mut readings = Readings {
-        dimensions,
+        images,
         protocol,
         carried,
-        done: Vec::with_capacity(dimensions.len()),
+        asked,
+        done: Vec::with_capacity(images.len()),
         lines: Vec::new(),
         cut: false,
         carry: Vec::new(),
@@ -343,9 +393,10 @@ fn greeting(
 
 /// The readings of one run as its records arrive, image by image.
 struct Readings<'a> {
-    dimensions: &'a [(u32, u32)],
+    images: &'a [RunnerImage],
     protocol: u32,
-    carried: usize,
+    carried: &'a [i64],
+    asked: ScreenTextReading,
     done: Vec<EngineReading>,
     lines: Vec<EngineLine>,
     cut: bool,
@@ -375,10 +426,14 @@ impl Readings<'_> {
                 if image != current {
                     return Err(RunnerOutputError::Inconsistent);
                 }
-                let crop_sha256 = self.reuse_fields(current, crop_sha256, reused_from, reuse)?;
-                let outside = [x, y, width, height]
-                    .iter()
-                    .any(|value| *value > MAX_REGION_SIDE);
+                let (crop_sha256, origin) =
+                    self.reuse_fields(current, crop_sha256, reused_from, reuse)?;
+                let own = self
+                    .images
+                    .get(current)
+                    .ok_or(RunnerOutputError::Inconsistent)?
+                    .pts;
+                let outside = x.max(y).max(width).max(height) > MAX_REGION_SIDE;
                 if self.lines.len() >= MAX_SCREEN_TEXT_LINES_PER_FRAME
                     || text.len() > MAX_LINE_TEXT_BYTES
                     || outside
@@ -387,12 +442,13 @@ impl Readings<'_> {
                     return Err(RunnerOutputError::OverBound);
                 }
                 self.cut |= text_cut;
-                if let Some(crop_sha256) = crop_sha256 {
+                if let Some(crop_sha256) = crop_sha256.filter(|_| !origin.is_similar()) {
                     self.carry.push(CarriedLine {
                         crop_sha256,
                         text: text.clone(),
                         text_cut,
                         confidence_basis_points: basis_points(confidence),
+                        recognised_on: origin.other_frame().unwrap_or(own),
                     });
                 }
                 self.lines.push(EngineLine {
@@ -402,6 +458,7 @@ impl Readings<'_> {
                     height,
                     text,
                     confidence_basis_points: basis_points(confidence),
+                    origin,
                 });
             }
             Record::Image {
@@ -411,25 +468,21 @@ impl Readings<'_> {
                 lines: count,
                 truncated,
                 reused_from,
+                lines_similar,
             } => {
+                let lines_similar = self.similar_count(lines_similar, reused_from)?;
                 if image != current
                     || count != self.lines.len()
-                    || self.dimensions.get(image) != Some(&(width, height))
+                    || !self.is_size(image, width, height)
+                    || reused_from.is_some_and(|earlier| !self.repeats(earlier, width, height))
                 {
                     return Err(RunnerOutputError::Inconsistent);
-                }
-                if let Some(earlier) = reused_from {
-                    // Only an earlier image of the same size can have had the same pixels.
-                    if self.protocol < 2
-                        || earlier >= current
-                        || self.dimensions.get(earlier) != Some(&(width, height))
-                    {
-                        return Err(RunnerOutputError::Inconsistent);
-                    }
                 }
                 self.done.push(EngineReading::Lines {
                     lines: std::mem::take(&mut self.lines),
                     truncated: truncated || self.cut,
+                    same_as_previous: reused_from.is_some(),
+                    lines_similar,
                 });
                 self.last_carry = std::mem::take(&mut self.carry);
                 self.cut = false;
@@ -451,26 +504,87 @@ impl Readings<'_> {
                 return Err(RunnerOutputError::Inconsistent);
             }
         }
-        if self.done.len() > self.dimensions.len() {
+        if self.done.len() > self.images.len() {
             return Err(RunnerOutputError::Inconsistent);
         }
         Ok(())
     }
 
+    /// The current image's count of lines read by similarity, refused when
+    /// it cannot be right. The count is there exactly under
+    /// protocol 2. It is no less than the similar lines written, because a line
+    /// that took a similar reading may have been dropped without a record; it is
+    /// that of the image whose whole reading was taken, if one was; and it is 0
+    /// unless a quick reading was asked for and there is an earlier image.
+    fn similar_count(
+        &self,
+        lines_similar: Option<usize>,
+        reused_from: Option<usize>,
+    ) -> Result<usize, RunnerOutputError> {
+        let Some(count) = lines_similar else {
+            return if self.protocol < 2 {
+                Ok(0)
+            } else {
+                Err(RunnerOutputError::Inconsistent)
+            };
+        };
+        let written = self
+            .lines
+            .iter()
+            .filter(|line| line.origin.is_similar())
+            .count();
+        let allowed =
+            count == 0 || (self.asked == ScreenTextReading::Quick && !self.done.is_empty());
+        let carried_over = reused_from.is_none_or(|earlier| {
+            matches!(
+                self.done.get(earlier),
+                Some(EngineReading::Lines { lines_similar, .. }) if *lines_similar == count
+            )
+        });
+        if self.protocol >= 2 && count >= written && allowed && carried_over {
+            Ok(count)
+        } else {
+            Err(RunnerOutputError::Inconsistent)
+        }
+    }
+
+    /// Whether image `at` was handed over with this size.
+    fn is_size(&self, at: usize, width: u32, height: u32) -> bool {
+        self.images
+            .get(at)
+            .is_some_and(|image| (image.width, image.height) == (width, height))
+    }
+
+    /// Whether the current image, of this size and with the lines it has, can
+    /// have taken the whole reading of image `earlier`: only an earlier image of
+    /// the same size can have had the same pixels, and a line of an image that
+    /// was not read cannot have been recognised on it.
+    fn repeats(&self, earlier: usize, width: u32, height: u32) -> bool {
+        self.protocol >= 2
+            && earlier < self.done.len()
+            && self.is_size(earlier, width, height)
+            && self
+                .lines
+                .iter()
+                .all(|line| line.origin.other_frame().is_some())
+    }
+
     /// Checks protocol 2's fields of a line of image `current`: present, a
     /// digest, and a reuse that names an earlier image or a carried line and
-    /// the rule `identical`, the only one `VSift` asks for; absent under
-    /// protocol 1.
+    /// the rule `identical`, or `similar` when a quick reading was asked for;
+    /// absent under protocol 1. The runner names the image, or the carried line,
+    /// that was recognised, never one that itself reused it, so its frame is
+    /// the line's origin.
     fn reuse_fields(
         &self,
         current: usize,
         crop_sha256: Option<String>,
         reused_from: Option<ReusedFrom>,
         reuse: Option<ReuseRule>,
-    ) -> Result<Option<Sha256Hex>, RunnerOutputError> {
+    ) -> Result<(Option<Sha256Hex>, LineOrigin), RunnerOutputError> {
         if self.protocol < 2 {
             return if crop_sha256.is_none() && reused_from.is_none() && reuse.is_none() {
-                Ok(None)
+                Ok((None, LineOrigin::Recognised))
             } else {
                 Err(RunnerOutputError::Inconsistent)
             };
@@ -478,18 +592,31 @@ impl Readings<'_> {
         let digest = crop_sha256
             .and_then(|digest| Sha256Hex::parse(digest).ok())
             .ok_or(RunnerOutputError::Malformed)?;
-        match (reused_from, reuse) {
-            (None, None) => {}
-            (Some(ReusedFrom::Image(earlier)), Some(ReuseRule::Identical)) if earlier < current => {
-            }
-            (Some(ReusedFrom::Carry(line)), Some(ReuseRule::Identical)) if line < self.carried => {}
+        let (from, rule) = match (reused_from, reuse) {
+            (None, None) => return Ok((Some(digest), LineOrigin::Recognised)),
+            (Some(from), Some(rule)) => (from, rule),
             _ => return Err(RunnerOutputError::Inconsistent),
-        }
-        Ok(Some(digest))
+        };
+        let recognised_on = match from {
+            ReusedFrom::Image(earlier) if earlier < current => {
+                self.images.get(earlier).map(|image| image.pts)
+            }
+            ReusedFrom::Image(_) => None,
+            ReusedFrom::Carry(line) => self.carried.get(line).copied(),
+        };
+        let pts = recognised_on.ok_or(RunnerOutputError::Inconsistent)?;
+        let origin = match (rule, self.asked) {
+            (ReuseRule::Identical, _) => LineOrigin::Identical { pts },
+            (ReuseRule::Similar, ScreenTextReading::Quick) => LineOrigin::Similar { pts },
+            (ReuseRule::Similar, ScreenTextReading::Complete) => {
+                return Err(RunnerOutputError::Inconsistent);
+            }
+        };
+        Ok((Some(digest), origin))
     }
 
     fn finish(self) -> Result<Vec<EngineReading>, RunnerOutputError> {
-        if self.done.len() != self.dimensions.len() || !self.lines.is_empty() {
+        if self.done.len() != self.images.len() || !self.lines.is_empty() {
             return Err(RunnerOutputError::Inconsistent);
         }
         Ok(self.done)
@@ -521,6 +648,8 @@ struct Description {
 /// What `vsift-ocr-runner describe` says about itself, checked.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RunnerDescription {
+    /// The protocol it speaks.
+    pub protocol: u32,
     /// The runner's version.
     pub runner_version: ProviderLabel,
     /// The ONNX Runtime version it loaded.
@@ -553,6 +682,7 @@ pub fn parse_runner_description(stdout: &[u8]) -> Result<RunnerDescription, Runn
         return Err(RunnerOutputError::Protocol);
     }
     Ok(RunnerDescription {
+        protocol: description.protocol,
         runner_version: ProviderLabel::parse(description.runner_version)
             .map_err(|_| RunnerOutputError::Malformed)?,
         runtime_version: ProviderLabel::parse(description.runtime_version)
@@ -575,6 +705,7 @@ pub struct OcrRunner {
     threads: NonZeroU16,
     host_isolation: HostIsolation,
     call_deadline: Option<Instant>,
+    reading: ScreenTextReading,
 }
 
 impl OcrRunner {
@@ -590,7 +721,16 @@ impl OcrRunner {
             threads,
             host_isolation,
             call_deadline: None,
+            reading: ScreenTextReading::Complete,
         }
+    }
+
+    /// The same runner asked for `reading`. A quick one passes `--reuse similar`,
+    /// which only a protocol 2 runner knows; an older one refuses its arguments.
+    #[must_use]
+    pub const fn with_reading(mut self, reading: ScreenTextReading) -> Self {
+        self.reading = reading;
+        self
     }
 
     /// The same runner bounded by the call it serves: each run gets at most the
@@ -625,6 +765,14 @@ impl OcrRunner {
         &self,
         cancellation: ProcessCancellation,
     ) -> Result<ScreenTextProvider, ScreenTextReadError> {
+        self.described(cancellation).await.map(|(build, _)| build)
+    }
+
+    /// [`Self::identity`], with the protocol the runner speaks.
+    async fn described(
+        &self,
+        cancellation: ProcessCancellation,
+    ) -> Result<(ScreenTextProvider, u32), ScreenTextReadError> {
         let (_, digest) = hash_file_bounded(self.executable.path(), MAX_RUNNER_EXECUTABLE_BYTES)
             .await
             .map_err(|_| ScreenTextReadError::Unavailable)?;
@@ -637,14 +785,15 @@ impl OcrRunner {
             .await?;
         let description = parse_runner_description(&stdout)
             .map_err(|_| ScreenTextReadError::UnparseableOutput)?;
-        Ok(ScreenTextProvider {
+        let build = ScreenTextProvider {
             runner_sha256: Sha256Hex::parse(hex(&digest))
                 .map_err(|_| ScreenTextReadError::Unavailable)?,
             runner_version: description.runner_version,
             runtime_version: description.runtime_version,
             detector_sha256: description.detector_sha256,
             recognizer_sha256: description.recognizer_sha256,
-        })
+        };
+        Ok((build, description.protocol))
     }
 
     /// Reads `images` (at most [`MAX_RUNNER_IMAGES`]) with `build`, the build
@@ -727,7 +876,7 @@ impl OcrRunner {
                 build,
                 &names,
                 images,
-                carry_file.map(|name| (name, carried.len())),
+                carry_file.map(|name| (name, carried)),
                 cancellation,
             )
             .await
@@ -748,7 +897,7 @@ impl OcrRunner {
         build: &ScreenTextProvider,
         names: &[String],
         images: &[ScreenTextImage<'_>],
-        carry: Option<(&str, usize)>,
+        carry: Option<(&str, &[CarriedLine])>,
         cancellation: ProcessCancellation,
     ) -> Result<RunnerRun, ScreenTextReadError> {
         let mut arguments: Vec<OsString> = vec![
@@ -758,6 +907,10 @@ impl OcrRunner {
             OsString::from("--max-lines"),
             OsString::from(MAX_SCREEN_TEXT_LINES_PER_FRAME.to_string()),
         ];
+        if self.reading == ScreenTextReading::Quick {
+            arguments.push(OsString::from("--reuse"));
+            arguments.push(OsString::from("similar"));
+        }
         if let Some((name, _)) = carry {
             arguments.push(OsString::from("--carry"));
             arguments.push(workspace.path().join(name).into_os_string());
@@ -770,13 +923,19 @@ impl OcrRunner {
         let deadline = READ_BASE_DEADLINE
             + READ_DEADLINE_PER_IMAGE * u32::try_from(images.len()).unwrap_or(u32::MAX);
         let stdout = self.run(arguments, deadline, cancellation).await?;
-        let sizes: Vec<(u32, u32)> = images
+        let handed: Vec<RunnerImage> = images
             .iter()
-            .map(|image| (image.dimensions.width(), image.dimensions.height()))
+            .map(|image| RunnerImage {
+                width: image.dimensions.width(),
+                height: image.dimensions.height(),
+                pts: image.pts,
+            })
             .collect();
-        let carried = carry.map_or(0, |(_, lines)| lines);
+        let carried: Vec<i64> = carry
+            .map(|(_, lines)| lines.iter().map(|line| line.recognised_on).collect())
+            .unwrap_or_default();
         let run =
-            parse_runner_output_carried(&stdout, &sizes, carried).map_err(|error| match error {
+            parse_asked(&stdout, &handed, &carried, self.reading).map_err(|error| match error {
                 RunnerOutputError::TooLarge | RunnerOutputError::OverBound => {
                     ScreenTextReadError::ResourceLimit
                 }
@@ -860,12 +1019,17 @@ fn write_new_file(directory: &Dir, name: &str, bytes: &[u8]) -> io::Result<()> {
 /// (runner protocol 2), so a line image that stays the same across two runs
 /// is recognised once. Which lines are carried never changes what is read: a
 /// carried reading is taken only by a line image of the same size and bytes.
+///
+/// A quick reading is asked of a protocol 2 runner only. An older one reads
+/// every line instead, which is more than a quick reading asks for.
 pub struct OcrScreenTextReader<'a> {
     runner: OcrRunner,
     workspace: ProcessWorkingDirectory,
     store: &'a FilesystemSessionStore,
     cancellation: ProcessCancellation,
     carry: Mutex<Vec<CarriedLine>>,
+    /// The protocol [`Self::identity`] learnt the runner speaks.
+    protocol: AtomicU32,
 }
 
 impl<'a> OcrScreenTextReader<'a> {
@@ -883,6 +1047,7 @@ impl<'a> OcrScreenTextReader<'a> {
             store,
             cancellation,
             carry: Mutex::new(Vec::new()),
+            protocol: AtomicU32::new(OLDEST_RUNNER_PROTOCOL),
         }
     }
 
@@ -908,17 +1073,28 @@ impl<'a> OcrScreenTextReader<'a> {
 
 impl ScreenTextReader for OcrScreenTextReader<'_> {
     async fn identity(&self) -> Result<ScreenTextProvider, ScreenTextReadError> {
-        self.runner.identity(self.cancellation.clone()).await
+        let (build, protocol) = self.runner.described(self.cancellation.clone()).await?;
+        self.protocol.store(protocol, Ordering::Relaxed);
+        Ok(build)
     }
 
     fn max_images_per_run(&self) -> usize {
         MAX_RUNNER_IMAGES
     }
 
+    fn reads_as(&self, asked: ScreenTextReading) -> ScreenTextReading {
+        if self.protocol.load(Ordering::Relaxed) >= 2 {
+            asked
+        } else {
+            ScreenTextReading::Complete
+        }
+    }
+
     async fn read(
         &self,
         build: &ScreenTextProvider,
         images: &[ScreenTextImage<'_>],
+        reading: ScreenTextReading,
     ) -> Result<Vec<EngineReading>, ScreenTextReadError> {
         let _permit =
             self.store
@@ -932,6 +1108,8 @@ impl ScreenTextReader for OcrScreenTextReader<'_> {
         let carried = self.carried();
         let run = self
             .runner
+            .clone()
+            .with_reading(self.reads_as(reading))
             .read_carrying(
                 &self.workspace,
                 build,

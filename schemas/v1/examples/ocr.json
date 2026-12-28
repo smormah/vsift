@@ -15,9 +15,11 @@
       "period_us": 5000000,
       "planned": 4,
       "read": 4,
+      "read_quickly": 0,
       "scope": "screen_text",
       "unresolved": 0
     },
+    "frames_reused": 0,
     "index": {
       "engine": {
         "detector_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
@@ -32,11 +34,15 @@
       "lines": 4,
       "revision": 1
     },
+    "lines_recognised": 3,
+    "lines_reused": 0,
+    "lines_reused_similar": 0,
     "range": {
       "from_us": 0,
       "to_us": 15000000
     },
     "read_now": 2,
+    "reading": "complete",
     "session_id": "ses_0123456789abcdef0123456789abcdef",
     "stopped": null
   },

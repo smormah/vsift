@@ -187,6 +187,10 @@ function main() {
     setup: campaign.setup(run, counter ? { ...options, whisper: counter.script } : options),
     items: [],
   };
+  const logCoverage = (item) => {
+    const line = campaign.coverageLine(item);
+    if (line) log(`  ${line}`);
+  };
   let keptCrops = 0;
   // #485: the transcript segments a person asked to read, of public items only.
   const keepSegments = campaign.parseKeepSegments(options.keepSegments);
@@ -218,6 +222,7 @@ function main() {
     if (item.private) {
       const kept = campaign.privateReport(report);
       result.items.push(kept);
+      logCoverage(kept);
       log(`  ${item.id}: ${kept.verdict.passed ? 'pass' : `FAIL in ${kept.verdict.failed_checks.map((entry) => entry.check).join(', ')}`}`);
     } else {
       // ADR 0037: `vsift <video>` over a copy of the item, the bare form.
@@ -227,6 +232,7 @@ function main() {
       report.sha256 = item.sha256;
       report.verdict = require('./lib/real-media-checks.cjs').itemVerdict(report.checks);
       result.items.push(report);
+      logCoverage(report);
       log(`  ${item.id}: ${report.verdict.passed ? 'pass' : `FAIL: ${report.verdict.findings.join('; ')}`}`);
     }
   }

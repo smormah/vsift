@@ -250,7 +250,7 @@ async fn the_mirrored_run_keeps_the_p14_arguments() -> TestResult {
         assert_eq!(
             run::read_sessions_after(&trial.layout)?,
             SessionsAfter::Listed {
-                sessions: Vec::new()
+                sessions: vec![(common::SESSION.to_owned(), "open".to_owned())]
             }
         );
     }

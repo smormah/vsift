@@ -1,0 +1,11 @@
+On-screen text of session ses_0123456789abcdef0123456789abcdef
+Range: 00:00:00.000000 to 00:00:15.000000 (--from 0 --to 15000000)
+Index: sti_2c65d343f5f9851bf276a0ca0afc90ae (revision 1, ppocrv5-latin-v1, runner 0.2.0, ONNX Runtime 1.31.0): 3 frames, 2 lines
+Read by this call: 3 frames
+Lines: 1 recognised, 1 with the reading of an identical line; frames identical to the one before: 1
+Plan: 4 frames (the candidates and one every 00:00:05.000000): 2 read, 1 failed, 0 with no frame, 1 pending
+Run vsift ocr again for the same range to continue.
+
+Status: partial (the warnings below say what is missing)
+Lifecycle: ephemeral, expires 2026-09-25T00:00:00Z
+Warning: Not every planned frame of the range has been read: coverage counts the frames read, failed and still pending, and says whether the range's candidates are all known. Run ocr again for the same range to continue; it reads only what is pending.

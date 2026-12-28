@@ -69,13 +69,16 @@ pub(crate) fn screen_text_part(part: &ScreenTextSearch) -> ScreenTextSearchPrese
             .map(|hit| ScreenTextHitPresentation {
                 line: hit.line(),
                 frame: hit.frame(),
+                read_on: hit.read_on(),
                 candidates: hit.candidates(),
                 last_time: hit.last_time(),
                 frames: hit.frames(),
+                frames_similar: hit.frames_similar(),
                 tier: hit.tier(),
             })
             .collect(),
         total_hits: part.total_hits(),
+        total_hits_by_match: part.total_hits_by_match(),
         coverage: part.coverage(),
         candidates_complete: part.candidates_complete(),
         period_micros: part.period_micros(),

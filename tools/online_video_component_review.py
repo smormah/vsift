@@ -1,10 +1,12 @@
 """Review the pinned optional online-video components on a disposable runner.
 
-ADR 0028 section 4 pins two optional managed components for Ubuntu 24.04
-x86-64: yt-dlp's one-file executable and the Deno runtime it runs a page's
-player JavaScript with. Their pins are checked at review time here, never on a
-user's machine, so that VSift needs no OpenPGP code and nothing is downloaded
-to a developer machine:
+ADR 0028 section 4 pins two optional managed components for each system VSift
+installs on (Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64): yt-dlp's
+one-file executable and the Deno runtime it runs a page's player JavaScript
+with. Their pins are checked at review time here, never on a user's machine,
+so that VSift needs no OpenPGP code and nothing is downloaded to a developer
+machine. The workflow runs this once on each system; the signature and the
+phrases, which are the same for all three, are checked on Ubuntu only:
 
 - yt-dlp: the release's `SHA2-256SUMS` is fetched by its pinned size and
   SHA-256, its detached signature is verified with `gpg` against the signing
@@ -33,6 +35,9 @@ to a developer machine:
   that fails must end with a status that is neither 0 nor 101. A `yt-dlp.conf`
   and a plugin planted beside the executable, in its working folder and in
   `HOME` must be ignored, and its temporary folder must be empty afterwards.
+- The start measurements (2026-12-26): how long the one-file build takes to
+  start, what it unpacks, and what it leaves behind after a normal exit and
+  after a stop, with what the system's own checks say about the file.
 
 The result is one JSON document on standard output and a table in the job
 summary.
@@ -41,12 +46,15 @@ summary.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 import hashlib
 import http.server
+import io
 import json
 import os
 from pathlib import Path
 import re
+import signal
 import ssl
 import stat
 import subprocess
@@ -54,62 +62,111 @@ import sys
 import tarfile
 import tempfile
 import threading
-import urllib.error
-import urllib.parse
-import urllib.request
+import time
+import tokenize
 import zipfile
 
 from p06_windows_candidate_smoke import (
     CandidateRejected,
-    HttpsRedirectsOnly,
+    retried_download,
     validate_archive_path,
     verified_download,
 )
 
 
-YT_DLP_TAG = "2026.08.19"
+YT_DLP_TAG = "2026.12.12"
 YT_DLP_RELEASE = f"https://github.com/yt-dlp/yt-dlp/releases/download/{YT_DLP_TAG}"
 YT_DLP_SUMS = (f"{YT_DLP_RELEASE}/SHA2-256SUMS", 1_595,
-               "a63701f30755cb4d9317950d69703e9d751d490cb1b7059e1bb501a353fe7dcb")
+               "5c7f6f4e4a3be743b9e3bbf13f46a281e8441b8d921a4c4a55d639c0849b4949")
 YT_DLP_SUMS_SIGNATURE = (f"{YT_DLP_RELEASE}/SHA2-256SUMS.sig", 566,
-                         "8d6f9a7c84c57222e3650c61699185878a3468308de702993ce4f20b5f9cf199")
+                         "eb756259fbea358bf5f61b47b812dc03c6f00e9ebc1127f46df57fbe4ba04548")
 # The signing key as committed in yt-dlp's repository at the release tag,
 # pinned by its Git blob identity (what GitHub's contents API reports for
 # `public.key` at the tag) so a changed key file fails the review.
 YT_DLP_KEY_URL = f"https://raw.githubusercontent.com/yt-dlp/yt-dlp/{YT_DLP_TAG}/public.key"
 YT_DLP_KEY_BYTES = 1_676
 YT_DLP_KEY_GIT_BLOB = "b3af31e9aa2476149045e56ebe82c4a9c41cf09c"
-# Every executable yt-dlp publishes for the platforms VSift names. Only the
-# Linux one is managed; the others are what a user may supply on Windows and
-# macOS, and their published digests are recorded for the guide.
-YT_DLP_EXECUTABLES = {
-    "yt-dlp_linux": (40_446_224,
-                     "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a"),
-    "yt-dlp.exe": (17_840_399,
-                   "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a"),
-    "yt-dlp_macos": (37_146_048,
-                     "0f192b7ec147ab6288885d6351d9ab67367640029b4377576ef46dd79cf7b202"),
-}
-YT_DLP_MANAGED = "yt-dlp_linux"
-YT_DLP_BANNER = "2026.08.19"
+YT_DLP_BANNER = "2026.12.12"
+# The file the pin above replaced on Ubuntu, fetched only to print what it bundles.
+YT_DLP_EARLIER = ("https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux",
+                  40_446_224, "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a")
 
-DENO_TAG = "v2.9.7"
+DENO_TAG = "v2.9.10"
 DENO_RELEASE = f"https://github.com/denoland/deno/releases/download/{DENO_TAG}"
-DENO_ZIP = (f"{DENO_RELEASE}/deno-x86_64-unknown-linux-gnu.zip", 41_596_794,
-            "c6527f24f4b16031d3ae4fa9f658d5f11534c8d84ce7dc8502420280919c3490")
-DENO_ZIP_SUM = (f"{DENO_RELEASE}/deno-x86_64-unknown-linux-gnu.zip.sha256sum", 100,
-                "bf6ee050dc421189520a9ef6dbf9f868cbbdb1e5eda1a28c37dad34e7962a520")
-DENO_INNER_SUM = (f"{DENO_RELEASE}/deno-x86_64-unknown-linux-gnu.sha256sum", 71,
-                  "d2318dc4a0f945d0955c2e820bb4e925366e043a2e1b4f14d6bb482c5f043ef3")
-DENO_BANNER_PREFIX = "deno 2.9.7 "
+DENO_BANNER_PREFIX = "deno 2.9.10 "
 DENO_MAX_ENTRIES = 4
 DENO_MAX_EXPANDED_BYTES = 400_000_000
+
+
+@dataclass(frozen=True)
+class Target:
+    """The two pinned files of one system, and the publisher's digests beside Deno's zip."""
+
+    yt_dlp: str
+    yt_dlp_bytes: int
+    yt_dlp_sha256: str
+    folder_zip: tuple[str, int, str]
+    deno_triple: str
+    deno_zip_bytes: int
+    deno_zip_sha256: str
+    deno_zip_sum: tuple[int, str]
+    deno_inner_sum: tuple[int, str]
+    executable_suffix: str = ""
+
+    @property
+    def deno_entry(self) -> str:
+        return f"deno{self.executable_suffix}"
+
+    @property
+    def deno_zip(self) -> str:
+        return f"deno-{self.deno_triple}.zip"
+
+
+# The digests are GitHub's asset digests; yt-dlp's are also in its signed sums
+# and Deno's in the `.sha256sum` files it publishes, both checked below.
+TARGETS = {
+    "linux": Target(
+        "yt-dlp_linux", 41_443_808,
+        "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a",
+        ("yt-dlp_linux.zip", 41_508_826,
+         "37490532c844b62736f0625b355ef7af7f9006ffc7a7fcb51a4a0edd07294367"),
+        "x86_64-unknown-linux-gnu", 43_006_120,
+        "8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63",
+        (100, "552aadf60b7000e3f96e445d2d639853d9ae0b7b224d6c8c2f88c7eede085af6"),
+        (71, "41e7c7dd142a49b2d6373666f6c309f1cec1b1ea08df5ef9da648b920cdc27b4")),
+    "win32": Target(
+        "yt-dlp.exe", 23_676_803,
+        "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+        ("yt-dlp_win.zip", 23_971_608,
+         "838224680e56894d2873fad6441c29a6f52641d96f7ecfd03dd3c799be53a9d7"),
+        "x86_64-pc-windows-msvc", 44_231_544,
+        "a450f28de01bcad49005eb4a1963883e871c19a0a1f642292882e5d079f3482d",
+        (177, "fef0dd64ae2e3b28386e38e0c44016e02d629a677695b384b3d56745477a9d84"),
+        (154, "2f75ebae9dc5eb2ac0af28edebdcb500fbf926a72695b7df348efb8f0817f70c"),
+        ".exe"),
+    "darwin": Target(
+        "yt-dlp_macos", 37_929_376,
+        "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619",
+        ("yt-dlp_macos.zip", 55_660_414,
+         "29148ce37b511c90c7df1972b0c42746b20eef22dfc307224a1364ca3b5e1991"),
+        "aarch64-apple-darwin", 39_611_127,
+        "ca251cc3a3e5372d6e3e45fe897f618b85b810996d23397d5c07c2581e7d0b85",
+        (96, "aacbbb9004d1fbdb1b3eda543f68c7da617d16d5917cf3df834054c6fa7e9bc8"),
+        (71, "924247cf46f163fd170d6e3a1ef6864a80b7df931a575ced5a23cca1fb7d5f90")),
+}
+# The signature and phrases do not depend on the system, and Ubuntu has `gpg`.
+SIGNATURE_SYSTEM = "linux"
+
+START_COUNT = 10
+MAX_FOLDER_ZIP_ENTRIES = 5_000
+MAX_FOLDER_ZIP_BYTES = 600_000_000
+MAX_OBSERVED_CHARACTERS = 1_500
 
 BANNER_DEADLINE_SECONDS = 60
 MAX_BANNER_BYTES = 64 * 1024
 
 YT_DLP_SOURCE_ARCHIVE = "yt-dlp.tar.gz"
-MAX_SOURCE_ARCHIVE_BYTES = 64 * 1024 * 1024
+YT_DLP_SOURCE_BYTES = 6_048_678
 MAX_SOURCE_TEXT_BYTES = 256 * 1024 * 1024
 MAX_HELP_BYTES = 1024 * 1024
 REPOSITORY = Path(__file__).resolve().parent.parent
@@ -124,28 +181,14 @@ MAX_ORIGIN_LINE_BYTES = 200
 # The fields VSift's filter and format selection name.
 FILTER_FIELDS = ("is_live", "was_live", "live_status", "protocol", "ext")
 PROBE_DEADLINE_SECONDS = 120
+VERSION_ARGUMENTS = ["--ignore-config", "--no-plugin-dirs", "--version"]
 PROBE_SELECTION = "137[protocol=https],140[protocol=https]"
 PROBE_BODY = b"\0\0\0\x18ftypisom" + bytes(4096)
 
 
-def bounded_fetch(url: str, destination: Path, exact_size: int) -> None:
-    """Fetch a file whose size is pinned but whose digest is checked otherwise."""
-    opener = urllib.request.build_opener(HttpsRedirectsOnly())
-    request = urllib.request.Request(url, headers={"User-Agent": "vsift-online-video-review/1"})
-    received = 0
-    try:
-        with opener.open(request, timeout=30) as response, destination.open("xb") as output:
-            if urllib.parse.urlparse(response.geturl()).scheme != "https":
-                raise CandidateRejected("download ended outside HTTPS")
-            while chunk := response.read(64 * 1024):
-                received += len(chunk)
-                if received > exact_size:
-                    raise CandidateRejected("download exceeds its pinned size")
-                output.write(chunk)
-    except urllib.error.URLError as error:
-        raise CandidateRejected("HTTPS transfer failed") from error
-    if received != exact_size:
-        raise CandidateRejected("download size differs from its pin")
+def fetch(url: str, destination: Path, size: int, check: Callable[[str], None]) -> None:
+    """Fetch a file of a pinned size whose SHA-256 `check` judges, tried again as p06 says."""
+    retried_download(url, destination, size, check, user_agent="vsift-online-video-review/1")
 
 
 def fetch_pinned(pin: tuple[str, int, str], destination: Path) -> None:
@@ -175,6 +218,38 @@ def parse_sums(text: str) -> dict[str, str]:
     return sums
 
 
+def deno_published_digest(text: str, name: str) -> str:
+    """The digest in one of Deno's `.sha256sum` files, which must name `name`.
+
+    The Unix ones are `sha256sum` lines. The Windows ones are what PowerShell's
+    `Get-FileHash | Format-List` prints: `Algorithm`, `Hash` and `Path` lines.
+    """
+    if "Algorithm" not in text:
+        sums = parse_sums(text)
+        if list(sums) != [name]:
+            raise CandidateRejected("Deno's sums file names another file")
+        return sums[name]
+    fields: dict[str, str] = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition(":")
+        if separator:
+            fields[key.strip()] = value.strip()
+    digest = fields.get("Hash", "").lower()
+    if (fields.get("Algorithm") != "SHA256" or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or re.split(r"[\\/]", fields.get("Path", ""))[-1] != name):
+        raise CandidateRejected("malformed Deno sums file")
+    return digest
+
+
+def tool_environment(temporary: Path) -> dict[str, str]:
+    """The environment VSift gives these tools: private folders and fixed switches only."""
+    environment = {name: str(temporary) for name in ("TMPDIR", "TEMP", "TMP", "HOME")}
+    environment |= {"YTDLP_NO_PLUGINS": "1", "DENO_NO_UPDATE_CHECK": "1", "NO_COLOR": "1"}
+    if sys.platform == "win32":
+        environment["SystemRoot"] = os.environ["SystemRoot"]
+    return environment
+
+
 def gpg_verify(key: Path, signature: Path, signed: Path, home: Path) -> str:
     """Verify `signature` over `signed` with only `key`; return the signer's fingerprint."""
     home.mkdir(mode=0o700)
@@ -191,39 +266,285 @@ def gpg_verify(key: Path, signature: Path, signed: Path, home: Path) -> str:
     return valid[0][2]
 
 
-def review_yt_dlp(work: Path) -> dict:
+def verify_signed_sums(work: Path) -> tuple[dict[str, str], str]:
+    """The signed sums, which must list every system's pinned files, and the signer."""
     sums_path = work / "SHA2-256SUMS"
     signature_path = work / "SHA2-256SUMS.sig"
     key_path = work / "public.key"
     fetch_pinned(YT_DLP_SUMS, sums_path)
     fetch_pinned(YT_DLP_SUMS_SIGNATURE, signature_path)
-    bounded_fetch(YT_DLP_KEY_URL, key_path, YT_DLP_KEY_BYTES)
+    # Its identity is a Git blob's, not a SHA-256, so it is checked once the file is whole.
+    fetch(YT_DLP_KEY_URL, key_path, YT_DLP_KEY_BYTES, lambda _digest: None)
     if git_blob_identity(key_path.read_bytes()) != YT_DLP_KEY_GIT_BLOB:
         raise CandidateRejected("yt-dlp's signing key differs from the one at the release tag")
     fingerprint = gpg_verify(key_path, signature_path, sums_path, work / "gnupg")
     sums = parse_sums(sums_path.read_text(encoding="ascii"))
-    for name, (_, digest) in YT_DLP_EXECUTABLES.items():
-        if sums.get(name) != digest:
-            raise CandidateRejected(f"the signed sums do not list the pinned {name}")
-    size, digest = YT_DLP_EXECUTABLES[YT_DLP_MANAGED]
-    executable = work / YT_DLP_MANAGED
-    verified_download(f"{YT_DLP_RELEASE}/{YT_DLP_MANAGED}", executable, size, digest)
+    for target in TARGETS.values():
+        for name, digest in ((target.yt_dlp, target.yt_dlp_sha256),
+                             (target.folder_zip[0], target.folder_zip[2])):
+            if sums.get(name) != digest:
+                raise CandidateRejected(f"the signed sums do not list the pinned {name}")
+    return sums, fingerprint
+
+
+def review_yt_dlp(work: Path, target: Target, runtime: Path) -> dict:
+    document: dict = {"tag": YT_DLP_TAG,
+                      "managed": {"file": target.yt_dlp, "bytes": target.yt_dlp_bytes,
+                                  "sha256": target.yt_dlp_sha256}}
+    sums = None
+    if sys.platform == SIGNATURE_SYSTEM:
+        sums, fingerprint = verify_signed_sums(work)
+        document |= {
+            "signing_key_fingerprint": fingerprint,
+            "signing_key_git_blob": YT_DLP_KEY_GIT_BLOB,
+            "signed_sums": {item.yt_dlp: sums[item.yt_dlp] for item in TARGETS.values()},
+        }
+    # Under the name VSift installs it as.
+    installed = work / "installed"
+    installed.mkdir(mode=0o700)
+    executable = installed / f"yt-dlp{target.executable_suffix}"
+    verified_download(f"{YT_DLP_RELEASE}/{target.yt_dlp}", executable, target.yt_dlp_bytes,
+                      target.yt_dlp_sha256)
     executable.chmod(0o700)
-    banner = run_banner(executable, work / "yt-dlp-temp")
-    if banner != YT_DLP_BANNER:
+    document["system_checks"] = progress("system checks", system_checks(executable))
+    document["starts"] = progress("one-file starts", measure_starts(executable, work / "one-file"))
+    document["folder_build"] = progress("folder build", folder_build_if_readable(work, target))
+    document["banner"] = run_banner(executable, work / "yt-dlp-temp", VERSION_ARGUMENTS)
+    if document["banner"] != YT_DLP_BANNER:
         raise CandidateRejected("yt-dlp's banner differs from the reviewed version")
-    phrase_check, pair_probe = both_checks(
+    document["bundled_libraries"] = review_bundled_libraries(work, executable)
+    document["phrase_check"], document["pair_probe"], document["runtime_seen"] = all_checks(
         lambda: review_phrases(work, sums, executable),
-        lambda: review_pair_probe(work, executable))
+        lambda: review_pair_probe(work, executable),
+        lambda: runtime_seen(work, executable, runtime))
+    return document
+
+
+def progress(name: str, result: dict) -> dict:
+    """Prints a finished part at once, so a later failure does not lose it."""
+    print(f"{name}: {json.dumps(result, sort_keys=True)}", file=sys.stderr, flush=True)
+    return result
+
+
+def folder_contents(folder: Path) -> tuple[int, int]:
+    """Files and bytes in `folder`, which a running program may be changing."""
+    files = size = 0
+    for parent, _, names in os.walk(folder):
+        for name in names:
+            try:
+                size += os.lstat(os.path.join(parent, name)).st_size
+            except OSError:
+                continue
+            files += 1
+    return files, size
+
+
+def timed_start(executable: Path, temporary: Path) -> float:
+    temporary.mkdir(mode=0o700, parents=True)
+    started = time.perf_counter()
+    result = subprocess.run([str(executable), *VERSION_ARGUMENTS], cwd=temporary,
+                            env=tool_environment(temporary), capture_output=True,
+                            timeout=BANNER_DEADLINE_SECONDS, check=False)
+    elapsed = time.perf_counter() - started
+    if result.returncode != 0:
+        raise CandidateRejected(f"a start ended with status {result.returncode}")
+    return elapsed
+
+
+def unpacked_at_peak(executable: Path, temporary: Path) -> dict:
+    """The most one start holds in its temporary folder. Sampling slows it, so it is not timed."""
+    temporary.mkdir(mode=0o700, parents=True)
+    process = subprocess.Popen([str(executable), *VERSION_ARGUMENTS], cwd=temporary,
+                               env=tool_environment(temporary), stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+    peak = (0, 0)
+    deadline = time.monotonic() + BANNER_DEADLINE_SECONDS
+    while process.poll() is None and time.monotonic() < deadline:
+        peak = max(peak, folder_contents(temporary), key=lambda item: item[1])
+        time.sleep(0.02)
+    if process.poll() is None:
+        process.kill()
+        raise CandidateRejected("a sampled start did not end")
+    return {"files": peak[0], "bytes": peak[1]}
+
+
+def left_after_stop(executable: Path, temporary: Path) -> dict:
+    """What a start stopped while it unpacks leaves, as when VSift stops the process tree."""
+    temporary.mkdir(mode=0o700, parents=True)
+    windows = sys.platform == "win32"
+    process = subprocess.Popen([str(executable), *VERSION_ARGUMENTS], cwd=temporary,
+                               env=tool_environment(temporary), stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, start_new_session=not windows)
+    deadline = time.monotonic() + BANNER_DEADLINE_SECONDS
+    while (process.poll() is None and folder_contents(temporary)[0] == 0
+           and time.monotonic() < deadline):
+        time.sleep(0.005)
+    caught = process.poll() is None
+    if caught and windows:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True,
+                       timeout=30, check=False)
+    elif caught:
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait(timeout=30)
+    files, size = folder_contents(temporary)
+    return {"stopped_while_running": caught, "files": files, "bytes": size}
+
+
+def measure_starts(executable: Path, work: Path) -> dict:
+    """Start times, and what each start leaves in its own temporary folder."""
+    seconds: list[float] = []
+    left: list[dict] = []
+    for index in range(START_COUNT + 1):
+        temporary = work / f"start-{index}"
+        seconds.append(timed_start(executable, temporary))
+        files, _ = folder_contents(temporary)
+        if any(temporary.iterdir()):
+            time.sleep(3)
+            left.append({"start": index, "files": files,
+                         "still_there_after_3_s": any(temporary.iterdir())})
+    later = sorted(seconds[1:])
     return {
-        "phrase_check": phrase_check,
-        "pair_probe": pair_probe,
-        "tag": YT_DLP_TAG,
-        "signing_key_fingerprint": fingerprint,
-        "signing_key_git_blob": YT_DLP_KEY_GIT_BLOB,
-        "signed_sums": {name: sums[name] for name in YT_DLP_EXECUTABLES},
-        "managed": {"file": YT_DLP_MANAGED, "bytes": size, "sha256": digest},
-        "banner": banner,
+        "first_seconds": round(seconds[0], 2),
+        "later_seconds": {"count": len(later), "least": round(later[0], 2),
+                          "median": round(later[len(later) // 2], 2), "most": round(later[-1], 2)},
+        "left_after_exit": left,
+        "unpacked": unpacked_at_peak(executable, work / "peak"),
+        "left_after_stop": left_after_stop(executable, work / "stopped"),
+    }
+
+
+def review_folder_build(work: Path, target: Target) -> dict:
+    """The same release's unpacked build: its shape, and its starts to compare."""
+    name, size, digest = target.folder_zip
+    archive_path = work / name
+    verified_download(f"{YT_DLP_RELEASE}/{name}", archive_path, size, digest)
+    folder = work / "folder-build"
+    folder.mkdir(mode=0o700)
+    files = links = expanded = deepest = longest = 0
+    with zipfile.ZipFile(archive_path) as archive:
+        infos = archive.infolist()
+        if (len(infos) > MAX_FOLDER_ZIP_ENTRIES
+                or sum(info.file_size for info in infos) > MAX_FOLDER_ZIP_BYTES):
+            raise CandidateRejected("archive entry or expanded-size limit exceeded")
+        for info in infos:
+            path = validate_archive_path(info.filename)
+            if stat.S_ISLNK(info.external_attr >> 16):
+                links += 1
+                continue
+            if info.is_dir():
+                continue
+            files += 1
+            expanded += info.file_size
+            deepest = max(deepest, len(path.parts) - 1)
+            longest = max(longest, len(info.filename))
+            archive.extract(info, folder)
+    executable = folder / target.yt_dlp
+    executable.chmod(0o700)
+    return {"zip_bytes": size, "files": files, "links": links, "bytes": expanded,
+            "deepest_folder": deepest, "longest_path": longest,
+            "starts": measure_starts(executable, work / "folder-starts")}
+
+
+def folder_build_if_readable(work: Path, target: Target) -> dict:
+    """The comparison only informs, so a build that cannot be read is said, not raised."""
+    try:
+        return review_folder_build(work, target)
+    except (CandidateRejected, OSError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+        return {"unavailable": f"{type(error).__name__}: {error}"[:MAX_OBSERVED_CHARACTERS]}
+
+
+def runtime_seen(work: Path, executable: Path, runtime: Path) -> dict:
+    """Whether yt-dlp names the pinned runtime. No link is given, so it fetches nothing."""
+    temporary = work / "runtime-temp"
+    temporary.mkdir(mode=0o700)
+    result = subprocess.run(
+        [str(executable), "--ignore-config", "--no-plugin-dirs", "--no-update",
+         "--no-remote-components", "--verbose", "--no-js-runtimes",
+         "--js-runtimes", f"deno:{runtime}"],
+        cwd=temporary, env=tool_environment(temporary), capture_output=True,
+        timeout=BANNER_DEADLINE_SECONDS, check=False)
+    text = result.stderr.decode("utf-8", errors="replace")
+    lines = [line.strip() for line in text.splitlines() if "JS runtimes" in line]
+    if not any("deno-" in line for line in lines):
+        raise CandidateRejected("yt-dlp does not name the pinned runtime")
+    return {"lines": lines[:3]}
+
+
+def libraries_named(text: str) -> str:
+    """The line in which yt-dlp's `--verbose` header names the libraries it holds."""
+    for line in text.splitlines():
+        if "Optional libraries" in line:
+            return line.strip()[:MAX_OBSERVED_CHARACTERS]
+    raise CandidateRejected("yt-dlp does not name the libraries it bundles")
+
+
+def bundled_libraries(executable: Path, temporary: Path) -> str:
+    """What the file itself says it bundles. No link is given, so it fetches nothing."""
+    temporary.mkdir(mode=0o700)
+    result = subprocess.run(
+        [str(executable), "--ignore-config", "--no-plugin-dirs", "--no-update",
+         "--no-remote-components", "--verbose"],
+        cwd=temporary, env=tool_environment(temporary), capture_output=True,
+        timeout=BANNER_DEADLINE_SECONDS, check=False)
+    return libraries_named(result.stderr.decode("utf-8", errors="replace"))
+
+
+def review_bundled_libraries(work: Path, executable: Path) -> dict:
+    """The libraries of the pinned file and, where VSift installed it, of the one before."""
+    found = {YT_DLP_TAG: bundled_libraries(executable, work / "libraries-temp")}
+    if sys.platform == SIGNATURE_SYSTEM:
+        earlier = work / "yt-dlp-earlier"
+        fetch_pinned(YT_DLP_EARLIER, earlier)
+        earlier.chmod(0o700)
+        found["earlier"] = bundled_libraries(earlier, work / "earlier-temp")
+    return progress("bundled libraries", found)
+
+
+def observe(command: list[str], timeout: int = 120) -> dict:
+    """What a system tool says about a file: recorded, never a pass or a failure."""
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=timeout, check=False)
+    except (OSError, subprocess.SubprocessError) as error:
+        return {"unavailable": type(error).__name__}
+    said = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+    return {"status": result.returncode, "said": " | ".join(
+        line.strip() for line in said.splitlines() if line.strip())[:MAX_OBSERVED_CHARACTERS]}
+
+
+def system_checks(executable: Path) -> dict:
+    """What macOS or Windows itself says about the file, on this runner, on this day."""
+    file = str(executable)
+    if sys.platform == "darwin":
+        return {
+            "signature": observe(["codesign", "--display", "--verbose=2", file]),
+            "signature_valid": observe(["codesign", "--verify", "--strict", file]),
+            "gatekeeper": observe(["spctl", "--assess", "--type", "execute", "--verbose=2", file]),
+            "attributes": observe(["xattr", "-l", file]),
+            "architectures": observe(["lipo", "-archs", file]),
+        }
+    if sys.platform != "win32":
+        return {}
+
+    def powershell(script: str) -> dict:
+        return observe(["pwsh", "-NoProfile", "-NonInteractive", "-Command", script])
+
+    state = ("Get-MpComputerStatus | Select-Object AMServiceEnabled,RealTimeProtectionEnabled,"
+             "AntivirusSignatureLastUpdated | ConvertTo-Json -Compress; "
+             "(Get-MpPreference).ExclusionPath")
+    scanner = Path(os.environ.get("ProgramFiles", r"C:\Program Files"),
+                   "Windows Defender", "MpCmdRun.exe")
+    return {
+        "signature": powershell(
+            f"(Get-AuthenticodeSignature -LiteralPath '{file}').Status.ToString()"),
+        "defender_before": powershell(state),
+        # Hosted images turn real-time protection off and exclude their drives.
+        # It is turned on for this disposable machine, so the starts meet it.
+        "defender_turned_on": powershell(
+            "(Get-MpPreference).ExclusionPath | ForEach-Object "
+            "{ Remove-MpPreference -ExclusionPath $_ }; "
+            "Set-MpPreference -DisableRealtimeMonitoring $false; Start-Sleep -Seconds 5; " + state),
+        "defender_scan": observe([str(scanner), "-Scan", "-ScanType", "3", "-File", file,
+                                  "-DisableRemediation"], timeout=300),
     }
 
 
@@ -264,56 +585,42 @@ def inventory_one_entry_zip(archive_path: Path) -> dict:
     return {"entries": len(entries), "members": entries}
 
 
-def review_deno(work: Path) -> dict:
+def review_deno(work: Path, target: Target) -> tuple[dict, Path]:
+    """The runtime's facts, and the executable for yt-dlp's own checks."""
     archive = work / "deno.zip"
     zip_sum = work / "deno.zip.sha256sum"
     inner_sum = work / "deno.sha256sum"
-    fetch_pinned(DENO_ZIP, archive)
-    fetch_pinned(DENO_ZIP_SUM, zip_sum)
-    fetch_pinned(DENO_INNER_SUM, inner_sum)
-    published_zip = parse_sums(zip_sum.read_text(encoding="ascii"))
-    if published_zip != {"deno-x86_64-unknown-linux-gnu.zip": DENO_ZIP[2]}:
+    entry = target.deno_entry
+    fetch_pinned((f"{DENO_RELEASE}/{target.deno_zip}", target.deno_zip_bytes,
+                  target.deno_zip_sha256), archive)
+    fetch_pinned((f"{DENO_RELEASE}/{target.deno_zip}.sha256sum", *target.deno_zip_sum), zip_sum)
+    fetch_pinned((f"{DENO_RELEASE}/deno-{target.deno_triple}.sha256sum", *target.deno_inner_sum),
+                 inner_sum)
+    if (deno_published_digest(zip_sum.read_text(encoding="utf-8-sig"), target.deno_zip)
+            != target.deno_zip_sha256):
         raise CandidateRejected("Deno's published zip digest differs from the pin")
-    published_inner = parse_sums(inner_sum.read_text(encoding="ascii"))
+    published_inner = deno_published_digest(inner_sum.read_text(encoding="utf-8-sig"), entry)
     inventory = inventory_one_entry_zip(archive)
-    files = [entry for entry in inventory["members"] if entry["kind"] == "file"]
-    if inventory["entries"] != 1 or len(files) != 1 or files[0]["path"] != "deno":
-        raise CandidateRejected("the Deno zip is not exactly one file named deno")
-    if published_inner != {"deno": files[0]["sha256"]}:
+    files = [member for member in inventory["members"] if member["kind"] == "file"]
+    if inventory["entries"] != 1 or len(files) != 1 or files[0]["path"] != entry:
+        raise CandidateRejected(f"the Deno zip is not exactly one file named {entry}")
+    if published_inner != files[0]["sha256"]:
         raise CandidateRejected("Deno's published inner digest differs from the zip's entry")
-    executable = work / "deno"
-    with zipfile.ZipFile(archive) as opened, opened.open("deno") as source, \
+    executable = work / entry
+    with zipfile.ZipFile(archive) as opened, opened.open(entry) as source, \
             executable.open("xb") as output:
         while chunk := source.read(1024 * 1024):
             output.write(chunk)
     executable.chmod(0o700)
-    banner = run_banner(executable, work / "deno-temp")
+    checks = progress("Deno's system checks", system_checks(executable))
+    banner = run_banner(executable, work / "deno-temp", ["--version"])
     if not banner.startswith(DENO_BANNER_PREFIX):
         raise CandidateRejected("Deno's banner differs from the reviewed version")
-    return {"tag": DENO_TAG, "zip": {"bytes": DENO_ZIP[1], "sha256": DENO_ZIP[2]},
-            **inventory, "banner": banner}
-
-
-def capped_fetch(url: str, destination: Path, limit: int, digest: str) -> None:
-    """Fetch a file of unpinned size, at most `limit` bytes, and check its digest."""
-    opener = urllib.request.build_opener(HttpsRedirectsOnly())
-    request = urllib.request.Request(url, headers={"User-Agent": "vsift-online-video-review/1"})
-    hasher = hashlib.sha256()
-    received = 0
-    try:
-        with opener.open(request, timeout=30) as response, destination.open("xb") as output:
-            if urllib.parse.urlparse(response.geturl()).scheme != "https":
-                raise CandidateRejected("download ended outside HTTPS")
-            while chunk := response.read(64 * 1024):
-                received += len(chunk)
-                if received > limit:
-                    raise CandidateRejected("download exceeds its limit")
-                hasher.update(chunk)
-                output.write(chunk)
-    except urllib.error.URLError as error:
-        raise CandidateRejected("HTTPS transfer failed") from error
-    if hasher.hexdigest() != digest:
-        raise CandidateRejected("download differs from the signed sums")
+    document = {"tag": DENO_TAG,
+                "zip": {"file": target.deno_zip, "bytes": target.deno_zip_bytes,
+                        "sha256": target.deno_zip_sha256},
+                **inventory, "banner": banner, "system_checks": checks}
+    return progress("Deno", document), executable
 
 
 def rust_strings(text: str) -> list[str]:
@@ -377,6 +684,25 @@ def source_archive_files(archive: Path) -> dict[str, str]:
     return files
 
 
+def without_comments(text: str) -> str:
+    """Python source with its comments blanked, so only what can be printed is left.
+
+    Lines are split as the tokenizer splits them: `splitlines` also breaks at a
+    form feed, which would blank the wrong line. A file the tokenizer cannot read
+    is returned whole.
+    """
+    lines = io.StringIO(text).readlines()
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.COMMENT:
+                row, column = token.start
+                line = lines[row - 1]
+                lines[row - 1] = line[:column] + line[column + len(token.string):]
+    except (tokenize.TokenError, SyntaxError, IndexError):
+        return text
+    return "".join(lines)
+
+
 def fragment_origins(files: dict[str, str], fragments: tuple[str, ...]) -> dict[str, list[str]]:
     """Where each fragment appears: `path:line: text`, bounded per fragment."""
     origins: dict[str, list[str]] = {}
@@ -390,12 +716,16 @@ def fragment_origins(files: dict[str, str], fragments: tuple[str, ...]) -> dict[
     return origins
 
 
-def phrase_failures(checked: list[str], site: list[str], source: str) -> dict[str, list[str]]:
-    """What breaks the phrase rules: empty when the two lists hold."""
+def phrase_failures(checked: list[str], site: list[str], code: str) -> dict[str, list[str]]:
+    """What breaks the phrase rules: empty when the two lists hold.
+
+    `code` is the source without its comments, which yt-dlp never prints: a
+    phrase VSift relies on must be there, and a site's phrase must not.
+    """
     return {
-        "phrases": missing_from(checked, source),
+        "phrases": missing_from(checked, code),
         "in_both_lists": sorted(set(checked) & set(site)),
-        "site_phrases_in_source": [phrase for phrase in site if phrase in source],
+        "site_phrases_in_source": [phrase for phrase in site if phrase in code],
     }
 
 
@@ -406,8 +736,8 @@ def missing_from(wanted: list[str], text: str) -> list[str]:
 def executable_help(executable: Path, temporary: Path) -> str:
     """`--help` of the pinned executable, run as the banner is."""
     temporary.mkdir(mode=0o700)
-    environment = {"TMPDIR": str(temporary), "HOME": str(temporary), "YTDLP_NO_PLUGINS": "1"}
-    result = subprocess.run([str(executable), "--ignore-config", "--help"], env=environment,
+    result = subprocess.run([str(executable), "--ignore-config", "--help"],
+                            env=tool_environment(temporary),
                             cwd=temporary, capture_output=True,
                             timeout=BANNER_DEADLINE_SECONDS, check=False)
     if result.returncode != 0 or len(result.stdout) > MAX_HELP_BYTES:
@@ -415,31 +745,38 @@ def executable_help(executable: Path, temporary: Path) -> str:
     return result.stdout.decode("utf-8", errors="replace")
 
 
-def review_phrases(work: Path, sums: dict[str, str], executable: Path) -> dict:
-    """The phrase and flag check of ADR 0028 sections 4.7 and 4.8."""
-    digest = sums.get(YT_DLP_SOURCE_ARCHIVE)
-    if digest is None:
-        raise CandidateRejected("the signed sums do not list the source archive")
-    archive = work / YT_DLP_SOURCE_ARCHIVE
-    capped_fetch(f"{YT_DLP_RELEASE}/{YT_DLP_SOURCE_ARCHIVE}", archive,
-                 MAX_SOURCE_ARCHIVE_BYTES, digest)
-    files = source_archive_files(archive)
-    source = "\n".join(files.values())
-    refusals = REFUSAL_SOURCE.read_text(encoding="utf-8")
-    phrases = reviewed_phrases(refusals)
-    site = reviewed_phrases(refusals, "SITE_PHRASES")
+def review_phrases(work: Path, sums: dict[str, str] | None, executable: Path) -> dict:
+    """The phrase and flag check of ADR 0028 sections 4.7 and 4.8.
+
+    The flags are read from this system's own executable. The phrases and
+    filter fields come from the source archive, so only where the signed sums
+    were verified (`sums`).
+    """
     flags = reviewed_flags(ACQUISITION_SOURCE.read_text(encoding="utf-8"))
     help_text = executable_help(executable, work / "help-temp")
-    failures = {
-        **phrase_failures(phrases, site, source),
-        "flags": missing_from(flags, help_text),
-        "filter_fields": missing_from(list(FILTER_FIELDS), source),
-    }
+    failures = {"flags": missing_from(flags, help_text)}
+    found: dict = {"flags": len(flags)}
+    if sums is not None:
+        digest = sums.get(YT_DLP_SOURCE_ARCHIVE)
+        if digest is None:
+            raise CandidateRejected("the signed sums do not list the source archive")
+        archive = work / YT_DLP_SOURCE_ARCHIVE
+        verified_download(f"{YT_DLP_RELEASE}/{YT_DLP_SOURCE_ARCHIVE}", archive,
+                          YT_DLP_SOURCE_BYTES, digest)
+        files = source_archive_files(archive)
+        code = "\n".join(without_comments(text) if name.endswith(".py") else text
+                         for name, text in files.items())
+        refusals = REFUSAL_SOURCE.read_text(encoding="utf-8")
+        phrases = reviewed_phrases(refusals)
+        site = reviewed_phrases(refusals, "SITE_PHRASES")
+        failures |= {**phrase_failures(phrases, site, code),
+                     "filter_fields": missing_from(list(FILTER_FIELDS), code)}
+        found |= {"phrases": len(phrases), "site_phrases": len(site),
+                  "filter_fields": len(FILTER_FIELDS),
+                  "origins": fragment_origins(files, ORIGIN_FRAGMENTS)}
     if any(failures.values()):
         raise CandidateRejected(f"phrase and flag check: {json.dumps(failures)}")
-    return {"phrases": len(phrases), "site_phrases": len(site), "flags": len(flags),
-            "filter_fields": len(FILTER_FIELDS),
-            "origins": fragment_origins(files, ORIGIN_FRAGMENTS)}
+    return found
 
 
 def probe_info(port: int, audio_path: str) -> dict:
@@ -493,7 +830,7 @@ def run_probe(executable: Path, folder: Path, info: dict, extra: list[str]
     info_path.write_text(json.dumps(info), encoding="utf-8")
     temporary = folder / "tmp"
     temporary.mkdir(mode=0o700)
-    environment = {"TMPDIR": str(temporary), "HOME": str(folder), "YTDLP_NO_PLUGINS": "1"}
+    environment = tool_environment(temporary) | {"HOME": str(folder)}
     command = [str(executable), "--ignore-config", "--no-plugin-dirs", "--no-update",
                "--no-remote-components", "--no-cookies", "--no-cookies-from-browser",
                "--no-playlist", "--no-batch-file", "--playlist-items", "1", "--abort-on-error",
@@ -561,27 +898,26 @@ def review_pair_probe(work: Path, executable: Path) -> dict:
             "planted_files_ignored": True, "temporary_folder_empty": True}
 
 
-def both_checks(first: Callable[[], dict], second: Callable[[], dict]) -> tuple[dict, dict]:
-    """Runs both, so one failing does not hide what the other would say."""
+def all_checks(*checks: Callable[[], dict]) -> list[dict]:
+    """Runs every check, so one failing does not hide what the others would say."""
     results: list[dict] = []
     failures: list[str] = []
-    for check in (first, second):
+    for check in checks:
         try:
             results.append(check())
-        except CandidateRejected as error:
+        except (CandidateRejected, subprocess.SubprocessError) as error:
             failures.append(str(error))
     if failures:
         raise CandidateRejected("; ".join(failures))
-    return results[0], results[1]
+    return results
 
 
-def run_banner(executable: Path, temporary: Path) -> str:
-    """First line of `<executable> --version` in an empty environment with a private TMPDIR."""
+def run_banner(executable: Path, temporary: Path, arguments: list[str]) -> str:
+    """First line of the version output, in VSift's own environment for the tool."""
     temporary.mkdir(mode=0o700)
-    environment = {"TMPDIR": str(temporary), "HOME": str(temporary), "YTDLP_NO_PLUGINS": "1",
-                   "NO_COLOR": "1"}
-    result = subprocess.run([str(executable), "--version"], env=environment, cwd=temporary,
-                            capture_output=True, timeout=BANNER_DEADLINE_SECONDS, check=False)
+    result = subprocess.run([str(executable), *arguments], env=tool_environment(temporary),
+                            cwd=temporary, capture_output=True, timeout=BANNER_DEADLINE_SECONDS,
+                            check=False)
     if result.returncode != 0 or len(result.stdout) > MAX_BANNER_BYTES:
         raise CandidateRejected("the executable's version banner failed")
     first = result.stdout.decode("ascii", errors="replace").splitlines()
@@ -591,17 +927,24 @@ def run_banner(executable: Path, temporary: Path) -> str:
 def summary_table(document: dict) -> str:
     yt_dlp = document["yt_dlp"]
     deno = document["deno"]
+    signer = yt_dlp.get("signing_key_fingerprint")
+    signature = f"signed sums verified with key `{signer}`" if signer else "pinned digest matched"
     lines = [
-        "### Optional online-video components",
+        f"### Optional online-video components ({document['system']})",
         "",
-        f"yt-dlp `{yt_dlp['tag']}`: signed sums verified with key "
-        f"`{yt_dlp['signing_key_fingerprint']}`; banner `{yt_dlp['banner']}`; "
-        f"phrase check: {yt_dlp['phrase_check']}; pair probe: {yt_dlp['pair_probe']}.",
+        f"yt-dlp `{yt_dlp['tag']}`, `{yt_dlp['managed']['file']}`: {signature}; "
+        f"banner `{yt_dlp['banner']}`; flags: {yt_dlp['phrase_check']['flags']}; "
+        f"pair probe: {yt_dlp['pair_probe']}.",
         "",
-        "| File | Signed SHA-256 |",
-        "| --- | --- |",
+        "| Build | First start, s | Later starts, s (median) | Unpacked bytes | Left after exit |",
+        "| --- | ---: | ---: | ---: | ---: |",
     ]
-    lines += [f"| `{name}` | `{digest}` |" for name, digest in yt_dlp["signed_sums"].items()]
+    for name, starts in (("one file", yt_dlp["starts"]),
+                         ("folder", yt_dlp["folder_build"].get("starts"))):
+        if starts is None:
+            continue
+        lines.append(f"| {name} | {starts['first_seconds']} | {starts['later_seconds']['median']} | "
+                     f"{starts['unpacked']['bytes']} | {len(starts['left_after_exit'])} |")
     lines += ["", f"Deno `{deno['tag']}`: banner `{deno['banner']}`.", "",
               "| Entry | Bytes | Mode | SHA-256 |", "| --- | ---: | --- | --- |"]
     lines += [f"| `{entry['path']}` | {entry.get('bytes', '')} | {entry['mode']} | "
@@ -614,11 +957,17 @@ def main(arguments: list[str]) -> None:
         raise CandidateRejected("pinned components may be fetched only on an Actions runner")
     if arguments:
         raise CandidateRejected("usage: online_video_component_review.py")
-    with tempfile.TemporaryDirectory(prefix="vsift-online-video-review-") as temporary:
-        work = Path(temporary)
+    target = TARGETS.get(sys.platform)
+    if target is None:
+        raise CandidateRejected("no pins for this system")
+    with tempfile.TemporaryDirectory(prefix="vsift-online-video-review-",
+                                     ignore_cleanup_errors=True) as temporary:
+        work = Path(temporary).resolve()
         (work / "yt-dlp").mkdir(mode=0o700)
         (work / "deno").mkdir(mode=0o700)
-        document = {"yt_dlp": review_yt_dlp(work / "yt-dlp"), "deno": review_deno(work / "deno")}
+        deno, runtime = review_deno(work / "deno", target)
+        document = {"system": sys.platform, "deno": deno,
+                    "yt_dlp": review_yt_dlp(work / "yt-dlp", target, runtime)}
     print(json.dumps(document, indent=2, sort_keys=True))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:

@@ -58,10 +58,10 @@ use std::{
 
 use crate::{Clock, SessionStorageError};
 use vsift_domain::{
-    CandidateReason, EvidenceId, FailureCode, JobId, MAX_VISUAL_INDEX_DURATION_MICROS, MediaTime,
-    OutputNameError, SessionId, SourceId, TimeRange, TranscriptRevisionId, VisualCandidateId,
-    VisualIndexId, WatchOutputNames, frame_file_name, frames_that_fit, settled_screens,
-    spread_evenly,
+    CandidateReason, EvidenceId, FailureCode, JobId, LanguageDoubt,
+    MAX_VISUAL_INDEX_DURATION_MICROS, MediaTime, OutputNameError, SessionId, SourceId, TimeRange,
+    TranscriptRevisionId, VisualCandidateId, VisualIndexId, WatchOutputNames, frame_file_name,
+    frames_that_fit, settled_screens, spread_evenly,
 };
 
 mod follow;
@@ -112,6 +112,10 @@ pub struct TranscriptLine {
     pub text: String,
     /// Whether the reading rule for recogniser loops flags the segment (#678).
     pub repetition: Repetition,
+    /// Whether the segment may come from the person's terms prompt (ADR 0040).
+    pub terms_prompt: TermsPrompt,
+    /// Whether the segment may be in the wrong language (story Q23).
+    pub language: Option<LanguageDoubt>,
 }
 
 /// Whether a transcript line is one the recogniser may have invented by
@@ -138,6 +142,32 @@ impl Repetition {
             Self::Suspected
         } else {
             Self::NotSuspected
+        }
+    }
+}
+
+/// Whether a transcript line may come from the person's terms prompt (ADR
+/// 0040 section 6): it holds one of the run's terms, or reads like the list of
+/// them. The file a person reads says so on the line, as it does for a loop.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TermsPrompt {
+    /// No flag of ADR 0040 applies; always so for an unprompted run.
+    NotMarked,
+    /// A flag applies: check the line against the recording before quoting it.
+    MayComeFromTerms,
+}
+
+impl TermsPrompt {
+    /// The flags of a read's [`vsift_domain::SearchCoverage`] for one segment.
+    #[must_use]
+    pub fn of(
+        coverage: &vsift_domain::SearchCoverage,
+        segment: &vsift_domain::TranscriptSegment,
+    ) -> Self {
+        if coverage.prompt_flags(segment).any() {
+            Self::MayComeFromTerms
+        } else {
+            Self::NotMarked
         }
     }
 }
@@ -568,6 +598,9 @@ pub struct WatchProvenance {
     pub video_sha256: String,
     /// The session the run used.
     pub session_id: String,
+    /// How many of the person's terms prompted the transcription (`--terms`,
+    /// ADR 0040); 0 for none. The terms themselves are not written.
+    pub prompt_term_count: usize,
 }
 
 /// One entry of the transcript, in time order.
@@ -583,6 +616,10 @@ pub enum TranscriptEntry {
         text: String,
         /// Whether the line is flagged as possibly invented by a loop (#678).
         repetition: Repetition,
+        /// Whether the line may come from the terms prompt (ADR 0040).
+        terms_prompt: TermsPrompt,
+        /// Whether the line may be in the wrong language (story Q23).
+        language: Option<LanguageDoubt>,
     },
     /// A range that was not transcribed, and why, in plain words.
     Gap {
@@ -1320,6 +1357,8 @@ impl<S: WatchSteps> WatchRun<'_, S> {
                         end: line.end,
                         text: line.text.clone(),
                         repetition: line.repetition,
+                        terms_prompt: line.terms_prompt,
+                        language: line.language,
                     })
                     .collect(),
                 published_until: following.published_until,
@@ -1472,6 +1511,8 @@ impl<S: WatchSteps> WatchRun<'_, S> {
                 end: line.end,
                 text: line.text,
                 repetition: line.repetition,
+                terms_prompt: line.terms_prompt,
+                language: line.language,
             })
             .chain(
                 transcript

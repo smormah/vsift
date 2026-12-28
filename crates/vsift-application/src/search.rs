@@ -179,12 +179,7 @@ fn parse_position(
 ) -> Result<SearchPosition, TranscriptQueryError> {
     let invalid = TranscriptQueryError::Cursor(CursorError::InvalidLastItemKey);
     let (tier, ordinal) = key.split_once(KEY_SEPARATOR).ok_or(invalid)?;
-    let tier = match tier {
-        "1" => SearchMatch::Phrase,
-        "2" => SearchMatch::AllTerms,
-        "3" => SearchMatch::Part,
-        _ => return Err(invalid),
-    };
+    let tier = SearchMatch::from_tier_key(tier).ok_or(invalid)?;
     let canonical = !ordinal.starts_with('0') && ordinal.bytes().all(|byte| byte.is_ascii_digit());
     let ordinal = ordinal
         .parse::<u32>()
@@ -198,11 +193,16 @@ fn parse_position(
 }
 
 /// Digest of the canonical search: revision identity, range and normalised
-/// query words.
+/// query words, and the written query words when one differs from its
+/// normalised word.
 ///
 /// Normalised words hold only letters, digits and points, never a line
 /// break, so one word per line is an unambiguous encoding. Two queries that
-/// normalise to the same words are the same search and share cursors.
+/// normalise to the same words are the same search and share cursors, unless
+/// their written words differ: `ten` finds `tenant` as part of a word and `10`
+/// does not (ADR 0018's note of 2026-12-15). Only those queries gained the
+/// written words, so every other query keeps the digest, and its cursors,
+/// it had before part-word matching.
 ///
 /// # Errors
 ///
@@ -227,7 +227,24 @@ pub fn search_query_digest(
         material.push('\n');
         material.push_str(term);
     }
+    push_written_terms(&mut material, query);
     QueryDigest::parse(sha256_hex(material.as_bytes()))
+}
+
+/// Appends `query`'s written words to digest `material`, after a marker line,
+/// only when one differs from its normalised word
+/// ([`SearchQuery::written_form_differs`]). The marker holds a hyphen, which no
+/// word holds, so the material of a query with and without written words can
+/// never be the same.
+pub(crate) fn push_written_terms(material: &mut String, query: &SearchQuery) {
+    if !query.written_form_differs() {
+        return;
+    }
+    material.push_str("\nwritten-v1");
+    for written in query.written_terms() {
+        material.push('\n');
+        material.push_str(written);
+    }
 }
 
 #[cfg(test)]

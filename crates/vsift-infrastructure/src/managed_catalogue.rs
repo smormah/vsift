@@ -29,8 +29,10 @@ use crate::{
 /// `r7` (2026-11-20) adds the optional `ocr` group (W5b); `r8` (2026-11-21)
 /// adds the optional `speakers` group (W5c); `r9` (2026-11-30) re-pins
 /// `FFmpeg` to the 9.1 month-end build of 2026-11-30 (`n9.1-7`, `0.3.0-rc.4`,
-/// L-261); `r10` (2026-12-03) adds the optional `speech_small` group (Q2).
-const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-12-03-r10";
+/// L-261); `r10` (2026-12-03) adds the optional `speech_small` group (Q2);
+/// `r11` (2026-12-24) re-pins the OCR runner to `0.2.0` (Q22); `r12`
+/// (2026-12-26) re-pins yt-dlp to `2026.12.12` and Deno to `2.9.10` (L-323).
+const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-12-26-r12";
 /// The Windows x86-64 catalogue (ADR 0032). `r2` (2026-11-04) re-pins
 /// `FFmpeg` to the same month-end build as Ubuntu; `r3` (2026-11-09) points it
 /// at the repository's new owner, like Ubuntu's `r6`; `r4` (2026-11-20) adds
@@ -38,15 +40,19 @@ const CATALOGUE_REVISION: &str = "ubuntu-24.04-x86_64-2026-12-03-r10";
 /// `r5` (2026-11-20) adds the optional `ocr` group (W5b); `r6` (2026-11-21) adds
 /// the optional `speakers` group (W5c); `r7` (2026-11-30) re-pins `FFmpeg` to
 /// the same 9.1 month-end build as Ubuntu's `r9`; `r8` (2026-12-03) adds the
-/// optional `speech_small` group (Q2).
-const WINDOWS_CATALOGUE_REVISION: &str = "windows-x86_64-2026-12-03-r8";
+/// optional `speech_small` group (Q2); `r9` (2026-12-24) re-pins the OCR runner
+/// to `0.2.0` (Q22); `r10` (2026-12-26) adds the optional `online_links` group,
+/// at the same versions as Ubuntu's `r12` (#672).
+const WINDOWS_CATALOGUE_REVISION: &str = "windows-x86_64-2026-12-26-r10";
 /// The macOS arm64 catalogue (ADR 0032). `r1` (2026-11-20) is the first
 /// revision: `FFmpeg` and whisper.cpp from `VSift`'s own engine releases, and
 /// the same model; `r2` (2026-11-20) adds the optional `ocr` group (W5b); `r3`
 /// (2026-11-21) adds the optional `speakers` group (W5c); `r4` (2026-11-30)
 /// re-pins `FFmpeg` to `VSift`'s build of the same 9.1 commit as the other pins;
-/// `r5` (2026-12-03) adds the optional `speech_small` group (Q2).
-const MACOS_CATALOGUE_REVISION: &str = "macos-arm64-2026-12-03-r5";
+/// `r5` (2026-12-03) adds the optional `speech_small` group (Q2); `r6`
+/// (2026-12-24) re-pins the OCR runner to `0.2.0` (Q22); `r7` (2026-12-26) adds
+/// the optional `online_links` group, like Windows' `r10` (#672).
+const MACOS_CATALOGUE_REVISION: &str = "macos-arm64-2026-12-26-r7";
 /// The publisher record of every engine `VSift` builds and publishes itself
 /// (`engines.yml`, ADR 0032 decision D): each archive is built twice and
 /// compared, attested, and pinned here from its release's `.inventory.json`.
@@ -56,9 +62,9 @@ const VSIFT_ENGINE_PUBLISHER: &str = "VSift engine release";
 const VSIFT_ENGINE_RELEASES: &str = "https://github.com/smormah/vsift/releases/download";
 const WINDOWS_WHISPER_URL: &str = "https://github.com/smormah/vsift/releases/download/whisper-cli-windows-v1.9.5-r1/whisper-cli-windows-1.9.5-r1-windows-x64.tar.gz";
 const MACOS_WHISPER_URL: &str = "https://github.com/smormah/vsift/releases/download/whisper-cli-macos-v1.9.5-r1/whisper-cli-macos-1.9.5-r1-macos-arm64.tar.gz";
-const OCR_LINUX_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.1.0-r1/ocr-runner-0.1.0-r1-linux-x64.tar.gz";
-const OCR_WINDOWS_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.1.0-r1/ocr-runner-0.1.0-r1-windows-x64.tar.gz";
-const OCR_MACOS_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.1.0-r1/ocr-runner-0.1.0-r1-macos-arm64.tar.gz";
+const OCR_LINUX_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.2.0-r1/ocr-runner-0.2.0-r1-linux-x64.tar.gz";
+const OCR_WINDOWS_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.2.0-r1/ocr-runner-0.2.0-r1-windows-x64.tar.gz";
+const OCR_MACOS_URL: &str = "https://github.com/smormah/vsift/releases/download/ocr-runner-v0.2.0-r1/ocr-runner-0.2.0-r1-macos-arm64.tar.gz";
 /// sherpa-onnx v1.13.8's prebuilt shared archives (ADR 0031, ADR 0032), one per
 /// target, as the publisher's release serves them. Their only digest is
 /// GitHub's own asset digest (L-217).
@@ -144,48 +150,46 @@ const COMPATIBILITY_FIXTURE_SHA256: &str =
     "65cec002d7dd8747e8ceb76f25270d35f38bfe354292e3c07bfa6169e2445070";
 const EXPECTED_FFMPEG_VERSION: &str = "ffmpeg version n9.1-7-gb19b76de55-20261130";
 const EXPECTED_FFPROBE_VERSION: &str = "ffprobe version n9.1-7-gb19b76de55-20261130";
-/// yt-dlp's stable `2026.08.19` one-file Linux executable (maintainer,
-/// 2026-10-21). Its SHA-256 is GitHub's asset digest and is listed in the
-/// release's `SHA2-256SUMS`, whose signature the hosted review
-/// (`tools/online_video_component_review.py`, run 39535463204) verified with
-/// the key at the release tag, fingerprint
-/// `AC0CBBE6848D6A873464AF4E57CF65933B5A7581`.
-const YT_DLP_URL: &str =
-    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux";
-const YT_DLP_BYTES: u64 = 40_446_224;
-const YT_DLP_SHA256: &str = "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a";
-/// The first line `yt-dlp --version` prints.
-const EXPECTED_YT_DLP_VERSION: &str = "2026.08.19";
-/// Deno 2.9.7's x86-64 Linux release zip, which holds one executable,
-/// `deno`. The archive digest is GitHub's asset digest and the publisher's
-/// `.sha256sum`; the entry's size and SHA-256 were read on a hosted runner
-/// and equal the publisher's `deno-x86_64-unknown-linux-gnu.sha256sum` (run
-/// 39535463204). Deno publishes no signature.
-const DENO_URL: &str =
-    "https://github.com/denoland/deno/releases/download/v2.9.7/deno-x86_64-unknown-linux-gnu.zip";
-const DENO_ZIP_BYTES: u64 = 41_596_794;
-const DENO_ZIP_SHA256: &str = "c6527f24f4b16031d3ae4fa9f658d5f11534c8d84ce7dc8502420280919c3490";
-const DENO_BYTES: u64 = 95_830_104;
-const DENO_SHA256: &str = "ce6a052beb97c2b92de67077e3f3924ba7c9661ede0d8dc2f66a116a3c841f21";
+/// yt-dlp's stable `2026.12.12`, the publisher's one-file executable of each
+/// target ([`YtDlpRelease`]).
+const YT_DLP_LINUX_URL: &str =
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux";
+const YT_DLP_WINDOWS_URL: &str =
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe";
+const YT_DLP_MACOS_URL: &str =
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos";
+/// The first line `yt-dlp --version` prints, on every target.
+const EXPECTED_YT_DLP_VERSION: &str = "2026.12.12";
+/// Deno 2.9.10's release zip of each target ([`DenoRelease`]).
+const DENO_LINUX_URL: &str =
+    "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-unknown-linux-gnu.zip";
+const DENO_WINDOWS_URL: &str =
+    "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-pc-windows-msvc.zip";
+const DENO_MACOS_URL: &str =
+    "https://github.com/denoland/deno/releases/download/v2.9.10/deno-aarch64-apple-darwin.zip";
 /// The reviewed prefix of the first line `deno --version` prints; the rest
 /// names the release channel and target.
-const EXPECTED_DENO_VERSION: &str = "deno 2.9.7 ";
+const EXPECTED_DENO_VERSION: &str = "deno 2.9.10 ";
 /// The reviewed prefix of the one line `vsift-ocr-runner describe` prints:
-/// the protocol `VSift` speaks, runner 0.1.0 and `ONNX` Runtime 1.31.0. The
+/// the protocol `VSift` speaks, runner 0.2.0 and `ONNX` Runtime 1.31.0. The
 /// runner names the library by its digest (`KNOWN_RUNTIMES`), so a library
 /// of any other build prints `sha256-...` and fails this check; what follows
 /// (the library's and the two models' SHA-256) is pinned by the archive's
 /// per-file digests, not repeated here.
-const EXPECTED_OCR_RUNNER_DESCRIPTION: &str = "{\"record\":\"describe\",\"protocol\":1,\"runner_version\":\"0.1.0\",\"runtime_version\":\"1.31.0\"";
+const EXPECTED_OCR_RUNNER_DESCRIPTION: &str = "{\"record\":\"describe\",\"protocol\":2,\"runner_version\":\"0.2.0\",\"runtime_version\":\"1.31.0\"";
 
 /// Every reviewed publisher route of every catalogue, with the origin its
 /// redirects are held to: the only URLs a managed download ever starts from.
-const REVIEWED_ROUTES: [(&str, PublisherOrigin); 18] = [
+const REVIEWED_ROUTES: [(&str, PublisherOrigin); 22] = [
     (FFMPEG_URL, PublisherOrigin::GitHubRelease),
     (WHISPER_URL, PublisherOrigin::GitHubRelease),
     (MODEL_URL, PublisherOrigin::HuggingFaceModel),
-    (DENO_URL, PublisherOrigin::GitHubRelease),
-    (YT_DLP_URL, PublisherOrigin::GitHubRelease),
+    (DENO_LINUX_URL, PublisherOrigin::GitHubRelease),
+    (DENO_WINDOWS_URL, PublisherOrigin::GitHubRelease),
+    (DENO_MACOS_URL, PublisherOrigin::GitHubRelease),
+    (YT_DLP_LINUX_URL, PublisherOrigin::GitHubRelease),
+    (YT_DLP_WINDOWS_URL, PublisherOrigin::GitHubRelease),
+    (YT_DLP_MACOS_URL, PublisherOrigin::GitHubRelease),
     (WINDOWS_FFMPEG_URL, PublisherOrigin::GitHubRelease),
     (WINDOWS_WHISPER_URL, PublisherOrigin::GitHubRelease),
     (MACOS_FFMPEG_URL, PublisherOrigin::GitHubRelease),
@@ -316,10 +320,11 @@ pub fn accepted_host_catalogue() -> Result<Option<AcceptedManagedCatalogue>, Man
 /// LGPL zip; whisper.cpp v1.9.5 as `VSift`'s own build, because upstream's
 /// Windows build needs the Visual C++ runtime (decision D2); and the same model.
 ///
-/// It lists one superseded version, the `FFmpeg` of `0.3.0-rc.1` to `rc.3`
-/// (listed by `windows_superseded_versions`); no stable release installed anything on
-/// Windows. Its optional groups are `ocr` (the runner's own release) and
-/// `speakers` (sherpa-onnx's tool and two models).
+/// It lists two superseded versions, the `FFmpeg` of `0.3.0-rc.1` to `rc.3` and
+/// the OCR runner `0.1.0` (listed by `windows_superseded_versions`). Its optional
+/// groups are those of Ubuntu: `online_links` (Deno and yt-dlp), `ocr` (the
+/// runner's own release), `speakers` (sherpa-onnx's tool and two models) and
+/// `speech_small`.
 ///
 /// # Errors
 ///
@@ -334,6 +339,8 @@ pub fn accepted_windows_catalogue() -> Result<AcceptedManagedCatalogue, ManagedC
             model_artifact()?,
         ],
         vec![
+            deno_artifact(&WINDOWS_DENO)?,
+            yt_dlp_artifact(&WINDOWS_YT_DLP)?,
             engine_artifact(&WINDOWS_OCR)?,
             sherpa_artifact(&WINDOWS_SHERPA)?,
             speaker_segmentation_artifact()?,
@@ -350,9 +357,10 @@ pub fn accepted_windows_catalogue() -> Result<AcceptedManagedCatalogue, ManagedC
 /// publisher offers an LGPL static macOS build), and the same model.
 ///
 /// Its compatibility policy is the shared one with the banner of `VSift`'s
-/// `FFmpeg` build ([`macos_compatibility_policy`]). It lists one superseded
-/// version, the `FFmpeg` of `0.3.0-rc.1` to `rc.3`
-/// (listed by `macos_superseded_versions`); its optional groups are `ocr` and `speakers`.
+/// `FFmpeg` build ([`macos_compatibility_policy`]). It lists two superseded
+/// versions, the `FFmpeg` of `0.3.0-rc.1` to `rc.3` and the OCR runner `0.1.0`
+/// (listed by `macos_superseded_versions`); its optional groups are those of
+/// Windows.
 ///
 /// # Errors
 ///
@@ -367,6 +375,8 @@ pub fn accepted_macos_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCat
             model_artifact()?,
         ],
         vec![
+            deno_artifact(&MACOS_DENO)?,
+            yt_dlp_artifact(&MACOS_YT_DLP)?,
             engine_artifact(&MACOS_OCR)?,
             sherpa_artifact(&MACOS_SHERPA)?,
             speaker_segmentation_artifact()?,
@@ -426,8 +436,8 @@ fn every_accepted_artifact() -> Result<Vec<AcceptedManagedArtifact>, ManagedCata
 pub fn accepted_ubuntu_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCatalogueError> {
     let artifacts = vec![ffmpeg_artifact()?, whisper_artifact()?, model_artifact()?];
     let optional_artifacts = vec![
-        deno_artifact()?,
-        yt_dlp_artifact()?,
+        deno_artifact(&LINUX_DENO)?,
+        yt_dlp_artifact(&LINUX_YT_DLP)?,
         engine_artifact(&LINUX_OCR)?,
         sherpa_artifact(&LINUX_SHERPA)?,
         speaker_segmentation_artifact()?,
@@ -459,8 +469,11 @@ pub fn accepted_ubuntu_catalogue() -> Result<AcceptedManagedCatalogue, ManagedCa
 /// memory-safety fixes and the fix of CVE-2026-110810 (L-137); the `FFmpeg`
 /// of `0.2.3` and earlier lacks the 2026-10-31 build's (L-132), and the
 /// 2026-10-31 build of `0.2.4` to `0.3.0-rc.3` lacks the 2026-11-30 build's
-/// (L-261). The model has not been re-pinned, so it has no entry. Windows
-/// lists its own ([`windows_superseded_versions`]).
+/// (L-261). The OCR runner `0.1.0` has a `Maintenance` entry, and the yt-dlp and
+/// Deno of `0.3.0` to `0.4.1` have `SecurityFixes` ones (L-323). The model has not been
+/// re-pinned, so it has no entry. Windows and macOS list their own
+/// ([`windows_superseded_versions`], [`macos_superseded_versions`]); their first
+/// yt-dlp and Deno are the current ones.
 fn superseded_versions() -> Vec<SupersededManagedVersion> {
     vec![
         SupersededManagedVersion {
@@ -486,31 +499,66 @@ fn superseded_versions() -> Vec<SupersededManagedVersion> {
             version: String::from("n9.0.2-39-g7adfbe40dc-20261031"),
             reason: SupersessionReason::SecurityFixes,
         },
+        superseded_ocr_runner("ocr-runner-0.1.0-r1-linux-x64"),
+        // The yt-dlp of `0.3.0` to `0.4.1`. Its file bundles certifi 2026.7.22
+        // (GHSA-6q48-6c7w-9gw2: a trusted root with compromised keys) and Brotli
+        // 1.2.0 (GHSA-9v8h-qqgm-4m35: an out-of-bounds write a web server can
+        // reach); yt-dlp's builds from 2026.10.26 have both fixes.
+        SupersededManagedVersion {
+            component: ManagedComponent::YtDlp,
+            version: String::from("yt-dlp-2026.08.19-linux-x86_64"),
+            reason: SupersessionReason::SecurityFixes,
+        },
+        // The Deno of `0.3.0` to `0.4.1`. No advisory names it, but the notes of
+        // 2.9.8 and 2.9.9 close several file accesses that skipped the
+        // permission check, and yt-dlp relies on Deno running with none.
+        SupersededManagedVersion {
+            component: ManagedComponent::JsRuntimeDeno,
+            version: String::from("deno-2.9.7-x86_64-linux-gnu"),
+            reason: SupersessionReason::SecurityFixes,
+        },
     ]
+}
+
+/// The OCR runner of `0.3.0` to `0.4.1`, by its version key on one target.
+/// Runner `0.2.0` reads each line image once and can read quickly; it fixes no
+/// security defect, so the reason is `Maintenance` (story Q22).
+fn superseded_ocr_runner(version: &str) -> SupersededManagedVersion {
+    SupersededManagedVersion {
+        component: ManagedComponent::OcrRunner,
+        version: String::from(version),
+        reason: SupersessionReason::Maintenance,
+    }
 }
 
 /// The earlier reviewed versions the Windows pins replace: the `FFmpeg` that
 /// the pre-releases `0.3.0-rc.1` to `rc.3` installed, which lacks the
-/// 2026-11-30 build's security fixes (L-261). whisper.cpp and the model have
-/// not been re-pinned on Windows.
+/// 2026-11-30 build's security fixes (L-261), and the OCR runner `0.1.0`.
+/// whisper.cpp and the model have not been re-pinned on Windows.
 fn windows_superseded_versions() -> Vec<SupersededManagedVersion> {
-    vec![SupersededManagedVersion {
-        component: ManagedComponent::MediaTools,
-        version: String::from("n9.0.2-39-g7adfbe40dc-20261031-win64"),
-        reason: SupersessionReason::SecurityFixes,
-    }]
+    vec![
+        SupersededManagedVersion {
+            component: ManagedComponent::MediaTools,
+            version: String::from("n9.0.2-39-g7adfbe40dc-20261031-win64"),
+            reason: SupersessionReason::SecurityFixes,
+        },
+        superseded_ocr_runner("ocr-runner-0.1.0-r1-windows-x64"),
+    ]
 }
 
 /// The earlier reviewed versions the macOS pins replace: `VSift`'s build of the
 /// `FFmpeg` commit that the pre-releases `0.3.0-rc.1` to `rc.3` installed, which
-/// lacks the 9.1 commit's security fixes (L-261). whisper.cpp and the model
-/// have not been re-pinned on macOS.
+/// lacks the 9.1 commit's security fixes (L-261), and the OCR runner `0.1.0`.
+/// whisper.cpp and the model have not been re-pinned on macOS.
 fn macos_superseded_versions() -> Vec<SupersededManagedVersion> {
-    vec![SupersededManagedVersion {
-        component: ManagedComponent::MediaTools,
-        version: String::from("n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64"),
-        reason: SupersessionReason::SecurityFixes,
-    }]
+    vec![
+        SupersededManagedVersion {
+            component: ManagedComponent::MediaTools,
+            version: String::from("n9.0.2-39-g7adfbe40dc-vsift-r1-macos-arm64"),
+            reason: SupersessionReason::SecurityFixes,
+        },
+        superseded_ocr_runner("ocr-runner-0.1.0-r1-macos-arm64"),
+    ]
 }
 
 /// Returns the reviewed compatibility policy that any selected provider set must meet.
@@ -1675,19 +1723,19 @@ const MACOS_FFMPEG: EngineRelease = EngineRelease {
 /// Runtime 1.31.0 (from Microsoft's `NuGet` package, H9), the two `PP-OCRv5` models
 /// and every licence file, one archive. The files install flat beside the
 /// runner, which finds them there (`Layout::beside`). Inventory SHA-256
-/// `edafc56b4a8d5c1fd36f78cb4475e2c4a2bb230baea9387aaf36ffb2ec1a6ad6`,
-/// publish run 44380930959.
+/// `e60ee443eed6a5b9ae271fdb0c0eb508303f8ec4fa79d4b10b82a09c2b0288e3`,
+/// publish run 51518608455.
 const LINUX_OCR: EngineRelease = EngineRelease {
     component: ManagedComponent::OcrRunner,
-    version: "ocr-runner-0.1.0-r1-linux-x64",
-    tag: "ocr-runner-v0.1.0-r1",
-    stem: "ocr-runner-0.1.0-r1-linux-x64",
+    version: "ocr-runner-0.2.0-r1-linux-x64",
+    tag: "ocr-runner-v0.2.0-r1",
+    stem: "ocr-runner-0.2.0-r1-linux-x64",
     url: OCR_LINUX_URL,
-    archive_bytes: 23_268_888,
-    archive_sha256: "b9e562b8a91c55e80ef778670f8aa3d4a44b47891a3b8feace8bf1b67028488d",
+    archive_bytes: 23_306_148,
+    archive_sha256: "f045e7cf297c286813206ce0da858e0c008244e24c7da7fb1de9c327303bb1c8",
     entries: 13,
-    expanded_bytes: 43_064_458,
-    tar_stream_bytes: 43_079_680,
+    expanded_bytes: 43_133_514,
+    tar_stream_bytes: 43_151_360,
     files: &[
         (
             "LICENSES/models-NOTICE.txt",
@@ -1739,13 +1787,13 @@ const LINUX_OCR: EngineRelease = EngineRelease {
         ),
         (
             "vsift-ocr-runner",
-            636_520,
-            "1fb40dd61f02c2918a6d1bb2c9f5178c874063eb1c7f4693e06d1ad048ab113a",
+            705_576,
+            "a6a56b4a5f5ed59558a83c116accdb2829e0a0c8d5a335cc6251acd180710e7f",
             true,
         ),
     ],
     licence: "Runner MIT OR Apache-2.0; ONNX Runtime MIT; models Apache-2.0",
-    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.1.0-r1/LICENSE-MIT",
+    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.2.0-r1/LICENSE-MIT",
     trust_limit: "VSift's own build of the OCR runner with Microsoft's ONNX Runtime 1.31.0 and the two PP-OCRv5 models (Apache-2.0, as converted by RapidOCR), built twice and compared byte for byte and attested. The runner reads untrusted pixels and runs only under VSift's supervisor. Checked on hosted Ubuntu 24.04 x86-64 runners only (parity against the reference pipeline on synthetic screens; real recordings agree with it less closely, L-204).",
 };
 
@@ -1753,19 +1801,19 @@ const LINUX_OCR: EngineRelease = EngineRelease {
 /// Runtime 1.31.0 (from Microsoft's `NuGet` package, H9), the two `PP-OCRv5` models
 /// and every licence file, one archive. The files install flat beside the
 /// runner, which finds them there (`Layout::beside`). Inventory SHA-256
-/// `056f5e6686278df49446b924176d67be7e81cecb5464f5f5b33e54ab435a97f5`,
-/// publish run 44380930959.
+/// `f720f5ddc01499ba90a94c6b9418e4f42ee926abe7384af6fa33ed44c9d1c29f`,
+/// publish run 51518608455.
 const WINDOWS_OCR: EngineRelease = EngineRelease {
     component: ManagedComponent::OcrRunner,
-    version: "ocr-runner-0.1.0-r1-windows-x64",
-    tag: "ocr-runner-v0.1.0-r1",
-    stem: "ocr-runner-0.1.0-r1-windows-x64",
+    version: "ocr-runner-0.2.0-r1-windows-x64",
+    tag: "ocr-runner-v0.2.0-r1",
+    stem: "ocr-runner-0.2.0-r1-windows-x64",
     url: OCR_WINDOWS_URL,
-    archive_bytes: 18_437_413,
-    archive_sha256: "df0d5b7a39a6afec67e4afbd700ef84073a66c9f9fea443360d842c898c4a6e2",
+    archive_bytes: 18_472_152,
+    archive_sha256: "d4f4cdeceb9f382a6fc9029b4523e567d23e97531b7bafce31673ffc97969a7c",
     entries: 13,
-    expanded_bytes: 30_930_162,
-    tar_stream_bytes: 30_945_280,
+    expanded_bytes: 30_997_234,
+    tar_stream_bytes: 31_016_960,
     files: &[
         (
             "LICENSES/models-NOTICE.txt",
@@ -1817,13 +1865,13 @@ const WINDOWS_OCR: EngineRelease = EngineRelease {
         ),
         (
             "vsift-ocr-runner.exe",
-            594_432,
-            "a2acb40a8607a8950ee9ba15a70017be1d72c909fc6bf5ac6c6e948bb311443a",
+            661_504,
+            "386c1b2cac00f738edeaacc2b69d5bf43b70efa0de75f7cdd14ef3393e2c0ba9",
             true,
         ),
     ],
     licence: "Runner MIT OR Apache-2.0; ONNX Runtime MIT; models Apache-2.0",
-    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.1.0-r1/LICENSE-MIT",
+    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.2.0-r1/LICENSE-MIT",
     trust_limit: "VSift's own build of the OCR runner with Microsoft's ONNX Runtime 1.31.0 and the two PP-OCRv5 models (Apache-2.0, as converted by RapidOCR), built twice and compared byte for byte and attested. The runner reads untrusted pixels and runs only under VSift's supervisor. Checked on hosted Windows runners only (parity against the reference pipeline on synthetic screens; real recordings agree with it less closely, L-204).",
 };
 
@@ -1831,19 +1879,19 @@ const WINDOWS_OCR: EngineRelease = EngineRelease {
 /// Runtime 1.31.0 (from Microsoft's `NuGet` package, H9), the two `PP-OCRv5` models
 /// and every licence file, one archive. The files install flat beside the
 /// runner, which finds them there (`Layout::beside`). Inventory SHA-256
-/// `ac702514cae258d2eeba7dd7ef6e72cc390929e5b87d04c0abb0fc2ae843aeb9`,
-/// publish run 44380930959.
+/// `09d87e6ba03d170df84da56bedd34e6385b041ea9dbbededd653bad33767d949`,
+/// publish run 51518608455.
 const MACOS_OCR: EngineRelease = EngineRelease {
     component: ManagedComponent::OcrRunner,
-    version: "ocr-runner-0.1.0-r1-macos-arm64",
-    tag: "ocr-runner-v0.1.0-r1",
-    stem: "ocr-runner-0.1.0-r1-macos-arm64",
+    version: "ocr-runner-0.2.0-r1-macos-arm64",
+    tag: "ocr-runner-v0.2.0-r1",
+    stem: "ocr-runner-0.2.0-r1-macos-arm64",
     url: OCR_MACOS_URL,
-    archive_bytes: 24_661_466,
-    archive_sha256: "32d0b09e84e1f77208983d753c300568a11f86fffb4c28f195bc8ff101e3c273",
+    archive_bytes: 24_692_095,
+    archive_sha256: "eb36efae8691df0fb78e8a75cdf0062ee23bc88afd0166af324a74885ced7b52",
     entries: 13,
-    expanded_bytes: 58_525_994,
-    tar_stream_bytes: 58_542_080,
+    expanded_bytes: 58_578_042,
+    tar_stream_bytes: 58_593_280,
     files: &[
         (
             "LICENSES/models-NOTICE.txt",
@@ -1895,13 +1943,13 @@ const MACOS_OCR: EngineRelease = EngineRelease {
         ),
         (
             "vsift-ocr-runner",
-            613_152,
-            "ea05bf85ff4fecd375ebcfe495b46f8a1b582621e5792f480ba999928100aab6",
+            665_200,
+            "afdd8decabd70d4d7f2357e52eb78c0c89f31b671607b9d5127c6bd1ab96a517",
             true,
         ),
     ],
     licence: "Runner MIT OR Apache-2.0; ONNX Runtime MIT; models Apache-2.0",
-    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.1.0-r1/LICENSE-MIT",
+    notice_url: "https://github.com/smormah/vsift/blob/ocr-runner-v0.2.0-r1/LICENSE-MIT",
     trust_limit: "VSift's own build of the OCR runner with ONNX Runtime 1.31.0 from Microsoft's NuGet package and the two PP-OCRv5 models (Apache-2.0, as converted by RapidOCR), built twice and compared byte for byte and attested. The runner reads untrusted pixels and runs only under VSift's supervisor. Checked on hosted macOS arm64 runners only (parity against the reference pipeline on synthetic screens; real recordings agree with it less closely, L-204).",
 };
 
@@ -2308,44 +2356,146 @@ fn speech_small_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueEr
     })
 }
 
+/// One target's file of Deno 2.9.10's release: a zip that holds one executable.
+/// The archive digest is GitHub's asset digest and the publisher's `.sha256sum`;
+/// the entry's size and SHA-256 were read on a hosted runner of the target and
+/// equal the publisher's digest of the executable
+/// (`tools/online_video_component_review.py`, run 52020813476). Deno publishes no
+/// signature beside the zip.
+struct DenoRelease {
+    /// The managed version key: the publisher's version and the target.
+    version: &'static str,
+    url: &'static str,
+    zip_bytes: u64,
+    zip_sha256: &'static str,
+    /// The zip's one entry and the name it is installed under.
+    executable: &'static str,
+    executable_bytes: u64,
+    executable_sha256: &'static str,
+}
+
+const LINUX_DENO: DenoRelease = DenoRelease {
+    version: "deno-2.9.10-x86_64-linux-gnu",
+    url: DENO_LINUX_URL,
+    zip_bytes: 43_006_120,
+    zip_sha256: "8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63",
+    executable: "deno",
+    executable_bytes: 99_100_152,
+    executable_sha256: "33a65bff89cc744cdd766078f37b5076e0b1f3b1b3b0c18d1ef1c0025c0638c2",
+};
+
+const WINDOWS_DENO: DenoRelease = DenoRelease {
+    version: "deno-2.9.10-x86_64-windows",
+    url: DENO_WINDOWS_URL,
+    zip_bytes: 44_231_544,
+    zip_sha256: "a450f28de01bcad49005eb4a1963883e871c19a0a1f642292882e5d079f3482d",
+    executable: "deno.exe",
+    executable_bytes: 101_156_128,
+    executable_sha256: "428008ea031e5de664a50d321e1f628bde45d6d40d333e861868b1af412340b2",
+};
+
+const MACOS_DENO: DenoRelease = DenoRelease {
+    version: "deno-2.9.10-aarch64-macos",
+    url: DENO_MACOS_URL,
+    zip_bytes: 39_611_127,
+    zip_sha256: "ca251cc3a3e5372d6e3e45fe897f618b85b810996d23397d5c07c2581e7d0b85",
+    executable: "deno",
+    executable_bytes: 83_946_992,
+    executable_sha256: "90b73e204e819c4acdc3ee8be3cbff1730c42a64789dbd0914b6f92523d81c4d",
+};
+
 /// The managed Deno runtime: the one executable of the publisher's zip.
-fn deno_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
-    let integrity = integrity(DENO_ZIP_BYTES, DENO_ZIP_SHA256)?;
-    validate_source(DENO_URL, PublisherOrigin::GitHubRelease, integrity)?;
+fn deno_artifact(release: &DenoRelease) -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
+    let integrity = integrity(release.zip_bytes, release.zip_sha256)?;
+    validate_source(release.url, PublisherOrigin::GitHubRelease, integrity)?;
     Ok(AcceptedManagedArtifact {
         component: ManagedComponent::JsRuntimeDeno,
-        version: String::from("deno-2.9.7-x86_64-linux-gnu"),
+        version: String::from(release.version),
         publisher: String::from("Deno Land deno"),
-        source_url: String::from(DENO_URL),
+        source_url: String::from(release.url),
         integrity,
         format: ManagedArtifactFormat::Zip,
         archive_limits: Some(ReviewedArchiveLimits {
-            max_stream_bytes: DENO_BYTES,
+            max_stream_bytes: release.executable_bytes,
             entries: 1,
-            expanded_bytes: DENO_BYTES,
+            expanded_bytes: release.executable_bytes,
         }),
-        selected_files: vec![selection("deno", "deno", DENO_BYTES, DENO_SHA256)?],
+        selected_files: vec![selection(
+            release.executable,
+            release.executable,
+            release.executable_bytes,
+            release.executable_sha256,
+        )?],
         archive_links: Vec::new(),
         runtime_copies: Vec::new(),
         licence: String::from("MIT"),
-        notice_url: String::from("https://github.com/denoland/deno/blob/v2.9.7/LICENSE.md"),
-        source_code_url: String::from("https://github.com/denoland/deno/tree/v2.9.7"),
+        notice_url: String::from("https://github.com/denoland/deno/blob/v2.9.10/LICENSE.md"),
+        source_code_url: String::from("https://github.com/denoland/deno/tree/v2.9.10"),
         trust_limit: String::from(
-            "Publisher release zip with no publisher signature: the pinned digests are the anchor, and the publisher's own .sha256sum files agree (hosted review). yt-dlp runs it with no file or network permission; it was started once on hosted Ubuntu 24.04 x86-64.",
+            "Publisher release zip with no publisher signature beside it: the pinned digests are the anchor, and the publisher's own .sha256sum files agree (hosted review). yt-dlp runs it with no file or network permission; it was started on hosted Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64 runners.",
         ),
-        files: vec![file("deno", DENO_BYTES, DENO_SHA256, true)?],
+        files: vec![file(
+            release.executable,
+            release.executable_bytes,
+            release.executable_sha256,
+            true,
+        )?],
     })
 }
 
-/// The optional yt-dlp: the publisher's one-file Linux executable.
-fn yt_dlp_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
-    let integrity = integrity(YT_DLP_BYTES, YT_DLP_SHA256)?;
-    validate_source(YT_DLP_URL, PublisherOrigin::GitHubRelease, integrity)?;
+/// One target's file of yt-dlp 2026.12.12's release: the publisher's one-file
+/// executable (ADR 0028, amendment of 2026-12-27: why not the unpacked build). Its
+/// SHA-256 is GitHub's asset digest and is listed in the release's
+/// `SHA2-256SUMS`, whose signature the hosted review
+/// (`tools/online_video_component_review.py`, run 52020813476) verified with the
+/// key at the release tag, fingerprint `AC0CBBE6848D6A873464AF4E57CF65933B5A7581`.
+struct YtDlpRelease {
+    /// The managed version key: the publisher's version and the target.
+    version: &'static str,
+    url: &'static str,
+    /// The name it is installed under.
+    executable: &'static str,
+    bytes: u64,
+    sha256: &'static str,
+}
+
+const LINUX_YT_DLP: YtDlpRelease = YtDlpRelease {
+    version: "yt-dlp-2026.12.12-linux-x86_64",
+    url: YT_DLP_LINUX_URL,
+    executable: "yt-dlp",
+    bytes: 41_443_808,
+    sha256: "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a",
+};
+
+const WINDOWS_YT_DLP: YtDlpRelease = YtDlpRelease {
+    version: "yt-dlp-2026.12.12-windows-x86_64",
+    url: YT_DLP_WINDOWS_URL,
+    executable: "yt-dlp.exe",
+    bytes: 23_676_803,
+    sha256: "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+};
+
+/// The publisher's file holds code for both kinds of Mac; `VSift` offers it on
+/// Apple silicon only.
+const MACOS_YT_DLP: YtDlpRelease = YtDlpRelease {
+    version: "yt-dlp-2026.12.12-macos-arm64",
+    url: YT_DLP_MACOS_URL,
+    executable: "yt-dlp",
+    bytes: 37_929_376,
+    sha256: "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619",
+};
+
+/// The optional yt-dlp: the publisher's one-file executable of a target.
+fn yt_dlp_artifact(
+    release: &YtDlpRelease,
+) -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
+    let integrity = integrity(release.bytes, release.sha256)?;
+    validate_source(release.url, PublisherOrigin::GitHubRelease, integrity)?;
     Ok(AcceptedManagedArtifact {
         component: ManagedComponent::YtDlp,
-        version: String::from("yt-dlp-2026.08.19-linux-x86_64"),
+        version: String::from(release.version),
         publisher: String::from("yt-dlp"),
-        source_url: String::from(YT_DLP_URL),
+        source_url: String::from(release.url),
         integrity,
         format: ManagedArtifactFormat::RawFile,
         archive_limits: None,
@@ -2355,12 +2505,17 @@ fn yt_dlp_artifact() -> Result<AcceptedManagedArtifact, ManagedCatalogueError> {
         licence: String::from(
             "GPL-3.0-or-later (the PyInstaller executable is a combined work; yt-dlp's own source is under the Unlicense)",
         ),
-        notice_url: String::from("https://github.com/yt-dlp/yt-dlp/blob/2026.08.19/README.md"),
-        source_code_url: String::from("https://github.com/yt-dlp/yt-dlp/tree/2026.08.19"),
+        notice_url: String::from("https://github.com/yt-dlp/yt-dlp/blob/2026.12.12/README.md"),
+        source_code_url: String::from("https://github.com/yt-dlp/yt-dlp/tree/2026.12.12"),
         trust_limit: String::from(
-            "Publisher one-file build whose SHA-256 is in the release's GPG-signed SHA2-256SUMS (checked at review, not on this machine); it was started once on hosted Ubuntu 24.04 x86-64. Sites change: extraction is not qualified and can break between VSift releases. Downloading is subject to each site's terms.",
+            "Publisher one-file build whose SHA-256 is in the release's GPG-signed SHA2-256SUMS (checked at review, not on this machine); it was started on hosted Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64 runners. Sites change: extraction is not qualified and can break between VSift releases. Downloading is subject to each site's terms.",
         ),
-        files: vec![file("yt-dlp", YT_DLP_BYTES, YT_DLP_SHA256, true)?],
+        files: vec![file(
+            release.executable,
+            release.bytes,
+            release.sha256,
+            true,
+        )?],
     })
 }
 
@@ -2411,16 +2566,16 @@ mod tests {
     use vsift_domain::{AsrModelProfile, ManagedComponent, ManagedTarget, ReviewedAsrModel};
 
     use super::{
-        EXPECTED_DIARIZER_FIRST_LINE, FFMPEG_BUILDS_PUBLISHER, LINUX_OCR, LINUX_SHERPA,
-        MACOS_FFMPEG, MACOS_OCR, MACOS_SHERPA, MACOS_WHISPER, ManagedCatalogueError,
-        REVIEWED_ROUTES, ReviewedUbuntuAction, SHERPA_PUBLISHER, SPEAKER_EMBEDDING_BYTES,
-        SPEAKER_EMBEDDING_SHA256, SPEAKER_EMBEDDING_URL, SPEAKER_SEGMENTATION_BYTES,
-        SPEAKER_SEGMENTATION_SHA256, SPEAKER_SEGMENTATION_URL, VSIFT_ENGINE_PUBLISHER,
-        VSIFT_ENGINE_RELEASES, WINDOWS_OCR, WINDOWS_SHERPA, WINDOWS_WHISPER, accepted_catalogue,
-        accepted_macos_catalogue, accepted_ubuntu_catalogue, accepted_windows_catalogue,
-        detect_managed_target, every_accepted_artifact, pinned_whisper_model,
-        reviewed_compatibility_policy, reviewed_whisper_models, validate_layout,
-        whisper_model_profile,
+        EXPECTED_DENO_VERSION, EXPECTED_DIARIZER_FIRST_LINE, EXPECTED_YT_DLP_VERSION,
+        FFMPEG_BUILDS_PUBLISHER, LINUX_OCR, LINUX_SHERPA, MACOS_FFMPEG, MACOS_OCR, MACOS_SHERPA,
+        MACOS_WHISPER, ManagedCatalogueError, REVIEWED_ROUTES, ReviewedUbuntuAction,
+        SHERPA_PUBLISHER, SPEAKER_EMBEDDING_BYTES, SPEAKER_EMBEDDING_SHA256, SPEAKER_EMBEDDING_URL,
+        SPEAKER_SEGMENTATION_BYTES, SPEAKER_SEGMENTATION_SHA256, SPEAKER_SEGMENTATION_URL,
+        VSIFT_ENGINE_PUBLISHER, VSIFT_ENGINE_RELEASES, WINDOWS_OCR, WINDOWS_SHERPA,
+        WINDOWS_WHISPER, accepted_catalogue, accepted_macos_catalogue, accepted_ubuntu_catalogue,
+        accepted_windows_catalogue, detect_managed_target, every_accepted_artifact,
+        pinned_whisper_model, reviewed_compatibility_policy, reviewed_whisper_models,
+        validate_layout, whisper_model_profile,
     };
     use crate::{WhisperBuildIdentity, WhisperBuildRecognition};
 
@@ -2678,6 +2833,34 @@ mod tests {
         Ok(())
     }
 
+    /// The OCR runner `0.1.0` is named as superseded on every target, for
+    /// maintenance and not for security, and the pin that replaces it is not
+    /// (story Q22).
+    #[test]
+    fn the_ocr_runner_0_1_0_is_superseded_on_every_target() -> Result<(), Box<dyn std::error::Error>>
+    {
+        for (catalogue, target) in [
+            (accepted_ubuntu_catalogue()?, "linux-x64"),
+            (accepted_windows_catalogue()?, "windows-x64"),
+            (accepted_macos_catalogue()?, "macos-arm64"),
+        ] {
+            let update = catalogue
+                .update_for(
+                    ManagedComponent::OcrRunner,
+                    &format!("ocr-runner-0.1.0-r1-{target}"),
+                )
+                .ok_or("the OCR runner 0.1.0 is not reported as superseded")?;
+            let pinned = format!("ocr-runner-0.2.0-r1-{target}");
+            assert_eq!(update.reviewed_version, pinned);
+            assert_eq!(update.reason, SupersessionReason::Maintenance);
+            assert_eq!(
+                catalogue.update_for(ManagedComponent::OcrRunner, &pinned),
+                None
+            );
+        }
+        Ok(())
+    }
+
     /// The archive bounds of the reviewed `FFmpeg` archive. The `0.2.4` re-pin
     /// raised the XZ compressed ceiling and the tar stream cap for the build of
     /// 2026-10-31 (`n9.0.2-39`); the `0.3.0-rc.4` re-pin to the 9.1 build of
@@ -2808,75 +2991,139 @@ mod tests {
         Ok(())
     }
 
-    /// #409, W5b and W5c: the optional part offers the runtime and yt-dlp
-    /// (online links), the OCR runner (`ocr`), then the speaker tool and its
+    /// #409, #672, W5b and W5c: on every target the optional part offers the
+    /// runtime and yt-dlp (online links), the OCR runner (`ocr`), then the speaker tool and its
     /// two models (`speakers`), each pinned to its publisher's release; every
     /// program has a reviewed banner (the models are data and have none), and
     /// the zip is reviewed as exactly one executable.
     #[test]
     fn the_optional_components_are_pinned_with_their_banners()
     -> Result<(), Box<dyn std::error::Error>> {
-        let catalogue = accepted_ubuntu_catalogue()?;
-        let components: Vec<ManagedComponent> = catalogue
-            .optional_artifacts
-            .iter()
-            .map(|artifact| artifact.component)
-            .collect();
-        assert_eq!(
-            components,
-            [
-                ManagedComponent::JsRuntimeDeno,
-                ManagedComponent::YtDlp,
-                ManagedComponent::OcrRunner,
-                ManagedComponent::SpeakerDiarizer,
-                ManagedComponent::SpeakerSegmentationModel,
-                ManagedComponent::SpeakerEmbeddingModel,
-                ManagedComponent::WhisperModelSmall
-            ]
-        );
-        let [deno, yt_dlp, ..] = catalogue.optional_artifacts.as_slice() else {
-            return Err("seven optional artifacts".into());
-        };
-        assert_eq!(deno.format, vsift_domain::ManagedArtifactFormat::Zip);
-        assert_eq!(deno.integrity.bytes(), 41_596_794);
-        assert_eq!(deno.files.len(), 1);
-        assert_eq!(deno.files[0].name, "deno");
-        assert!(deno.files[0].executable);
-        assert_eq!(deno.files[0].integrity.bytes(), 95_830_104);
-        assert_eq!(yt_dlp.format, vsift_domain::ManagedArtifactFormat::RawFile);
-        assert_eq!(yt_dlp.files[0].name, "yt-dlp");
-        assert!(yt_dlp.files[0].executable);
-        assert!(yt_dlp.licence.starts_with("GPL-3.0-or-later"));
-        assert_eq!(deno.licence, "MIT");
-        for artifact in &catalogue.optional_artifacts {
-            assert!(artifact.component.is_optional());
-            assert!(
-                artifact.source_url.starts_with("https://github.com/")
-                    || artifact.source_url.starts_with("https://huggingface.co/")
+        for (catalogue, suffix, zip_bytes, deno_bytes, yt_dlp_bytes) in [
+            (
+                accepted_ubuntu_catalogue()?,
+                "",
+                43_006_120,
+                99_100_152,
+                41_443_808,
+            ),
+            (
+                accepted_windows_catalogue()?,
+                ".exe",
+                44_231_544,
+                101_156_128,
+                23_676_803,
+            ),
+            (
+                accepted_macos_catalogue()?,
+                "",
+                39_611_127,
+                83_946_992,
+                37_929_376,
+            ),
+        ] {
+            let components: Vec<ManagedComponent> = catalogue
+                .optional_artifacts
+                .iter()
+                .map(|artifact| artifact.component)
+                .collect();
+            assert_eq!(
+                components,
+                [
+                    ManagedComponent::JsRuntimeDeno,
+                    ManagedComponent::YtDlp,
+                    ManagedComponent::OcrRunner,
+                    ManagedComponent::SpeakerDiarizer,
+                    ManagedComponent::SpeakerSegmentationModel,
+                    ManagedComponent::SpeakerEmbeddingModel,
+                    ManagedComponent::WhisperModelSmall
+                ]
             );
+            let [deno, yt_dlp, ..] = catalogue.optional_artifacts.as_slice() else {
+                return Err("seven optional artifacts".into());
+            };
+            assert_eq!(deno.format, vsift_domain::ManagedArtifactFormat::Zip);
+            assert_eq!(deno.integrity.bytes(), zip_bytes);
+            assert_eq!(deno.files.len(), 1);
+            assert_eq!(deno.files[0].name, format!("deno{suffix}"));
+            assert!(deno.files[0].executable);
+            assert_eq!(deno.files[0].integrity.bytes(), deno_bytes);
+            assert_eq!(yt_dlp.format, vsift_domain::ManagedArtifactFormat::RawFile);
+            assert_eq!(yt_dlp.integrity.bytes(), yt_dlp_bytes);
+            assert_eq!(yt_dlp.files[0].name, format!("yt-dlp{suffix}"));
+            assert!(yt_dlp.files[0].executable);
+            assert!(yt_dlp.licence.starts_with("GPL-3.0-or-later"));
+            assert_eq!(deno.licence, "MIT");
+            for artifact in &catalogue.optional_artifacts {
+                assert!(artifact.component.is_optional());
+                assert!(
+                    artifact.source_url.starts_with("https://github.com/")
+                        || artifact.source_url.starts_with("https://huggingface.co/")
+                );
+                assert_eq!(
+                    catalogue
+                        .compatibility
+                        .optional_banner(artifact.component)
+                        .is_some_and(|banner| !banner.is_empty()),
+                    !artifact.component.is_model(),
+                    "{}",
+                    artifact.component.identifier()
+                );
+                assert!(vsift_domain::is_canonical_managed_key(&artifact.version));
+            }
             assert_eq!(
                 catalogue
                     .compatibility
-                    .optional_banner(artifact.component)
-                    .is_some_and(|banner| !banner.is_empty()),
-                !artifact.component.is_model(),
-                "{}",
-                artifact.component.identifier()
+                    .optional_banner(ManagedComponent::YtDlp),
+                Some("2026.12.12")
             );
-            assert!(vsift_domain::is_canonical_managed_key(&artifact.version));
+            assert!(
+                catalogue
+                    .artifacts
+                    .iter()
+                    .all(|artifact| !artifact.component.is_optional())
+            );
         }
-        assert_eq!(
-            catalogue
-                .compatibility
-                .optional_banner(ManagedComponent::YtDlp),
-            Some("2026.08.19")
-        );
-        assert!(
-            catalogue
-                .artifacts
-                .iter()
-                .all(|artifact| !artifact.component.is_optional())
-        );
+        Ok(())
+    }
+
+    /// The yt-dlp and Deno of `0.3.0` to `0.4.1` are named as superseded on
+    /// Ubuntu, the only system that had them, for security; the pins that
+    /// replace them are not named anywhere (L-323, #672).
+    #[test]
+    fn the_first_managed_yt_dlp_and_deno_are_superseded_on_ubuntu()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let ubuntu = accepted_ubuntu_catalogue()?;
+        for (component, earlier, pinned) in [
+            (
+                ManagedComponent::YtDlp,
+                "yt-dlp-2026.08.19-linux-x86_64",
+                "yt-dlp-2026.12.12-linux-x86_64",
+            ),
+            (
+                ManagedComponent::JsRuntimeDeno,
+                "deno-2.9.7-x86_64-linux-gnu",
+                "deno-2.9.10-x86_64-linux-gnu",
+            ),
+        ] {
+            let update = ubuntu
+                .update_for(component, earlier)
+                .ok_or("an earlier pin is not reported as superseded")?;
+            assert_eq!(update.reviewed_version, pinned);
+            assert_eq!(update.reason, SupersessionReason::SecurityFixes);
+        }
+        for catalogue in [
+            ubuntu,
+            accepted_windows_catalogue()?,
+            accepted_macos_catalogue()?,
+        ] {
+            for artifact in &catalogue.optional_artifacts {
+                assert_eq!(
+                    catalogue.update_for(artifact.component, &artifact.version),
+                    None
+                );
+            }
+        }
         Ok(())
     }
 
@@ -2884,8 +3131,8 @@ mod tests {
     #[test]
     fn the_hosted_review_checks_the_catalogue_pins() -> Result<(), Box<dyn std::error::Error>> {
         let review = include_str!("../../../tools/online_video_component_review.py");
-        let catalogue = accepted_ubuntu_catalogue()?;
-        for artifact in catalogue.optional_artifacts.iter().filter(|artifact| {
+        let mut checked = 0_usize;
+        for artifact in every_accepted_artifact()?.iter().filter(|artifact| {
             matches!(
                 artifact.component,
                 ManagedComponent::JsRuntimeDeno | ManagedComponent::YtDlp
@@ -2894,12 +3141,36 @@ mod tests {
             assert!(
                 review.contains(&artifact.integrity.sha256_hex()),
                 "{}",
-                artifact.component.identifier()
+                artifact.version
             );
-            assert!(review.contains(artifact.source_url.rsplit('/').next().unwrap_or_default()));
+            assert!(
+                review.contains(&grouped(artifact.integrity.bytes())),
+                "{}",
+                artifact.version
+            );
+            // The review writes Deno's zip as its system's name alone.
+            let file = artifact.source_url.rsplit('/').next().unwrap_or_default();
+            let named = file.trim_start_matches("deno-").trim_end_matches(".zip");
+            assert!(!named.is_empty() && review.contains(named), "{file}");
+            checked += 1;
         }
-        assert!(review.contains("41_596_794") && review.contains("40_446_224"));
+        assert_eq!(checked, 6);
+        assert!(review.contains(&format!("YT_DLP_TAG = {EXPECTED_YT_DLP_VERSION:?}")));
+        assert!(review.contains(&format!("DENO_BANNER_PREFIX = {EXPECTED_DENO_VERSION:?}")));
         Ok(())
+    }
+
+    /// A number as Rust and Python source write it, with `_` between thousands.
+    fn grouped(number: u64) -> String {
+        let digits = number.to_string();
+        let mut text = String::new();
+        for (index, digit) in digits.chars().enumerate() {
+            if index > 0 && (digits.len() - index).is_multiple_of(3) {
+                text.push('_');
+            }
+            text.push(digit);
+        }
+        text
     }
 
     /// A zip review names no link (its reader refuses every link), selects a
@@ -2948,11 +3219,11 @@ mod tests {
             accepted_catalogue(ManagedTarget::WindowsX86_64)?.ok_or("no Windows catalogue")?;
         assert_eq!(windows, accepted_windows_catalogue()?);
         assert_eq!(windows.target, ManagedTarget::WindowsX86_64);
-        assert_eq!(windows.revision, "windows-x86_64-2026-12-03-r8");
+        assert_eq!(windows.revision, "windows-x86_64-2026-12-26-r10");
         let macos = accepted_catalogue(ManagedTarget::MacOsArm64)?.ok_or("no macOS catalogue")?;
         assert_eq!(macos, accepted_macos_catalogue()?);
         assert_eq!(macos.target, ManagedTarget::MacOsArm64);
-        assert_eq!(macos.revision, "macos-arm64-2026-12-03-r5");
+        assert_eq!(macos.revision, "macos-arm64-2026-12-26-r7");
         for catalogue in [&windows, &macos] {
             let components: Vec<ManagedComponent> = catalogue
                 .artifacts
@@ -2960,23 +3231,6 @@ mod tests {
                 .map(|artifact| artifact.component)
                 .collect();
             assert_eq!(components, core);
-            // The optional groups of Windows and macOS are `ocr`, `speakers`
-            // and `speech_small`.
-            let optional: Vec<ManagedComponent> = catalogue
-                .optional_artifacts
-                .iter()
-                .map(|artifact| artifact.component)
-                .collect();
-            assert_eq!(
-                optional,
-                [
-                    ManagedComponent::OcrRunner,
-                    ManagedComponent::SpeakerDiarizer,
-                    ManagedComponent::SpeakerSegmentationModel,
-                    ManagedComponent::SpeakerEmbeddingModel,
-                    ManagedComponent::WhisperModelSmall
-                ]
-            );
             assert_eq!(catalogue.artifacts[2].integrity, pinned_whisper_model()?);
             assert!(
                 catalogue
@@ -2997,7 +3251,7 @@ mod tests {
             "n9.1-7-gb19b76de55-20261130-win64"
         );
         assert_eq!(superseded.reason, SupersessionReason::SecurityFixes);
-        assert_eq!(windows.superseded.len(), 1);
+        assert_eq!(windows.superseded.len(), 2);
         // macOS names its FFmpeg build of `0.3.0-rc.1` to `rc.3` as superseded.
         let superseded = macos
             .update_for(
@@ -3010,7 +3264,7 @@ mod tests {
             "n9.1-7-gb19b76de55-vsift-r1-macos-arm64"
         );
         assert_eq!(superseded.reason, SupersessionReason::SecurityFixes);
-        assert_eq!(macos.superseded.len(), 1);
+        assert_eq!(macos.superseded.len(), 2);
         let ffmpeg = &windows.artifacts[0];
         assert_eq!(ffmpeg.format, vsift_domain::ManagedArtifactFormat::Zip);
         assert_eq!(ffmpeg.integrity.bytes(), 178_485_182);
@@ -3230,11 +3484,10 @@ mod tests {
             );
             checked += 1;
         }
-        // Ubuntu: FFmpeg, whisper.cpp, Deno, yt-dlp, the OCR runner, the
-        // sherpa-onnx archive and the TitaNet model (the segmentation model is
-        // on Hugging Face); Windows: FFmpeg, whisper.cpp, the OCR runner and
-        // the two sherpa-onnx pieces; macOS: the same five.
-        assert_eq!(checked, 17);
+        // On each of the three targets: FFmpeg, whisper.cpp, Deno, yt-dlp, the
+        // OCR runner, the sherpa-onnx archive and the TitaNet model (the
+        // segmentation model is on Hugging Face).
+        assert_eq!(checked, 21);
         Ok(())
     }
 
@@ -3324,10 +3577,10 @@ mod tests {
             );
         }
         // The reviewed `describe` prefix names the runner version the tables pin.
-        assert!(super::EXPECTED_OCR_RUNNER_DESCRIPTION.contains("\"runner_version\":\"0.1.0\""));
+        assert!(super::EXPECTED_OCR_RUNNER_DESCRIPTION.contains("\"runner_version\":\"0.2.0\""));
         for release in [&LINUX_OCR, &WINDOWS_OCR, &MACOS_OCR] {
-            assert_eq!(release.tag, "ocr-runner-v0.1.0-r1");
-            assert!(release.stem.starts_with("ocr-runner-0.1.0-r1-"));
+            assert_eq!(release.tag, "ocr-runner-v0.2.0-r1");
+            assert!(release.stem.starts_with("ocr-runner-0.2.0-r1-"));
         }
         Ok(())
     }

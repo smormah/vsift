@@ -359,6 +359,21 @@ and power-loss tests PR 7.
   blocked on them and nothing to install. Any change to the intent in the saved file is
   still refused. This replaces the first reading of this PR, a plan that did not see the
   managed tier at all, which was never released.
+  **Note of 2026-12-27 (#773 stays open): the intent also holds a managed tool that works beside
+  one on `PATH`.** Commands use the managed version ahead of `PATH`, but the plan looked only at
+  the tools outside the store. With a working FFmpeg or whisper.cpp on `PATH` it planned nothing
+  for that tool, so a newer reviewed version, a security fix included, could not arrive. A core
+  tool is now also planned when the managed store selects **any** version of it and at least one
+  of its programs has no registered path; a registered path is used ahead of the managed version,
+  so an update there would change nothing in use. Only *that* a version is selected counts,
+  never which one, and an install of the plan does not change that for the tools it plans, so
+  the accepted plan stays accepted after a partial or complete install, as above. It decides the
+  actions only: each dependency's disposition still comes from the tools outside the store.
+  Reading it opens no version, hashes nothing and creates nothing. A store that is absent or
+  cannot be read counts as "none selected", so a refused plan still leaves no root behind (the
+  note of 2026-11-24). It is read again when the plan is rebuilt under the install guard.
+  **The digest changes once for a person who has both a managed tool and one on `PATH`:** a
+  plan saved by an earlier VSift is refused as stale there, and a new `setup plan` is needed.
 - **Network guard for tests (decided here).** A development build, which every test run
   without `--release` is, resolves no host name for a publisher download: the transfer
   client gets a resolver that refuses every name, so a reviewed publisher route fails

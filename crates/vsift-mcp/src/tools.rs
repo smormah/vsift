@@ -249,11 +249,14 @@ impl ToolName {
                  read and search what is already transcribed with transcript_get and search (the \
                  answer is partial and says what is still pending), and follow its progress with \
                  job_status. In the default watched mode the transcript runs first and is published in \
-                 parts as it goes; until its first part is published a read is refused naming the job: \
-                 call job_status and read again once its transcript stream shows published_until_us. \
+                 parts as it goes; until its first part is published a read answers BUSY (not available \
+                 yet) naming the job: call job_status and read again once its transcript stream shows \
+                 published_until_us. \
                  The video's visual index is built after the transcript. first_from_us and first_to_us (at most 30 minutes apart) transcribe \
                  the moment the person asked about first. mode queued waits its turn behind other \
-                 recordings. Call it once per session."
+                 recordings. terms (only words the person named) helps the recognizer spell them; \
+                 parts that hold a term or read like the list are marked prompt_flags, to check \
+                 against the audio. Call it once per session."
             }
             Self::JobStatus => {
                 "How far a transcription job is: its state, how much of the recording is published \
@@ -268,19 +271,25 @@ impl ToolName {
                  Run search first and read around its hits. While the transcription runs the answer is \
                  partial: pending_ranges are not yet transcribed and are not silence, and \
                  data.since.since_token (on the last page) passed as since returns only what was \
-                 published after it. Before the transcript's first part is published the read is \
-                 refused naming the job in affected_ids: call job_status and read again. view defaults \
+                 published after it. Before the transcript's first part is published the read answers \
+                 BUSY, \"The transcript is not available yet.\", naming the job in affected_ids: that is \
+                 waiting, not a failure; call job_status and read again, no sooner than retry_after_ms. \
+                 view defaults \
                  to brief (each segment's ids, times and text); view full adds every field. Cite \
-                 segments by their ids and times."
+                 segments by their ids and times. A segment marked language_suspected, \
+                 repetition_suspected or prompt_flags may be wrong: say so when you use it."
             }
             Self::Search => {
                 "Search the transcript for literal words (at most 256 bytes; never a pattern). Whole \
-                 words match first; part of a hyphenated name or code is found too, after them (ZX \
-                 finds ZX-5, match part); it is never a substring search. Pages of 20 by default and \
+                 words match first, then part of a hyphenated name or code (ZX finds ZX-5, match part), \
+                 then part of a word (inves finds investigation: match word_start, inside_word, or \
+                 inside_number for part of a number, last). A part-word hit is not the word asked for: \
+                 quote the segment's own word. Pages of 20 by default and \
                  100 at most (limit), followed by cursor; an optional from_us and to_us range; since follows a \
                  transcription that is still running (the answer is then partial), and before its first \
-                 part is published the search is refused as transcript_get is. view defaults to brief. \
-                 Read the hits' surroundings with transcript_get before citing them."
+                 part is published the search answers BUSY as transcript_get does. view defaults to brief. \
+                 Read the hits' surroundings with transcript_get before citing them. Hits carry the \
+                 same marks as transcript_get's segments."
             }
             Self::FrameGet => {
                 "Get the exact video frame at at_us (microseconds; select at-or-after, the default, or \
@@ -301,9 +310,13 @@ impl ToolName {
             Self::OcrSearch => {
                 "Search the on-screen text that ocr has read, for literal words, matched as search \
                  matches the transcript: whole words first, then part of a hyphenated name or code \
-                 (match part); never a substring. Each hit cites its frame, time and region. The answer is partial, and says how much was read, until ocr \
-                 has read every planned frame: text on a frame not read cannot be found. Pages with \
-                 limit and cursor. Read-only."
+                 (match part), then part of a word (match word_start, inside_word, inside_number). \
+                 Each hit cites its frame, time and region. read_on is the frame a hit's text was \
+                 read on; with reuse similar or frames_similar above 0 it may be out of date: open the \
+                 hit's frame (frame_get) before stating a number or a name. The answer is partial, and says how much was read, until ocr \
+                 has read every planned frame: text on a frame not read cannot be found. After a \
+                 quick reading it stays partial (frames_read_quickly): read again with reading complete \
+                 only if the person needs exact text. Pages with limit and cursor. Read-only."
             }
             Self::Speakers => {
                 "Label the transcript's segments by voice (S1, S2...) between from_us and to_us, at \
@@ -345,17 +358,19 @@ impl ToolName {
                  write around the block is not checked, so keep local paths, links and hidden characters \
                  out of it too. image_check_code is the code shown in the check image that \
                  handoff_skeleton attaches. Fix what it reports and check again. When the draft is \
-                 valid, the answer gives the exact block it checked: end your final message with that \
-                 block, unchanged, after your own account of the findings, never a summary or a \
-                 rewrite in its place; check again after any change. Read-only."
+                 valid, the answer gives the exact block it checked. If the draft says the session is \
+                 closed, call session_close next. Then end your final message with that block, \
+                 unchanged, after your own account of the findings, never a summary or a rewrite in \
+                 its place; check again after any change. Read-only."
             }
             Self::SessionStatus => {
                 "The session's state, its source, its transcript revisions and its jobs. Call it first \
                  after a context reset to find your place again. Read-only."
             }
             Self::SessionClose => {
-                "Close the session you opened with open_recording when the investigation is done, \
-                 after handoff_check found your report valid. Closing stops any transcription still \
+                "Close the session you opened with open_recording. Do this only when the person asks \
+                 you to; otherwise leave it open, so they can check the citations and ask more. Close \
+                 it after handoff_check found your report valid. Closing stops any transcription still \
                  running in it and ends the session for good: no tool can read it again. Its files \
                  stay on the disk until the person runs vsift session clean; the recording itself is \
                  never touched. Close only your own session."
@@ -385,7 +400,9 @@ impl ToolName {
                     "session": session_property(),
                     "mode": {"type": "string", "enum": ["watched", "queued"], "default": "watched", "description": "watched runs now in the background; queued waits its turn behind other recordings."},
                     "first_from_us": {"type": "integer", "minimum": 0, "description": "Start of a moment to transcribe first; needs first_to_us."},
-                    "first_to_us": {"type": "integer", "minimum": 0, "description": "End of that moment, at most 30 minutes after first_from_us."}
+                    "first_to_us": {"type": "integer", "minimum": 0, "description": "End of that moment, at most 30 minutes after first_from_us."},
+                    "terms": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 32, "description": "Names and words the person said the recording uses (product names, people, technical terms), each its own string, to spell them right. Give them only when the person named them and expects them to be said: a term never said can turn a nearby ordinary word into one of its words, unmarked. A whole term can also appear where nobody said it; such parts are marked prompt_flags. At most 32 terms, 64 bytes each, 200 bytes in all."},
+                    "language": {"type": "string", "description": "The language spoken in the recording, a lower-case code such as en, de or pt, or auto. Give it only when the person said which language it is."}
                 }),
                 vec!["session"],
             ),
@@ -438,7 +455,8 @@ impl ToolName {
                     "session": session_property(),
                     "from_us": {"type": "integer", "minimum": 0, "description": "Inclusive start of the range read; needs to_us."},
                     "to_us": {"type": "integer", "minimum": 0, "description": "Exclusive end of the range read; needs from_us."},
-                    "max_frames": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Most frames this call reads; defaults to 40."}
+                    "max_frames": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Most frames this call reads; defaults to 40."},
+                    "reading": {"type": "string", "enum": ["complete", "quick"], "default": "complete", "description": "complete reads every line. quick may miss a small change such as one digit: use it only when the person asked for a quicker look."}
                 }),
                 vec!["session"],
             ),
@@ -541,17 +559,21 @@ pub(crate) enum Refusal {
     DraftTooLarge,
     /// A `speakers` range is longer than one call labels.
     SpeakerRangeTooLong,
+    /// A term of `start_transcription` holds a comma, which would split it
+    /// into two terms on the command line (ADR 0040).
+    CommaInTerm,
 }
 
 impl Refusal {
     /// Every refusal.
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Schema,
         Self::RelativePath,
         Self::NotLocalPath,
         Self::NulCharacter,
         Self::DraftTooLarge,
         Self::SpeakerRangeTooLong,
+        Self::CommaInTerm,
     ];
 
     /// The fixed remediation the failure carries.
@@ -578,6 +600,9 @@ impl Refusal {
                 "One speakers call labels at most 60 minutes of the recording: give from_us and to_us \
                  at most 3600000000 apart, around the moment the question is about. A person can label \
                  up to two hours at once with the VSift CLI."
+            }
+            Self::CommaInTerm => {
+                "Give each of terms as its own string, with no comma inside it: [\"Lexeme Forms\", \"SQL\"]."
             }
         }
     }
@@ -727,6 +752,8 @@ struct StartTranscription {
     mode: Option<TranscriptionMode>,
     first_from_us: Option<u64>,
     first_to_us: Option<u64>,
+    terms: Option<Vec<String>>,
+    language: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -805,6 +832,14 @@ struct Ocr {
     from_us: Option<u64>,
     to_us: Option<u64>,
     max_frames: Option<u16>,
+    reading: Option<Reading>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Reading {
+    Complete,
+    Quick,
 }
 
 #[derive(Deserialize)]
@@ -902,6 +937,23 @@ pub(crate) fn invocation(
                 (None, None) => {}
                 _ => return Err(Refusal::Schema),
             }
+            // The command checks the list (ADR 0040 section 2) and refuses it
+            // without echoing a term; a comma inside a term is refused here,
+            // because joined it would read as two terms.
+            if let Some(terms) = &request.terms {
+                // The schema's `minItems`: an empty list is no list.
+                if terms.is_empty() {
+                    return Err(Refusal::Schema);
+                }
+                if terms.iter().any(|term| term.contains(',')) {
+                    return Err(Refusal::CommaInTerm);
+                }
+                line.flag("terms", &terms.join(", "))?;
+            }
+            // The command checks the code and refuses another word.
+            if let Some(language) = &request.language {
+                line.flag("language", language)?;
+            }
             line.positional(&request.session)?;
             line
         }
@@ -963,6 +1015,15 @@ pub(crate) fn invocation(
             line.optional_number("from", request.from_us);
             line.optional_number("to", request.to_us);
             line.optional_number("max-frames", request.max_frames);
+            if let Some(reading) = request.reading {
+                line.number(
+                    "reading",
+                    match reading {
+                        Reading::Complete => "complete",
+                        Reading::Quick => "quick",
+                    },
+                );
+            }
             line.positional(&request.session)?;
             line
         }

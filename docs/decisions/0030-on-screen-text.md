@@ -98,6 +98,10 @@ version and the two model digests. A call by another build starts a new index; t
 builds is never mixed, and only the newest index is searched. A frame a build failed on is not
 read again by that build.
 
+*Since the [note of 2026-12-22](#note-of-2026-12-22-the-quick-reading-ocr---reading-quick-story-q22-pr-2) on the quick reading:* a
+complete reading replaces a quick one, and a frame that took a line from it can go back to pending, so a revision need not
+hold every frame of the one before it. Only the newest is still read.
+
 ### 8. How a call reads (maintainer, as proposed)
 
 The order is part of the contract: validate; resolve the runner (no runner is
@@ -427,7 +431,8 @@ pixels equal the image before it in the same run takes that image's whole readin
   images a run. `--reuse` takes a closed set of modes; `identical` is the default, and `similar` is the next note's.
 - Each `line` record adds `crop_sha256`, the line image's key, and `reused_from`: `null`, `{"image": <i>}` for an
   earlier image of the run, or `{"carry": <k>}` for the k-th line of the carry file.
-- Each `image` record adds `reused_from`: `null` or the earlier image whose whole reading it took.
+- Each `image` record adds `reused_from`: `null` or the earlier image whose whole reading it took, and `lines_similar`
+  (the next note's; added on 2026-12-22, before `0.2.0` was released).
 - The carry file is JSON lines of `crop_sha256`, `text`, `text_cut` and `confidence`, exactly as a run wrote them; at
   most 256 lines and 1 MiB. Any departure (an unknown field, a digest that is not 64 lowercase hex digits, a blank or
   over-long text, a confidence outside 0.5 to 1) is a usage error and the run reads nothing.
@@ -444,7 +449,8 @@ one-build-per-index (decision 7) its readings go to a new index and the frames a
 
 **Release.** The runner is released as `0.2.0` (recipe `0.2.0-r1`, tag `ocr-runner-v0.2.0-r1`, ADR 0032), and VSift
 pins it on every system in a later change (Q22 PR 1b). That change also reports reuse in the `ocr` result and records
-the timing. Until then the managed runner is `0.1.0` and nothing a user runs changes.
+the timing. Until then the managed runner is `0.1.0` and nothing a user runs changes. (Pinned on 2026-12-24: see the
+[note of 2026-12-24](#note-of-2026-12-24-vsift-installs-the-ocr-runner-020-story-q22).)
 
 ## Note of 2026-12-18: the runner can also reuse a line that looks unchanged, on request (story Q22 PR 1a-2)
 
@@ -475,8 +481,106 @@ development dependency only, and the built runner still links no VSift crate.
   `reused_from` is, and `reused_from` always names an earlier image of the run or a carried line. Property tests check
   that identical reuse is unchanged in either mode, that similar reuse never applies under `identical`, and that every
   source is earlier.
+- **Every similar line is counted, also one that is not written (added on 2026-12-22).** A held line keeps its reading
+  even when that reading is then dropped, for low confidence or for having no text, or because it is past
+  `--max-lines`. A later line that looks unchanged takes it and is dropped too, so no `line` record would tell that the
+  frame was not wholly read. Each `image` record therefore adds `lines_similar`: how many of its lines took a reading by
+  `similar`, written or not. An image that takes an earlier image's whole reading takes its count too. Which lines are
+  reused did not change, so the measured times and losses still hold.
 - **VSift does not ask for it yet.** Until the quick reading, the adapter refuses a run that answers with a `similar`
-  line, as it refuses a reuse with no source.
+  line or a `lines_similar` above 0, as it refuses a reuse with no source. It also refuses a protocol 2 `image` record
+  without the count and a protocol 1 one with it.
+
+## Note of 2026-12-22: every line says on which frame its text was recognised (story Q22 PR 1b)
+
+**VSift still installs runner `0.1.0`, which reuses nothing: until a later change pins `0.2.0`, every line is recognised on
+its own frame and no reading is faster.** This change makes the index and the output ready for it. (Pinned on 2026-12-24: see the
+[note of 2026-12-24](#note-of-2026-12-24-vsift-installs-the-ocr-runner-020-story-q22).)
+
+Why: with runner `0.2.0` a line can show text that was recognised on another frame. The reading is the one the engine
+would give again, but a hit is evidence, so it must say where its text comes from.
+
+- **The index keeps the origin.** Each line is either recognised on its own frame or identical to a line of another
+  frame, which it names by `pts`. That other frame is the one whose pixels were really recognised, also when the reading
+  passed through several batches. The index refuses an origin that is the line's own frame, a frame it does not hold, or
+  a frame that gave no text. An origin may be later in the video, because one call reads in up to eight rounds.
+- **Every on-screen hit carries `read_on`** (`ocr search`, `search` and `bundle search`): `frame` is where the line is,
+  `read_on` is where its text was recognised. The `ocr` result adds `frames_reused`, `lines_recognised` and
+  `lines_reused`, which count this call and the lines the index keeps.
+- **A frame whose origin gave no text is left out, not failed.** The origin's reading can fail VSift's own checks after a
+  later frame reused one of its lines, or another call can commit it as failed first. The dependent frames, and those
+  that depend on them, are then not committed: they stay pending, are in no count, and the next call recognises them
+  afresh. Recording them as failed would keep them from ever being read. `stopped` gains no value for this: it can be
+  null while reads are pending, and the result says to run `ocr` again, as always with pending reads.
+- **Record version 2.** A revision with a reused line is written as version 2, with `read_on_pts` on that line; any
+  other is still version 1, and the version must match the lines. A release before this one reads version 1 only and
+  refuses version 2 as written by a newer release ([L-309](../planning/known-limits.md#l-309)); left at version 1 it
+  would have called the record damaged.
+- **`clocks` does not change:** an identical line image gives the same text.
+- **The time to expect once `0.2.0` is pinned** is what the note on PR 1a measured: 92.7% of the reading time with no word lost (hosted runs 50198201994
+  and 50206239746). That is the reader's own time, not the whole command's.
+
+## Note of 2026-12-22: the quick reading, `ocr --reading quick` (story Q22 PR 2)
+
+**Decision (the maintainer, 2026-12-18, option Q2): a person can ask for a quicker reading that says it is one.**
+`--reading complete` stays the default and does not change. `--reading quick` asks runner `0.2.0` for `--reuse similar`. It
+reads every planned frame, and lets a line that looks unchanged keep its earlier text.
+
+Why not faster by skipping frames: reading only settled screens missed 16 to 29% of the distinct words on three of four
+recordings. Measured per run of eight images (hosted run 51024698917), the chosen rule gave:
+
+| Recording | Distinct words lost | Recognition time, of the complete reading's |
+| --- | --- | --- |
+| RM01 | 2 of 685 (0.3%) | 71.9% |
+| RM10 | 3 of 346 (0.9%) | 73.5% |
+| RM04 | 4 of 731 (0.5%) | 84.2% |
+| RM03, a talk filmed with a moving camera | 90 of 1,252 (7.2%) | 80.5% |
+
+Two limits of these figures: a word is lost only when it is found nowhere in the recording, so a line that shows
+out-of-date text for a moment is not counted; and the time is the runner's alone, not the whole command's.
+
+- **A similar reading never passes for an exact one.** It is stored with its rule (`reuse`: `similar` beside `read_on_pts`),
+  shown on every hit (`reuse`), and **never put in the carry file**: the runner answers a carried line as `identical`, so
+  one carried similar reading would become exact in the next batch. A line that was similar is therefore recognised again
+  at the next run of eight images. The adapter still refuses a `similar` line in a run that did not ask for one.
+- **The frame carries the mark, not only its lines.** The runner drops a line with no text or a low score, also when that
+  reading was a similar one, though the line's text may be new. So every `image` record counts the lines read so
+  (`lines_similar`), and a frame with a count above 0 is stored with `reading` `quick`. A similar line on a frame without
+  the mark is refused, by the adapter and by the record's decoder. A record is version 2 when it has a reused line or such
+  a frame.
+- **Coverage says which frames.** `read_quickly` counts the planned reads of such frames. The quick call is
+  complete with them, and warns; a complete `ocr` counts them as pending, and reads only those again. The on-screen part
+  of a search is `partial` over them, because an absent hit may be a missed change: `ocr search` with the reason
+  `frames_read_quickly`, `search` and `bundle search` in `screen_text.state` alone, because on-screen text never changes
+  their status ([ADR 0035](0035-search-across-kept-sessions.md)).
+- **A hit speaks for its first frame, and counts the others.** `reuse` is that of the hit's first frame, and
+  `frames_similar` counts those of its `frames` on which the line only looked the same.
+- **A complete reading replaces the quick one, never the other way round.** This is the one case where a later revision does
+  not hold a frame as the one before did. If the runner fails on that frame, the failure is recorded too, and a frame that
+  took a line from it is dropped to pending, as with any origin without text. A deadline, a cancellation or a runner that
+  stops is no such failure, and leaves the quick readings in place.
+- **Its lines have identities of their own** (the reading is part of the derivation), so a line id cited from a quick
+  reading never comes to name another text.
+- **`clocks` stays on the complete reading.** A clock's digit can change without its line looking changed, so it passes over
+  similar lines and counts the frames read quickly as not yet read.
+- **Runner `0.1.0` is not asked.** It does not know `--reuse`, so a quick call with it reads every line. That is more than was
+  asked for; the frames count as read completely, and a fixed warning says that the call was no faster.
+- **Record version 2 gains the member,** because no release has written version 2 yet. A quick reading in a release after
+  version 2 has shipped would have needed version 3.
+- **No new `stopped` value and no MCP argument.** The MCP tool `ocr` reads completely until its tool list can change.
+  (Added 2026-12-22: the list changed before the same release. `ocr` takes `reading`, `complete` by default.)
+
+## Note of 2026-12-24: VSift installs the OCR runner `0.2.0` (story Q22)
+
+The managed catalogues of all three systems pin `ocr-runner-v0.2.0-r1` (publish run 51518608455, built from `26877440`;
+[ADR 0032](0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md)'s note of the same day). With it the
+notes of 2026-12-18 and 2026-12-22 take effect: each identical line image is read once, and `--reading quick` can save time.
+The times and losses are the ones those notes give, measured on the runner alone; the whole command was not timed again.
+
+- **An earlier managed install keeps `0.1.0`** until its owner accepts a new plan, as for every pin. `vsift ocr` goes on
+  reading with it, protocol 1, and reuses nothing. `setup check` names it as superseded, for `maintenance`.
+- **After the update a session's index starts again.** Runner `0.2.0` is another engine build, so under one build per index
+  (decision 7) the next `ocr` call on an open session begins a new index and reads its frames again.
 
 ## Consequences
 

@@ -4,7 +4,8 @@
 //!
 //! Every operation is one bounded `FFmpeg` run with a closed argument list in
 //! which only numbers and the private copy's path are filled in, the forced
-//! local demuxer and `file` protocol, MOV external references disabled,
+//! local demuxer and `file` protocol, a closed list of decoders, MOV external
+//! references disabled,
 //! `-xerror`, a 64 MiB allocation cap and two threads (SEC-05). Frames are
 //! chosen by **integer** stream timestamps (`select=eq(pts,P)`), never by
 //! decimal seconds, so a frame named by an earlier listing (or a visual
@@ -27,7 +28,7 @@ use vsift_domain::{
 use super::{
     ExtractedAudio, FfmpegMedia, MAX_FRAME_BYTES, MAX_FRAME_PIXELS, MediaError, PcmProfile,
     png::{MAX_IMAGES_PER_RUN, parse_png_sequence},
-    restrict_mov_references, seconds_arg,
+    restrict_input, seconds_arg,
     showinfo::{
         FrameListingWindow, MAX_LISTING_DIAGNOSTIC_BYTES, normalize, parse_frame_listing,
         scan_showinfo,
@@ -508,7 +509,7 @@ impl FfmpegMedia<'_> {
             .with_argument("-t")
             .with_argument(as_argument(read)?)
             .with_arguments(["-protocol_whitelist", "file"]);
-        Ok(restrict_mov_references(request, source)
+        Ok(restrict_input(request, source)
             .with_arguments(["-f", source.container().demuxer(), "-i"])
             .with_argument(source.provider_path().as_os_str())
             .with_arguments(["-map"])

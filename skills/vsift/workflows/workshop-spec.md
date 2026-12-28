@@ -88,7 +88,8 @@ vsift handoff skeleton <session> --question "<question>" --json
 - In the prose, the spec is three lists in that order (Requirements, Decisions, Open questions), each
   item with its time and citation.
 - **"Read all" only when true.** Say you read the whole transcript only when the last page's
-  `next_cursor` was null, no read was `partial`, and any transcription job had succeeded. Otherwise say
+  `next_cursor` was null, no read was `partial` for any reason but a mark (commands.md,
+  Marks), and any transcription job had succeeded. Otherwise say
   which stretch you read, from VSift's own times.
 - **What you did not read** is a `transcript` gap with its `range`: `not_inspected` (past the page ceiling,
   a cut page), or `budget_exhausted` with `transcript_pages` or `tool_calls` in `budget.exhausted` and the

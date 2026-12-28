@@ -10,6 +10,7 @@ from __future__ import annotations
 import array
 import copy
 import hashlib
+import io
 import json
 import math
 import os
@@ -19,6 +20,7 @@ import shutil
 import struct
 import tempfile
 import unittest
+import urllib.error
 
 import generate_p07_speech as generator
 import verify_p07_speech as verifier
@@ -379,6 +381,56 @@ class SynthesisAndArgvTests(unittest.TestCase):
                 f"https://huggingface.co/hexgrad/Kokoro-82M/resolve/{generator.KOKORO_REVISION}/"))
             self.assertTrue(pin.sha256 or pin.git_blob_sha1)
         self.assertTrue(generator.SPACY_MODEL_WHEEL.url.startswith("https://github.com/explosion/"))
+
+
+class Answer(io.BytesIO):
+    """A 200 response with no declared size, as the stand-in opener gives it."""
+
+    headers: dict[str, str] = {}
+
+    def geturl(self) -> str:
+        return "https://files.example/config.json"
+
+
+class Opener:
+    def __init__(self, *outcomes) -> None:
+        self.outcomes = list(outcomes)
+        self.agents: list[str] = []
+
+    def open(self, request, timeout):
+        self.agents.append(request.get_header("User-agent"))
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return Answer(outcome)
+
+
+class DownloadTests(unittest.TestCase):
+    CONTENT = b'{"vocab": {}}\n'
+    # Pinned by the git blob SHA-1 alone, as Hugging Face publishes small files.
+    PIN = generator.PinnedFile("kokoro/config.json", "https://files.example/config.json", len(CONTENT), None,
+                               hashlib.sha1(b"blob %d\0" % len(CONTENT) + CONTENT).hexdigest())
+
+    def test_a_server_error_and_an_early_end_are_tried_again(self) -> None:
+        unavailable = urllib.error.HTTPError(self.PIN.url, 503, "stand-in", {}, None)
+        opener = Opener(unavailable, self.CONTENT[:4], self.CONTENT)
+        waits: list[float] = []
+        with tempfile.TemporaryDirectory() as temporary:
+            digest = generator.download(Path(temporary), self.PIN, opener=opener, sleep=waits.append)
+            self.assertEqual((Path(temporary) / self.PIN.path).read_bytes(), self.CONTENT)
+        self.assertEqual(digest, hashlib.sha256(self.CONTENT).hexdigest())
+        self.assertEqual(waits, [10, 30])
+        self.assertEqual(opener.agents, ["vsift-p07-speech-fixtures/1"] * 3)
+
+    def test_wrong_bytes_fail_at_once_and_leave_no_file(self) -> None:
+        for content, reason in ((self.CONTENT.replace(b"{}", b"[]"), "git blob SHA-1 differs"),
+                                (self.CONTENT + b"more", "exceeds reviewed size")):
+            opener = Opener(content, self.CONTENT)
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as temporary:
+                with self.assertRaisesRegex(generator.GenerationError, reason):
+                    generator.download(Path(temporary), self.PIN, opener=opener, sleep=self.fail)
+                self.assertFalse((Path(temporary) / self.PIN.path).exists())
+                self.assertEqual(len(opener.agents), 1)
 
 
 class EnergyCheckTests(unittest.TestCase):

@@ -19,7 +19,9 @@ use base64::Engine as _;
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use vsift_contract::{FailureCode, OperationResponse, SKILL_FILES};
+use vsift_contract::{
+    FailureCode, HandoffLifecycleAction, OperationResponse, SKILL_FILES, extract_handoff_block,
+};
 
 use crate::{
     child::Finished,
@@ -42,10 +44,20 @@ pub(crate) const CHECK_IMAGE_NOTE: &str = "VSift's check image follows. If you c
      characters it shows. If you cannot see it, leave image_access unavailable and \
      image_check_code null.";
 
-/// What a valid `handoff_check` says before the block it checked.
+/// What a valid `handoff_check` says before the block it checked, unless the
+/// draft says the session is closed and it still has to be.
 pub(crate) const CHECKED_BLOCK_LEAD: &str = "The draft is valid. End your final message with this \
      block, exactly as it stands, after your own account of the findings. If you change anything \
      in it, check it again.\n\n";
+
+/// What a valid `handoff_check` says instead when the draft says the session
+/// is closed while it is still open: a report must not say "closed" of a
+/// session that is open, so the close comes before the final message. A draft
+/// that leaves the session open, the default, keeps [`CHECKED_BLOCK_LEAD`].
+pub(crate) const CLOSE_THEN_BLOCK_LEAD: &str = "The draft is valid, and it says the session is \
+     closed. Call session_close now, before your final message. Then end your final message with \
+     this block, exactly as it stands, after your own account of the findings. If you change \
+     anything in it, check it again.\n\n";
 
 /// The tool result for a finished command. `sent` is what the command read on
 /// its standard input (`handoff_check`'s report), which a valid check hands
@@ -90,6 +102,7 @@ pub(crate) fn fixed_texts() -> Vec<String> {
         DEADLINE_EXCEEDED,
         CHECK_IMAGE_NOTE,
         CHECKED_BLOCK_LEAD,
+        CLOSE_THEN_BLOCK_LEAD,
     ]
     .into_iter()
     .map(str::to_owned)
@@ -182,7 +195,8 @@ fn check_image() -> Vec<ContentBlock> {
 /// command's own verdict, `data.valid`, is true: the server decides nothing.
 /// The block is the report the server itself wrote for the command
 /// (`draft_report`), so it holds only what the client sent, and that has just
-/// passed the report-text checks.
+/// passed the report-text checks. What the lead asks for follows what that
+/// draft says of the session ([`close_comes_next`]).
 fn checked_block(envelope: &Value, sent: Option<&[u8]>) -> Option<ContentBlock> {
     let valid = envelope
         .get("data")
@@ -190,7 +204,36 @@ fn checked_block(envelope: &Value, sent: Option<&[u8]>) -> Option<ContentBlock> 
         .and_then(Value::as_bool)
         == Some(true);
     let block = std::str::from_utf8(sent?).ok()?;
-    valid.then(|| ContentBlock::text(format!("{CHECKED_BLOCK_LEAD}{block}")))
+    valid.then(|| {
+        let lead = if close_comes_next(envelope, block) {
+            CLOSE_THEN_BLOCK_LEAD
+        } else {
+            CHECKED_BLOCK_LEAD
+        };
+        ContentBlock::text(format!("{lead}{block}"))
+    })
+}
+
+/// Whether the checked draft says the session is closed while the check still
+/// found it open, so that `session_close` is the assistant's next step.
+///
+/// The action is matched in any letter case, as `handoff check` reads it. A
+/// session gap in the answer (`data.session.gap`: already closed, expired or
+/// not found) means there is nothing left to close, and a second close would
+/// only fail. A draft that cannot be read is no reason to ask for a close.
+fn close_comes_next(envelope: &Value, block: &str) -> bool {
+    let closed = serde_json::to_value(HandoffLifecycleAction::Closed).unwrap_or(Value::Null);
+    let says_closed = extract_handoff_block(block).is_ok_and(|draft| {
+        draft
+            .pointer("/lifecycle/action")
+            .and_then(Value::as_str)
+            .zip(closed.as_str())
+            .is_some_and(|(stated, closed)| stated.eq_ignore_ascii_case(closed))
+    });
+    let has_gap = envelope
+        .pointer("/data/session/gap")
+        .is_some_and(|gap| !gap.is_null());
+    says_closed && !has_gap
 }
 
 /// One image block for each frame file of a `frame get` answer whose bytes

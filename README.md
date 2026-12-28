@@ -18,9 +18,9 @@ vsift setup
 vsift ./your-video.mp4
 ```
 
-`vsift setup` checks what your computer has and sets up video and speech for you. It shows what it would download and installs nothing until you say yes. It can install them on Windows x64, macOS on Apple silicon and Ubuntu 24.04 x64; elsewhere you install them yourself and register them once.
+`vsift setup` checks what your computer has, shows what it would download and installs nothing until you say yes. It can set up video and speech for you on Windows 11 (x64), macOS on Apple silicon and Ubuntu 24.04 (x64). If you'd rather use your own FFmpeg and whisper.cpp, you can register them instead.
 
-[**With your AI assistant**](#with-your-ai-assistant) · [**Already have a transcript?**](#already-have-a-transcript) · [**Optional extras**](#optional-extras) · [**Install the tools yourself**](#install-the-tools-yourself) · [**Without Node.js**](#without-nodejs)
+[**With your AI assistant**](#with-your-ai-assistant) · [**Already have a transcript?**](#already-have-a-transcript) · [**A video from a web page**](#a-video-from-a-web-page) · [**Optional extras**](#optional-extras) · [**Install the tools yourself**](#install-the-tools-yourself) · [**Without Node.js**](#without-nodejs)
 
 <div align="center">
 
@@ -48,7 +48,9 @@ Only want a transcript? Stop there: no AI and no account needed. This command cl
 
 - **Transcribe on your own machine,** or bring the SRT or WebVTT file you already have.
 - **Read it while it's still working.** On a long recording, search the finished part while the rest is being transcribed, or ask for the stretch you care about first.
-- **Search by phrase, by words in any order, or by part of a hyphenated identifier:** `ZX` finds `ZX-5`.
+- **Search by phrase, by words in any order, or by part of a word:** `inves` finds "investigation". Whole words come first.
+- **Give it the names it should know,** so that it spells them your way more often.
+- **Know where to listen.** Sound with no words written for it is listed, and a stretch that may be in the wrong language is marked.
 - **Choose a larger speech model** when accuracy matters more than speed. *([extra](#optional-extras))*
 - **Tell the voices apart,** search by speaker, and add names yourself. *([extra](#optional-extras))*
 
@@ -65,7 +67,7 @@ Only want a transcript? Stop there: no AI and no account needed. This command cl
 - **On its own,** with one command and no AI.
 - **With an AI assistant,** through a ready-made skill or an MCP server.
 - **From a script,** with versioned JSON output, and batch runs on a worker host.
-- **From a link** to a video file, or a public web page. *(web pages need an [extra](#optional-extras), installed for you on Ubuntu)*
+- **From a link** to a video file, or to a [public web page](#a-video-from-a-web-page). *(web pages need an [extra](#optional-extras))*
 
 **Rely on it**
 
@@ -160,6 +162,8 @@ Add `--json` to any of these for output a program can read. The frames at full s
 
 **On a long recording** `vsift job start <session>` works in the background. You can search and read the finished part of the transcript while the rest is still being heard, and every answer read early says what is still pending. Know where to look? `--first <from>:<to>` transcribes that stretch first.
 
+**When a name must be spelled right,** give VSift the terms: `vsift ./your-video.mp4 --terms "Kaydence Pay, SQL"`. It can also write a term nobody said, so every passage that holds one is marked for you to check. **When the whole recording is in one language,** say so with `vsift transcript retranscribe <session> --language en`.
+
 The [user guide](docs/guide/index.md) goes through it step by step.
 
 ## With your AI assistant
@@ -177,7 +181,7 @@ Look at ./team-sync.mp4 and tell me what was decided about the release date,
 with the times and frames that show it. Use the VSift skill.
 ```
 
-Claude Code also takes it as a plugin: `/plugin marketplace add smormah/vsift#v0.4.1`, then `/plugin install vsift@vsift`. More: [using the skill](docs/agents/skill.md).
+Claude Code also takes it as a plugin: `/plugin marketplace add smormah/vsift#v<version>`, with the version that `vsift --version` prints, then `/plugin install vsift@vsift`. More: [using the skill](docs/agents/skill.md).
 
 **The MCP server** gives an assistant VSift's tools without the skill or a shell. Add it once, then ask about a recording by its full path:
 
@@ -188,7 +192,7 @@ codex mcp add vsift -- vsift mcp
 
 It runs on your machine, talks only to the client that started it, and installs, downloads and deletes nothing. [Setting it up](docs/agents/mcp.md) covers VS Code and Windows, and lists the tools.
 
-**What has been tried,** all of it on synthetic recordings. The skill has been trialled with Claude Code, and with Codex on Linux, last on 0.2.2-rc.1. The MCP server is newer. In its latest trial, on 0.4.1's release candidate, all five counted runs with Claude Code passed, after we corrected the trial's rule about closing the session. The one run with Codex, on the 0.4.0 candidate, [did not pass](docs/planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md). So start with the skill if your assistant can use it. Other assistants have not been tried. The numbers, misses included, are in the [release records](docs/planning/README.md).
+**What has been tried,** all of it on synthetic recordings. On the first release candidate of 0.5.0, Claude Code passed all 17 counted runs with the skill and all five over MCP. Without either, with only VSift's own help to go on, the trial was stopped at its third run: the assistant tried to save a file outside its folder, and Claude Code refused ([#787](https://github.com/smormah/vsift/issues/787)). Codex was last tried with the skill on 0.2.2's candidate, on Linux, and its one run over MCP, on 0.4.0's candidate, [did not pass](docs/planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md). So start with the skill if your assistant can use it. Other assistants have not been tried. The numbers, misses included, are in the [release records](docs/planning/README.md).
 
 ## A claim with no evidence behind it is refused
 
@@ -222,6 +226,19 @@ Give VSift your SRT or WebVTT file and it skips speech recognition; you only nee
 vsift ingest ./your-video.mp4 --transcript ./your-video.vtt
 ```
 
+### A video from a web page
+
+Add the tools once, then give VSift the page's link:
+
+```console
+vsift setup --include web-videos
+vsift ingest --url <link>
+```
+
+VSift installs these tools for you on Windows (x64), macOS (Apple silicon) and Ubuntu 24.04 (x64). YouTube videos, a TikTok video and an Instagram reel have opened on Windows, and a short YouTube video in an Ubuntu 24.04 container. On macOS other public pages have opened, but none of these sites has been tried.
+
+It fetches one public video of up to four hours, at up to 1080p, and only as far as the site's terms allow. It never signs in, and a site can change and stop working. A direct link to a video file needs no extra. [More about online videos](docs/guide/online-videos.md).
+
 ### Optional extras
 
 Each is installed only when you ask, and runs on your machine.
@@ -231,7 +248,7 @@ Each is installed only when you ask, and runs on your machine.
 | `on-screen-text` | Read and search the text shown on screen | 18 to 25 MB |
 | `speaker-labels` | Label who speaks when, by voice (`S1`, `S2`). It never guesses a name. | 67 to 75 MB |
 | `larger-speech-model` | Fewer mistakes, about three times as slow ([figures](#speed-and-accuracy)) | 488 MB |
-| `web-videos` | Open a video from a public web page, as far as the site's terms allow. Ubuntu only; elsewhere you [supply yt-dlp yourself](docs/guide/online-videos.md). | about 83 MB |
+| `web-videos` | Open a video from a [public web page](#a-video-from-a-web-page) | 68 to 85 MB |
 
 ### Install the tools yourself
 
@@ -243,13 +260,17 @@ Bun 1.2 or later works too (`bun add --global vsift-cli`). Every release also ha
 
 ## Speed and accuracy
 
-Measured on 3 December 2026 on hosted machines with four CPUs and no graphics card, with the speech settings before 0.4.1 ([method and runs](docs/decisions/0017-local-asr-through-whisper-cpp.md#the-measurement-hosted-runners-2026-12-03-head-02a55124)):
+**A long recording takes a while.** Transcribing it, and reading the text on its screen, can be slower than with other tools.
+
+Measured on 3 December 2026 on hosted machines with four CPUs and no graphics card, with the speech settings of that day ([method and runs](docs/decisions/0017-local-asr-through-whisper-cpp.md#the-measurement-hosted-runners-2026-12-03-head-02a55124)):
 
 | | Default model | Larger model |
 |---|---|---|
 | Time to transcribe an hour of video (Linux) | about 16 minutes | about 50 minutes |
 | Words wrong, clean synthetic speech | 3 to 4% | 0% |
 | Words wrong, synthetic speech with office noise | 4 to 7% | 2 to 3% |
+
+0.5.0 can use up to eight processor threads, where earlier versions used at most four, so a computer that has them can be quicker. The table has not been measured again.
 
 **Expect more mistakes on your recordings than in this table.** On two short stretches of real public talks, the default model's words differed from the human captions by 14 to 15%, and the larger model's by about 11%. Captions are not word for word, so read that as a rough guide. Fuller figures on real recordings, with the method, are [planned](https://github.com/smormah/vsift/issues/674). Names and numbers go wrong most often, so check any you rely on against the audio.
 
@@ -283,10 +304,9 @@ The [architecture overview](docs/architecture.md) explains each layer and the bo
 
 VSift is early (0.x). These are the limits you are most likely to meet; the [limits page](docs/guide/limits.md) has the rest in plain words, and the [register](docs/planning/known-limits.md) has all of them.
 
-- **Known problem in 0.4.1:** the FFmpeg it installs lacks six memory-safety fixes that FFmpeg made on 15 December 2026. Two of them are in the decoder for HEVC (H.265) video, which VSift uses. No severity is published, and nobody has shown that a crafted video does harm through VSift. The next release brings a newer FFmpeg. Until then, open videos only from sources you trust.
-- **It can miss words without saying so.** A stretch VSift knows it could not transcribe is listed as a gap. The recogniser can also miss words [without saying so](https://github.com/smormah/vsift/issues/359), so check the audio for anything that matters.
-- **Noise and mixed languages make it worse.** On noisy recordings the recogniser can write words nobody said. Sentences it repeats are flagged; [other invented words are not](docs/planning/known-limits.md#l-199).
-- **Reading on-screen text is slow** on dense screens: about [1 to 2.5 seconds a frame](docs/planning/known-limits.md#l-271) on hosted machines.
+- **It can miss words without saying so.** A stretch VSift could not transcribe is listed as a gap, and sound with no words written for it is listed too, though it may only be a pause. Words can still go missing [with no sign](https://github.com/smormah/vsift/issues/359), so check the audio for anything that matters.
+- **Noise and mixed languages make it worse.** On noisy recordings the recogniser can write words nobody said. Sentences it repeats are flagged; [other invented words are not](docs/planning/known-limits.md#l-199). The mark for a wrong language [can't see every case](docs/guide/limits.md#the-words-speech-recognition).
+- **Reading on-screen text is slow** on dense screens: about [1 to 2.5 seconds a frame](docs/planning/known-limits.md#l-271) on hosted machines, measured on 4 December 2026.
 - **Most testing is on synthetic recordings,** with a handful of real public ones since 0.2.3.
 - **It has run on hosted Windows, macOS and Linux machines, and no person has yet used it on a Mac.** Each is [not yet a supported platform](docs/operations/install.md#1-what-is-and-is-not-supported): a clean machine, Windows Smart App Control and macOS Gatekeeper are still untried. Codex's Windows sandbox [cannot run VSift](https://github.com/smormah/vsift/issues/204).
 - **The Windows and macOS programs are not code-signed.** Your system may warn about a direct download; [what to check instead](docs/operations/install.md#4-windows-and-macos-smartscreen-gatekeeper-and-what-to-check-instead).
@@ -299,7 +319,6 @@ In no fixed order and with no dates. Each item has an issue where you can follow
 
 - **A richer MCP layer:** more commands as tools, progress, and frames and transcripts as resources ([#670](https://github.com/smormah/vsift/issues/670)).
 - **A smaller install** on Windows and Linux ([#671](https://github.com/smormah/vsift/issues/671)).
-- **Web-page and YouTube links on Windows and macOS,** installed for you ([#672](https://github.com/smormah/vsift/issues/672)).
 - **Flags on low-confidence words** ([#673](https://github.com/smormah/vsift/issues/673)).
 - **Published accuracy figures on real recordings** ([#674](https://github.com/smormah/vsift/issues/674)).
 - **Live sources:** ask about a screen share while it is still running ([#107](https://github.com/smormah/vsift/issues/107)).

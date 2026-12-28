@@ -29,15 +29,22 @@ use std::{
 
 use crate::{
     Confidence, ConfidenceOrigin, CueText, LanguageTag, MAX_UNPLACED_STRETCHES, MediaTime,
-    ProviderEndTrim, SegmentRejectionKind, SourceSegment, SourceSegmentId, TimeRange,
+    PromptTerms, ProviderEndTrim, SegmentRejectionKind, SourceSegment, SourceSegmentId, TimeRange,
     TranscriptRevisionError, TranscriptWarningKind, TranscriptWarnings,
     spans::{Span, SpanSet, join_nearest, merged, overlaps_any, span, subtract, to_ranges},
 };
 
+mod language;
 mod loop_retry;
 mod settled;
 mod wordless_tail;
 
+pub use language::{
+    ChunkLanguage, DetectionProbability, DetectionReading, FirstHearing, GivenLanguage,
+    LANGUAGE_JUDGED_AFTER_CHUNKS, LANGUAGE_MIN_VOTES, LANGUAGE_MIN_WORDS, LANGUAGE_UNSURE_BELOW,
+    LanguageChoice, LanguageDoubt, LanguageReading, LanguageSource, LanguageStep, RunLanguage,
+    SpokenLanguage,
+};
 pub use loop_retry::{ChunkLoops, LoopRetryVerdict};
 pub use settled::{MAX_EARLY_AUDIO_MICROS, MERGE_RULES_VERSION, SettledTranscript, settled_merge};
 pub use wordless_tail::{WORDLESS_TAIL_MIN_MICROS, audible_tail};
@@ -550,13 +557,23 @@ pub enum AsrDecodingProfile {
     /// otherwise the first answer stands, flagged when read. A loop becomes a
     /// gap or stays flagged, never unflagged text. A chunk that is not flagged decodes
     /// exactly as under [`Self::R0V1`] (ADR 0017, 2026-12-05 note on `0.4.1`).
-    /// Since `0.4.1`.
+    /// Written by `0.4.1` candidates and releases.
     R0V2,
+    /// [`Self::R0V2`], plus one language for the run (story Q23, #539): a chunk
+    /// heard as another language than the run's is decoded again in the run's
+    /// when a person gave it, or when the recogniser was unsure of the language
+    /// it named ([`RunLanguage`]). The new answer is kept unless it loops, with
+    /// what only the first answer had recorded as an unplaced gap
+    /// ([`ValidatedChunk::in_place_of`]), and what was made of the chunk's
+    /// language is recorded with it ([`ChunkLanguage`]). A chunk heard as the
+    /// run's language decodes exactly as under [`Self::R0V2`] (ADR 0017,
+    /// 2026-12-22 note).
+    R0V3,
 }
 
 impl AsrDecodingProfile {
     /// The profile every new local recognition uses.
-    pub const CURRENT: Self = Self::R0V2;
+    pub const CURRENT: Self = Self::R0V3;
 
     /// Stable machine-readable identifier.
     #[must_use]
@@ -564,6 +581,7 @@ impl AsrDecodingProfile {
         match self {
             Self::R0V1 => "r0-v1",
             Self::R0V2 => "r0-v2",
+            Self::R0V3 => "r0-v3",
         }
     }
 }
@@ -914,13 +932,38 @@ impl AsrChunkOutcome {
 pub struct AsrChunkRecord {
     chunk: PlannedChunk,
     outcome: AsrChunkOutcome,
+    language: Option<ChunkLanguage>,
 }
 
 impl AsrChunkRecord {
     /// Records a chunk outcome.
     #[must_use]
     pub const fn new(chunk: PlannedChunk, outcome: AsrChunkOutcome) -> Self {
-        Self { chunk, outcome }
+        Self {
+            chunk,
+            outcome,
+            language: None,
+        }
+    }
+
+    /// The record with what the run made of the chunk's language (decoding
+    /// profile `r0-v3`). Only a transcribed chunk has one: for any other
+    /// outcome there is no text whose language could be in doubt, and it is
+    /// dropped.
+    #[must_use]
+    pub const fn with_language(mut self, language: Option<ChunkLanguage>) -> Self {
+        if matches!(self.outcome, AsrChunkOutcome::Transcribed { .. }) {
+            self.language = language;
+        }
+        self
+    }
+
+    /// What the run made of the chunk's language; `None` for a chunk with no
+    /// words, one the recogniser named no language for, and every chunk of a
+    /// run before decoding profile `r0-v3`.
+    #[must_use]
+    pub const fn language(&self) -> Option<&ChunkLanguage> {
+        self.language.as_ref()
     }
 
     /// The planned chunk.
@@ -965,6 +1008,8 @@ pub struct AsrRun {
     threads: NonZeroU16,
     audio_stream: u32,
     chunks: Vec<AsrChunkRecord>,
+    prompt_terms: Option<PromptTerms>,
+    given_language: Option<GivenLanguage>,
 }
 
 impl AsrRun {
@@ -1000,7 +1045,38 @@ impl AsrRun {
             threads: parts.threads,
             audio_stream: parts.audio_stream,
             chunks: parts.chunks,
+            prompt_terms: None,
+            given_language: None,
         })
+    }
+
+    /// The run with the person's terms it was prompted with (ADR 0040), or
+    /// with none. A run without terms is exactly the run it was before terms
+    /// existed.
+    #[must_use]
+    pub fn with_prompt_terms(mut self, terms: Option<PromptTerms>) -> Self {
+        self.prompt_terms = terms;
+        self
+    }
+
+    /// The run with the language a person gave for it (`--language`), or with
+    /// none, when the run's language is the one its chunks were heard as.
+    #[must_use]
+    pub const fn with_given_language(mut self, language: Option<GivenLanguage>) -> Self {
+        self.given_language = language;
+        self
+    }
+
+    /// The language a person gave for the run, if any.
+    #[must_use]
+    pub const fn given_language(&self) -> Option<GivenLanguage> {
+        self.given_language
+    }
+
+    /// The person's terms the run was prompted with, if any (ADR 0040).
+    #[must_use]
+    pub const fn prompt_terms(&self) -> Option<&PromptTerms> {
+        self.prompt_terms.as_ref()
     }
 
     /// Provider build that ran.
@@ -1411,13 +1487,14 @@ impl ValidatedChunk {
         &self.unplaced
     }
 
-    /// This answer with `stretches` recorded as [`Self::unplaced`]: the time a
-    /// first decoding's suspected loop took, which this answer, a second
-    /// decoding of the same audio, left with no words (decoding profile
-    /// `r0-v2`, [`crate::LoopRetryVerdict::KeepRetryWithGap`], #678).
+    /// This answer, a second decoding of the chunk's audio kept in place of the
+    /// first ([`crate::LoopRetryVerdict::KeepRetryWithGap`], decoding profile
+    /// `r0-v2`, #678), with `stretches` recorded as [`Self::unplaced`]: where
+    /// the first answer had words and this one has none, over the suspected
+    /// loop and beside it ([`crate::ChunkLoops::stretches_lost_to`], story Q25).
     ///
-    /// The loop's words were written by the recogniser and no segment holds
-    /// them, which is what an unplaced stretch is; and the audio under them,
+    /// Those words were written by the recogniser and no segment holds
+    /// them, which is what an unplaced stretch is; and the audio under a loop,
     /// often crowd noise, may hold real speech that neither answer gave. So
     /// the stretch is read as untranscribed, never as complete coverage, and
     /// is subject to everything an unplaced stretch is: what another chunk's
@@ -1425,21 +1502,24 @@ impl ValidatedChunk {
     /// [`SEAM_COVERAGE_TOLERANCE_MICROS`] is not reported ([`merge_chunks`]).
     /// Each stretch is cut to the chunk's window and `source`, by the same
     /// limits a stored revision accepts (the one definition the record check
-    /// uses), because a stretch may come from a stored checkpoint; one with
-    /// nothing left is dropped.
+    /// uses), because a stretch may come from a stored checkpoint.
+    ///
+    /// `None` when a stretch has nothing left inside those limits: words would
+    /// then be gone with nothing said. A fresh chunk keeps its first answer
+    /// instead, and a stored one is damaged and is recognised again.
     #[must_use]
-    pub fn with_dropped_loop(mut self, stretches: &[TimeRange], source: TimeRange) -> Self {
-        let Some(limits) = unplaced_limits(self.chunk.window(), source) else {
-            return self;
-        };
-        self.unplaced.extend(stretches.iter().filter_map(|stretch| {
-            TimeRange::new(
-                stretch.start().max(limits.start()),
-                stretch.end().min(limits.end()),
-            )
-            .ok()
-        }));
-        self
+    pub fn with_dropped_loop(mut self, stretches: &[TimeRange], source: TimeRange) -> Option<Self> {
+        for stretch in stretches {
+            let limits = unplaced_limits(self.chunk.window(), source)?;
+            self.unplaced.push(
+                TimeRange::new(
+                    stretch.start().max(limits.start()),
+                    stretch.end().min(limits.end()),
+                )
+                .ok()?,
+            );
+        }
+        Some(self)
     }
 
     /// Counted rejections, trims and removed markers.

@@ -17,7 +17,9 @@ use std::{
 
 use assert_cmd::Command;
 use serde_json::Value;
-use vsift_contract::SOURCE_NOT_FOUND_REMEDIATION;
+use vsift_contract::{
+    SESSION_CLEAN_EXPIRED_REMEDIATION, SOURCE_NOT_A_VIDEO_REMEDIATION, SOURCE_NOT_FOUND_REMEDIATION,
+};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -114,5 +116,60 @@ fn nothing_is_written_beside_a_video_that_could_not_be_watched() -> TestResult {
     assert_ne!(output.status.code(), Some(0), "{output:?}");
     let left: Vec<_> = fs::read_dir(&folder)?.collect::<Result<_, _>>()?;
     assert_eq!(left.len(), 1, "only the video is there: {left:?}");
+    Ok(())
+}
+
+/// Q24 (gap 14 of A1's run 3): a file that is not a video answered
+/// `INVALID_SOURCE` (exit 3) with an empty remediation. The code and exit
+/// status stay; the remediation now lists the formats that are opened and what else is
+/// refused the same way. `ingest` needs no media tool here: the container is
+/// refused before anything is probed. `watch` and `vsift <video>` reach the
+/// same error through the same conversion, but `watch` checks its tools first,
+/// so on a machine without them it answers `MISSING_CAPABILITY`; the
+/// conversion itself is pinned by the CLI library's own tests.
+#[test]
+fn a_file_that_is_not_a_video_says_what_vsift_opens() -> TestResult {
+    let base = Base::new()?;
+    let file = base.0.join("notes.mp4");
+    fs::write(&file, b"plain text that only has the name of a video")?;
+    let output = base.run(&["ingest", text(&file)?])?;
+    let value = json(&output)?;
+    assert_eq!(output.status.code(), Some(3), "{value}");
+    assert_eq!(value["error"]["code"], "INVALID_SOURCE", "{value}");
+    assert_eq!(
+        value["error"]["remediation"][0]["summary"], SOURCE_NOT_A_VIDEO_REMEDIATION,
+        "{value}"
+    );
+    Ok(())
+}
+
+/// Q24 (A1's finding 4): `session clean` without `--expired` answered the
+/// code's generic sentence with no remediation. It still answers
+/// `INVALID_ARGUMENT` (exit 2), and now says that the option is required, what
+/// the command does, and suggests the listing form that removes nothing.
+#[test]
+fn session_clean_without_expired_says_that_the_option_is_required() -> TestResult {
+    let base = Base::new()?;
+    let output = base.run(&["session", "clean"])?;
+    let value = json(&output)?;
+    assert_eq!(output.status.code(), Some(2), "{value}");
+    assert_eq!(value["command"], "session.clean", "{value}");
+    assert_eq!(value["error"]["code"], "INVALID_ARGUMENT", "{value}");
+    assert_eq!(
+        value["error"]["message"], "The --expired option is required.",
+        "{value}"
+    );
+    assert_eq!(
+        value["error"]["remediation"][0]["summary"], SESSION_CLEAN_EXPIRED_REMEDIATION,
+        "{value}"
+    );
+    assert_eq!(
+        value["error"]["remediation"][0]["command"],
+        serde_json::json!({
+            "executable": "vsift",
+            "arguments": ["session", "clean", "--expired", "--dry-run"]
+        }),
+        "{value}"
+    );
     Ok(())
 }

@@ -22,9 +22,10 @@
 
 use serde::Serialize;
 use vsift_domain::{
-    AlignmentOrigin, AsrChunkOutcome, AsrRun, JobId, MAX_CUE_TEXT_BYTES, ProviderEndTrim,
-    SearchCoverage, SegmentOrigin, SegmentRejectionCount, SessionId, SourceSegment, SpeakerRecord,
-    TimeRange, TranscriptImportError, TranscriptOffset, TranscriptProvenance, TranscriptRejection,
+    AlignmentOrigin, AsrChunkOutcome, AsrRun, ChunkLanguage, GivenLanguage, JobId, LanguageDoubt,
+    MAX_CUE_TEXT_BYTES, MAX_PROMPT_TERM_BYTES, PromptFlags, ProviderEndTrim, SearchCoverage,
+    SegmentOrigin, SegmentRejectionCount, SessionId, SourceSegment, SpeakerRecord, TimeRange,
+    TranscriptImportError, TranscriptOffset, TranscriptProvenance, TranscriptRejection,
     TranscriptRevision, TranscriptSegment, TranscriptWarningKind,
 };
 use vsift_domain::{MediaTime, TimeAnchors};
@@ -212,6 +213,23 @@ struct LocalAsrRunData {
     /// existed has the count alone.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     rejected_segments: Vec<RejectedSegmentsData>,
+    /// The person's terms the run was prompted with (ADR 0040), in the order
+    /// given. Present only for a prompted run, so every other run is
+    /// presented exactly as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_terms: Option<Vec<String>>,
+    /// The language a person gave for the recording (story Q23), and whether
+    /// for this run (`given`) or for the one it supersedes (`inherited`). Both present only then, so a run that found its own language
+    /// is presented exactly as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    given_language: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language_source: Option<&'static str>,
+    /// Chunks whose text is from a second recognition, in the recording's
+    /// language, after they were first heard in another (story Q23). Present
+    /// only when not zero.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language_decoded_again_chunks: Option<usize>,
 }
 
 /// One chunk's count of rejected segments of one kind.
@@ -272,8 +290,34 @@ impl LocalAsrRunData {
                     count: entry.count().get(),
                 })
                 .collect(),
+            prompt_terms: run.prompt_terms().map(|terms| {
+                terms
+                    .terms()
+                    .iter()
+                    .map(|term| presented_term(term))
+                    .collect()
+            }),
+            given_language: run.given_language().map(GivenLanguage::code),
+            language_source: run.given_language().map(|given| given.source.identifier()),
+            language_decoded_again_chunks: Some(
+                run.chunks()
+                    .iter()
+                    .filter(|record| {
+                        record
+                            .language()
+                            .is_some_and(ChunkLanguage::was_decoded_again)
+                    })
+                    .count(),
+            )
+            .filter(|again| *again > 0),
         }
     }
+}
+
+/// A term as JSON carries it: the person's own text, made safe to show as any
+/// untrusted text is (it is bounded and holds no control character already).
+fn presented_term(term: &str) -> String {
+    sanitize_untrusted_text(term, MAX_PROMPT_TERM_BYTES)
 }
 
 /// One ordered source segment a revision covers.
@@ -358,9 +402,50 @@ pub struct TranscriptSegmentData {
     /// unflagged record is byte for byte what it was.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     repetition_suspected: bool,
+    /// The flags of ADR 0040 that apply to a segment of a run prompted with
+    /// the person's terms (`holds_prompted_term`, `prompt_echo`), in that
+    /// order. Absent when none apply, which is always for an unprompted run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    prompt_flags: Vec<&'static str>,
+    /// `true` on a segment that may be in the wrong language (story Q23): its
+    /// chunk was heard as another language than the recording's, or written in
+    /// one. Absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    language_suspected: bool,
+    /// The language the segment's chunk was first heard as; present exactly
+    /// with `language_suspected`. The text may be in another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language_heard: Option<&'static str>,
 }
 
 impl TranscriptSegmentData {
+    /// Marks the segment `language_suspected`, and names the language it was
+    /// first heard as, when the run that wrote it doubted its language
+    /// ([`SearchCoverage::language_doubt`] of the revision it belongs to, or
+    /// [`vsift_domain::language_doubt_of`] for a single segment).
+    #[must_use]
+    pub fn with_language_doubt(mut self, doubt: Option<LanguageDoubt>) -> Self {
+        self.language_suspected = doubt.is_some();
+        self.language_heard = doubt.map(|doubt| doubt.heard.code());
+        self
+    }
+
+    /// Adds the flags of ADR 0040 the segment carries
+    /// ([`SearchCoverage::prompt_flags`] of the revision it belongs to, or
+    /// [`vsift_domain::prompt_flags_of`] for a single segment): it holds one of
+    /// its run's terms, or reads like the list of terms itself. A quoted record
+    /// then carries the flag.
+    #[must_use]
+    pub fn with_prompt_flags(mut self, flags: PromptFlags) -> Self {
+        self.prompt_flags = prompt_flag_names(flags);
+        self
+    }
+
+    /// Whether the segment carries a flag of ADR 0040.
+    pub(crate) fn holds_prompt_flags(&self) -> bool {
+        !self.prompt_flags.is_empty()
+    }
+
     /// Marks the segment `repetition_suspected` when `coverage`, of the
     /// revision it belongs to, flags it (#678). An assistant that quotes one
     /// record then sees the flag without reading the coverage.
@@ -499,6 +584,9 @@ impl TranscriptSegmentData {
             clock_time: None,
             speaker_label: None,
             repetition_suspected: false,
+            prompt_flags: Vec::new(),
+            language_suspected: false,
+            language_heard: None,
         }
     }
 }
@@ -543,6 +631,15 @@ pub(crate) struct BriefTranscriptSegmentData {
     /// before quoting the segment (#678).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     repetition_suspected: bool,
+    /// As in the full item, kept for the same reason (ADR 0040).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    prompt_flags: Vec<&'static str>,
+    /// As in the full item, kept for the same reason (story Q23).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    language_suspected: bool,
+    /// As in the full item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language_heard: Option<&'static str>,
 }
 
 /// A speaker without its raw label: the label to quote and where it came from.
@@ -550,6 +647,13 @@ pub(crate) struct BriefTranscriptSegmentData {
 struct BriefSpeakerData {
     display_label: String,
     origin: &'static str,
+}
+
+impl BriefTranscriptSegmentData {
+    /// Whether the segment carries a flag of ADR 0040.
+    pub(crate) fn holds_prompt_flags(&self) -> bool {
+        !self.prompt_flags.is_empty()
+    }
 }
 
 impl From<&TranscriptSegmentData> for BriefTranscriptSegmentData {
@@ -570,6 +674,9 @@ impl From<&TranscriptSegmentData> for BriefTranscriptSegmentData {
                 .as_ref()
                 .map(SegmentSpeakerLabelData::brief),
             repetition_suspected: full.repetition_suspected,
+            prompt_flags: full.prompt_flags.clone(),
+            language_suspected: full.language_suspected,
+            language_heard: full.language_heard,
         }
     }
 }
@@ -848,6 +955,8 @@ impl TranscriptPageData {
                     TranscriptSegmentData::labelled(page.revision, segment, speakers)
                         .with_clock_time(page.time_anchors)
                         .with_repetition(page.coverage, segment)
+                        .with_language_doubt(page.coverage.language_doubt(segment))
+                        .with_prompt_flags(page.coverage.prompt_flags(segment))
                 })
                 .collect(),
             next_cursor: page.next_cursor.map(str::to_owned),
@@ -1007,16 +1116,22 @@ pub fn transcript_get_response_with_speakers(
             OperationResponse::complete(command, &TranscriptBriefPageData::from(&full))?
         }
     };
-    Ok(with_unlabelled_warning(
+    let response = with_unlabelled_warning(
         finish_transcript_read(response.with_lifecycle(lifecycle), page.coverage),
         speakers,
+    );
+    Ok(crate::search::with_prompted_terms_warning(
+        response,
+        page.segments
+            .iter()
+            .any(|segment| page.coverage.prompt_flags(segment).any()),
     ))
 }
 
 /// Completes a `transcript.get` response whose requested range is not fully
 /// transcribed with its `partial` status, envelope coverage and warning (#373),
-/// and one whose range holds a stretch of suspected repetition with its reason
-/// and warning after them (#678); returns every other response unchanged.
+/// and one whose range holds a stretch of suspected repetition (#678), or text
+/// that may be in the wrong language, with its reason and warning after them; returns every other response unchanged.
 ///
 /// `coverage` is [`SearchCoverage::of`] for the revision and range that were
 /// read, which is what `search` reports for the same revision and range: one
@@ -1027,11 +1142,12 @@ pub(crate) fn finish_transcript_read(
     response: OperationResponse<serde_json::Value>,
     coverage: &SearchCoverage,
 ) -> OperationResponse<serde_json::Value> {
-    crate::search::with_repetition_suspected(gap_read(response, coverage), coverage)
+    let response = crate::search::with_repetition_suspected(gap_read(response, coverage), coverage);
+    crate::search::with_language_suspected(response, coverage)
 }
 
 /// [`finish_transcript_read`] for the gaps alone: what a read says before
-/// any stretch of suspected repetition is added.
+/// any stretch of suspected repetition or language is added.
 fn gap_read(
     response: OperationResponse<serde_json::Value>,
     coverage: &SearchCoverage,
@@ -1073,7 +1189,8 @@ pub const PROVIDER_CHUNKS_REJECTED_WARNING: &str = "For some audio the recognise
 /// lists stretches where the recogniser wrote words that no kept segment holds
 /// (`local_asr.unplaced_ranges`): words of rejected segments, where they may
 /// lie (#359), which the count cannot say, or since `0.4.1` a suspected loop
-/// that a chunk's second decoding dropped (#678). The revision does not record
+/// that a chunk's second decoding dropped (#678), with the words that went with
+/// it (story Q25). The revision does not record
 /// which cause a stretch has, so the prose names both and does not claim that
 /// the rejected segments' words are among them. It says what a search does with those stretches (they are
 /// untranscribed, so a word said there cannot be found, which is the only way
@@ -1081,7 +1198,7 @@ pub const PROVIDER_CHUNKS_REJECTED_WARNING: &str = "For some audio the recognise
 /// part of it), and what can cover it: the same two things as for a chunk whose
 /// answer could not be used. It does not say the run is incomplete, because the
 /// run's status is not changed by it.
-pub const PROVIDER_SEGMENTS_UNPLACED_WARNING: &str = "Some recognised segments had times outside their audio and were not used. The revision lists the stretches where the recogniser wrote words that no kept segment holds (local_asr.unplaced_ranges: words whose times could not be placed, or a suspected loop that a second decoding dropped; an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript.";
+pub const PROVIDER_SEGMENTS_UNPLACED_WARNING: &str = "Some recognised segments had times outside their audio and were not used. The revision lists the stretches where the recogniser wrote words that no kept segment holds (local_asr.unplaced_ranges: words whose times could not be placed, or words dropped with a suspected loop when the audio was decoded again; an upper bound: the words took part of each), and a search counts them as untranscribed, so a word said there cannot be found. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may cover it, and a transcript file you already have can supply it: open the video with ingest --transcript.";
 
 /// Fixed prose for the envelope `warnings` of an import, one per warning kind.
 ///
@@ -1247,4 +1364,13 @@ const fn speaker_origin(origin: AlignmentOrigin) -> &'static str {
         // exists only because the match is exhaustive.
         AlignmentOrigin::LocalAsr => "local_asr",
     }
+}
+
+/// The public names of `flags`, in their fixed order (ADR 0040).
+pub(crate) fn prompt_flag_names(flags: PromptFlags) -> Vec<&'static str> {
+    flags
+        .flags()
+        .into_iter()
+        .map(vsift_domain::PromptFlag::identifier)
+        .collect()
 }

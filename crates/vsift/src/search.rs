@@ -7,9 +7,10 @@ use vsift_application::{
 use vsift_contract::{ScreenTextUnavailable, UnreadableIndex, UnreadableReason};
 use vsift_domain::{
     CursorError, FrameRef, MediaTime, PageLimit, ScreenTextCoverage, ScreenTextIndex,
-    ScreenTextLine, ScreenTextOccurrence, SearchCoverage, SearchMatch, SearchQuery, SessionId,
-    SpeakerRecord, SpeakerTag, TimeRange, TranscriptRevision, TranscriptRevisionId,
-    TranscriptSegment, VisualCandidateId, VisualIndex, screen_text_occurrences,
+    ScreenTextLine, ScreenTextOccurrence, SearchCoverage, SearchMatch, SearchMatchCounts,
+    SearchQuery, SessionId, SpeakerRecord, SpeakerTag, TimeRange, TranscriptRevision,
+    TranscriptRevisionId, TranscriptSegment, VisualCandidateId, VisualIndex,
+    screen_text_occurrences,
 };
 use vsift_infrastructure::FilesystemSessionStore;
 
@@ -83,9 +84,11 @@ impl SearchResultHit {
 pub struct ScreenTextResultHit {
     line: ScreenTextLine,
     frame: FrameRef,
+    read_on: FrameRef,
     candidates: Vec<VisualCandidateId>,
     last_time: MediaTime,
     frames: u32,
+    frames_similar: u32,
     tier: SearchMatch,
 }
 
@@ -100,6 +103,13 @@ impl ScreenTextResultHit {
     #[must_use]
     pub const fn frame(&self) -> &FrameRef {
         &self.frame
+    }
+
+    /// The frame whose pixels the line's text was recognised on: [`Self::frame`],
+    /// or another one, earlier or later, when its reading was reused.
+    #[must_use]
+    pub const fn read_on(&self) -> &FrameRef {
+        &self.read_on
     }
 
     /// The visual candidates whose representative frame that is.
@@ -120,7 +130,14 @@ impl ScreenTextResultHit {
         self.frames
     }
 
-    /// Whether it matched as a phrase or by all terms.
+    /// On how many of those the line only looked the same, so that its text there
+    /// may have changed.
+    #[must_use]
+    pub const fn frames_similar(&self) -> u32 {
+        self.frames_similar
+    }
+
+    /// The tier it matched in.
     #[must_use]
     pub const fn tier(&self) -> SearchMatch {
         self.tier
@@ -133,6 +150,7 @@ pub struct ScreenTextSearch {
     index: Option<ScreenTextIndex>,
     hits: Vec<ScreenTextResultHit>,
     total_hits: usize,
+    total_hits_by_match: SearchMatchCounts,
     coverage: ScreenTextCoverage,
     candidates_complete: bool,
     period_micros: Option<u64>,
@@ -146,9 +164,11 @@ impl ScreenTextSearch {
             index: None,
             hits: Vec::new(),
             total_hits: 0,
+            total_hits_by_match: SearchMatchCounts::none(),
             coverage: ScreenTextCoverage {
                 planned: 0,
                 read: 0,
+                read_quickly: 0,
                 failed: 0,
                 unresolved: 0,
                 pending: 0,
@@ -182,6 +202,13 @@ impl ScreenTextSearch {
     #[must_use]
     pub const fn total_hits(&self) -> usize {
         self.total_hits
+    }
+
+    /// [`Self::total_hits`] by the tier each hit matched in, so a reader can
+    /// count the whole-word hits apart from those found inside longer words.
+    #[must_use]
+    pub const fn total_hits_by_match(&self) -> SearchMatchCounts {
+        self.total_hits_by_match
     }
 
     /// How much of the searched range's plan (its candidates and one frame a
@@ -452,6 +479,7 @@ fn search_screen_text_part(
     };
     let occurrences = screen_text_occurrences(&index, query, range);
     let total_hits = occurrences.len();
+    let total_hits_by_match = SearchMatchCounts::of(occurrences.iter().map(|hit| hit.tier));
     let hits = occurrences
         .iter()
         .take(usize::from(limit.get()))
@@ -466,6 +494,7 @@ fn search_screen_text_part(
         index: Some(index),
         hits,
         total_hits,
+        total_hits_by_match,
         coverage,
         candidates_complete,
         unavailable,
@@ -477,6 +506,7 @@ fn result_hit(hit: &ScreenTextOccurrence<'_>) -> ScreenTextResultHit {
     ScreenTextResultHit {
         line: hit.line.clone(),
         frame: hit.first.frame,
+        read_on: *hit.read_on,
         candidates: hit
             .first
             .targets
@@ -485,6 +515,7 @@ fn result_hit(hit: &ScreenTextOccurrence<'_>) -> ScreenTextResultHit {
             .collect(),
         last_time: hit.last_time,
         frames: hit.frames,
+        frames_similar: hit.frames_similar,
         tier: hit.tier,
     }
 }
@@ -629,6 +660,7 @@ impl Engine {
         .map_err(|error| EngineError::Ocr(OcrError::Cursor(error)))?;
         let hits = page.hits.iter().map(result_hit).collect();
         let total_hits = page.total_hits;
+        let total_hits_by_match = page.total_hits_by_match;
         let next_cursor = page.next_cursor.map(|cursor| cursor.encode());
         let visual = store
             .read_visual_index(&request.session, now)?
@@ -643,6 +675,7 @@ impl Engine {
                 index: Some(index),
                 hits,
                 total_hits,
+                total_hits_by_match,
                 coverage,
                 candidates_complete,
                 unavailable: None,

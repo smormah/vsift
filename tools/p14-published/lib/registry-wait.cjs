@@ -263,10 +263,13 @@ module.exports = {
   REGISTRY_ORIGIN,
   REQUEST_TIMEOUT_MS,
   WAIT_LIMIT_MS,
+  describeFailure,
+  expectPackageName,
   headStatus,
   judgePackument,
   packumentStatus,
   packumentUrl,
+  readBounded,
   tarballUrl,
   waitForRegistry,
 };

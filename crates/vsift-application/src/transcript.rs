@@ -11,9 +11,9 @@ use std::{error::Error, fmt, future::Future, num::NonZeroU32};
 
 use sha2::{Digest, Sha256};
 use vsift_domain::{
-    Confidence, CursorError, CursorToken, MediaTime, PageLimit, ParsedTranscript, QueryDigest,
-    SearchCoverage, SegmentOrigin, SessionId, SidecarIdentity, SourceId, SourceSegment,
-    SourceSegmentId, TimeAnchor, TimeRange, TranscriptImportError, TranscriptOffset,
+    Confidence, CursorError, CursorToken, MediaTime, PageLimit, ParsedTranscript, PromptTerms,
+    QueryDigest, SearchCoverage, SegmentOrigin, SessionId, SidecarIdentity, SourceId,
+    SourceSegment, SourceSegmentId, TimeAnchor, TimeRange, TranscriptImportError, TranscriptOffset,
     TranscriptProvenance, TranscriptRevision, TranscriptRevisionError, TranscriptRevisionId,
     TranscriptRevisionParts, TranscriptSegment, TranscriptSegmentId, TranscriptSegmentParts,
     align_imported_cues,
@@ -462,6 +462,31 @@ pub(crate) fn derived_identity(prefix: &str, domain: &str, parts: &[&str]) -> St
         "{prefix}{}",
         digest.get(..IDENTITY_HEX_LENGTH).unwrap_or_default()
     )
+}
+
+/// The line a key or identity adds for a run prompted with `terms` (ADR 0040
+/// section 4): `terms=` and the SHA-256 of the prompt the recogniser is given.
+/// Keys of runs without terms add nothing, so they keep the values they had
+/// before terms existed.
+fn prompt_terms_line(terms: &PromptTerms) -> String {
+    format!("terms={}", sha256_hex(terms.prompt().as_bytes()))
+}
+
+/// The lines a key or identity adds for what a person gave for a run: the
+/// terms' ([`prompt_terms_line`]), then `language=` and the code they named
+/// (story Q23). Each is there only when it was given, and
+/// names itself, so a run with neither keeps its keys and no two differ
+/// silently.
+pub(crate) fn person_lines(
+    terms: Option<&PromptTerms>,
+    language: Option<&'static str>,
+) -> Vec<String> {
+    let language = language.map(|code| format!("language={code}"));
+    terms
+        .map(prompt_terms_line)
+        .into_iter()
+        .chain(language)
+        .collect()
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {

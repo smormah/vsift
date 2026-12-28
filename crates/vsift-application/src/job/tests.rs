@@ -18,15 +18,15 @@ use vsift_domain::{
     AdmissionBudget, AdmissionWait, AsrDecodingProfile, AsrModel, AsrModelProfile, AsrProvider,
     AsrProviderBuild, ChunkCheckpoint, ChunkPlan, ChunkTime, CueText, FailureCode, Jitter, JobId,
     JobState, LanguageTag, MediaTime, OperationId, PlannedChunk, ProgressStage, ProgressUpdate,
-    ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind, SessionId, Sha256Hex,
-    SourceId, SourceSegment, SourceSegmentId, StorageGeneration, TimeRange, TranscriptRevision,
-    TranscriptRevisionId,
+    PromptTerms, ProviderChunkOutput, ProviderSegment, ProviderToken, ProviderTokenKind, SessionId,
+    Sha256Hex, SourceId, SourceSegment, SourceSegmentId, StorageGeneration, TimeRange,
+    TranscriptRevision, TranscriptRevisionId,
 };
 
 use super::{
     CancelOutcome, CancelRequest, CheckpointRead, CheckpointStoreError, ChunkCheckpoints,
-    CommitGuard, CommitLedger, JobChange, JobLiveness, JobOwner, JobRecord, JobRequest,
-    JobRunError, JobSpec, JobStore, JobStoreError, JobView, RecognitionScope,
+    CommitGuard, CommitLedger, DemandOutcome, JobChange, JobLiveness, JobOwner, JobRecord,
+    JobRequest, JobRunError, JobSpec, JobStore, JobStoreError, JobView, RecognitionScope,
     RetranscriptionOutcome, RetranscriptionPorts, RetranscriptionRun, RetryTimer, RevisionStore,
     SessionHead, cancel_job, commit_operation_id, job_id, job_status, recognition_key,
     retranscribe_operation_key, retranscribe_request_digest, run_retranscription,
@@ -62,6 +62,8 @@ fn identity() -> Built<RecognizerIdentity> {
         model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(DIGEST)?),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::new(4).ok_or("zero")?,
+        prompt_terms: None,
+        given_language: None,
     })
 }
 
@@ -89,16 +91,43 @@ fn operation(text: &str) -> Built<OperationId> {
 fn keys_are_deterministic_and_separate_what_they_should() -> TestResult {
     let session = session()?;
     let other_session = SessionId::parse("ses_fedcba9876543210")?;
-    let whole = retranscribe_request_digest(&session, None)?;
-    assert_eq!(whole, retranscribe_request_digest(&session, None)?);
+    let whole =
+        retranscribe_request_digest(&session, None, None, vsift_domain::LanguageChoice::Unsaid)?;
+    assert_eq!(
+        whole,
+        retranscribe_request_digest(&session, None, None, vsift_domain::LanguageChoice::Unsaid)?
+    );
     assert_ne!(
         whole,
-        retranscribe_request_digest(&session, Some(range(0, SECOND)?))?
+        retranscribe_request_digest(
+            &session,
+            Some(range(0, SECOND)?),
+            None,
+            vsift_domain::LanguageChoice::Unsaid
+        )?
     );
-    assert_ne!(whole, retranscribe_request_digest(&other_session, None)?);
     assert_ne!(
-        retranscribe_request_digest(&session, Some(range(0, SECOND)?))?,
-        retranscribe_request_digest(&session, Some(range(0, 2 * SECOND)?))?
+        whole,
+        retranscribe_request_digest(
+            &other_session,
+            None,
+            None,
+            vsift_domain::LanguageChoice::Unsaid
+        )?
+    );
+    assert_ne!(
+        retranscribe_request_digest(
+            &session,
+            Some(range(0, SECOND)?),
+            None,
+            vsift_domain::LanguageChoice::Unsaid
+        )?,
+        retranscribe_request_digest(
+            &session,
+            Some(range(0, 2 * SECOND)?),
+            None,
+            vsift_domain::LanguageChoice::Unsaid
+        )?
     );
 
     let source = source_id()?;
@@ -157,6 +186,181 @@ fn keys_are_deterministic_and_separate_what_they_should() -> TestResult {
     assert_ne!(first, commit_operation_id(&job, 0, 2)?);
     assert_ne!(first, commit_operation_id(&job, 1, 1)?);
     assert_eq!(first.as_str().len(), "op_".len() + 32);
+    Ok(())
+}
+
+/// ADR 0040 section 4: the person's terms add one line to the request digest
+/// and to the recognition and seed keys, and only when given. A request without
+/// terms keeps the digest it had before terms existed (pinned here); the same
+/// terms give the same keys, and other terms, or none, give other keys.
+#[test]
+fn terms_bind_the_keys_only_when_given() -> TestResult {
+    let session = session()?;
+    let terms = PromptTerms::parse_list("Lexeme Forms, SQL")?;
+    let other_terms = PromptTerms::parse_list("Lexeme Forms")?;
+    let plain =
+        retranscribe_request_digest(&session, None, None, vsift_domain::LanguageChoice::Unsaid)?;
+    assert_eq!(
+        plain.as_str(),
+        "59baa6f19d4e24c8ea8cd1b14ab65ffedff3bbb8835f9d1026c44efaabc6c292"
+    );
+    let prompted = retranscribe_request_digest(
+        &session,
+        None,
+        Some(&terms),
+        vsift_domain::LanguageChoice::Unsaid,
+    )?;
+    assert_eq!(
+        prompted.as_str(),
+        "fd9c9cdfb1c8c71c5ee6f23770655197761803cac52d892b99df18a98133daf2"
+    );
+    assert_ne!(
+        retranscribe_request_digest(
+            &session,
+            None,
+            Some(&other_terms),
+            vsift_domain::LanguageChoice::Unsaid
+        )?,
+        prompted
+    );
+
+    let source = source_id()?;
+    let plain_recognizer = identity()?;
+    let prompted_recognizer = RecognizerIdentity {
+        prompt_terms: Some(terms.clone()),
+        given_language: None,
+        ..identity()?
+    };
+    let other_recognizer = RecognizerIdentity {
+        prompt_terms: Some(other_terms),
+        given_language: None,
+        ..identity()?
+    };
+    let scope = |recognizer| -> Built<RecognitionScope<'_>> {
+        Ok(RecognitionScope {
+            session_id: &session,
+            source_id: &source,
+            audio_stream: 1,
+            replaced_range: range(0, 70 * SECOND)?,
+            plan: ChunkPlan::R0,
+            recognizer,
+            verification: None,
+        })
+    };
+    let plain_scope = scope(&plain_recognizer)?;
+    let prompted_scope = scope(&prompted_recognizer)?;
+    let other_scope = scope(&other_recognizer)?;
+    let same_terms = RecognizerIdentity {
+        prompt_terms: Some(terms),
+        given_language: None,
+        ..identity()?
+    };
+    assert_eq!(
+        recognition_key(&scope(&same_terms)?)?,
+        recognition_key(&prompted_scope)?
+    );
+    assert_ne!(
+        recognition_key(&prompted_scope)?,
+        recognition_key(&plain_scope)?
+    );
+    assert_ne!(
+        recognition_key(&prompted_scope)?,
+        recognition_key(&other_scope)?
+    );
+    assert_ne!(
+        crate::seed_key(&prompted_scope)?,
+        crate::seed_key(&plain_scope)?
+    );
+    assert_ne!(
+        crate::seed_key(&prompted_scope)?,
+        crate::seed_key(&other_scope)?
+    );
+    Ok(())
+}
+
+/// Story Q23: a language binds the request digests as it was asked for, and the
+/// recognition and seed keys as it is used: where it comes from (given for this
+/// run, or inherited) changes nothing that is recognised. A term that reads
+/// like a language never makes the same key.
+#[test]
+fn a_language_binds_the_keys_only_when_given() -> TestResult {
+    use vsift_domain::{GivenLanguage, LanguageChoice, LanguageSource, SpokenLanguage};
+
+    let session = session()?;
+    let english = LanguageChoice::Given(SpokenLanguage::ENGLISH);
+    let turkish = LanguageChoice::Given(SpokenLanguage::parse("tr").ok_or("no language")?);
+    let choices = [
+        LanguageChoice::Unsaid,
+        LanguageChoice::Detected,
+        english,
+        turkish,
+    ];
+    let mut digests = std::collections::BTreeSet::new();
+    for choice in choices {
+        digests.insert(
+            retranscribe_request_digest(&session, None, None, choice)?
+                .as_str()
+                .to_owned(),
+        );
+        digests.insert(
+            crate::prepare_spec(
+                &session,
+                vsift_domain::JobMode::Watched,
+                None,
+                None,
+                None,
+                choice,
+            )?
+            .request_digest
+            .as_str()
+            .to_owned(),
+        );
+    }
+    for term in ["en", "language=en"] {
+        digests.insert(
+            retranscribe_request_digest(
+                &session,
+                None,
+                Some(&PromptTerms::parse_list(term)?),
+                LanguageChoice::Unsaid,
+            )?
+            .as_str()
+            .to_owned(),
+        );
+    }
+    assert_eq!(digests.len(), 2 * choices.len() + 2);
+
+    let source = source_id()?;
+    let keys = |given: Option<GivenLanguage>| -> Built<(String, String)> {
+        let recognizer = RecognizerIdentity {
+            given_language: given,
+            ..identity()?
+        };
+        let scope = RecognitionScope {
+            session_id: &session,
+            source_id: &source,
+            audio_stream: 1,
+            replaced_range: range(0, 70 * SECOND)?,
+            plan: ChunkPlan::R0,
+            recognizer: &recognizer,
+            verification: None,
+        };
+        Ok((
+            recognition_key(&scope)?.as_str().to_owned(),
+            crate::seed_key(&scope)?.as_str().to_owned(),
+        ))
+    };
+    let of = |language, source| Some(GivenLanguage { language, source });
+    let given = keys(of(SpokenLanguage::ENGLISH, LanguageSource::Given))?;
+    assert_eq!(
+        given,
+        keys(of(SpokenLanguage::ENGLISH, LanguageSource::Inherited))?
+    );
+    for other in [None, turkish.over(None, range(0, 70 * SECOND)?)] {
+        let other = keys(other)?;
+        assert_ne!(given.0, other.0);
+        assert_ne!(given.1, other.1);
+    }
     Ok(())
 }
 
@@ -466,6 +670,9 @@ struct Shared {
     queued_holds: VecDeque<bool>,
     /// Demands taken.
     demands: usize,
+    /// How many demands, from the first, are not recorded although queued work
+    /// holds the capacity.
+    unrecorded_demands: u32,
     publishes: usize,
     /// The open revision (ADR 0033): every part as published, in order, and
     /// the job that publishes it.
@@ -547,7 +754,9 @@ impl ChunkCheckpoints for MemoryOwner {
                 .checkpoints
                 .get(&(self.job(), index))
                 .cloned()
-                .map_or(CheckpointRead::Absent, CheckpointRead::Found),
+                .map_or(CheckpointRead::Absent, |checkpoint| {
+                    CheckpointRead::Found(Box::new(checkpoint))
+                }),
             Err(_) => CheckpointRead::Absent,
         }
     }
@@ -815,14 +1024,19 @@ impl RevisionStore for MemoryStore {
         })
     }
 
-    fn demand_capacity(&self) -> Option<Self::Demand> {
-        let mut shared = self.lock().ok()?;
-        if shared.queued_holds.pop_front().unwrap_or(false) {
-            shared.demands += 1;
-            Some(())
-        } else {
-            None
+    fn demand_capacity(&self) -> DemandOutcome<Self::Demand> {
+        let Ok(mut shared) = self.lock() else {
+            return DemandOutcome::NotHeld;
+        };
+        if !shared.queued_holds.pop_front().unwrap_or(false) {
+            return DemandOutcome::NotHeld;
         }
+        if shared.unrecorded_demands > 0 {
+            shared.unrecorded_demands -= 1;
+            return DemandOutcome::NotRecorded;
+        }
+        shared.demands += 1;
+        DemandOutcome::Recorded(())
     }
 
     fn queued_work_holds(&self) -> bool {
@@ -1076,12 +1290,19 @@ impl Harness {
             spec: JobSpec {
                 job_id: job_id(&session, &operation_key)?,
                 session_id: session.clone(),
-                request_digest: retranscribe_request_digest(&session, requested)?,
+                request_digest: retranscribe_request_digest(
+                    &session,
+                    requested,
+                    None,
+                    vsift_domain::LanguageChoice::Unsaid,
+                )?,
                 operation_key,
                 recognition_key: key,
                 request: JobRequest::Retranscribe {
                     range: requested,
                     share: vsift_domain::RecognitionShare::Whole,
+                    terms: None,
+                    language: vsift_domain::LanguageChoice::Unsaid,
                 },
                 planned_chunks: None,
             },
@@ -1280,13 +1501,7 @@ async fn a_cancel_after_published_parts_seals_a_stopped_revision() -> TestResult
     };
     // Chunk 3 raises the flag; the watcher then files `job cancel`.
     harness.recognizer.fault_at(3, Fault::Raises);
-    let flag = Arc::clone(&harness.recognizer.flag);
-    let watcher = std::thread::spawn(move || {
-        while !flag.load(Ordering::SeqCst) {
-            std::thread::yield_now();
-        }
-        cancelling()
-    });
+    let (filing, watcher) = CancelFiling::watch(&harness.recognizer.flag, cancelling);
     let never = Flag(Arc::new(AtomicBool::new(false)));
     let mut guard = CountingGuard::default();
     let outcome = run_retranscription(
@@ -1309,7 +1524,7 @@ async fn a_cancel_after_published_parts_seals_a_stopped_revision() -> TestResult
             weight: harness.identity.threads,
         },
         RetranscriptionPorts {
-            store: &SlowStore(&harness.store),
+            store: &SlowStore(&harness.store, filing),
             audio: &harness.audio,
             recognizer: &harness.recognizer,
             cancellation: &never,
@@ -1386,35 +1601,41 @@ async fn an_interrupted_run_stays_open_and_its_resume_continues_the_revision() -
 /// seal changes would fail here, not rewrite published text.
 #[tokio::test]
 async fn a_resume_over_parts_published_under_other_merge_rules_fails_loudly() -> TestResult {
-    let harness = Harness::publishing()?;
-    harness
-        .recognizer
-        .fault_at(3, Fault::Fails(SpeechRecognitionError::Io));
-    let resolved = harness.resolve(None)?;
-    let first = harness.run(&resolved, None).await;
-    assert!(first.is_err(), "{first:?}");
-    let job = resolved.spec.job_id.clone();
-    let open = harness.newest()?.ok_or("no revision")?;
-    assert_eq!(open.state(), vsift_domain::RevisionState::Open);
-    assert!(!open.segments().is_empty(), "nothing was published");
+    // An older release's parts after an upgrade, and a newer one's after a rollback.
+    for published_under in [
+        vsift_domain::MERGE_RULES_VERSION - 1,
+        vsift_domain::MERGE_RULES_VERSION + 1,
+    ] {
+        let harness = Harness::publishing()?;
+        harness
+            .recognizer
+            .fault_at(3, Fault::Fails(SpeechRecognitionError::Io));
+        let resolved = harness.resolve(None)?;
+        let first = harness.run(&resolved, None).await;
+        assert!(first.is_err(), "{first:?}");
+        let job = resolved.spec.job_id.clone();
+        let open = harness.newest()?.ok_or("no revision")?;
+        assert_eq!(open.state(), vsift_domain::RevisionState::Open);
+        assert!(!open.segments().is_empty(), "nothing was published");
 
-    harness.store.with(|shared| {
-        shared.open_merge_rules = Some(vsift_domain::MERGE_RULES_VERSION + 1);
-    })?;
-    harness.recognizer.clear();
-    let resumed = harness.resolve(None)?;
-    let outcome = harness.run(&resumed, None).await;
-    assert_eq!(
-        outcome,
-        Err(JobRunError::PublishedDiffers { job: job.clone() })
-    );
-    assert_eq!(harness.record(&job)?.state, JobState::Failed);
-    let sealed = harness.newest()?.ok_or("no revision")?;
-    assert_eq!(sealed.state(), vsift_domain::RevisionState::Stopped);
-    assert_eq!(
-        sealed.segments().get(..open.segments().len()),
-        Some(open.segments())
-    );
+        harness.store.with(|shared| {
+            shared.open_merge_rules = Some(published_under);
+        })?;
+        harness.recognizer.clear();
+        let resumed = harness.resolve(None)?;
+        let outcome = harness.run(&resumed, None).await;
+        assert_eq!(
+            outcome,
+            Err(JobRunError::PublishedDiffers { job: job.clone() })
+        );
+        assert_eq!(harness.record(&job)?.state, JobState::Failed);
+        let sealed = harness.newest()?.ok_or("no revision")?;
+        assert_eq!(sealed.state(), vsift_domain::RevisionState::Stopped);
+        assert_eq!(
+            sealed.segments().get(..open.segments().len()),
+            Some(open.segments())
+        );
+    }
     Ok(())
 }
 
@@ -1905,7 +2126,7 @@ async fn a_checkpoint_stored_for_a_window_under_the_floor_is_not_reused_as_speec
         };
         assert_eq!(replacement.key(), &resolved.spec.recognition_key);
         assert!(matches!(
-            replacement.into_outcome(),
+            replacement.outcome().clone(),
             vsift_domain::CheckpointOutcome::NoAudio
         ));
     }
@@ -2430,6 +2651,92 @@ async fn a_wait_for_queued_work_is_bounded_over_the_whole_run() -> TestResult {
     );
     assert_eq!(waits.queued.load(Ordering::SeqCst), 1);
     assert_eq!(harness.store.with(|shared| shared.demands)?, 1);
+    Ok(())
+}
+
+/// ADR 0033 section 6, the note of 2026-12-22: a demand that is not recorded
+/// does not refuse the run. It says that it waits, asks again at each poll and,
+/// once a demand is recorded, asks no more; it commits when the capacity is
+/// given back. Before the correction it was refused at once.
+#[tokio::test]
+async fn a_demand_that_is_not_recorded_is_asked_for_again() -> TestResult {
+    let harness = Harness::new()?;
+    harness.store.with(|shared| {
+        // Busy at first and for four polls; queued work holds it throughout.
+        shared.busy_admissions = 5;
+        shared.queued_holds = [true; 5].into();
+        // The first demand and the first poll's meet the queued work's look.
+        shared.unrecorded_demands = 2;
+    })?;
+    let waits = QueuedWaitRecorder::default();
+    let committed = harness
+        .run_admitted(AdmissionWait::Immediate, &waits)
+        .await??;
+    assert_eq!(committed.revision.number(), 1);
+    assert_eq!(
+        harness.timer.sleeps(),
+        vec![vsift_domain::QUEUED_YIELD_POLL; 5]
+    );
+    assert_eq!(waits.queued.load(Ordering::SeqCst), 1);
+    assert_eq!(harness.store.with(|shared| shared.demands)?, 1);
+    assert_eq!(harness.store.with(|shared| shared.queued_holds.len())?, 0);
+    Ok(())
+}
+
+/// The window of `queued_work_that_yielded_after_a_poll_admits_the_run_at_once`
+/// with a demand that was not recorded: queued work is found gone when the run
+/// asks again, so it asks for the capacity once more and is admitted.
+#[tokio::test]
+async fn queued_work_gone_when_the_demand_is_asked_for_again_admits_the_run() -> TestResult {
+    let harness = Harness::new()?;
+    harness.store.with(|shared| {
+        shared.busy_admissions = 2;
+        shared.queued_holds = [true, false].into();
+        shared.unrecorded_demands = 1;
+    })?;
+    let waits = QueuedWaitRecorder::default();
+    let committed = harness
+        .run_admitted(AdmissionWait::Immediate, &waits)
+        .await??;
+    assert_eq!(committed.revision.number(), 1);
+    assert_eq!(
+        harness.timer.sleeps(),
+        vec![vsift_domain::QUEUED_YIELD_POLL]
+    );
+    assert_eq!(harness.store.with(|shared| shared.demands)?, 0);
+    Ok(())
+}
+
+/// A demand that is never recorded (its file cannot be opened, say) waits
+/// within the same limit as any other, and is then refused as busy.
+#[tokio::test]
+async fn a_demand_that_is_never_recorded_waits_within_the_same_limit() -> TestResult {
+    let harness = Harness::new()?;
+    let polls =
+        vsift_domain::QUEUED_YIELD_WAIT.as_millis() / vsift_domain::QUEUED_YIELD_POLL.as_millis();
+    let polls = usize::try_from(polls)?;
+    harness.store.with(|shared| {
+        shared.busy_admissions = u32::MAX;
+        shared.queued_holds = std::iter::repeat_n(true, polls * 2).collect();
+        shared.unrecorded_demands = u32::MAX;
+    })?;
+    let waits = QueuedWaitRecorder::default();
+    let outcome = harness
+        .run_admitted(AdmissionWait::Immediate, &waits)
+        .await?;
+    assert_eq!(
+        outcome,
+        Err(JobRunError::Storage(SessionStorageError::Busy))
+    );
+    let queued_polls = harness
+        .timer
+        .sleeps()
+        .iter()
+        .filter(|sleep| **sleep == vsift_domain::QUEUED_YIELD_POLL)
+        .count();
+    assert_eq!(queued_polls, polls);
+    assert_eq!(waits.queued.load(Ordering::SeqCst), 1);
+    assert_eq!(harness.store.with(|shared| shared.demands)?, 0);
     Ok(())
 }
 
@@ -3047,13 +3354,7 @@ async fn a_cancel_requested_during_the_run_wins_before_the_commit() -> TestResul
     harness.recognizer.fault_at(1, Fault::Raises);
     // The flag the recognizer raises is not the caller's here: the run must
     // stop because of the job request alone.
-    let flag = Arc::clone(&harness.recognizer.flag);
-    let watcher = std::thread::spawn(move || {
-        while !flag.load(Ordering::SeqCst) {
-            std::thread::yield_now();
-        }
-        cancelling()
-    });
+    let (filing, watcher) = CancelFiling::watch(&harness.recognizer.flag, cancelling);
     let never = Flag(Arc::new(AtomicBool::new(false)));
     let mut guard = CountingGuard::default();
     // The slow store waits at chunk 2 until the request has reached the record.
@@ -3077,7 +3378,7 @@ async fn a_cancel_requested_during_the_run_wins_before_the_commit() -> TestResul
             weight: harness.identity.threads,
         },
         RetranscriptionPorts {
-            store: &SlowStore(&harness.store),
+            store: &SlowStore(&harness.store, filing),
             audio: &harness.audio,
             recognizer: &harness.recognizer,
             cancellation: &never,
@@ -3104,30 +3405,58 @@ async fn a_cancel_requested_during_the_run_wins_before_the_commit() -> TestResul
     Ok(())
 }
 
-/// A store that waits, at each checkpoint read, until a pending cancel
-/// request (raised by the recognizer's flag) has reached the record, so the
-/// test is deterministic.
-struct SlowStore<'a>(&'a MemoryStore);
+/// The `job cancel` a watcher thread files, as another process would, once
+/// the recognizer raises its flag, and the signal that it has been filed.
+#[derive(Clone)]
+struct CancelFiling {
+    raised: Arc<AtomicBool>,
+    filed: Arc<AtomicBool>,
+}
 
-impl SlowStore<'_> {
-    fn settle(&self) {
-        for _ in 0..10_000 {
-            let raised = self
-                .0
-                .with(|shared| {
-                    shared
-                        .jobs
-                        .values()
-                        .any(|record| record.state == JobState::Cancelling)
-                })
-                .unwrap_or(true);
-            if raised {
-                return;
+impl CancelFiling {
+    /// Starts the watcher. It says it has filed only after the request has
+    /// returned, so a run that waits for that signal sees the request in the
+    /// record. It says so whether the request succeeded or failed, so a wait
+    /// for it always ends.
+    fn watch(
+        raised: &Arc<AtomicBool>,
+        cancelling: impl FnOnce() -> Result<CancelRequest, JobStoreError> + Send + 'static,
+    ) -> (
+        Self,
+        std::thread::JoinHandle<Result<CancelRequest, JobStoreError>>,
+    ) {
+        let filing = Self {
+            raised: Arc::clone(raised),
+            filed: Arc::new(AtomicBool::new(false)),
+        };
+        let watcher = filing.clone();
+        let handle = std::thread::spawn(move || {
+            while !watcher.raised.load(Ordering::SeqCst) {
+                std::thread::yield_now();
             }
+            let filed = cancelling();
+            watcher.filed.store(true, Ordering::SeqCst);
+            filed
+        });
+        (filing, handle)
+    }
+
+    /// Holds the run until the cancel of a raised flag has been filed.
+    /// Before the flag is raised there is nothing to wait for. The wait has
+    /// no fixed bound on purpose: on a loaded machine the watcher thread may
+    /// not be scheduled for a long time, and a run that went on without the
+    /// cancel would end before it was filed.
+    fn settle(&self) {
+        while self.raised.load(Ordering::SeqCst) && !self.filed.load(Ordering::SeqCst) {
             std::thread::yield_now();
         }
     }
 }
+
+/// A store that waits, at each checkpoint read after the first two, until
+/// the cancel the recognizer's flag asked for has reached the record, so the
+/// test is deterministic.
+struct SlowStore<'a>(&'a MemoryStore, CancelFiling);
 
 impl JobStore for SlowStore<'_> {
     type Owner = SlowOwner;
@@ -3163,7 +3492,7 @@ impl JobStore for SlowStore<'_> {
     ) -> Result<(Self::Owner, bool), JobStoreError> {
         self.0
             .open_or_create(spec, now)
-            .map(|(owner, created)| (SlowOwner(owner, self.0.clone()), created))
+            .map(|(owner, created)| (SlowOwner(owner, self.1.clone()), created))
     }
 
     fn acquire(
@@ -3173,7 +3502,7 @@ impl JobStore for SlowStore<'_> {
     ) -> Result<Self::Owner, JobStoreError> {
         self.0
             .acquire(session_id, job_id)
-            .map(|owner| SlowOwner(owner, self.0.clone()))
+            .map(|owner| SlowOwner(owner, self.1.clone()))
     }
 
     fn request_cancel(
@@ -3213,7 +3542,7 @@ impl RevisionStore for SlowStore<'_> {
         self.0.others_waiting()
     }
 
-    fn demand_capacity(&self) -> Option<Self::Demand> {
+    fn demand_capacity(&self) -> DemandOutcome<Self::Demand> {
         self.0.demand_capacity()
     }
 
@@ -3280,12 +3609,12 @@ impl RevisionStore for SlowStore<'_> {
     }
 }
 
-struct SlowOwner(MemoryOwner, MemoryStore);
+struct SlowOwner(MemoryOwner, CancelFiling);
 
 impl ChunkCheckpoints for SlowOwner {
     fn load(&self, index: u32) -> CheckpointRead {
         if index > 1 {
-            SlowStore(&self.1).settle();
+            self.1.settle();
         }
         self.0.load(index)
     }

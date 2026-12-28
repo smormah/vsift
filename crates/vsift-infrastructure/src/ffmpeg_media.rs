@@ -16,6 +16,7 @@ use vsift_domain::{
     VisualWindow, rounds_to_no_pcm_sample,
 };
 
+pub(crate) mod decoder_list;
 mod evidence;
 mod png;
 mod png_pixels;
@@ -32,6 +33,7 @@ pub use showinfo::{
     parse_frame_listing, parse_frame_showinfo,
 };
 
+use self::decoder_list::{ALLOWED_DECODERS, with_refused_decoders};
 use crate::{
     BoundSource, FilesystemSessionStore, HostIsolation, ProcessCancellation, ProcessError,
     ProcessOutcome, ProcessRequest, ProcessRequestError, ProcessSupervisor,
@@ -111,7 +113,7 @@ impl MediaProviderConformance {
         Self {
             ffmpeg,
             ffprobe,
-            profile_version: "p04-r0-v1",
+            profile_version: "p04-r0-v2",
             demuxers: &["mov", "matroska"],
             protocols: &["file"],
         }
@@ -236,7 +238,7 @@ impl<'a> FfmpegMedia<'a> {
                 "-analyzeduration",
                 "5000000",
             ]);
-        let request = restrict_mov_references(request, source)
+        let request = restrict_input(request, source)
             .with_arguments(["-f", source.container().demuxer(), "-show_entries",
                 "format=duration,start_time:format_tags=creation_time,com.apple.quicktime.creationdate:stream=index,codec_type,codec_name,time_base,start_pts,width,height:stream_tags=language,rotate:stream_side_data=rotation",
                 "-of", "json", "-i"])
@@ -328,7 +330,7 @@ impl<'a> FfmpegMedia<'a> {
             ])
             .with_argument(seconds_arg(seek))
             .with_arguments(["-protocol_whitelist", "file"]);
-        let request = restrict_mov_references(request, source)
+        let request = restrict_input(request, source)
             .with_arguments(["-f", source.container().demuxer(), "-i"])
             .with_argument(source.provider_path().as_os_str())
             .with_arguments(["-map"])
@@ -543,7 +545,7 @@ impl<'a> FfmpegMedia<'a> {
             .with_argument("-t")
             .with_argument(seconds_arg(as_argument(read)?))
             .with_arguments(["-protocol_whitelist", "file"]);
-        let request = restrict_mov_references(request, source)
+        let request = restrict_input(request, source)
             .with_arguments(["-f", source.container().demuxer(), "-i"])
             .with_argument(source.provider_path().as_os_str())
             .with_arguments(["-map"])
@@ -610,7 +612,7 @@ impl<'a> FfmpegMedia<'a> {
             ])
             .with_arguments(window.seek_arguments())
             .with_arguments(["-protocol_whitelist", "file"]);
-        let request = restrict_mov_references(request, source)
+        let request = restrict_input(request, source)
             .with_arguments(["-f", source.container().demuxer(), "-i"])
             .with_argument(source.provider_path().as_os_str())
             .with_arguments(["-map"])
@@ -673,13 +675,51 @@ impl<'a> FfmpegMedia<'a> {
         ProcessRequest::new(executable, cwd, deadline).map_err(MediaError::Request)
     }
 
+    /// Runs one provider with these output bounds, and at most once more when
+    /// it failed because `FFmpeg` refused a decoder [`ALLOWED_DECODERS`] does
+    /// not know (a person's own `FFmpeg` can be newer than the list).
+    ///
+    /// Only a failed run is repeated: a stream refused in a run that succeeded
+    /// was not one the operation needed. Both runs share the caller's admission,
+    /// the request's deadline and the call's.
+    async fn run_provider(
+        &self,
+        request: ProcessRequest,
+        stdout_limit: usize,
+        stderr_limit: usize,
+        cancellation: ProcessCancellation,
+    ) -> Result<ProcessOutcome, MediaError> {
+        let started = Instant::now();
+        let first = self
+            .run_provider_once(
+                request.clone(),
+                stdout_limit,
+                stderr_limit,
+                cancellation.clone(),
+            )
+            .await?;
+        if first.termination != TerminationReason::Exited || first.status.success() {
+            return Ok(first);
+        }
+        let Some(decoders) = with_refused_decoders(&first.stderr.bytes) else {
+            return Ok(first);
+        };
+        let left = request.deadline().saturating_sub(started.elapsed());
+        let request = request
+            .replacing_argument(ALLOWED_DECODERS, &decoders)
+            .with_deadline_at_most(left)
+            .map_err(|_| MediaError::Deadline)?;
+        self.run_provider_once(request, stdout_limit, stderr_limit, cancellation)
+            .await
+    }
+
     /// Runs one provider under the supervisor with these output bounds.
     ///
     /// It is the only way this adapter starts a provider, so every refusal or
     /// failure of the supervisor reaches its callers through
     /// [`supervised_failure`], and a run refused because it was already
     /// cancelled is always [`MediaError::Cancelled`] (#404).
-    async fn run_provider(
+    async fn run_provider_once(
         &self,
         request: ProcessRequest,
         stdout_limit: usize,
@@ -874,7 +914,13 @@ impl PcmDecodeWindow {
     }
 }
 
-fn restrict_mov_references(request: ProcessRequest, source: &SourceSnapshot) -> ProcessRequest {
+/// The restrictions every input of `source` gets beside its forced protocol and
+/// demuxer: the decoders `FFmpeg` may open ([`ALLOWED_DECODERS`]) and, for a MOV
+/// file, no external reference. They are input options, so they come before the
+/// input they restrict; `tests/ffmpeg_input_arguments.rs` holds every command
+/// to that.
+fn restrict_input(request: ProcessRequest, source: &SourceSnapshot) -> ProcessRequest {
+    let request = request.with_arguments(["-codec_whitelist", ALLOWED_DECODERS]);
     if source.container() == crate::SourceContainer::IsoMedia {
         request.with_arguments(["-enable_drefs", "0", "-use_absolute_path", "0"])
     } else {

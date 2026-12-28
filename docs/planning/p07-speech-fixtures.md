@@ -77,7 +77,8 @@ provenance, because that is good practice.
 | `transformers` / `huggingface-hub` / `tokenizers` | 5.25.0 / 2.4.0 / 0.23.3 (the committed clips: 5.17.0 / 1.33.0 / 0.23.2) | Apache-2.0 | Model classes / hub client / tokenizer | No |
 | `kernels`, `tomlkit`, `httpx2`, `httpcore2`, `truststore` (transitive since 2026-12-22) | resolved by pip, not pinned | Apache-2.0; MIT; BSD-3-Clause; BSD-3-Clause; MIT | Required by `transformers` 5.25.0 (`kernels`, which needs `tomlkit`) and `huggingface-hub` 2.x (its HTTP client) | No |
 | `numpy` | 2.2.6 | BSD-3-Clause | Arrays | No |
-| FFmpeg (BtbN `n9.0.1-11-ge47273f4d9` LGPL build, as reviewed for P06) | archive SHA-256 pinned in `tools/p06_ubuntu_candidate_smoke.py` | LGPL-2.1-or-later | Mux and AAC/PCM encode | No |
+| FFmpeg (the Ubuntu LGPL build pinned for P06; `n9.1-7-gb19b76de55` on 2026-12-22) | archive SHA-256 pinned in `tools/p06_ubuntu_candidate_smoke.py` | LGPL-2.1-or-later | Mux and AAC/PCM encode | No |
+| FFmpeg `n9.0.1-11-ge47273f4d9` (LGPL; the build that made the committed clips) | archive SHA-256 pinned in `tools/generate_p07_noisy_speech.py` | LGPL-2.1-or-later | AAC encode of the noisy-speech set only (2026-12-22 note on #727) | No |
 | Generated utterances and speech variants | recorded in `speech-provenance.json` | MIT OR Apache-2.0 | Test fixtures | In the repository |
 
 The full set of resolved distributions, including transitive dependencies, is
@@ -223,8 +224,7 @@ of the noise.
 
 1. Dispatch **P07 speech fixtures** (`.github/workflows/p07-speech-fixtures.yml`) on
    `main`. It runs the model-free tests. It downloads the P06-pinned FFmpeg and reruns
-   the corpus recipe's tests with FFmpeg against it (the noisy-speech ones are skipped
-   for `corpus`: 2026-12-22 note). It fetches and pins the model, installs the pinned
+   the tests with FFmpeg against it. It fetches and pins the model, installs the pinned
    environment (PyTorch from the CPU index), then synthesizes, assembles and verifies.
    It uploads two artifacts: `p07-speech-fixtures` and `p07-speech-environment` (pip
    reports, `pip freeze`, fetch record). As a last step it regenerates and requires
@@ -304,14 +304,10 @@ in the manual workflow, so a pull request that changed one of them was green. Th
 workflow now also runs both recipe test files, without the model, on every pull request
 that changes the recipe, its pins or the corpus.
 
-**A `corpus` run skips the FFmpeg-backed noisy-speech tests, because of #727.** Under the
-FFmpeg 9.1 pin, one AAC encode in those tests does not finish within its 120-second limit.
-That stopped all three runs that started them, one of them on `main`, before anything was
-installed; the last was this change's first `corpus` run
-(https://github.com/smormah/vsift/actions/runs/51024544717). The corpus set does not use
-the noisy-speech recipe, and its own FFmpeg-backed tests still run. The two noisy-speech
-sets still run the skipped tests and still fail, so neither can be regenerated or checked
-until #727 is resolved. The condition is then removed.
+**The `corpus` run below skipped the FFmpeg-backed noisy-speech tests, because of #727**
+(the next note). This change's first `corpus` run
+(https://github.com/smormah/vsift/actions/runs/51024544717) had stopped on them before
+anything was installed. The skip is gone since the change of the next note.
 
 **Hosted runs.** Three workflows install this environment. Two passed with the new
 versions, below; P16 speakers eval, the third, installs the same requirements file and has
@@ -322,13 +318,68 @@ not been run on them.
   differ from the committed set**, by SHA-256. The committed set was made on an AMD EPYC
   9V45 and this run was on an AMD EPYC 9V74. The second generation in the same run was
   byte-identical to the first, utterances and speech variants. The comparison with the
-  committed set covers the utterances, not the encoded variants.
+  committed set covers the utterances, not the encoded variants. **Neither 0 of 10 nor 10 of
+  10 is a verdict on the recipe:** a later `corpus` run the same day
+  (https://github.com/smormah/vsift/actions/runs/51053647608) had 10 of 10 differ, on an
+  Intel Xeon 6973P-C, and its second generation matched its first too. The likely reason is
+  the processor, since identical output across different CPUs is not guaranteed (above);
+  that was not tested separately.
 - **P16 speakers end to end** (https://github.com/smormah/vsift/actions/runs/51024544740):
   the environment installs there too, and its voices serve that test. The five
   conversations it made all have other digests than those of a run ten days earlier on the
   old pins (https://github.com/smormah/vsift/actions/runs/48994476184). The cause is
   unknown: neither log names the CPU, and a few unpinned packages had moved as well.
   Against that earlier run, the only new packages are the five named above.
+
+## 2026-12-22 note: the FFmpeg build that encodes the noisy-speech set (#727)
+
+**What was wrong.** Under the FFmpeg 9.1 pin, encoding the tests' stand-in for speech to AAC
+can get stuck: short pure tones after 2 s of digital silence. Every run that started the
+noisy-speech tests under 9.1 stopped there. The timing run
+https://github.com/smormah/vsift/actions/runs/51038433893 measured it on one runner:
+
+| Input | 9.0.1 | 9.0.2 | 9.1 |
+| --- | --- | --- | --- |
+| The tests' tones for EN01 (11.7 s) | 0.06 s | 0.06 s | not finished after 900 s |
+| 4 corpus utterances | finish | finish | finish, 0.06 s at most |
+| 48 of the 51 committed noisy-speech clips | finish | finish | finish, 0.1 s at most |
+| Of those 48, identical to the committed bytes | 48 | 0 | 0 |
+
+The three noise-only clips were not in that run. VSift itself never encodes AAC, so nothing
+a user runs is affected.
+
+**The encoder's method is not the cause.** 9.1 has a new default method, `nmr`. Naming the
+earlier one, `-aac_coder twoloop`, let EN01's tones finish, but EN03's tones then got stuck
+in all three runs that tried it (the first is
+https://github.com/smormah/vsift/actions/runs/51047847340). No option is known to be safe
+for every input under 9.1, so the recipes name none.
+
+**The likely cause, read in FFmpeg's source and not traced in a stuck process.** The encoder
+encodes a frame again, more coarsely, until it fits the decoder's buffer, and in 9.1 that
+retry has no limit. FFmpeg commit `72844226eb8c7fc76bc71ce81f8343d09332f1a1` (2026-11-10)
+adds one, on the main branch only: the 9.1 branch did not have it on 2026-12-17. 9.0.1 has
+the same unlimited retry and finishes on this set; why the two differ is not known.
+
+**What changed.** FFmpeg 9.0.1, which made the committed clips, now encodes the whole
+noisy-speech set: its tests, `assemble` and `rebuild`. Everything that decodes or verifies
+the clips uses the shared 9.1 pin. This also mends a second fault that the first one hid:
+`noisy-speech-check` requires the committed bytes, and since the shared pin left 9.0.1
+(2026-11-04) no pinned build gave them. On 2026-10-20, with this 9.0.1 archive as the only
+FFmpeg, run https://github.com/smormah/vsift/actions/runs/39464704551 passed the same tests,
+with all 12 passages' tones at every level, and rebuilt 51 of 51 clips with the committed
+bytes.
+
+**The limits of using an old build.** 9.0.1 has known vulnerabilities, so nothing else may
+use it. Its pin is in `tools/generate_p07_noisy_speech.py`, apart from the shared pins, and
+it reads only the WAV files the recipe writes. The rebuild says whether its FFmpeg is the
+committed one. If that release disappears, the fallback is written beside the pin: compare
+the uncompressed tracks with their recorded `track_sha256`. Once the shared pin is an FFmpeg
+with the commit above, the tests and any new clips can use it; the committed bytes will
+still need 9.0.1.
+
+**The corpus recipe still encodes with 9.1.** Its tests and its set passed with it on
+2026-12-22 (https://github.com/smormah/vsift/actions/runs/51028733150). If one of its
+encodes ever got stuck, the recipe's 120-second limit would stop it with an error.
 
 ## 2026-09-24 note: F09 speaking rate
 
@@ -474,7 +525,8 @@ verifier's text and level checks need the utterances:
   committed clips with them;
 - `python tools/generate_p07_noisy_speech.py rebuild --utterances-dir <that folder>
   --output-dir <new folder> --ffmpeg <ffmpeg>` rebuilds every clip and requires the committed
-  bytes (with the pinned P06 FFmpeg build);
+  bytes, which only the FFmpeg build that made them gives (`fetch-ffmpeg --dest <new folder>`
+  downloads it, for x64 Linux; 2026-12-22 note on #727);
 - dispatch **P07 speech fixtures** with `fixture_set: noisy-speech-check` to do all three
   on a runner. It fetches no model.
 

@@ -56,7 +56,7 @@ use vsift_infrastructure::{
     inspect_gzip_tar_inventory, inspect_tar_inventory, inspect_xz_tar_inventory,
     inspect_zip_inventory, parse_ashowinfo_start, parse_cgroup_limit, parse_cpu_max,
     parse_ffprobe_metadata, parse_frame_listing, parse_frame_showinfo, parse_net_dev,
-    parse_png_sequence, parse_proc_cgroup, parse_runner_output_carried, parse_supplied_transcript,
+    parse_png_sequence, parse_proc_cgroup, parse_quick_runner_output, parse_supplied_transcript,
     parse_visual_samples, parse_whisper_full_json,
 };
 
@@ -214,8 +214,18 @@ const SEEDS: &[Seed] = &[
         Origin::Copy(OCR_RUNNER_OUTPUTS),
     ),
     seed(
+        Target::OcrRunnerOutput,
+        "four-images-quick-protocol-2.jsonl",
+        Origin::Copy(OCR_RUNNER_OUTPUTS),
+    ),
+    seed(
         Target::ScreenTextIndexRecord,
         "bundle-screen-text-index-record.json",
+        Origin::Copy("schemas/v1/examples"),
+    ),
+    seed(
+        Target::ScreenTextIndexRecord,
+        "bundle-screen-text-index-record.reused.json",
         Origin::Copy("schemas/v1/examples"),
     ),
     // The skill's own instructions: a report with one valid handoff block,
@@ -617,6 +627,28 @@ const SEEDS: &[Seed] = &[
             text_in: "fixtures/corpus/transcripts/F10.srt",
         },
     ),
+    // ADR 0018's note of 2026-12-15: the start of a word is found in the fourth
+    // tier, part of a number in the sixth.
+    seed(
+        Target::SearchQuery,
+        "f10-word-start-displ.txt",
+        Origin::SearchPair {
+            query: "displ",
+            query_in: "crates/vsift-contract/tests/search_contract.rs",
+            text: "Dialog R-17 is displayed now.",
+            text_in: "fixtures/corpus/transcripts/F10.srt",
+        },
+    ),
+    seed(
+        Target::SearchQuery,
+        "f01-inside-number-048.txt",
+        Origin::SearchPair {
+            query: "048",
+            query_in: "crates/vsift-domain/src/search/tests/part_word.rs",
+            text: "The service status is healthy and the build is 2048.",
+            text_in: "crates/vsift-infrastructure/tests/fixtures/whisper-1.9.2/F01.base.json",
+        },
+    ),
     seed(
         Target::SearchQuery,
         "f01-build-2048.txt",
@@ -990,6 +1022,8 @@ fn well_formed_seeds_are_accepted() -> TestResult {
         (Target::SearchQuery, "f10-r-17.txt"),
         (Target::SearchQuery, "f10-dialog-r-17.txt"),
         (Target::SearchQuery, "f10-part-17.txt"),
+        (Target::SearchQuery, "f10-word-start-displ.txt"),
+        (Target::SearchQuery, "f01-inside-number-048.txt"),
         (Target::SearchQuery, "f01-build-2048.txt"),
         (Target::FrameShowinfo, "F01-frame-1025000.txt"),
         (Target::FrameShowinfo, "F01-audio-only-wav-0-1000000.txt"),
@@ -1053,8 +1087,16 @@ fn well_formed_seeds_are_accepted() -> TestResult {
         (Target::OcrRunnerOutput, "four-images.jsonl"),
         (Target::OcrRunnerOutput, "four-images-protocol-2.jsonl"),
         (
+            Target::OcrRunnerOutput,
+            "four-images-quick-protocol-2.jsonl",
+        ),
+        (
             Target::ScreenTextIndexRecord,
             "bundle-screen-text-index-record.json",
+        ),
+        (
+            Target::ScreenTextIndexRecord,
+            "bundle-screen-text-index-record.reused.json",
         ),
     ];
     for (target, file) in accepted {
@@ -1321,7 +1363,7 @@ fn is_accepted_in_p14(target: Target, data: &[u8]) -> Result<bool, Box<dyn Error
         }
         // 0.3.0 (ADR 0030): the recorded run of four images, and the example record.
         Target::OcrRunnerOutput => {
-            parse_runner_output_carried(data, &OCR_FUZZ_IMAGES, OCR_FUZZ_CARRIED).is_ok()
+            parse_quick_runner_output(data, &OCR_FUZZ_IMAGES, &OCR_FUZZ_CARRIED).is_ok()
         }
         Target::ScreenTextIndexRecord => {
             decode_screen_text_index_record(data, &SessionId::parse(SCREEN_TEXT_FUZZ_SESSION)?)

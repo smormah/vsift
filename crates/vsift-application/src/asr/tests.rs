@@ -42,6 +42,8 @@ fn identity(model: &str) -> Built<RecognizerIdentity> {
         model: AsrModel::new(AsrModelProfile::Base, Sha256Hex::parse(model)?),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::new(4).ok_or("zero")?,
+        prompt_terms: None,
+        given_language: None,
     })
 }
 

@@ -48,6 +48,7 @@ const {
 } = require('./lib/common.cjs');
 const { DRAFT, MARKER, hostileArguments, hostileFileNames } = require('./lib/hostile.cjs');
 const { AWKWARD, MANAGERS, managerEnvironment, managerProfile } = require('./lib/managers.cjs');
+const { checkNpmSignatures } = require('./lib/npm-signatures.cjs');
 const { npmReadEnvironment, npmView, tarballName, verifyAttestation, parseVersion } = require('./lib/release.cjs');
 const { checkSec02 } = require('./lib/sec02.cjs');
 const { describeResolution, namesOf, resolveOnPath, scrubbedEnvironment, withPathPrefix } = require('./lib/scrub.cjs');
@@ -438,19 +439,15 @@ async function checkHostile({ recorder, shims, invoke, direct, base, label }) {
 /** `npm audit signatures` and `gh attestation verify` on this install's counterparts, in the same job. */
 async function checkProvenance({ recorder, version, target, env, work, label }) {
   const project = path.join(work, `audit ${label}`);
-  writeFile(path.join(project, 'package.json'), `${JSON.stringify({ name: 'vsift-qualification', version: '0.0.0', private: true }, null, 2)}\n`);
   const readEnv = { ...npmReadEnvironment(env, work), npm_config_cache: path.join(work, 'audit-cache') };
   // A project install, not the global prefix of the npm profile.
   delete readEnv.npm_config_prefix;
-  await recorder.check('npm audit signatures: the installed packages carry verified registry signatures and attestations', () => {
-    succeed('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', `vsift-cli@${version}`], readEnv, { cwd: project });
-    const installed = fs.readdirSync(path.join(project, 'node_modules', '@vsift')).length + 1;
-    const audit = succeed('npm', ['audit', 'signatures'], { ...readEnv, npm_config_audit: 'true' }, { cwd: project });
-    const text = `${audit.stdout}${audit.stderr}`;
-    const signatures = /(\d+) packages? ha(?:s|ve) verified registry signatures/.exec(text);
-    const attestations = /(\d+) packages? ha(?:s|ve) verified attestations/.exec(text);
-    expect(signatures && Number(signatures[1]) === installed && attestations && Number(attestations[1]) === installed, `expected ${installed} and ${installed}: ${text.trim()}`);
-    return `${signatures[1]} packages with verified registry signatures, ${attestations[1]} with verified attestations`;
+  await checkNpmSignatures({
+    recorder,
+    check: 'npm audit signatures: the installed packages carry verified registry signatures and attestations',
+    project,
+    version,
+    env: { ...readEnv, npm_config_audit: 'true' },
   });
   await recorder.check("gh attestation verify: this install's launcher and platform tarballs came from the Release workflow", () => {
     const directory = path.join(work, 'tarballs');

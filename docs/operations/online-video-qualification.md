@@ -1,7 +1,28 @@
 # Online video: the opt-in platform qualification (#409)
 
-Status (2026-11-02, `0.3.0`): **done as far as a hosted runner can take it, and one run from an ordinary network added a real pair.** A real pair of streams has been seen once: on 2 November 2026, one NASA video on YouTube, on Windows, with a user-supplied yt-dlp 2026.08.19 and Deno 2.9.7, joined by the person's own FFmpeg (`joined: audio_video`, 97,793,603 bytes). It was a one-off check, not a gate, and is not repeated without the maintainer's word. Not seen: any other site, a hosted runner (YouTube refuses hosted runners with a bot check), macOS and Linux. This page names the public videos the qualification uses, with the licence
-of each, states what the hosted run saw, and says what has not been seen. The record of each run is that run's artifact;
+Status (2026-12-28, for `0.5.0`): **real YouTube links have worked on Windows, and once in an Ubuntu 24.04
+container. On macOS none was tried.** YouTube refuses hosted runners with a bot check, so what a hosted run shows is that
+VSift installs yt-dlp and Deno and opens other public pages with them.
+
+- **On Windows, through the yt-dlp 2026.12.12 and Deno 2.9.10 that VSift itself installs** (28 December 2026, ordinary
+  network, development builds of `0.5.0`): YouTube videos, a YouTube Short and a TikTok video each opened on two machines, one
+  of them a separate test machine. An Instagram reel opened on one of them, through the same yt-dlp registered by hand
+  (`setup configure yt-dlp`). Sound and picture came apart and were joined for YouTube and for the Instagram reel. **No
+  LinkedIn post has opened**, and an Instagram post with several photos or videos does not.
+- **YouTube on Windows, the first time:** on 2 November 2026, from an ordinary network: one NASA video, with a
+  user-supplied yt-dlp 2026.08.19 and Deno 2.9.7, joined by the person's own FFmpeg (`joined: audio_video`, 97,793,603
+  bytes). It was a one-off check, not a gate.
+- **YouTube on macOS:** never tried.
+- **YouTube on Linux:** one short video opened on 28 December 2026, in an Ubuntu 24.04 container on a Windows machine, through
+  the pair VSift installs. It came as one file, so no pair was joined. The kernel was the container host's, so this is not a
+  full Ubuntu machine. Hosted Ubuntu never got past the bot check (dispatch 41281919811).
+- **Other real pages on hosted runners, through the yt-dlp and Deno that VSift itself installs:** seen on all three systems on
+  28 December 2026. The list below had the same seven outcomes on each. An Internet Archive page of 831,074,170 bytes was
+  fetched on each too, but not every time: some runs reached the time limit
+  ([both](#on-three-systems-28-december-2026)).
+
+This page names the public videos the qualification uses, with the licence of each, states what the hosted run saw, and
+says what has not been seen. The record of each run is that run's artifact;
 [L-209](../planning/known-limits.md#l-209) states what stays unseen. #409 stays open.
 
 Online video on public pages is an optional component ([ADR 0028](../decisions/0028-online-sources.md)). The
@@ -11,9 +32,21 @@ token, credential, cookie or sign-in. A bot wall or a login wall is a result to 
 
 ## How it runs
 
+- **A plain dispatch** fetches one Internet Archive page through the pair VSift installs, on Ubuntu 24.04, Windows x64 and
+  macOS arm64. On Windows and macOS the same page also goes through a yt-dlp that the run registers as a person's own.
+  Before that, both fetch a small pinned file of the same site without yt-dlp. That step fails when the page's video could
+  not arrive within the limit below at that file's speed. A fast small file does not show that the page's own file is served
+  fast.
+- **Limits:** each fetch has 15 minutes of VSift's own time (`--max-download-seconds 900`), and the test waits longer than
+  that, so a slow site ends in VSift's typed answer. While a fetch runs, the log says every 15 seconds how many seconds have
+  passed and how many bytes are on disk, and nothing else about the page. When the Internet Archive page runs out of time, the
+  test fetches the page's own file directly, without yt-dlp, for a minute. It still fails, and says whether the site served
+  that file slowly too or it came at least twice as fast without yt-dlp.
 - **`qualify`:** dispatch `Online links live` with `qualify` set, once for a change to page fetching and at each re-pin of
-  yt-dlp, beside the existing `youtube` input. It installs the managed pair, then takes each page below through
-  `ingest --url`. The record, `online-video-qualification-record`, is kept for 90 days: the date, the runner, the yt-dlp
+  yt-dlp, beside the existing `youtube` input. On each of the three systems it installs the managed pair, then takes each
+  page below through `ingest --url`. There is one record per system, kept for 90 days:
+  `online-video-qualification-record-ubuntu-24.04-x64`, `-windows-x64` and `-macos-arm64`. Each holds the date, the
+  system, the yt-dlp
   and runtime versions as `setup check` reports them, each page's outcome (fetched and how it was joined, or the typed
   reason), and `pair_seen`. It holds no link. The test fails only when VSift itself misbehaves (a link printed, an
   untyped failure, the refusal case giving another reason), never because a site walled the runner.
@@ -82,6 +115,41 @@ itself, before it read any page, and is not a result.
 Seen, then: a page fetched through the managed pair on three sites and written as one file; four typed refusals
 from real pages (`extractor_broken`, `http_status`, `playlist` twice); no link in any output. Not seen from a hosted runner: a pair.
 
+## On three systems, 28 December 2026
+
+**The list.** Dispatch 52321249485 (head `3814ff5e`) read it on Ubuntu 24.04, Windows x64 and macOS arm64, through VSift's own
+yt-dlp 2026.12.12 and Deno 2.9.10. The outcomes and byte counts are the same on all three. `pair_seen` is `false` and
+`problems` is empty in each record. Two pages changed since 2 November:
+
+- **Q1** is refused as `login_required` (it was `extractor_broken`).
+- **Q5** is fetched, `single_file`, 6,192,962 bytes (it was refused as `http_status`): the site now answers VSift's own first
+  request. The question whether VSift should go on to yt-dlp after an HTTP error stays open.
+
+Q2, Q3 and Q4 were fetched with the byte counts of the table above, and Q6 and R1 refused as `playlist`.
+
+**The Internet Archive page** (831,074,170 bytes, one file), in four runs of the same day:
+
+| Run | System | yt-dlp | Result |
+| --- | --- | --- | --- |
+| 52321213784 | Ubuntu | VSift's own | Fetched in under 64 s, with the install |
+| 52321213784 | Windows | Registered by the run | Fetched in 112.7 s |
+| 52321213784 | Windows | VSift's own | Fetched in 194.6 s, with the install |
+| 52321213784 | macOS | Both, one after the other | **Failed:** no answer in 20 minutes, twice |
+| 52340427919 | Ubuntu | VSift's own | **Failed:** `deadline` after 901.3 s, with about 334 MB fetched |
+| 52340499493 | Ubuntu | VSift's own | Fetched in 243.7 s |
+| 52340499493 | macOS | Registered, then VSift's own | Fetched in 315.3 s and 311.3 s |
+| 52340499493 | Windows | Registered, then VSift's own | **Failed:** `deadline` after 15 minutes, twice, with about 270 MB and 267 MB fetched |
+| 52351242542 | Ubuntu | VSift's own | Fetched in 109.3 s |
+
+In run 52321213784 the test stopped VSift after 20 minutes, before VSift's own limit, so that log does not say how far macOS
+had come. Since then each fetch has 15 minutes of VSift's own time and the log says how far it is.
+
+**The site's speed varied from under 0.4 to more than 13 MB/s on one day; why these runs were slow is not known.**
+
+- In the failed Windows run, the same site also served a small file slowly without yt-dlp, at 0.31 MB/s.
+- In run 52351242542, the site served a small file at about 0.35 MB/s without yt-dlp, while the page arrived fast through
+  yt-dlp. Which server the slow page downloads used was not recorded.
+
 ## Not run, and why
 
 | Case | Why it was not run | The fake's test that covers it |
@@ -91,7 +159,7 @@ from real pages (`extractor_broken`, `http_status`, `playlist` twice); no link i
 | A DRM-protected page | No public page is known to a hosted runner that reports DRM without a sign-in | The `Drm` phrases of `YTDLP_PHRASES` in the phrase test |
 | A real pair of streams, from a hosted runner | A hosted runner meets YouTube's bot check; see below | `separate_streams_are_joined_and_an_unlisted_id_is_not_kept` and `webm_streams_are_joined_as_matroska` (`page_acquisition.rs`), the verified FFmpeg joining the fake's two streams |
 
-## A real pair has been seen once
+## The first real pair, 2 November 2026
 
 Before 2 November 2026, joining separate audio and video had run only on the fake yt-dlp and on a local probe with a
 made-up video. The only site known to serve separate streams over https, YouTube, refuses hosted runners with a bot
@@ -106,6 +174,7 @@ with no retry (`joined: audio_video`, 97,793,603 bytes), through the pinned `yt-
 that the person supplied (both checked against their sizes and digests first) and the person's own FFmpeg. The
 session closed, and the tools and logs were deleted.
 
-**This is one video on one site, seen once.** It was a one-off check, not a gate, and it is not repeated without the
-maintainer's word. Not seen: any other site, a hosted runner (YouTube refuses them), macOS and Linux (hosted Ubuntu met only the bot check, and Linux is the one system where yt-dlp is managed, while this run used user-supplied tools). The hosted
+It was a one-off check, not a gate, and it is not repeated without the maintainer's word. On 28 December 2026 pairs were
+joined again on Windows, with other YouTube videos and with an Instagram reel. None of this says anything about YouTube on
+macOS, where it was never tried, and no pair has been joined on Linux from a real page. The hosted
 `youtube` input still passes on the typed `bot_check`, which proves nothing about a pair.

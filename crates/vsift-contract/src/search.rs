@@ -14,10 +14,10 @@
 //! searched range has no transcript, the untranscribed gaps and the reasons.
 //! Such a result has status `partial` and still exits 0.
 
-use serde::Serialize;
+use serde::{Serialize, Serializer, ser::SerializeMap};
 use vsift_domain::{
-    SearchCoverage, SearchMatch, SearchQuery, SearchQueryRejection, SessionId, SpeakerRecord,
-    SpeakerTag, TimeAnchors, TimeRange, TranscriptRevision, TranscriptSegment,
+    SearchCoverage, SearchMatch, SearchMatchCounts, SearchQuery, SearchQueryRejection, SessionId,
+    SpeakerRecord, SpeakerTag, TimeAnchors, TimeRange, TranscriptRevision, TranscriptSegment,
 };
 
 use crate::{
@@ -87,6 +87,72 @@ pub(crate) fn with_repetition_suspected(
     }
 }
 
+/// Envelope coverage reason of a read or search over text that may be in the
+/// wrong language (story Q23, `transcript_coverage.language_suspected_ranges`).
+/// It is not a gap: `truncated` and `gaps` do not change for it.
+pub const LANGUAGE_SUSPECTED_REASON: &str = "language_suspected";
+
+/// Fixed warning of a `search` or `transcript get` whose range holds text that
+/// may not be in the language that was spoken (story Q23).
+///
+/// Why these words. It says what happened (the speech was heard as another
+/// language than the recording's, or its words read as another), what the words then
+/// often are (a fluent translation, or invented, which reads as well as real
+/// speech), where the marks are, that nothing was hidden, and the two things
+/// to do: listen before quoting, and name the language when the recording has
+/// only one. It names no language, because it is one text: each segment names
+/// the one it was first heard as. A recording that really changes language is
+/// marked too.
+pub const LANGUAGE_SUSPECTED_WARNING: &str = "Part of this range may not be in the language that was spoken (transcript_coverage.language_suspected_ranges; each such segment has language_suspected: true, and language_heard names the language it was first heard as): the recogniser heard it as another language than the rest of the recording, or its words do not read as the language it was written in. They may be a translation of what was said, or invented. They are shown and can be found as usual; listen to that stretch (vsift audio with --from and --to) before quoting them. If the whole recording is in one language, vsift transcript retranscribe with --language and its code tells the recogniser so.";
+
+/// Makes a read or search over text that may be in the wrong language
+/// `partial`, with [`LANGUAGE_SUSPECTED_REASON`] and
+/// [`LANGUAGE_SUSPECTED_WARNING`] after any other; returns every other response
+/// unchanged.
+pub(crate) fn with_language_suspected(
+    response: OperationResponse<serde_json::Value>,
+    coverage: &SearchCoverage,
+) -> OperationResponse<serde_json::Value> {
+    if coverage.language_suspected().is_empty() {
+        response
+    } else {
+        response.with_uncertain_reason(LANGUAGE_SUSPECTED_REASON, LANGUAGE_SUSPECTED_WARNING)
+    }
+}
+
+/// Fixed warning `PROMPTED_TERMS_IN_RESULT` of a read or search that holds a
+/// segment flagged under ADR 0040: a segment of a run prompted with the
+/// person's terms that holds one of them, or reads like the list itself.
+///
+/// Why these words. It says where the marks are, what the prompt can do (write
+/// a term nobody said, most of all over noise, as measured), that nothing was
+/// hidden, and the one thing to do before quoting. It never names a term: the
+/// terms are the person's data, shown only in `local_asr.prompt_terms`. Unlike
+/// the repetition warning it does not make the response `partial`: the
+/// transcript is complete, and the mark says how to weigh a segment.
+pub const PROMPTED_TERMS_IN_RESULT_WARNING: &str = "Part of this result was transcribed with your terms as a prompt, and some segments hold one of the terms or read like the list itself (prompt_flags on each such segment). The prompt helps spell the terms, but it can also make the recogniser write a term nobody said, most of all over noise or silence. Listen to a marked segment (vsift audio with --from and --to) before quoting it.";
+
+/// Adds [`PROMPTED_TERMS_IN_RESULT_WARNING`] when `flagged`, that is when the
+/// response holds a segment with `prompt_flags`; returns every other response
+/// unchanged, so an answer without one is byte for byte what it was.
+pub(crate) fn with_prompted_terms_warning(
+    response: OperationResponse<serde_json::Value>,
+    flagged: bool,
+) -> OperationResponse<serde_json::Value> {
+    if flagged {
+        response.with_warnings(&[PROMPTED_TERMS_IN_RESULT_WARNING])
+    } else {
+        response
+    }
+}
+
+/// Whether a hit of `page` lies in a segment flagged under ADR 0040.
+fn hits_hold_prompt_flags(page: &SearchPresentation<'_>) -> bool {
+    page.hits
+        .iter()
+        .any(|(segment, _)| page.coverage.prompt_flags(segment).any())
+}
+
 /// Fixed warning of a search whose range is not fully transcribed.
 pub const UNTRANSCRIBED_SEARCH_WARNING: &str = "Part of the searched range has no transcript, so words said there cannot be found; coverage lists the gaps. Run transcript retranscribe to transcribe them.";
 
@@ -105,7 +171,7 @@ pub const UNTRANSCRIBED_SEARCH_WARNING: &str = "Part of the searched range has n
 /// exists nor that it covers the range. The plain text stays, word for word,
 /// for every search whose gaps are all of other causes, so a client that reads
 /// it is answered as before.
-pub const UNPLACED_WORDS_SEARCH_WARNING: &str = "Part of the searched range has no transcript, so words said there cannot be found; coverage lists the gaps. Some of them are stretches where the recogniser wrote words VSift could not place in time, or wrote as a suspected loop that a second decoding dropped (the revision's local_asr.unplaced_ranges); each is an upper bound, because the words took only part of it. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may fill it, but it may give the same stretch back; a transcript file you already have is the sure way: open the video with ingest --transcript.";
+pub const UNPLACED_WORDS_SEARCH_WARNING: &str = "Part of the searched range has no transcript, so words said there cannot be found; coverage lists the gaps. Some of them are stretches where the recogniser wrote words VSift could not place in time, or words dropped with a suspected loop when the audio was decoded again (the revision's local_asr.unplaced_ranges); each is an upper bound, because the words took only part of it. Transcribing just that range again (transcript retranscribe with --from and --to) cuts the audio at other points and may fill it, but it may give the same stretch back; a transcript file you already have is the sure way: open the video with ingest --transcript.";
 
 /// The warning of a search that is not complete: the one for unplaced words
 /// when a gap overlaps a stretch the revision lists as unplaced, else the plain
@@ -180,6 +246,22 @@ impl SearchQueryData {
     }
 }
 
+/// `total_hits_by_match`: how many of an answer's `total_hits` matched in each
+/// tier, keyed by the `match` identifier, every tier in rank order, zeros
+/// included, so a reader can count whole-word hits apart from part-word ones.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct MatchCountsData(pub(crate) SearchMatchCounts);
+
+impl Serialize for MatchCountsData {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(SearchMatch::ALL.len()))?;
+        for (tier, count) in self.0.iter() {
+            map.serialize_entry(tier.identifier(), &count)?;
+        }
+        map.end()
+    }
+}
+
 /// One hit: the segment's identity and how it matched.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 struct SearchHitData {
@@ -224,6 +306,10 @@ pub(crate) struct TranscriptCoverageData {
     /// presented as before.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     repetition_suspected_ranges: Vec<RangeData>,
+    /// Where the words may be in the wrong language (story Q23); absent when
+    /// there is no such stretch, so every other answer is presented as before.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    language_suspected_ranges: Vec<RangeData>,
 }
 
 impl TranscriptCoverageData {
@@ -242,6 +328,7 @@ impl TranscriptCoverageData {
             coverage.no_speech(),
             coverage.wordless(),
             coverage.repetition_suspected(),
+            coverage.language_suspected(),
         ];
         let ranges_truncated = lists.iter().any(|list| list.len() > MAX_COVERAGE_RANGES);
         Self {
@@ -256,6 +343,7 @@ impl TranscriptCoverageData {
             pending_ranges: Vec::new(),
             pending_covered_by: None,
             repetition_suspected_ranges: bounded(coverage.repetition_suspected()),
+            language_suspected_ranges: bounded(coverage.language_suspected()),
         }
     }
 }
@@ -317,6 +405,8 @@ impl SearchData {
                     TranscriptSegmentData::labelled(page.revision, segment, speakers)
                         .with_clock_time(page.time_anchors)
                         .with_repetition(page.coverage, segment)
+                        .with_language_doubt(page.coverage.language_doubt(segment))
+                        .with_prompt_flags(page.coverage.prompt_flags(segment))
                 })
                 .collect(),
             hits: hit_data(page),
@@ -493,7 +583,7 @@ fn finish(
     // A search follows its coverage, not its hits (#678): a range that holds
     // a stretch of suspected repetition is `partial` even when no hit lies in
     // it, as it is for a gap.
-    with_repetition_suspected(response, coverage)
+    with_language_suspected(with_repetition_suspected(response, coverage), coverage)
 }
 
 /// The complete `search` result for one page, in the full view.
@@ -547,9 +637,12 @@ pub fn search_response_with_speakers(
         ResultView::Full => OperationResponse::complete(command, &full)?,
         ResultView::Brief => OperationResponse::complete(command, &SearchBriefData::from(&full))?,
     };
-    Ok(with_unlabelled_warning(
-        finish(response, page.revision, page.coverage, lifecycle),
-        speakers,
+    Ok(with_prompted_terms_warning(
+        with_unlabelled_warning(
+            finish(response, page.revision, page.coverage, lifecycle),
+            speakers,
+        ),
+        hits_hold_prompt_flags(page),
     ))
 }
 
@@ -624,14 +717,17 @@ impl SearchEvidenceStream {
             since: page.growth.since.map(SinceData::new),
             speakers: speakers.map(SpeakersData::new),
         };
-        let result = with_unlabelled_warning(
-            finish(
-                OperationResponse::complete(command.identifier(), &data)?,
-                page.revision,
-                page.coverage,
-                lifecycle,
+        let result = with_prompted_terms_warning(
+            with_unlabelled_warning(
+                finish(
+                    OperationResponse::complete(command.identifier(), &data)?,
+                    page.revision,
+                    page.coverage,
+                    lifecycle,
+                ),
+                speakers,
             ),
-            speakers,
+            hits_hold_prompt_flags(page),
         );
         let terminal_sequence = u64::try_from(records.len()).unwrap_or(u64::MAX);
         Ok(Self {

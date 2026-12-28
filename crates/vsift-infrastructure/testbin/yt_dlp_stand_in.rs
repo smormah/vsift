@@ -9,8 +9,9 @@
 //! record kept there could not be read afterwards.)
 //!
 //! A copy staged under a name that starts `ffmpeg` joins: it writes its two
-//! inputs, one after the other, to its last argument. A copy staged under any
-//! other name is yt-dlp.
+//! inputs, one after the other, to its last argument. One whose name starts
+//! `ffprobe` prints the file its scenario names. A copy staged under any other
+//! name is yt-dlp.
 //!
 //! The scenario's lines, each `<key> <rest of line>`:
 //! - `info <file>`: phase 1 prints that file's bytes;
@@ -20,20 +21,36 @@
 //! - `outside <name>`: phase 2 writes a file beside the folder, not in it;
 //! - `stderr <text>`: writes the line to standard error;
 //! - `exit1 <code>`, `exit2 <code>`: the run's exit status for that phase;
+//! - `unpack <name>`: first writes a file into a folder of that name in the
+//!   temporary folder, as yt-dlp's one-file build unpacks itself, and leaves it;
 //! - `hang-phase <1|2>`: sleeps past any deadline in that phase;
-//! - `grow <name> <hex magic> <bytes>`: writes that much, then stalls;
+//! - `grow <name> <hex magic> <bytes>`: writes that much, then stalls with the
+//!   file still open, as yt-dlp keeps it for the whole download;
+//! - `grow-with-child <name> <hex magic> <bytes>`: the same, after starting a
+//!   second process that holds this run's output pipes, as the one-file build
+//!   does; `child.txt` beside the executable gets this run's process id;
+//! - `pour <name> <hex magic> <bytes>`: writes that much, then goes on writing
+//!   until it is stopped;
+//! - `probe <file>`: the `FFprobe` copy prints that file's bytes;
 //! - `join-fail`: the `FFmpeg` copy exits 1.
 
 use std::{
     env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
-    process::ExitCode,
+    process::{self, Command, ExitCode},
     thread,
     time::Duration,
 };
 
 const HANG: Duration = Duration::from_secs(600);
+/// The one argument of the second process: it only sleeps.
+const CHILD: &str = "stand-in-child";
+/// How often and how much a `pour` writes, and how often it does so before it
+/// gives up: about a minute, in case nothing stops it.
+const POUR_EVERY: Duration = Duration::from_millis(20);
+const POUR: [u8; 1_024] = [0x5a; 1_024];
+const POURS: u32 = 3_000;
 
 fn main() -> ExitCode {
     match run() {
@@ -58,6 +75,10 @@ fn run() -> io::Result<u8> {
         .skip(1)
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
+    if arguments == [CHILD] {
+        thread::sleep(HANG);
+        return Ok(0);
+    }
     record(&arguments)?;
     let scenario = fs::read_to_string(beside_me("scenario.txt")?)?;
     let name = env::current_exe()?
@@ -66,6 +87,11 @@ fn run() -> io::Result<u8> {
         .unwrap_or_default();
     if name.starts_with("ffmpeg") {
         join(&arguments, &scenario)
+    } else if name.starts_with("ffprobe") {
+        for file in lines(&scenario, "probe") {
+            io::stdout().write_all(&fs::read(beside_me(file)?)?)?;
+        }
+        Ok(0)
     } else {
         yt_dlp(&arguments, &scenario)
     }
@@ -115,6 +141,11 @@ fn yt_dlp(arguments: &[String], scenario: &str) -> io::Result<u8> {
     for line in lines(scenario, "stderr") {
         writeln!(io::stderr(), "{line}")?;
     }
+    for name in lines(scenario, "unpack") {
+        let folder = env::temp_dir().join(name);
+        fs::create_dir_all(&folder)?;
+        fs::write(folder.join("unpacked.bin"), b"unpacked")?;
+    }
     if lines(scenario, "hang-phase").contains(&phase) {
         thread::sleep(HANG);
     }
@@ -143,14 +174,32 @@ fn yt_dlp(arguments: &[String], scenario: &str) -> io::Result<u8> {
         make_link(&output, line)?;
     }
     for line in lines(scenario, "grow") {
-        write_media(&output, line)?;
+        let _still_open = open_media(&output, line)?;
         thread::sleep(HANG);
+    }
+    for line in lines(scenario, "grow-with-child") {
+        let mut child = Command::new(env::current_exe()?).arg(CHILD).spawn()?;
+        fs::write(beside_me("child.txt")?, process::id().to_string())?;
+        let _still_open = open_media(&output, line)?;
+        child.wait()?;
+    }
+    for line in lines(scenario, "pour") {
+        let mut file = open_media(&output, line)?;
+        for _ in 0..POURS {
+            file.write_all(&POUR)?;
+            thread::sleep(POUR_EVERY);
+        }
     }
     Ok(exit_code(scenario, "exit2"))
 }
 
 /// Writes `<name> <hex magic> <bytes>` into `folder`.
 fn write_media(folder: &Path, line: &str) -> io::Result<()> {
+    open_media(folder, line).map(drop)
+}
+
+/// The same, and the file is not closed yet.
+fn open_media(folder: &Path, line: &str) -> io::Result<fs::File> {
     let mut parts = line.split(' ');
     let (Some(name), Some(magic), Some(bytes)) = (parts.next(), parts.next(), parts.next()) else {
         return Err(io::Error::other("a write takes three words"));
@@ -158,7 +207,9 @@ fn write_media(folder: &Path, line: &str) -> io::Result<()> {
     let mut body = decode_hex(magic)?;
     let bytes: usize = bytes.parse().map_err(io::Error::other)?;
     body.resize(bytes.max(body.len()), 0x5a);
-    fs::write(folder.join(name), body)
+    let mut file = fs::File::create(folder.join(name))?;
+    file.write_all(&body)?;
+    Ok(file)
 }
 
 fn decode_hex(text: &str) -> io::Result<Vec<u8>> {

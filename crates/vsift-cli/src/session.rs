@@ -218,11 +218,14 @@ fn clean_response(page: CleanPage) -> Result<Response, FailureCode> {
 
 /// Opens a disposable session, importing a supplied transcript when one is
 /// given. A first interruption stops the copy of the video between blocks
-/// and opens no session (`CANCELLED`).
+/// and opens no session (`CANCELLED`). `before_fetch` is told the limits of a
+/// fetch right before it starts, and never for a local file or for a link
+/// refused by its form. A link's address is checked after it.
 pub(crate) async fn ingest(
     engine: &Engine,
     arguments: IngestArguments,
     cancellation: &Cancellation,
+    before_fetch: impl FnOnce(DownloadLimits),
 ) -> Result<Response, CommandFailure> {
     let transcript = arguments.transcript.map(|path| SuppliedTranscriptRequest {
         path,
@@ -250,6 +253,7 @@ pub(crate) async fn ingest(
                 arguments.recorded_at,
                 transcript,
                 cancellation,
+                before_fetch,
             )
             .await?
         }
@@ -282,6 +286,7 @@ async fn ingest_link(
     recorded_at: Option<ClockReading>,
     transcript: Option<SuppliedTranscriptRequest>,
     cancellation: &Cancellation,
+    before_fetch: impl FnOnce(DownloadLimits),
 ) -> Result<IngestOutcome, CommandFailure> {
     let text = if argument == "-" {
         let mut text = String::new();
@@ -297,6 +302,7 @@ async fn ingest_link(
     let link = SourceLink::parse(&text).map_err(fetch_failure)?;
     let limits = DownloadLimits::new(max_bytes, max_seconds)
         .map_err(|_| CommandFailure::from(FailureCode::InvalidArgument))?;
+    before_fetch(limits);
     Ok(engine
         .ingest_link(LinkIngestRequest {
             link,
@@ -307,6 +313,21 @@ async fn ingest_link(
             durability: DurabilityRequirement::Ephemeral,
         })
         .await?)
+}
+
+/// What a person at a terminal reads before a fetch, which shows nothing else
+/// until it ends. It holds the time limit in force, and nothing of the link.
+pub(crate) fn fetch_notice(limits: DownloadLimits) -> String {
+    let seconds = limits.max_seconds();
+    let (count, unit) = if seconds.is_multiple_of(60) {
+        (seconds / 60, "minute")
+    } else {
+        (seconds, "second")
+    };
+    let plural = if count == 1 { "" } else { "s" };
+    format!(
+        "Fetching the video. A long one can take several minutes; VSift stops the download after {count} {unit}{plural}."
+    )
 }
 
 fn fetch_failure(reason: SourceFetchReason) -> CommandFailure {
@@ -388,6 +409,9 @@ pub(crate) async fn retranscribe(
     cancellation: &Cancellation,
     progress: ProgressObserver,
 ) -> Result<Response, CommandFailure> {
+    // Refused before anything is read (ADR 0040 section 2).
+    let terms = crate::terms::parse_terms(arguments.terms.as_deref())?;
+    let language = crate::language::parse_language(arguments.language.as_deref())?;
     let range = arguments
         .from
         .zip(arguments.to)
@@ -410,6 +434,8 @@ pub(crate) async fn retranscribe(
             },
             share: vsift::RecognitionShare::Whole,
             seed: None,
+            terms,
+            language,
         })
         .await?;
     let presented = retranscription(&outcome)?;

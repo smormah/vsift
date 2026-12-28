@@ -151,6 +151,21 @@ pub(crate) struct LocalAsrRun {
     /// only one chunk heard, and from every result written before story Q19.
     #[serde(default)]
     pub(crate) wordless_ranges: Vec<Range>,
+    /// The person's terms the run was prompted with (ADR 0040); absent from
+    /// an unprompted run and from every result written by 0.4.1 or an earlier
+    /// release. Only their number is printed: they are the person's own text.
+    #[serde(default)]
+    pub(crate) prompt_terms: Vec<serde::de::IgnoredAny>,
+    /// The language a person gave for the run (story Q23); absent when the run
+    /// found its own.
+    #[serde(default)]
+    pub(crate) given_language: Option<String>,
+    /// `inherited` when it was given for an earlier transcription.
+    #[serde(default)]
+    pub(crate) language_source: Option<String>,
+    /// Chunks recognised again in the recording's language; absent when none.
+    #[serde(default)]
+    pub(crate) language_decoded_again_chunks: Option<u64>,
 }
 
 /// One transcript segment, without its raw text.
@@ -175,6 +190,16 @@ pub(crate) struct TranscriptSegment {
     /// Whether the reading rule for recogniser loops flags it (#678).
     #[serde(default)]
     pub(crate) repetition_suspected: bool,
+    /// Whether it may be in the wrong language (story Q23).
+    #[serde(default)]
+    pub(crate) language_suspected: bool,
+    /// The language it was first heard as; present exactly with the mark.
+    #[serde(default)]
+    pub(crate) language_heard: Option<String>,
+    /// The flags of ADR 0040 that apply to it; empty for a segment of an
+    /// unprompted run.
+    #[serde(default)]
+    pub(crate) prompt_flags: Vec<String>,
 }
 
 /// A segment's speaker label: how it reads. A verified name in it is the user's
@@ -387,6 +412,9 @@ pub(crate) struct BundleSearchHit {
 #[derive(Debug, Deserialize)]
 pub(crate) struct BundleHitText {
     pub(crate) display_text: DisplayText,
+    /// A transcript hit's flags of ADR 0040; never present on a line.
+    #[serde(default)]
+    pub(crate) prompt_flags: Vec<String>,
 }
 
 /// The counts of a `bundle search`.
@@ -452,12 +480,15 @@ pub(crate) struct ScreenTextHit {
     pub(crate) tier: String,
     pub(crate) display_text: DisplayText,
     pub(crate) frame: ScreenTextFrame,
+    pub(crate) read_on: ScreenTextFrame,
+    pub(crate) reuse: Option<String>,
     pub(crate) region: ScreenTextRegion,
     pub(crate) last_time_us: u64,
     pub(crate) frames: u64,
+    pub(crate) frames_similar: u64,
 }
 
-/// The frame a line was read from.
+/// The frame a line lies on, or was recognised on.
 #[derive(Debug, Deserialize)]
 pub(crate) struct ScreenTextFrame {
     pub(crate) time_us: u64,
@@ -478,6 +509,7 @@ pub(crate) struct ScreenTextCoverage {
     pub(crate) period_us: Option<u64>,
     pub(crate) planned: u64,
     pub(crate) read: u64,
+    pub(crate) read_quickly: u64,
     pub(crate) failed: u64,
     pub(crate) unresolved: u64,
     pub(crate) pending: u64,
@@ -606,7 +638,12 @@ pub(crate) struct ScreenTextResult {
     pub(crate) session_id: String,
     pub(crate) range: Range,
     pub(crate) index: Option<ScreenTextIndex>,
+    pub(crate) reading: String,
     pub(crate) read_now: u64,
+    pub(crate) frames_reused: u64,
+    pub(crate) lines_recognised: u64,
+    pub(crate) lines_reused: u64,
+    pub(crate) lines_reused_similar: u64,
     pub(crate) stopped: Option<String>,
     pub(crate) coverage: ScreenTextCoverage,
     pub(crate) candidate_gaps: Vec<ScreenTextGap>,
@@ -670,6 +707,9 @@ pub(crate) struct TranscriptCoverage {
     /// Where the recogniser wrote the same words again and again (#678).
     #[serde(default)]
     pub(crate) repetition_suspected_ranges: Vec<Range>,
+    /// Where the words may be in the wrong language (story Q23).
+    #[serde(default)]
+    pub(crate) language_suspected_ranges: Vec<Range>,
     /// Where no words were written over sound (story Q19); absent when none.
     #[serde(default)]
     pub(crate) wordless_ranges: Vec<Range>,

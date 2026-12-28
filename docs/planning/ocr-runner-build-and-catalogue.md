@@ -1,5 +1,8 @@
 # OCR runner: build recipe and catalogue data (0.3.0, ADR 0030)
 
+Status (2026-12-24): **the managed catalogues pin runner `0.2.0`**, the engine release `ocr-runner-v0.2.0-r1` (publish run 51518608455,
+[ADR 0032](../decisions/0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md)'s note of 2026-12-24): the same files as `0.1.0-r1`, with a new runner.
+
 Status (2026-11-20): **published and installed by the managed catalogue.** The runner is the engine release
 `ocr-runner-v0.1.0-r1` (publish run 44380930959, one archive per system), and the `ocr` optional group of
 [ADR 0032](../decisions/0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md) (W5b,

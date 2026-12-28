@@ -32,12 +32,12 @@ tool runs one CLI command with `--json`:
 | Tool | Command it runs | Arguments (input schema members) |
 | --- | --- | --- |
 | `open_recording` | `ingest -- <path>` | `path` (absolute, required), `transcript` (absolute), `transcript_offset_us` |
-| `start_transcription` | `job start --mode=<mode> -- <session>` | `session`, `mode` (`watched`, the default, or `queued`), `first_from_us` and `first_to_us` (both or neither; `--first`) |
+| `start_transcription` | `job start --mode=<mode> -- <session>` | `session`, `mode` (`watched`, the default, or `queued`), `first_from_us` and `first_to_us` (both or neither; `--first`), and since `0.5.0` `terms` (1 to 32 strings, each a term without a comma; `--terms`, joined by `, `; [ADR 0040](../decisions/0040-the-users-terms.md)) and `language` (`--language`: a lower-case code or `auto`) |
 | `job_status` | `job status -- <job>` | `job` |
 | `transcript_get` | `transcript get --view=<view> -- <session>` | `session`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `view` (`brief`, the default here, or `full`) |
 | `search` | `search --query=<query> --view=<view> -- <session>` | `session`, `query`, `from_us`, `to_us`, `since`, `cursor`, `limit`, `revision`, `speaker`, `view` |
 | `frame_get` | `frame get -- <session>` | `session`, `at_us` or `candidate`, `select` (`at-or-after` or `displayed-at`), `tolerance_us` |
-| `ocr` | `ocr -- <session>` | `session`, `from_us`, `to_us`, `max_frames` |
+| `ocr` | `ocr -- <session>` | `session`, `from_us`, `to_us`, `max_frames`, and since `0.5.0` `reading` (`complete`, the default, or `quick`; `--reading`) |
 | `ocr_search` | `ocr search --query=<query> -- <session>` | `session`, `query`, `from_us`, `to_us`, `cursor`, `limit` |
 | `speakers` | `transcript speakers --from=<from_us> --to=<to_us> -- <session>` | `session`, `from_us` and `to_us` (both required, at most 60 minutes apart), `speakers` (1 to 16), `revision` |
 | `name_speaker` | `transcript name-speaker --label=<label> (--name=<name> \| --clear) -- <session>` | `session`, `label`, either `name` or `clear` `true` (exactly one), `revision` |
@@ -87,6 +87,30 @@ the managed install, as `ocr` does.
   committed.
 - `search`'s `speaker` takes a label (`S2`) or a name recorded with `name_speaker`.
 
+### The person's terms (`start_transcription`'s `terms`, since `0.5.0`)
+
+- **`terms` gives the recogniser names the person expects** (ADR 0040): the server joins them with `, `
+  and passes `--terms=<list>`; the command validates them (at most 32, 200 bytes in all) and refuses
+  anything else with `INVALID_ARGUMENT`, never naming a term. A term holding a comma is refused by the
+  server before any command runs, since the list could not carry it.
+- **Pass only terms the person gave and expects to be said,** for a recording whose words must be spelt
+  right: a term never said can turn a nearby ordinary word into one of its words, unmarked. A segment that
+  may come from the terms carries `prompt_flags` in `transcript_get` and `search`, and the answer the
+  warning `PROMPTED_TERMS_IN_RESULT`: listen to it before quoting.
+
+### The language and the quick reading (`language`, `reading`, since `0.5.0`)
+
+- **`language` is the CLI's `--language`** ([`cli-v1.md`](cli-v1.md), "The recording's language"): pass it only
+  when the person said which language. The server passes the string through; the command refuses another
+  word with its own `INVALID_ARGUMENT`.
+- **`reading` is the CLI's `--reading`:** `complete` reads every line; `quick` may miss a small change such
+  as one digit, so pass it only when the person asked for a quicker look. Another value is refused by the
+  server as arguments that do not match the schema. With an OCR runner older than `0.2.0`, `quick` reads every
+  line too, and the answer carries the command's warning that says so.
+- **The descriptions name the marks** an assistant must not read past: `language_suspected`,
+  `repetition_suspected` and `prompt_flags` on a segment or a hit, and `reuse` and `frames_similar` on an
+  on-screen hit.
+
 ## Results
 
 - **Every answer is a v1 operation envelope** ([`cli-v1.md`](cli-v1.md),
@@ -94,7 +118,8 @@ the managed install, as `ocr` does.
   own, byte for byte as the CLI prints it for the same arguments, or one the server builds for a failure
   it finds itself.
 - **Envelope members follow `cli-v1.md`'s rules**, including the values that may grow within v1, such as a
-  search hit's `match` (the maintainer's decision of 3 Dec 2026; `0.4.0` adds `part`): a client treats an
+  search hit's `match` (the maintainer's decision of 3 Dec 2026; `0.4.0` adds `part`, and ADR 0018's note of
+  2026-12-15 adds `word_start`, `inside_word` and `inside_number`): a client treats an
   unknown value as a match it does not rank.
 - **`structuredContent`** is the envelope, and the first content block is the same JSON as text.
 - **`isError`** is `false` when `status` is `complete` or `partial`, and `true` when it is `failed` or
@@ -152,6 +177,21 @@ on one line, the closing fence). The assistant ends its final message with that 
 instructions and the description say so. An invalid draft, and a failed check, add nothing. The verdict
 is the command's: the server only hands back what it sent.
 
+The sentence depends on what the draft says about the session. When its `lifecycle.action` is `closed`
+(in any letter case, as `handoff check` reads it) and the answer reports no `data.session.gap`, it tells
+the assistant to call `session_close` now, before its final message, and then to end that message with
+the block. For any other action, and for a session that is already closed, expired or not found, it asks
+only for the block at the end of the final message.
+
+**An assistant leaves its session open by default** (the maintainer's decision of 2026-12-22; the skill's
+own default), so that the person can check the citations and ask more: `lifecycle.action` stays
+`left_open`. It closes the session only when the person asks, in this order: set `lifecycle.action` to
+`closed`, check, `session_close`, final message. The instructions say so.
+
+**A report does not promise the rest of a transcription.** If one is still running when the assistant
+finishes, the instructions ask it to say how far the transcription got, and not to say that it will finish:
+some clients end everything they started when they exit ([L-220](../planning/known-limits.md#l-220)).
+
 ### Reading while it transcribes
 
 `start_transcription` never runs the `quick` mode, so it answers once the background runner holds the
@@ -164,9 +204,13 @@ gives progress and the estimate. There are no MCP progress notifications (L-267)
 starts the transcript stream at once (after the first window, when one was asked for), and indexes the
 video after it (ADR 0033, D6 amended 2026-12-14); until `0.4.0` it started after the video's visual index,
 which could take minutes. Until it publishes its first part, `transcript_get` and `search` answer the
-CLI's refusal: `INVALID_ARGUMENT`, `retryable` false (the code's), the job in `affected_ids`, and a
-remediation that says the read was early, not wrong, and to follow the job with the `job_status` tool and
-read again once its transcript stream shows `published_until_us` (L-285). `job_status`'s `data.streams`
+CLI's answer. Through `0.4.1` that was `INVALID_ARGUMENT` with `retryable` false; **from `0.5.0` (story Q24, #724)** a job
+that is running or waiting its turn answers `BUSY`, "The transcript is not available yet.", `retryable` true and
+`retry_after_ms` 5000, the one deliberate change of a published v1 code (L-127), with the job in `affected_ids`
+and a remediation that says the read was early, not wrong, and to follow the job with the `job_status` tool and
+read again, no sooner than `retry_after_ms`, once its transcript stream shows `published_until_us` (L-285). An
+interrupted job still answers `INVALID_ARGUMENT` ("The transcript is not available: its transcription was
+interrupted."), because only `job resume` helps it. `job_status`'s `data.streams`
 lists every stream the job runs from the start, in the order they run (`first`, `transcript`, `visual`);
 one not begun yet is `not_started`. The `start_transcription`, `job_status`, `transcript_get` and
 `search` descriptions and the instructions say the same.

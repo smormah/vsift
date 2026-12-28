@@ -170,6 +170,8 @@ pub fn recognizer_identity() -> Result<RecognizerIdentity, SpeechRecognitionErro
         model: AsrModel::new(AsrModelProfile::Base, digest),
         decoding: AsrDecodingProfile::R0V1,
         threads: NonZeroU16::MIN,
+        prompt_terms: None,
+        given_language: None,
     })
 }
 

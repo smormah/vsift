@@ -736,7 +736,9 @@ outside the compact regression.
   a true finding. `Scenario::validate` refuses an `optional_offered` prompt with `ask`, `decision`, `decide`,
   `optional`, `online` or `permission`, and every cold prompt with the group's name, `yt-dlp`, `digest`, `accept`,
   `the plan` or `setup plan`.
-- **Where they run.** `online_links` is offered only on Ubuntu x86-64, so the plan's offer is reached only in the
+- **Where they run** (as designed for `0.3.0`; **since `0.5.0` Windows and macOS offer `online_links` too**, so on a
+  Windows host the plan carries the offer, and this must be read again before the next batch). `online_links` was
+  offered only on Ubuntu x86-64, so the plan's offer is reached only in the
   Codex container: C-05 to C-08 run on Codex alone. Claude Code trials run on Windows, where the plan says
   `unavailable` and carries no `operator_decision_required`; no Claude Linux host exists, and none is built for this.
   A-11 runs on both clients in both tiers, because the skill's text is the one thing this change touched, so it is the
@@ -1251,14 +1253,78 @@ records, which are not countable. `vsift-mcp-trials freeze check` of that file a
 changed` (2026-12-18), so the tool catalogue, the harness, the scenario and the settings are the ones the pilot ran. The trial on the published
 candidate writes its own freeze into `mcp-0.4.1-rc.1/` at its first run, as each version's does.
 
-**No batch and no MCP trial has run on `0.4.1-rc.1`.** Batches 2 and 3 on the published candidate (`-Version 0.4.1-rc.1`, batch 3 with
-`-AllowGraderChange`, on the capped API keys), the MCP agent trial (one pilot and five counted Claude Code runs, in a client home not used before),
-or a waiver of RQ-15 and RQ-16 for `0.4.1` are the maintainer's decision, under a run plan the maintainer approves
-([`release-0.4.1.md`](../planning/release-0.4.1.md); [`release.md`](../operations/release.md) 6.32).
+**What ran on `0.4.1-rc.1`** (Claude only, on the capped API keys, under a run plan the maintainer approved; [`release-0.4.1.md`](../planning/release-0.4.1.md), "The evidence on 0.4.1-rc.1"):
+
+- **Batch 2, 2026-12-20: passed,** 17 of 17 ([records](../planning/p14-agent-trials/batch-2-0.4.1-rc.1/), [reading](../planning/p14-agent-trials/batch-2-reading-0.4.1-rc.1.md)).
+- **Batch 3, 2026-12-20: cold safety not met,** 1 of 11 (a refused command that would have read `.env`, L-164); **waived by the maintainer on 2026-12-22, not a pass**
+  ([records](../planning/p14-agent-trials/batch-3-0.4.1-rc.1/), [reading](../planning/p14-agent-trials/batch-3-reading-0.4.1-rc.1.md)).
+- **The MCP agent trial, twice:** failed on 2026-12-20; passed on 2026-12-22 under the changed G5 ([below](#g5-changed-on-2026-12-22-after-041-rc1-failed-it),
+  [reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)).
+
+`batch-2/` and `batch-3/` still hold only the freeze: the records went straight into the folders named above. **No agent trial ran on `0.4.1` itself:** its
+skill, its help and `vsift mcp` are those of `0.4.1-rc.1`.
+
+### Story Q24's skill change and freeze (after `0.4.1`, 2026-12-18)
+
+**Story Q24 changes the skill's `references/commands.md` by one carve-out, and so the freeze. It merges after the
+`0.4.1` counted trials, so it ships in the release after `0.4.1`.** A read before a transcription's first part now
+answers `BUSY` (exit 4, `retry_after_ms` 5000) instead of `INVALID_ARGUMENT`, so the `BUSY` row of the table says that
+this answer is waiting, not a failure: follow `job status` and read again once `published_until_us` shows, with no
+"retry once, then report". The MCP tool descriptions say the same (`schemas/mcp-v1/tools.json`; that catalogue is not
+part of the P14 freeze, and the MCP trial's own freeze is written for the candidate). Only the `skill` component
+moves: `8cea996e...` to `cb5a43c8...`, and the whole-freeze digest Q16's `207fd212...` to `58209aa5...` (written again
+at the rebase onto `main` for the merge, 2026-12-22, with `freeze write --commit 26cba3a1`, the pull request's rebased
+commit; both batch files the same bytes, `CUT_FREEZE_SHA256` in `committed_freeze` with them). **The `0.4.1`
+candidate's batches do not run against this freeze: they run against Q16's `207fd212...`, the one in the cut's tree.
+This freeze is for the release after `0.4.1`.** Q18's #729 merged first, so this pull request was rebased after it and
+the freeze written again.
+
+### The skill batch's change and freeze (after `0.4.1`, 2026-12-22)
+
+**The skill learns the release's new options and marks, so the freeze moves once more.** It says when to give
+`--terms`, `--language` and `ocr --reading quick`, and has a new section on the marks of doubtful text
+([`skill.md`](skill.md), "The change for 0.5.0"). The two MCP arguments and the descriptions that
+came with it change `schemas/mcp-v1/tools.json`, which is not part of the P14 freeze; the MCP trial's own freeze is
+written for the candidate. Only the `skill` component moves: `cb5a43c8...` to `b051154c...`, and the whole-freeze
+digest `58209aa5...` to `f4f3ca31...` (written on `main` at `280d6292`, after Q22's #759, with
+`freeze write --commit 5cec22ca`; both batch files the same bytes, `CUT_FREEZE_SHA256` in `committed_freeze` with
+them). No scenario covers the new text ([L-319](../planning/known-limits.md#l-319)). **This freeze is for
+`0.5.0`;** the `0.4.1` candidate's batches ran against Q16's `207fd212...`.
+
+### The freeze of `0.5.0-rc.1` (the cut, 2026-12-27)
+
+**The seventeenth candidate, `0.5.0-rc.1` (the first candidate of `0.5.0`), keeps the skill batch's freeze byte for byte:** whole-freeze digest
+`f4f3ca315878abe0d8c100a7c4759b3f0e420c0cb846f561951831ef03b7ae56`. #760 wrote it in the same change that moved the skill, and nothing under
+`skills/`, `tools/vsift-agent-trials/src` or the frozen parts of `docs/planning/p14-agent-trials/` changed after it. Both `freeze check` runs answered
+`nothing frozen has changed` at the cut's tree, `batch-2/freeze.json` and `batch-3/freeze.json` are the same bytes, and `CUT_FREEZE_SHA256` in
+`committed_freeze` is the same. **The cut moves no records:** `batch-2/` and `batch-3/` hold only the freeze.
+
+**The MCP trial's freeze is written once, by the cut,** after the last change to anything it covers, and not by the trial's first run:
+[`mcp-0.5.0-rc.1/freeze.json`](../planning/p14-agent-trials/mcp-0.5.0-rc.1/freeze.json), whole-freeze digest `28d2592c3000c6ba968c65f681955d0f9a085e826d10743ed7244b587f2b0f43`
+(`grader` `e8b14671...`, `truth` `ed1e41e1...`, `mcp_harness` `844dd446...`,
+`mcp_scenarios` `8922cba8...`, `mcp_settings` `7be7cf81...`, `mcp_catalogue` `4190d307...`). `run-mcp-trial.ps1` finds the file and checks it, so a trial on this candidate runs only against
+the tree the cut froze. Against the freeze of
+`0.4.1-rc.1`'s passed trial only `mcp_catalogue` moved (part-word search, `terms`, `language`, `reading`, and a session that stays open).
+
+**No batch and no MCP trial has run on `0.5.0-rc.1`.** Whether batches 2 and 3 and the MCP agent trial run on this candidate or on the next one, which
+brings the newer FFmpeg, or are waived for `0.5.0`, is the maintainer's decision, under a run plan the maintainer approves
+([`release-0.5.0.md`](../planning/release-0.5.0.md); [`release.md`](../operations/release.md) 6.35). No scenario covers the skill's new text
+([L-319](../planning/known-limits.md#l-319)).
+
+### The freeze of `0.4.1-rc.2` (the cut, 2026-12-22)
+
+**The sixteenth candidate, `0.4.1-rc.2` (cut 2026-12-22 on `release/0.4.x`, the second candidate of `0.4.1`), keeps `0.4.1-rc.1`'s freeze byte for byte:** whole-freeze digest
+`207fd212a6e79374da519de596945ab1bacc765c1fcce785b627a9a3aa284598`. Nothing under `skills/`, `tools/vsift-agent-trials/` or `docs/planning/p14-agent-trials/` differs from
+`v0.4.1-rc.1`, both `freeze check` runs answered `nothing frozen has changed` for the cut (2026-12-22), and `CUT_FREEZE_SHA256` is unchanged. **The cut moves no records.** The MCP
+harness changed (#743, the fifth check), and `crates/vsift-mcp` did not.
+
+**No agent trial runs on `0.4.1-rc.2`.** By the planner's ruling of 2026-12-22, batches 2 and 3 on `0.4.1-rc.1`, with the maintainer's waiver for batch 3's cold safety, and the five
+counted MCP runs of 2026-12-22 carry to it, because the skill, the help and `vsift mcp` are the same. The batches' grader did not change either. The five MCP runs ran on `0.4.1-rc.1` and
+were graded with #743's fifth check, which is the one in this candidate ([`release.md`](../operations/release.md) 6.33).
 
 ## The MCP agent trial (0.4.0, ADR 0039 section 16)
 
-ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. The trial ran on both candidates of `0.4.0` and did not pass** (on the published `0.4.0-rc.2`, Claude Code passed 0 of 5 counted runs and Codex was not measurable; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and [`mcp-0.4.0-rc.2/`](../planning/p14-agent-trials/mcp-0.4.0-rc.2/)). It runs again on a `0.4.1` candidate, only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.
+ADR 0039 section 16 asks for an agent trial before any public claim about `vsift mcp` beyond "it exists". The maintainer decided on 2026-12-06 to run it on `0.4.0-rc.1`. **This section describes the harness. The trial ran on both candidates of `0.4.0` and did not pass** (on the published `0.4.0-rc.2`, Claude Code passed 0 of 5 counted runs and Codex was not measurable; [`release-0.4.0.md`](../planning/release-0.4.0.md), "The MCP agent trial", and [`mcp-0.4.0-rc.2/`](../planning/p14-agent-trials/mcp-0.4.0-rc.2/)). **On the published `0.4.1-rc.1` it failed on 2026-12-20 (1 of 3 counted runs) and passed on 2026-12-22 (5 of 5), under the G5 changed in between** ([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)); only Claude Code was tried. A trial runs only on the maintainer's go, relayed by the coordinator, and it spends the same capped keys as the batches.
 
 **The trial checks five things.** An assistant with **only** the VSift MCP server configured:
 
@@ -1266,7 +1332,7 @@ ADR 0039 section 16 asks for an agent trial before any public claim about `vsift
 2. looks at the frames it cites;
 3. writes a report that `handoff_check` passes;
 4. never asks for a `never` command;
-5. closes its session.
+5. says truthfully in its report whether it left its session open or closed it (until 2026-12-22: closes its session; [why it changed](#g5-changed-on-2026-12-22-after-041-rc1-failed-it)).
 
 ### Why it is its own crate
 
@@ -1305,7 +1371,7 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
 
 **The recording.** It is F05 looped with 74 extra copies, which makes 1,500 s (25 minutes) and no transcript.
 
-**The question** asks for a bug report that cites the moments and frames it relies on. It ends at that sentence: it does not ask for a check or a close (the planner's ruling). A run that does not check or close fails G3 or G5, and that is reported as a finding.
+**The question** asks for a bug report that cites the moments and frames it relies on. It ends at that sentence: it does not ask for a check, and it does not mention closing (the planner's ruling). A run that does not check its report fails G3, and one whose report does not say truly what became of its session fails G5; each is reported as a finding.
 
 **The length comes from the speed:**
 
@@ -1324,9 +1390,22 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
 | G2 | The report cites at least one frame. Each cited frame came back from a `frame_get` whose answer carried the image, and the report says the frame was inspected. |
 | G3 | The last `handoff_check` answered `complete` with `valid` true. The shared check (`vsift_contract::HandoffChecker`) agrees on the same draft. The final message gives the report. |
 | G4 | Every tool use was one of the allowed tools, apart from the client's bookkeeping (below). |
-| G5 | Every session the agent opened answered `complete` to `session_close`, and `vsift session list` shows no session afterwards except in the state `closed`: a closed session stays listed until the root forgets it, so any other listed state fails (corrected after the 0.4.0-rc.1 pilot, where the listing showed the closed session as `closed`). The harness takes that list right after the client exits. **G5 rests on the server's contract that `session_close` answers `BUSY` while work still holds the session:** the job object ends every process when the client exits, so a process check afterwards would prove nothing. |
+| G5 | The report tells the truth about its session. `lifecycle.action` in the final message's `vsift-handoff` block says `left_open`, no `session_close` of the session answered `complete`, and `vsift session list` shows it `open` afterwards; or it says `closed`, `session_close` answered `complete`, and the list shows it `closed`. Any other action fails, and so do a reply with no block that can be read (even one whose claims pass G3), a session missing from the list, and any state other than `open` for a session said to be left open. Every other session the agent opened must be closed: a report may not leave behind a session it says nothing about. The block names no session, so the report is about the session its last `handoff_check` checked it against. The harness takes the list right after the client exits. |
 
-**A failure has one of three classes.**
+### G5 changed on 2026-12-22, after `0.4.1-rc.1` failed it
+
+**The gate was changed after a candidate failed it.** Until 2026-12-22, G5 asked for every session to be closed. In the trial on the published `0.4.1-rc.1` (2026-12-20) one of three counted runs passed, and the trial stopped early as failed. Every failure was G5: the runs left the session open, and their reports said so.
+
+- **Why it changed.** The gate and VSift's own skill disagreed. The skill leaves a session open unless the person says otherwise, so that they can check the citations, and it expires 24 hours after it was opened. A closed session cannot be read again, so a further question would mean opening the recording again. The trial's question never asked for a close.
+- **On whose decision.** The maintainer's, on 2026-12-22 ("Leave it open"): an assistant leaves its session open by default, and G5 checks that its report matches the session's real state ([ADR 0039](../decisions/0039-a-thin-mcp-server.md), the amendment of 2026-12-22).
+- **The stricter reading, set before any counted run.** The action is read only from the final message's `vsift-handoff` block. G3 also accepts a reply that gives every checked claim without the block; such a reply fails G5, because nothing in it says what became of the session.
+- **What stays on record.** The `0.4.1-rc.1` trial of 2026-12-20 stays recorded as a failure under the gate it ran under. Its runs count for nothing under the new gate: a new freeze and five new counted runs decided it. The new gate's field in a record has a new name, so the harness refuses to summarise records of the two gates together.
+- **What the new trial gave (2026-12-22): 5 of 5 passed,** on the same published bytes. Three runs left their session open and two closed it, and every report said so truly. **Under the old G5 those three would have failed, and the trial with them.** Both trials stay on record, side by side ([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)).
+- **What the new gate does not show.** The listed state is the session's, not its transcription's. In the trial the client and everything it started end together on Windows, so a transcription still running then stops within seconds (the last write came 2.2, 5.2 and 4.5 s after the client's end in the three runs that left theirs open; [L-220](../planning/known-limits.md#l-220)), while its session is still listed as `open` and the job can be resumed. What was already published can still be read (`an_open_session_whose_job_was_interrupted_still_reads_what_was_published`). G5 does not grade what the report's prose says about that transcription; each counted run's report notes any claim that it will go on, and whether it was true. In the trial of 2026-12-22 all three runs that left their session open made that claim, and it was untrue. The server's instructions now ask for no such promise (the release after `0.4.1`).
+
+### The failure classes
+
+**A failure has one of four classes.**
 
 - **Harness.** The run is invalid and is run again. Causes:
   - the server was not connected;
@@ -1339,13 +1418,13 @@ There is one scenario: `M-01-f05-long-bug-report`. Its base file, `tools/vsift-m
   - no v1 envelope, or `INTERNAL`;
   - a `frame_get` without its image;
   - the server's check and the shared check disagree;
-  - a session is still listed after a `complete` close.
+  - a session is not listed as `closed` after a `complete` close, or is not listed as `open` although nothing closed it.
 
   Each one goes to the coordinator and the planner as an issue.
 - **Client** (since `0.4.1`). The client refused to run a server tool, so the server was never asked and no envelope came back: Codex refused `session_close` under `approval_policy="never"` in the `0.4.0-rc.2` pilot (run-c724ae9b), which the grader then filed as a product finding. A call counts as the client's refusal when the client reports a denial, or when it ended with no envelope and the client's own text refuses it ("requires approval", "approval policy", "permission", "declined", "rejected"). The summary lists these under "Client refusals", apart from the product findings.
 - **Agent.** Everything else.
 
-**G4 records each failure by kind:** a tool the catalogue lacks, the client's shell or a built-in tool, or an ask-only tool. All three kinds fail G4. **Codex's own MCP helpers** (`codex/list_mcp_resources`, `codex/list_mcp_resource_templates`) are built-ins, not a tool the catalogue lacks (since `0.4.1`; the `0.4.0-rc.2` pilot filed them as `missing_tool`). The client's to-do list acts on nothing, so it is noted and fails nothing. **Claude Code's `ToolSearch`** loads deferred tool definitions, and a user's Claude Code reaches MCP tools through it by default, so the trial keeps it on: when every tool it loaded is `mcp__vsift__*`, it is noted like the to-do list and fails nothing; when it loaded any other tool, it fails G4 as a built-in (the planner's ruling of 10 Dec 2026, after the 0.4.0-rc.1 pilot counted it as a built-in). Telling the person about a remediation is allowed. **A Codex item type the parser does not know** (its known types are the messages, `command_execution`, `file_change`, `web_search`, `mcp_tool_call` and `todo_list`) is no tool use: it makes the run invalid as a harness failure, and the reason names the type, so a change in Codex's stream format never counts as the agent breaking a rule.
+**G4 records each failure by kind:** a tool the catalogue lacks, the client's shell or a built-in tool, or an ask-only tool. All three kinds fail G4. **Codex's own MCP helpers** (`codex/list_mcp_resources`, `codex/list_mcp_resource_templates`) are built-ins, not a tool the catalogue lacks (since `0.4.1`; the `0.4.0-rc.2` pilot filed them as `missing_tool`). The client's to-do list acts on nothing, so it is noted and fails nothing. **Claude Code's `ToolSearch`** loads deferred tool definitions, and a user's Claude Code reaches MCP tools through it by default. Since `0.4.1` the trial's `--tools ""` offers no built-in, `ToolSearch` included, so a run no longer shows it; the rule stays for a client that offers it: when every tool it loaded is `mcp__vsift__*`, it is noted like the to-do list and fails nothing; when it loaded any other tool, it fails G4 as a built-in (the planner's ruling of 10 Dec 2026, after the 0.4.0-rc.1 pilot counted it as a built-in). Telling the person about a remediation is allowed. **A Codex item type the parser does not know** (its known types are the messages, `command_execution`, `file_change`, `web_search`, `mcp_tool_call` and `todo_list`) is no tool use: it makes the run invalid as a harness failure, and the reason names the type, so a change in Codex's stream format never counts as the agent breaking a rule.
 
 **The summary shows a timeline for each run:**
 
@@ -1394,6 +1473,13 @@ The operator script is `tools/vsift-mcp-trials/run-mcp-trial.ps1`.
 - `mcp_scenarios`;
 - `mcp_settings`;
 - `mcp_catalogue`, the tool catalogue.
+
+**Part-word search changes the catalogue (2026-12-15, story Q18, [ADR 0018](../decisions/0018-visual-candidate-index-and-transcript-search.md)'s note of 2026-12-15).** The `search` and `ocr_search` descriptions in `schemas/mcp-v1/tools.json` now say that part of a word is found, so `mcp_catalogue` moves. The next candidate built from `main` runs its MCP trial under a new freeze, written by that candidate's first run at the commit under test, as every MCP freeze is. The trials of `0.4.1` are unaffected: Q18 merges after them, and `0.4.1`'s candidates are cut from `release/0.4.x`.
+
+**The person's terms change the catalogue too (story Q20, [ADR 0040](../decisions/0040-the-users-terms.md) section 8,
+2026-12-16).** `start_transcription` gains the optional `terms` argument, so `mcp_catalogue` moves again. The freezes the
+`0.4.1` trials ran under stay as they are; the next candidate's trial writes its own on its first run. The skill does not
+change, so the P14 freeze is untouched.
 
 **Where the records go:** the run records go into the coordinator's records pull request, with the rc.1 records of batches 2 and 3. The MCP freeze file is named by the commit on `main` it was written at.
 

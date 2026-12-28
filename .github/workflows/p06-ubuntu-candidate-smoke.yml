@@ -19,6 +19,9 @@ jobs:
       - name: Test candidate archive guardrails
         run: python -m unittest discover -s tools -p test_p06_ubuntu_candidate_smoke.py
 
+      - name: Test the caption decoder check
+        run: python -m unittest discover -s tools -p test_p06_caption_decoder_check.py
+
       - name: Test the re-pin inventory
         run: python -m unittest discover -s tools -p test_p06_archive_inventory.py
 

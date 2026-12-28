@@ -378,5 +378,106 @@ joined lie within the text's parts joined, or every query word is a word or a pa
 has a query word that is neither. Bundle ranking (ADR 0035 section 5) orders `part` after `all_terms`,
 unchanged otherwise.
 
-Known limit [L-270](../planning/known-limits.md#l-270): a letter-digit run written without a hyphen
+Known limit L-270 (resolved by the note of 2026-12-15 below): a letter-digit run written without a hyphen
 (`ZX5`, `E409`) is one word with no parts, so `zx` does not find it.
+
+## Note, 2026-12-15: part of a word, with numbers labelled (decision 3 revised)
+
+Why: a person who types the start of a word, or the part of a code they remember, expects to find it, and
+most search tools find part of a word: `inves` finds "investigation", and the tail of a number finds the
+number. VSift found neither, so that person got nothing. This note revises
+decision 3's rule that a word is never matched in part, and supersedes the 2026-12-03 note's rejection of
+prefix and substring matching. The other decisions of this ADR stand, and no index is added (decision 4), so
+no new ADR is needed.
+
+**Three more tiers, after the first three.** A text that matches in none of tiers 1 to 3 is searched for part
+of a word. Every query word must be found in it, in any order, and the hit takes the tier of the query word
+found worst:
+
+- **tier 4, `word_start`:** each query word is a whole word or part, or begins a written word or a hyphen
+  part (`inves` finds "investigation", `gate` finds "API-Gateway", `zx` finds "ZX5");
+- **tier 5, `inside_word`:** each lies at least inside a written word (`gation`, `ai` in "email", `409` in
+  "E409"), without cutting a run of digits;
+- **tier 6, `inside_number`:** at least one begins or ends strictly inside a run of digits (`407` in "4407",
+  `127` in "127.50", `e40` in "E409").
+
+A run of digits is the ASCII digits with any decimal point between them; a joining hyphen ends it, so `440`
+in "E-4407" cuts it but `4407` in "E-4407" is a part (tier 3). This digit rule is what decision 3 protected:
+a number search never quietly finds a different number. Tier 6 still finds the tail of a number, because people
+commonly search for the last digits of an invoice or order number they remember, but it is ranked last and
+labelled, so a reader can always tell a number found inside another from the number itself.
+
+**Written forms are compared.** Tiers 4 to 6 compare the words as written: lowercased, joining hyphens and
+thousands commas removed (decision 2), but before a number word becomes its digits or a decimal is trimmed.
+So `ten` finds "tenant" and `twel` finds "twelve", and `10` does not find "tenant". Tiers 1 to 3 keep
+decision 2's canonical words. **A query word shorter than 2 characters** (counted in characters, not bytes)
+gets no part-word match: one letter is in nearly every word. Two query words may lie in one text word
+(`inves tig` finds "investigation"), as `all_terms` already allows. Inside a tier there is no scoring; hits
+rank by time, so ADR 0035 decision 5 ("literal and deterministic") holds.
+
+| Query | Text | Tier |
+| --- | --- | --- |
+| `inves`, `investig` | `the investigation` | word_start |
+| `gation` | `the investigation` | inside_word |
+| `zx` | `ZX5` | word_start (was none, L-270) |
+| `409` | `E409` | inside_word (was none, L-270) |
+| `407`, `440` | `invoice 4407` | inside_number (was none) |
+| `127` | `total 127.50` | inside_number |
+| `ten` | `ten tenants` | phrase (unchanged; the word `ten` is there) |
+| `ten` | `tenants` | word_start (the written form `ten`; `10` finds nothing) |
+| `x` | `xylophone` | none (one character) |
+
+**Ranking, cursors and digests.** Hits rank `phrase`, `all_terms`, `part`, `word_start`, `inside_word`,
+`inside_number`, then as before; a cursor's key is `<tier>-<ordinal>` with tier `4` to `6`. Tiers 1 to 3
+are exactly what they were, and every new hit comes after them in a ranked answer, so a cursor issued before
+the change continues without repeating or losing a hit. The query digest (decision 5) gains the written
+words only for a query whose written words differ from its canonical ones (a number word, or a decimal
+with trailing zeros): `ten` and `10` were the same search and no longer are, so such a query's old cursor is
+refused with the cursor's existing `INVALID_ARGUMENT`. Every other query keeps its digest. The on-screen and
+bundle cursors follow the same rule.
+
+**`--since` reads are in start order** ([ADR 0033](0033-progress-during-long-transcriptions.md)), not rank
+order, so there a part-word hit can come before a whole-word one and a page can hold part-word hits only. No
+`--whole-words` flag is added: in a ranked answer an exact-only reader stops at the first part-word `match`,
+and in a since read it filters on `match`. Each answer adds `total_hits_by_match` beside `total_hits`
+(`ocr search`, `search`'s `screen_text` member and `bundle search`), counting the hits by tier with every tier
+named, so a reader sees how many hits are exact without paging. Both are additions within v1 (`match` may
+gain values since the maintainer's decision of 3 Dec 2026).
+
+**One implementation, every caller.** `SearchQuery::classify` still decides the tier for transcript search,
+since reads, on-screen search and bundle search. Per query word it scans the text's written form once with a
+substring search and keeps the best occurrence, stopping at the first word start, so the work is bounded by
+the text's bytes times the query's words. The fuzz harness checks tiers 4 to 6 against an independent
+statement that tries every position of every written word.
+
+**On-screen text.** Grouping lines held in place (ADR 0030) searched every open run for every matching line
+and cleared a flag per run on every read frame, which is quadratic in the 200,000-line bound and easier to
+reach once part-word matches are common. A line now continues only a run extended on the frame before,
+at most 256 of them, so a read frame costs its own lines times the previous frame's.
+
+**Cost.** No index is added, so the stored size is unchanged. The committed inputs are the S-11 revision with
+`r 17`, `segm` (every segment `word_start`), `ynth` (`inside_word`) and `inves` (no hit); an adversarial
+revision of 20,000 segments of 4,096 bytes of one- to three-letter words with a 16-word query whose last word
+is absent; a hit-heavy two-letter query; and a screen-text index at the line bound (781 read frames of 256
+lines) with `voice`, `invoice` and `row`. The opt-in tests `q18_part_word_search_cost_at_the_import_bound` and
+`q18_screen_text_search_cost_at_the_line_bound` (vsift-application) timed them in an optimised build on hosted
+Ubuntu 24.04 runners (4 CPUs) on 2026-12-15: run 49658290331 on this change, and run 49658290586 on `main` at
+`20c585e9` with the same timers and queries. The two runs had different processor models, so small differences
+are noise.
+
+| Case (time to the first page, or the whole search on screen text) | `main` | This change |
+|---|---|---|
+| S-11, `r 17` / `segm` / `ynth` / `inves` | 4 / 10 / 10 / 9 ms (only `r 17` hits) | 2 / 6 / 7 / 7 ms |
+| Adversarial, the 16-word miss | 24,268 ms | 15,844 ms |
+| Adversarial, `qa` (hits every segment) | 32 ms | 19 ms |
+| Screen text at the line bound, `voice` | 83 ms (no hit) | 357 ms (199,936 occurrences) |
+| Screen text at the line bound, `invoice` / `row` (every line) | 16,568 / 16,431 ms | 317 / 300 ms |
+
+Part-word matching adds nothing measurable to a typical query. The adversarial miss stays the slowest case, at
+the import bound of about 80 MB of text, as it was before. Screen-text search at the line bound fell from about 16 s
+to about a third of a second, because a line is no longer compared with every run ever opened.
+
+Known limits: L-270 is resolved. Case is not distinguished (`api` finds "apiary"); a one-character query word
+is matched only whole; tiers 4 to 6 do not rank adjacent words higher; there is no Unicode normalisation or
+case folding beyond lowercase (decision 2), and no any-word mode; text without spaces between words is one
+word and is not tested on real text. See [known limits](../planning/known-limits.md) L-294 to L-299.

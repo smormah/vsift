@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 from pathlib import Path
 import stat
 import tarfile
 import tempfile
 import unittest
 from unittest import mock
+import urllib.error
 import zipfile
 
 import online_video_component_review as review
+import p06_windows_candidate_smoke as p06
 from p06_windows_candidate_smoke import CandidateRejected
 
 
-DIGEST = "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a"
+DIGEST = "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a"
 
 
 class PhraseCheckTests(unittest.TestCase):
@@ -45,6 +49,29 @@ class PhraseCheckTests(unittest.TestCase):
         self.assertEqual(failures["phrases"], ["gone", "both"])
         self.assertEqual(failures["in_both_lists"], ["both"])
         self.assertEqual(failures["site_phrases_in_source"], ["here"])
+
+    def test_a_phrase_counts_in_code_and_not_in_a_comment(self) -> None:
+        comment = "x = 1  # unlike \"you're not a bot\":\ny = '#kept'\n"
+        self.assertEqual(review.without_comments(comment), "x = 1  \ny = '#kept'\n")
+        phrase = ["you're not a bot"]
+        for source, in_code in ((comment, False), ("raise_it(\"you're not a bot\")\n", True)):
+            code = review.without_comments(source)
+            as_site = review.phrase_failures([], phrase, code)
+            self.assertEqual(as_site["site_phrases_in_source"], phrase if in_code else [])
+            as_checked = review.phrase_failures(phrase, [], code)
+            self.assertEqual(as_checked["phrases"], [] if in_code else phrase)
+
+    def test_a_form_feed_does_not_shift_the_blanked_line(self) -> None:
+        source = "\f\nx = 'kept'\ny = 1  # gone\n"
+        self.assertEqual(review.without_comments(source), "\f\nx = 'kept'\ny = 1  \n")
+
+    def test_a_string_with_a_trailing_comment_keeps_the_string(self) -> None:
+        self.assertEqual(review.without_comments("x = 'not a bot'  # not a bot\n"),
+                         "x = 'not a bot'  \n")
+
+    def test_a_file_that_cannot_be_read_as_python_is_checked_whole(self) -> None:
+        broken = "x = (  # not a bot\n"
+        self.assertEqual(review.without_comments(broken), broken)
 
     def test_the_real_lists_hold_six_site_phrases(self) -> None:
         refusals = review.REFUSAL_SOURCE.read_text(encoding="utf-8")
@@ -77,9 +104,9 @@ class PhraseCheckTests(unittest.TestCase):
             raise CandidateRejected(text)
 
         with self.assertRaisesRegex(CandidateRejected, "first; second"):
-            review.both_checks(lambda: failing("first"), lambda: failing("second"))
-        self.assertEqual(review.both_checks(lambda: {"a": 1}, lambda: {"b": 2}),
-                         ({"a": 1}, {"b": 2}))
+            review.all_checks(lambda: failing("first"), lambda: failing("second"))
+        self.assertEqual(review.all_checks(lambda: {"a": 1}, lambda: {"b": 2}),
+                         [{"a": 1}, {"b": 2}])
 
     def test_a_planted_configuration_is_where_ytdlp_would_look(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -121,10 +148,74 @@ class SumsTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(CandidateRejected):
                 review.parse_sums(text)
 
-    def test_the_pins_are_the_ones_the_catalogue_uses(self) -> None:
-        self.assertEqual(review.YT_DLP_EXECUTABLES[review.YT_DLP_MANAGED], (40_446_224, DIGEST))
-        self.assertEqual(review.DENO_ZIP[1:], (
-            41_596_794, "c6527f24f4b16031d3ae4fa9f658d5f11534c8d84ce7dc8502420280919c3490"))
+    def test_every_system_has_its_own_well_formed_pins(self) -> None:
+        self.assertEqual(set(review.TARGETS), {"linux", "win32", "darwin"})
+        digests = [digest for target in review.TARGETS.values() for digest in (
+            target.yt_dlp_sha256, target.folder_zip[2], target.deno_zip_sha256,
+            target.deno_zip_sum[1], target.deno_inner_sum[1])]
+        self.assertEqual(len(set(digests)), 15)
+        for digest in digests:
+            self.assertRegex(digest, r"\A[0-9a-f]{64}\Z")
+        self.assertEqual(review.TARGETS["linux"].yt_dlp_sha256, DIGEST)
+        self.assertEqual(review.TARGETS["win32"].deno_entry, "deno.exe")
+        self.assertEqual(review.TARGETS["darwin"].deno_entry, "deno")
+
+    def test_reads_both_forms_of_denos_published_digest(self) -> None:
+        self.assertEqual(review.deno_published_digest(f"{DIGEST}  deno\n", "deno"), DIGEST)
+        listed = ("\r\nAlgorithm : SHA256\r\n"
+                  f"Hash      : {DIGEST.upper()}\r\n"
+                  "Path      : D:\\a\\deno\\deno.exe\r\n\r\n")
+        self.assertEqual(review.deno_published_digest(listed, "deno.exe"), DIGEST)
+
+    def test_refuses_a_published_digest_of_another_file_or_kind(self) -> None:
+        listed = f"Algorithm : SHA256\nHash : {DIGEST}\nPath : D:\\a\\deno.exe\n"
+        for text, name in ((listed, "other.exe"),
+                           (listed.replace("SHA256", "SHA1"), "deno.exe"),
+                           (listed.replace(DIGEST, DIGEST[:-1]), "deno.exe"),
+                           (f"{DIGEST}  other\n", "deno")):
+            with self.subTest(name=name), self.assertRaises(CandidateRejected):
+                review.deno_published_digest(text, name)
+
+
+class StartMeasurementTests(unittest.TestCase):
+    def test_the_environment_holds_private_folders_and_fixed_switches_only(self) -> None:
+        names = {"TMPDIR", "TEMP", "TMP", "HOME", "YTDLP_NO_PLUGINS", "DENO_NO_UPDATE_CHECK",
+                 "NO_COLOR"}
+        with mock.patch.dict("os.environ", {"SystemRoot": "C:\\Windows", "SECRET": "x"}):
+            with mock.patch.object(review.sys, "platform", "linux"):
+                self.assertEqual(set(review.tool_environment(Path("t"))), names)
+            with mock.patch.object(review.sys, "platform", "win32"):
+                self.assertEqual(set(review.tool_environment(Path("t"))), names | {"SystemRoot"})
+
+    def test_a_folder_is_counted_with_its_subfolders(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            (folder / "inner").mkdir()
+            (folder / "one").write_bytes(b"123")
+            (folder / "inner" / "two").write_bytes(b"45")
+            self.assertEqual(review.folder_contents(folder), (2, 5))
+
+    def test_what_a_start_leaves_is_reported(self) -> None:
+        def start(_: Path, temporary: Path) -> float:
+            temporary.mkdir(parents=True)
+            if temporary.name == "start-3":
+                (temporary / "left").write_bytes(b"x")
+            return 1.0
+
+        nothing = {"files": 0, "bytes": 0}
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(review, "timed_start", start), \
+                mock.patch.object(review, "unpacked_at_peak", lambda *_: nothing), \
+                mock.patch.object(review, "left_after_stop", lambda *_: nothing), \
+                mock.patch.object(review.time, "sleep", lambda _: None):
+            result = review.measure_starts(Path("yt-dlp"), Path(temporary))
+        self.assertEqual(result["left_after_exit"],
+                         [{"start": 3, "files": 1, "still_there_after_3_s": True}])
+        self.assertEqual(result["later_seconds"]["count"], review.START_COUNT)
+
+    def test_a_missing_system_tool_is_recorded_not_raised(self) -> None:
+        self.assertEqual(review.observe(["vsift-no-such-tool"]),
+                         {"unavailable": "FileNotFoundError"})
 
 
 class GitBlobTests(unittest.TestCase):
@@ -141,6 +232,14 @@ def write_zip(path: Path, entries: list[tuple[str, bytes, int]]) -> None:
             info.external_attr = mode << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, content)
+
+
+class BundledLibrariesTests(unittest.TestCase):
+    def test_reads_the_line_that_names_the_libraries(self) -> None:
+        line = "[debug] Optional libraries: brotli-1.2.1, certifi-2026.10.19"
+        self.assertEqual(review.libraries_named(f"[debug] a\n{line}\n[debug] b\n"), line)
+        with self.assertRaises(CandidateRejected):
+            review.libraries_named("[debug] a\n")
 
 
 class ZipInventoryTests(unittest.TestCase):
@@ -175,6 +274,35 @@ class ZipInventoryTests(unittest.TestCase):
                                 for index in range(review.DENO_MAX_ENTRIES + 1)])
             with self.assertRaises(CandidateRejected):
                 review.inventory_one_entry_zip(crowded)
+
+
+class SigningKeyFetchTests(unittest.TestCase):
+    """The key's fetch once failed after one try, without saying why."""
+
+    def fetch_with(self, answers: list) -> tuple[bytes, str]:
+        opener = mock.Mock()
+        opener.open.side_effect = answers
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch("urllib.request.build_opener", return_value=opener), \
+                mock.patch.object(p06, "DOWNLOAD_WAITS_SECONDS", (0, 0)), \
+                contextlib.redirect_stderr(io.StringIO()) as log:
+            path = Path(temporary) / "public.key"
+            review.fetch("https://example.invalid/public.key", path, 3, lambda _digest: None)
+            return path.read_bytes(), log.getvalue()
+
+    def test_a_lost_connection_is_tried_again(self) -> None:
+        response = mock.MagicMock()
+        response.geturl.return_value = "https://example.invalid/public.key"
+        response.headers = {"Content-Length": "3"}
+        response.read1.side_effect = [b"key", b""]
+        content, log = self.fetch_with([urllib.error.URLError(ConnectionResetError()), response])
+        self.assertEqual(content, b"key")
+        self.assertIn("download retry: public.key: the connection failed (ConnectionResetError)", log)
+
+    def test_a_refusal_names_the_answer(self) -> None:
+        refusal = urllib.error.HTTPError("https://example.invalid/public.key", 429, "", {}, None)
+        with self.assertRaisesRegex(CandidateRejected, "HTTP 429"):
+            self.fetch_with([refusal])
 
 
 class RunnerOnlyTests(unittest.TestCase):

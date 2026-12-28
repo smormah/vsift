@@ -560,26 +560,38 @@ impl Engine {
                 job: request.job,
             });
         }
-        if let JobRequest::Prepare { mode, .. } = record.request {
+        if let JobRequest::Prepare {
+            mode,
+            terms,
+            language,
+            ..
+        } = &record.request
+        {
             // Boxed: the prepare path nests a whole retranscription, and an
             // unboxed future that size overflows a host's main-thread stack.
             return Box::pin(self.resume_prepare(
                 store,
                 session,
                 request.job.clone(),
-                mode,
+                crate::prepare::PreparedAs {
+                    mode: *mode,
+                    terms: terms.clone(),
+                    language: *language,
+                },
                 request,
             ))
             .await;
         }
         drop(store);
         let job = request.job.clone();
-        let outcome = self
-            .retranscribe_resuming(
-                resumed_retranscription(session, &record, request),
-                Some(&job),
-            )
-            .await?;
+        // Boxed for the same reason: the retranscription's state, with the
+        // request's prompt terms (ADR 0040), is most of this future, which
+        // every host awaits inside its own (clippy's `large_futures`).
+        let outcome = Box::pin(self.retranscribe_resuming(
+            resumed_retranscription(session, &record, request),
+            Some(&job),
+        ))
+        .await?;
         let status = self.job_status(outcome.job().job_id())?;
         Ok(JobResumeReport { outcome, status })
     }
@@ -945,6 +957,8 @@ fn resumed_retranscription(
         publication: request.publication,
         share: record.request.share().unwrap_or_default(),
         seed: None,
+        terms: record.request.terms().cloned(),
+        language: record.request.language(),
     }
 }
 
@@ -953,7 +967,9 @@ mod tests {
     use vsift_application::{
         JobRecord, JobRequest, JobSpec, RequestDigest, job_id, retranscribe_operation_key,
     };
-    use vsift_domain::{AdmissionWait, RecognitionKey, RecognitionShare, SessionId, Sha256Hex};
+    use vsift_domain::{
+        AdmissionWait, LanguageChoice, RecognitionKey, RecognitionShare, SessionId, Sha256Hex,
+    };
 
     use super::{JobResumeRequest, resumed_retranscription};
     use crate::{ProgressObserver, RetranscribePublication, verification::Cancellation};
@@ -973,7 +989,12 @@ mod tests {
                 request_digest: RequestDigest::new(Sha256Hex::parse(DIGEST)?),
                 operation_key,
                 recognition_key: key,
-                request: JobRequest::Retranscribe { range: None, share },
+                request: JobRequest::Retranscribe {
+                    range: None,
+                    share,
+                    terms: None,
+                    language: LanguageChoice::Unsaid,
+                },
                 planned_chunks: None,
             },
             1_000,

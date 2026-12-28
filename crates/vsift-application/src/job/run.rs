@@ -59,6 +59,27 @@ pub struct SessionHead {
     pub newest: Option<TranscriptRevision>,
 }
 
+/// What an ordinary caller that found the root's capacity taken learns when it
+/// demands it from queued work ([`RevisionStore::demand_capacity`]).
+///
+/// "Queued work does not hold it" and "the demand could not be recorded this
+/// time" are told apart, because they call for opposite answers: the first
+/// ends the wait, the second must not.
+#[derive(Debug)]
+#[must_use]
+pub enum DemandOutcome<D> {
+    /// No queued work holds the capacity: the caller asks for it once more, and
+    /// a refusal then is ordinary contention.
+    NotHeld,
+    /// Queued work holds it, and learns of the demand at its next chunk
+    /// boundary for as long as this is held.
+    Recorded(D),
+    /// Queued work holds it, and the demand could not be recorded this time:
+    /// it met the queued work's own look for demands, or its file could not be
+    /// opened. The caller waits as with a recorded demand, and asks again.
+    NotRecorded,
+}
+
 /// Port through which a job reads and commits the session's revisions.
 pub trait RevisionStore: Send + Sync {
     /// A held admission slot; dropping it releases the slot.
@@ -97,10 +118,9 @@ pub trait RevisionStore: Send + Sync {
 
     /// When queued work holds the root's capacity, demands it: queued work
     /// gives it back at its next chunk boundary for as long as the demand is
-    /// held (ADR 0033 section 6). `None` when no queued work holds it, or the
-    /// demand cannot be recorded; the caller is then refused as for any
-    /// contention.
-    fn demand_capacity(&self) -> Option<Self::Demand>;
+    /// held (ADR 0033 section 6). A demand that is
+    /// [not recorded](DemandOutcome::NotRecorded) is asked for again.
+    fn demand_capacity(&self) -> DemandOutcome<Self::Demand>;
 
     /// Whether queued work still holds the root's capacity. A read failure
     /// counts as it does not.
@@ -1035,6 +1055,11 @@ impl AdmissionWaits {
     /// refusal then is ordinary contention. The store gives back its capacity
     /// before it lets go of the marker that says queued work holds it, so a
     /// marker found gone means the capacity is free.
+    ///
+    /// **A demand that is not recorded** (it met the queued work's own look for
+    /// demands, for one) is asked for again at each poll. Until then queued
+    /// work does not know that the run waits; the run waits all the same,
+    /// within the same limit, and says so.
     async fn for_queued_work<S, A, R, C, T>(
         &mut self,
         run: &RetranscriptionRun<'_>,
@@ -1049,8 +1074,10 @@ impl AdmissionWaits {
         if self.queued_spent >= vsift_domain::QUEUED_YIELD_WAIT {
             return Ok(None);
         }
-        let Some(_demand) = ports.store.demand_capacity() else {
-            return Self::admit_once_more(ports, weight);
+        let mut demand = match ports.store.demand_capacity() {
+            DemandOutcome::NotHeld => return Self::admit_once_more(ports, weight),
+            DemandOutcome::Recorded(demand) => Some(demand),
+            DemandOutcome::NotRecorded => None,
         };
         if !self.announced {
             self.announced = true;
@@ -1072,7 +1099,19 @@ impl AdmissionWaits {
             }
             // Given back between the attempt and the look: the capacity may be
             // free, so it is asked for once more (see the window above).
-            if !ports.store.queued_work_holds() {
+            let still_held = if demand.is_some() {
+                ports.store.queued_work_holds()
+            } else {
+                match ports.store.demand_capacity() {
+                    DemandOutcome::NotHeld => false,
+                    DemandOutcome::Recorded(recorded) => {
+                        demand = Some(recorded);
+                        true
+                    }
+                    DemandOutcome::NotRecorded => true,
+                }
+            };
+            if !still_held {
                 return Self::admit_once_more(ports, weight);
             }
             // Still held and the wait is over: the run is refused as for any

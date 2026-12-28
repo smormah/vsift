@@ -35,6 +35,13 @@ name: P14 local upgrade
 #     example `gh workflow run p14-local-upgrade.yml --repo smormah/vsift --ref
 #     v0.2.2-rc.1`. The build is of the ref the run is on, so the ref decides which
 #     source the evidence of RQ-04 names.
+#
+# ON-SCREEN TEXT (the dispatch input `include_ocr`, off by default): the Ubuntu job also
+# installs the from-version's OCR runner, and requires that it goes on reading after
+# the upgrade, that `setup check` names its update and that the step it gives works
+# (upgrade.cjs, --include-ocr). It needs a from_version of 0.3.0 or later whose runner
+# is older than this ref's, so the nightly and the `full-ci` label, which start from
+# 0.1.0, do not have it.
 on:
   workflow_dispatch:
     inputs:
@@ -42,6 +49,10 @@ on:
         description: The published version the upgrade starts from. Empty means 0.1.0.
         type: string
         default: ""
+      include_ocr:
+        description: Also upgrade an install that has on-screen text (Ubuntu). Needs a from_version of 0.3.0 or later with an earlier OCR runner.
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       from_version:
@@ -281,11 +292,16 @@ jobs:
         env:
           FROM_VERSION: ${{ needs.resolve.outputs.from_version }}
           FROM_COMMIT: ${{ needs.resolve.outputs.from_commit }}
+          INCLUDE_OCR: ${{ inputs.include_ocr }}
         run: |
           set -euo pipefail
           ffmpeg_args=()
           if [ -n "${FFMPEG_BIN:-}" ]; then
             ffmpeg_args=(--ffmpeg-bin "${FFMPEG_BIN}")
+          fi
+          ocr_args=()
+          if [ "${INCLUDE_OCR}" = "true" ] && [ "${RUNNER_OS}" = "Linux" ]; then
+            ocr_args=(--include-ocr)
           fi
           node tools/p14-published/upgrade.cjs \
             --mode local \
@@ -297,4 +313,5 @@ jobs:
             --verdaccio "${RUNNER_TEMP}/tools/node_modules/verdaccio/bin/verdaccio" \
             --work "${RUNNER_TEMP}/rq04-local" \
             --repo "${GITHUB_WORKSPACE}" \
-            ${ffmpeg_args[@]+"${ffmpeg_args[@]}"}
+            ${ffmpeg_args[@]+"${ffmpeg_args[@]}"} \
+            ${ocr_args[@]+"${ocr_args[@]}"}

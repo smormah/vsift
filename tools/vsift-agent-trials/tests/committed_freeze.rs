@@ -60,7 +60,28 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// visible: changing this constant is the decision to cut another candidate and write a new freeze
 /// (`docs/operations/release.md` section 6.8), and it shows in the diff of a test, not only of a data file.
 ///
-/// **Q16's freeze (the harness after the `0.4.0-rc.2` trials): `0.4.1` development freeze, written on story Q16's
+/// **The skill batch's freeze (the new options and marks, `0.5.0` development freeze, written on its pull request,
+/// 2026-12-22, and kept byte for byte at the cut of `0.5.0-rc.1`, since nothing frozen changed after it;
+/// `docs/agents/trials.md`, "The freeze of `0.5.0-rc.1`"):** the skill says when to give `--terms`, `--language` and
+/// `ocr --reading quick`, and gains "Marks on a segment or a hit" (`references/commands.md`, `SKILL.md` and two
+/// workflows). Only the `skill` component moved, `cb5a43c8...` to `b051154c...`, and this digest `58209aa5...`
+/// (Q24's) to the value below; the other six components are unchanged. `freeze write` with `--commit`
+/// `5cec22ca27804984ea7c412288915f3032e7c145`, the pull request's last change of the skill, on `main` at
+/// `280d6292`. It binds the
+/// batches of `0.5.0` (`docs/agents/trials.md`, "The skill batch's change and freeze").
+///
+/// The freeze before it, **Q24's freeze (the answers before a transcription's first part, written on story Q24's
+/// pull request, 2026-12-18):** the skill's `references/commands.md` gains the carve-out for `BUSY` (a read before the
+/// transcript's first part answers `BUSY`, so the agent follows `job status` and reads again, with no "retry once,
+/// then report"). Only the `skill` component moved, `8cea996e...` to `cb5a43c8...`, and this digest `207fd212...`
+/// (Q16's) to the value below; the other six components are unchanged. Written again at the rebase onto `main`
+/// (`26877440`) for the merge, 2026-12-22, with `freeze write --commit`
+/// `26cba3a1354b5f40948aa81ff169e3948eef63bd`, the pull request's rebased commit; no component and no digest moved.
+/// **This freeze does not replace Q16's for the `0.4.1` candidate:** the `0.4.1-rc.1` batches run against the one in
+/// the cut's tree, Q16's `207fd212...`. This one was for the batches of `0.5.0`, until the skill batch's replaced it
+/// (`docs/agents/trials.md`, "Story Q24's skill change and freeze").
+///
+/// The freeze before it, **Q16's freeze (the harness after the `0.4.0-rc.2` trials): `0.4.1` development freeze, written on story Q16's
 /// first pull request (2026-12-15), and kept byte for byte as the final freeze of `0.4.1` at the cut of `0.4.1-rc.1`
 /// (2026-12-18), since nothing frozen changed after it (`docs/agents/trials.md`, "The freeze of `0.4.1-rc.1`").**
 /// The grader records the reply against the checked report (#628) and a shell
@@ -250,7 +271,7 @@ fn the_committed_freezes_still_hold() -> TestResult {
 /// in `batch-2-rc.3/` and `batch-3-rc.3/`); the first two candidates' was
 /// `1e89b5cc488e7245d1a6d63ec8809c1f8a5c137ee87f5ed05f9b692c2af6e392` (copies in `batch-2-rc.1/` and
 /// `batch-2-rc.2/`).
-const CUT_FREEZE_SHA256: &str = "207fd212a6e79374da519de596945ab1bacc765c1fcce785b627a9a3aa284598";
+const CUT_FREEZE_SHA256: &str = "f4f3ca315878abe0d8c100a7c4759b3f0e420c0cb846f561951831ef03b7ae56";
 
 #[test]
 fn the_committed_freezes_are_the_ones_written_at_the_cut() -> TestResult {

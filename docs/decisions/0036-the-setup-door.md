@@ -374,7 +374,8 @@ What the second pull request built, and where it differs in detail from the sect
   (`DEADLINE_EXCEEDED`), a named part with no reviewed catalogue here and an included extra unavailable here (both
   `MISSING_CAPABILITY`), and an `--accept-plan` digest that is not the plan's (`INVALID_ARGUMENT` with the
   stale-plan remediation, compared in the door before the install guard is taken). An extra that fails never makes
-  the outcome a fail; its entry names the next step. *(Amended 2026-11-10: a `--json` fail is now a `failed`
+  the outcome a fail; its entry names the next step. *(Amended 2026-12-27: an extra that was already installed and
+  does not get its newer reviewed version does; see the note of that date at the end.)* *(Amended 2026-11-10: a `--json` fail is now a `failed`
   envelope; see the amendment of that date at the end.)* A `--json` fail is a `complete` result with a non-zero exit, as
   a blocked `setup check` is. The `setup` result carries the install's `setup.install` data unchanged.
 - **The planner's two wording changes:** the close says `Setup complete: video and speech both work.` once, then
@@ -466,3 +467,48 @@ door's third extra, added the way W5b added the second (all additive):
   `speaker_segmentation_model` and `speaker_embedding_model`.
 - **No Visual C++ advice.** A failed install test of this group gets the ordinary advice on Windows too: sherpa-onnx's
   Windows libraries do not import the Visual C++ runtime ([L-225](../planning/known-limits.md#l-225), ADR 0032).
+
+## Note of 2026-12-18: what the refusal says (story Q24, #724)
+
+From the release after `0.4.1`, the refusal of `vsift setup --json` and `--events` keeps its code, `INVALID_ARGUMENT`, and its exit status, 2. Its
+message is now "This command needs a person at a terminal." (a fixed sentence from the closed list in
+`vsift-contract`'s `FailureCase`), where the code's own sentence said the arguments were invalid. Its remediation says
+that setup asks a person questions, that nothing was changed, and what to run without one: `setup check --json`, which
+is also the suggested command, and `vsift setup --unattended --install <parts> --include <extra> --json` with the
+caller's own `--include` values (only the closed names of this section) in place of `<extra>`. Nothing the caller typed
+is repeated. The decision of section 3 is unchanged.
+
+## Note of 2026-12-27: `--include` also updates an installed extra (L-323)
+
+Until `0.4.1` the door planned an included extra only when it was not installed. An extra that was installed counted as
+done, whatever its version, so `vsift setup --include web-videos` left a yt-dlp with known security faults in place. From
+the release after `0.4.1`:
+
+- **An included extra is also planned when `setup check` reports a newer reviewed version of one of its tools**
+  (`managed_updates`). With a person, the offer lists each tool to download and asks as before. An extra that is not
+  included is never planned, and an extra with nothing newer still costs nothing.
+- **Unattended, an update that does not arrive is a fail.** The extra's part stays `added`, because the earlier version
+  is still selected and works, and its `next_step` says what to do. The outcome is `fail`, and the error is the failed
+  tool's own code (for example `DOWNLOAD_FAILED`, exit 7). Until now this command did nothing for an installed extra, so
+  it also passed without a network. An extra that was not installed and could not be added is unchanged: `not_added`, and
+  the core parts alone decide the outcome.
+- **Not changed in this step:** plain `vsift setup` does not offer a newer version of a core tool, and the question for an
+  update still says "add". The next note changes both.
+
+## Second note of 2026-12-27: plain `vsift setup` also updates the core tools (L-321)
+
+The core tools had the same gap: with everything working and only FFmpeg behind, plain `vsift setup` said "Setup complete"
+and offered nothing, so the fix of a security problem in FFmpeg needed `setup plan` and `setup install`.
+
+- **The door also plans when a core tool that VSift installed has a newer reviewed version** that this computer's
+  catalogue can install. Without a terminal it names `vsift setup --unattended --install <the parts>` and still changes
+  nothing.
+- **The words say what happens:** a part is updated when every tool offered for it is already here in an earlier reviewed
+  version, for example `Install speech and update video now? [y/N]`. This holds for the extras too.
+- **Unattended, a named core part is updated by the same rule as an extra:** if the newer version does not arrive, the
+  outcome is `fail` with the tool's own code, the part stays `ready`, and its `next_step` says what to do. A part that
+  the caller did not name is left alone. A script that runs this every time can therefore download, once, after VSift
+  itself was updated.
+- **A tool that also works on `PATH` is updated too,** because the plan now holds every core tool that VSift's store
+  selects, unless its path is registered ([ADR 0023](0023-r0-distribution-managed-installation-and-handoff-check.md), note
+  of 2026-12-27).

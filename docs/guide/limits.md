@@ -2,7 +2,7 @@
 
 This page lists the limits a user is likely to meet, so you can judge what to trust. Each one links to its
 entry in the [known-limits register](../planning/known-limits.md), which is the full record and the
-authority. This page describes VSift 0.4.1 as it is, not as it will be.
+authority. This page describes VSift 0.5.0 as it is, not as it will be.
 
 The short version: **VSift is tested mostly on synthetic videos and a synthetic voice, and on a handful of real public
 recordings.** On real speech there is only a rough accuracy figure, from two short stretches of public talks, and none
@@ -46,8 +46,9 @@ was measured, on what.
   speech it got 4 to 7% of the words wrong, and on one short, noisy clip in two languages more than half. Real noise
   is not measured. A transcript of a noisy recording can be substantially wrong.
 - **Names and numbers are the usual casualties** ([L-021](../planning/known-limits.md#l-021)). In the tests,
-  "queued", "invoice 4407" and "E-409" were misheard. Search will not bridge the difference: `407` never finds
-  `4407`. Check any number you rely on against the audio clip. Since 0.4.0 you can install a larger speech model,
+  "queued", "invoice 4407" and "E-409" were misheard. Search will not bridge the difference: `4407` does not
+  find a mishearing written `407` or `Invoice407`, and `407` finds `4407` only as a part-word hit
+  (`inside_number`), which is not the number. Check any number you rely on against the audio clip. Since 0.4.0 you can install a larger speech model,
   which is slower: `vsift setup --include larger-speech-model` (one download of 488 MB, about 800 MiB of memory while it
   transcribes and about three times as long; [L-265](../planning/known-limits.md#l-265)). A transcript made before keeps
   its words: transcribe the whole recording again to hear it all with the larger model
@@ -76,20 +77,18 @@ was measured, on what.
   `alignment.provider_start_us` is 0. The words are inside the segment; to place them, listen to the segment's clip
   (`vsift audio`) or read the frames around it. Such a segment also counts as transcribed over the time it claims.
   `0.2.3` says so and changes nothing in the times; word-level times are to be evaluated in R1.
-- **A chunk heard as another language can lose speech, or show it in the wrong language, on a recording in two languages
-  and on one in one language spoken with an accent ([L-188](../planning/known-limits.md#l-188)).** The recogniser decides the
-  language of each 30-second chunk on its own. On an English briefing with answers in Russian, one chunk heard as Russian
-  wrote nothing for about 18 seconds of English, and another wrote a 25-second Russian segment over an English question. On
-  a talk in English with a Turkish accent, one chunk heard as Turkish wrote a single 30-second segment, mostly one Turkish
-  word repeated, so about 20 seconds of English has no English text (until `0.3.0` about 25: it also hid 15 words the chunk
-  before it had heard, which are now kept beside it). Where
-  the chunks are cut decides which stretches are affected, and `transcript get` and `search` call them transcribed: VSift
-  does not yet flag such a chunk for its language (the revision's `language` is empty when its chunks disagree); since
-  `0.4.0` a piece that is one word said over and over is flagged as suspected repetition (below), and a wrong-language piece
-  that does not repeat is not. If a recording mixes
-  languages or is spoken with an accent, check stretches where the text is in another language or repeats one word, listen
-  there (`vsift audio`) before relying on "not found", or supply a transcript (`ingest --transcript`). A fix is planned for
-  1.0; it is a plan, not a promise.
+- **Speech can be written in the wrong language, on a recording in two languages and on one in one language spoken with an
+  accent ([L-188](../planning/known-limits.md#l-188)).** The recogniser guesses a language for each 30-second chunk. On a talk in
+  English with a Turkish accent it took one chunk for Turkish and wrote Turkish words nobody said. **Since
+  `0.5.0`** a chunk taken for another language than most of the recording is transcribed again in the recording's when the guess
+  was unsure, and is marked `May not be in the language spoken` either way; the answer is then `partial`. Each marked piece names the language it was first taken for.
+  If that language really was spoken there, the text may be a translation. Listen to a marked piece (`vsift audio`) before quoting it. A recording that really changes language is marked where it does.
+  - **If the whole recording is in one language, say so:** `vsift transcript retranscribe <session> --language en`. It is not an
+    option of `vsift <video>` ([L-311](../planning/known-limits.md#l-311)).
+  - **What the mark cannot see:** speech in another language that the recogniser turned into a fluent translation
+    ([L-312](../planning/known-limits.md#l-312)), and any transcript made by an earlier version. A piece of fewer than ten words is
+    never transcribed again ([L-313](../planning/known-limits.md#l-313)), and neither is any
+    part of a recording under 80 seconds, unless you name the language.
 - **Where two chunks meet, a word or two can still be missing or repeated (0.2.1 and later, [L-155](../planning/known-limits.md#l-155) and [L-156](../planning/known-limits.md#l-156)).** The
   recogniser works on 30-second chunks that overlap by five seconds, and VSift joins them. Before this version it could
   drop the end of a sentence at a join, with no sign (found on two real recordings; it is in `0.2.0` and `0.2.1-rc.1`).
@@ -119,6 +118,10 @@ was measured, on what.
   misses loops of other shapes: a sentence repeated with another piece between the copies, copies that differ in more than
   one word, or a sentence written just twice. A real chant is flagged too. Bundle search, `handoff` citations and job
   results do not carry the flag; the `.srt` of `vsift <video>` does not mark it (its `.txt` does).
+- **Words lost beside the repeats are listed, not brought back ([L-305](../planning/known-limits.md#l-305), [L-310](../planning/known-limits.md#l-310)).**
+  When the new try above drops the repeats, it can lose other words of the same 30 s piece too; VSift lists that time as not
+  transcribed as well. If you transcribed with `0.4.1-rc.1`, transcribe again: it listed only the repeats' stretch. Invented words
+  that do not repeat are kept, so check a lone word or an odd phrase over noise before you quote it.
 - **Words the recogniser wrote that VSift could not place are listed, not found (0.2.1 and later, [L-158](../planning/known-limits.md#l-158) and [L-159](../planning/known-limits.md#l-159)).** When
   the recogniser writes words whose times do not fit its audio (an empty or backwards range, or one that runs past the
   chunk), VSift drops them and counts them (`provider_segments_rejected`). If such a segment has a word in it, the revision
@@ -127,10 +130,10 @@ was measured, on what.
   Since `0.2.3` that includes a segment with an empty range, one placed after its audio ends and the last of a chunk,
   which earlier releases only counted, so a loss there was not listed; a pause where the recogniser wrote words can now be
   listed too. Only a rejected segment with no letter or digit is just counted.
-  After `0.4.1`, each dropped piece's reason and chunk are in `local_asr.rejected_segments`. The last words of a recording
+  From `0.5.0`, each dropped piece's reason and chunk are in `local_asr.rejected_segments`. The last words of a recording
   or of a chunk are still lost, and listed, when the recogniser ran on past the audio further than VSift accepts (more than
   two seconds past a full chunk, one second until story Q19's second change) or wrote an empty range ([L-300](../planning/known-limits.md#l-300)).
-- **Where the recogniser stops writing over sound, VSift says so, but it may be a pause (after `0.4.1`, [L-301](../planning/known-limits.md#l-301)).**
+- **Where the recogniser stops writing over sound, VSift says so, but it may be a pause (from `0.5.0`, [L-301](../planning/known-limits.md#l-301)).**
   The recogniser can stop writing words partway through a 30-second chunk without saying so. Since story Q19 a stretch of
   more than one second after a chunk's last words, in the part of the recording only that chunk hears, over audio that is
   not silent, is listed as `wordless_ranges`: no words were written over audio that isn't silent; it may be a pause. A
@@ -151,6 +154,13 @@ was measured, on what.
   remembers that it had read the rest of the recording, so a `transcript get` or a `search` of the whole recording lists that
   rest as not transcribed, and the silence the first run found is not listed as silence any more. The stretch is listed
   wrongly and is never reported as silence: the safe error. Transcribing the stretch again, or the whole recording, clears it.
+- **Your terms help, and can also put words in** (`--terms`, since `0.5.0`, [L-302](../planning/known-limits.md#l-302) to
+  [L-304](../planning/known-limits.md#l-304)). Over noise or silence the recogniser can write one of your terms that nobody
+  said; every piece that holds a term or reads like the list is marked, but a mark is not proof either way. A term that is
+  never spoken can also turn a nearby ordinary word into one of its words, unmarked, so give only terms you expect to be
+  spoken. The hint does not
+  reach every part of a 30-second piece of audio, so a term can be spelt right early and wrong later. Other programs on the
+  same computer can see the terms while the recogniser runs, so never give a secret.
 
 ## The voices: speaker labels (`0.3.0`)
 
@@ -183,7 +193,14 @@ was measured, on what.
   then reads Latin-script text off each candidate's frame and one frame every 10 seconds, and `ocr search` finds it with
   the frame, time and place on the screen, even in a recording with no speech. It reads only those frames, and no other script
   ([L-202](../planning/known-limits.md#l-202)); a text that appears and goes between them is not found. What it read
-  is the engine's reading: check the frame before you rely on a value. Without `ocr`, VSift gives you the frame and
+  is the engine's reading: check the frame before you rely on a value. A hit's `read_on` names the frame its
+  text was recognised on: another frame than the hit's own when the line looked exactly the same there (OCR runner 0.2.0, from 0.5.0).
+  **`vsift ocr --reading quick`** (from 0.5.0) lets a line that looks unchanged keep its earlier text, so a small change can be
+  missed ([L-318](../planning/known-limits.md#l-318)). On four real recordings it took 16 to 28% less recognition time and lost
+  under 1% of the words on three of them, and about 7% on a talk filmed with a moving camera. Those figures count distinct
+  words over a whole recording, so a line that shows out-of-date text for a moment is not counted, and the time is the
+  text reader's alone. The result warns when it holds such frames, and
+  `vsift ocr --reading complete` reads just those again; a kept bundle cannot be read again. It needs OCR runner 0.2.0. If you added on-screen text with 0.4.1 or earlier, you still have runner 0.1.0, which reads every line and saves nothing: `vsift setup check` tells you, and `vsift setup plan --include ocr`, accepted with `vsift setup install`, updates it. Without `ocr`, VSift gives you the frame and
   you (or an assistant that can open images) read it. A crop at native size helps with small text. **Small numbers can be misread** ([L-018](../planning/known-limits.md#l-018)):
   in a compressed recording, a frame taken while the screen moves can turn a digit into a different one, and
   enlarging the picture does not bring it back. Read numbers from a frame where the screen has settled, and check them
@@ -276,8 +293,9 @@ was measured, on what.
 ## AI assistants
 
 - **Two assistants have been tried**, Claude Code and Codex, each with two models, on synthetic videos, with the skill
-  (Codex last on 0.2.2-rc.1). Over `vsift mcp`, all five counted runs with Claude Code passed in the latest trial, on
-  0.4.1's release candidate, after the trial's rule about closing the session was corrected. The one run with Codex, on
+  (Codex last on 0.2.2-rc.1). On the first candidate of 0.5.0, Claude Code passed all 17 counted runs with the skill and
+  all five over `vsift mcp`. Without either, the trial stopped at its third run, because the assistant tried to save a file
+  outside its folder ([#787](https://github.com/smormah/vsift/issues/787)). The one run with Codex over `vsift mcp`, on
   the 0.4.0 candidate, did not pass ([the record](../planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md)).
   Other assistants and models are untested; two models were tried and fell short of the bar
   ([L-082](../planning/known-limits.md#l-082), [L-084](../planning/known-limits.md#l-084)).

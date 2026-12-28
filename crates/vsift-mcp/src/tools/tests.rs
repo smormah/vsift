@@ -127,6 +127,95 @@ fn start_transcription_is_never_quick_and_takes_a_whole_first_window() -> TestRe
     Ok(())
 }
 
+/// ADR 0040: `terms` becomes one `--terms` value joined by a comma and a
+/// space; a term holding a comma, which the list could not carry, is refused
+/// before any command runs. The CLI checks the rest.
+#[test]
+fn start_transcription_takes_the_persons_terms_as_one_flag() -> TestResult {
+    let built = line(
+        ToolName::StartTranscription,
+        json!({"session": "ses_x", "terms": ["Lexeme Forms", "-dev", "SQL"]}),
+    )?;
+    assert!(
+        built.contains(&"--terms=Lexeme Forms, -dev, SQL".to_owned()),
+        "{built:?}"
+    );
+    let without = line(ToolName::StartTranscription, json!({"session": "ses_x"}))?;
+    assert!(
+        without
+            .iter()
+            .all(|argument| !argument.starts_with("--terms")),
+        "{without:?}"
+    );
+    assert_eq!(
+        line(
+            ToolName::StartTranscription,
+            json!({"session": "ses_x", "terms": ["Lexeme, Forms"]})
+        ),
+        Err(Refusal::CommaInTerm)
+    );
+    for refused in [json!([]), json!("SQL"), json!([1])] {
+        assert_eq!(
+            line(
+                ToolName::StartTranscription,
+                json!({"session": "ses_x", "terms": refused})
+            ),
+            Err(Refusal::Schema)
+        );
+    }
+    Ok(())
+}
+
+/// The recording's language and the quick reading are the CLI's flags, and
+/// neither is there unless the caller gave it. A language is checked by the
+/// command; a reading is one of two words here.
+#[test]
+fn language_and_reading_are_flags_only_when_given() -> TestResult {
+    let started = line(
+        ToolName::StartTranscription,
+        json!({"session": "ses_x", "language": "de"}),
+    )?;
+    assert!(started.contains(&"--language=de".to_owned()), "{started:?}");
+    let plain = line(ToolName::StartTranscription, json!({"session": "ses_x"}))?;
+    assert!(
+        plain
+            .iter()
+            .all(|argument| !argument.starts_with("--language")),
+        "{plain:?}"
+    );
+    for reading in ["complete", "quick"] {
+        let read = line(
+            ToolName::Ocr,
+            json!({"session": "ses_x", "reading": reading}),
+        )?;
+        assert!(read.contains(&format!("--reading={reading}")), "{read:?}");
+    }
+    let plain = line(ToolName::Ocr, json!({"session": "ses_x"}))?;
+    assert!(
+        plain
+            .iter()
+            .all(|argument| !argument.starts_with("--reading")),
+        "{plain:?}"
+    );
+    for refused in [json!("fast"), json!(true)] {
+        assert_eq!(
+            line(
+                ToolName::Ocr,
+                json!({"session": "ses_x", "reading": refused})
+            ),
+            Err(Refusal::Schema)
+        );
+    }
+    assert_eq!(
+        line(
+            ToolName::StartTranscription,
+            json!({"session": "ses_x", "language": 7})
+        ),
+        Err(Refusal::Schema)
+    );
+    Ok(())
+}
+
 #[test]
 fn reads_default_to_the_brief_view_and_keep_full_on_request() -> TestResult {
     let built = line(
@@ -245,6 +334,21 @@ fn only_session_close_deletes_and_the_readers_say_so() {
         assert_eq!(tool.destructive(), tool == ToolName::SessionClose);
         assert!(!(tool.read_only() && tool.destructive()));
     }
+}
+
+/// The maintainer's decision of 2026-12-22, as the skill has it: a session
+/// stays open unless the person asks. The tool that closes it says so before
+/// it says how, and finishing the work is never given as a reason.
+#[test]
+fn session_close_is_only_for_a_person_who_asks() {
+    let description = ToolName::SessionClose.description();
+    let asked = description.find("only when the person asks you to; otherwise leave it open");
+    let order = description.find("after handoff_check found your report valid");
+    assert!(asked.is_some() && asked < order, "{description}");
+    assert!(
+        !description.contains("when the investigation is done"),
+        "{description}"
+    );
 }
 
 #[test]

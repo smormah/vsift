@@ -134,7 +134,7 @@ These files are the machine-readable public v1 boundary:
   and `unplaced_ranges`, present only when there is any: the stretches where the recogniser wrote
   words that no segment holds (a rejected segment's words, which the warning
   `provider_segments_rejected` counts without a time), which a search does not count as
-  transcribed (#359). After 0.4.1 (story Q19) `local_asr` also has `rejected_segments`, present
+  transcribed (#359). From 0.5.0 (story Q19) `local_asr` also has `rejected_segments`, present
   only when the run rejected a segment: that warning's count broken down by chunk and kind
   (`empty_range`, `starts_after_audio`, `end_past_bound`, `outside_source`);
 - `transcript-retranscribe-data.schema.json` â the `data` member of a complete
@@ -180,7 +180,8 @@ These files are the machine-readable public v1 boundary:
   page's `transcript_coverage`;
 - `search-data.schema.json` â the `data` member of a complete or partial `search`
   result (P08): the matching segments as `items` (transcript segment records, in rank
-  order), the parallel `hits` (`segment_id` and `match`: `phrase`, `all_terms` or, from `0.4.0`, `part`), the
+  order), the parallel `hits` (`segment_id` and `match`: `phrase`, `all_terms`, from `0.4.0` `part`, and from ADR 0018's note of 2026-12-15
+  the part-word tiers `word_start`, `inside_word` and `inside_number`), the
   normalised `query.terms`, the requested `range`, the continuation cursor and
   `transcript_coverage` (basis, scope `transcript_text`, searched, transcribed,
   untranscribed and no-speech ranges). Its envelope `coverage` is `truncated`, and its
@@ -191,14 +192,17 @@ These files are the machine-readable public v1 boundary:
 - `screen-text-data.schema.json` - the `data` member of a complete or partial `ocr`
   result (0.3.0, ADR 0030): the range read, the session's newest screen-text `index`
   revision and the engine build that read it, the frames this call read (`read_now`),
-  why it `stopped`, and `coverage` of the range's plan (scope `screen_text`: `planned`,
-  `read`, `failed`, `unresolved`, `pending`, `period_us`, `candidates_complete`) with the
+  how it read (`reading`, since 0.5.0), how much of them was reused (`frames_reused`, `lines_recognised`, `lines_reused`, `lines_reused_similar`, since
+  0.5.0; OCR runner 0.1.0 reuses nothing), why it `stopped`, and `coverage` of the range's plan (scope `screen_text`: `planned`,
+  `read` and the part of it `read_quickly`, `failed`, `unresolved`, `pending`, `period_us`, `candidates_complete`) with the
   visual index's `candidate_gaps`. Its envelope `coverage` is `truncated`, and its status
   `partial`, exactly while a planned frame is pending or failed or the candidates are not
   all known. Its `$defs/search_part` is the `screen_text` member that a `search` first
   page carries since 0.3.0 (full, brief and stream views alike): the query's on-screen
-  hits, each with its line, `match`, text, uncalibrated confidence, exact `frame`, `region`,
-  `last_time_us`, `frames` and `candidate_ids`, then `total_hits`, the `state`
+  hits, each with its line, `match`, text, uncalibrated confidence, exact `frame`, `read_on` (the
+  frame its text was recognised on), `reuse` (`identical`, `similar` or null), `region`,
+  `last_time_us`, `frames` and `candidate_ids`, then `total_hits`, `total_hits_by_match` (the
+  hits counted by tier, every tier named), the `state`
   (`not_run`, `partial`, `complete`) and the same coverage. The member is absent on a page a
   cursor continues and never changes a search's status;
 - `speakers.schema.json` - speaker labels (`0.3.0`, ADR 0031): the `speakers` block that
@@ -283,7 +287,7 @@ These files are the machine-readable public v1 boundary:
   its `schema_version` is the integer record version `1`;
 - `bundle-search-data.schema.json` - the `data` member of a complete or partial `bundle.search`
   result (0.3.0, ADR 0035): one page of a query's hits across retained bundles, with what each
-  recording could give.
+  recording could give, `total_hits` and, from ADR 0018's note of 2026-12-15, `total_hits_by_match`.
 - `clocks-data.schema.json` - the `data` member of a `clocks` result (0.3.0, ADR 0029,
   stage 2): the clocks found in what `ocr` read, each with its offset against the video
   and the frames that prove it, its excursions, freezes and jumps, offset observations
@@ -293,14 +297,15 @@ These files are the machine-readable public v1 boundary:
 - `ocr-search-data.schema.json` - the `data` member of a complete or partial `ocr.search`
   result (0.3.0, ADR 0030 decision 13): one page of the query's on-screen occurrences of one
   session, with or without a transcript (`query.terms`, `range`, `state`, `index`, `hits` as
-  `screen-text-data.schema.json#/$defs/hit`, `total_hits`, `next_cursor` and the screen-text
+  `screen-text-data.schema.json#/$defs/hit`, `total_hits`, `total_hits_by_match`, `next_cursor` and the screen-text
   `coverage`); `partial`, with truncated envelope coverage, while the state is not `complete`;
 - `bundle-screen-text-index-record.schema.json` - the content of a session or retained
   bundle's `screen_text_index_record` artifact (0.3.0, ADR 0030): one revision of the
   screen-text index, with the engine build, the period, every attempted frame (its exact
   timestamp, targets, outcome and lines with region, text and score) and the targets that
   resolved to no frame. A storage record, not a response: its `schema_version` is the
-  integer record version `1`; it never holds pixels;
+  integer record version, `2` when a line names the frame its reading was reused from
+  (`read_on_pts`, since 0.5.0, with `reuse` when the line only looked the same) and `1` otherwise; it never holds pixels;
 - `bundle-evidence-record.schema.json` â the content of a session or retained bundle's
   `evidence_record` artifact: the lineage of one evidence call (request key and
   parameters, selections with requested and actual time, items with their media
@@ -325,7 +330,7 @@ These files are the machine-readable public v1 boundary:
   range it replaced and an inherited run or file would be counted over, which only a chain
   with an unusable chunk or a stretch of unplaced words has; and, since the second candidate
   of 0.2.1 (#359) and only when there is any, `unplaced_ranges`: the stretches of the
-  record's own run where the recogniser wrote words that no segment holds; and, after 0.4.1
+  record's own run where the recogniser wrote words that no segment holds; and, from 0.5.0
   (story Q19) and only when there is any, `rejected_segments`, the breakdown of the warning
   `provider_segments_rejected` by chunk and kind), and its text is
   untrusted and unsanitized (P07). Releases before 0.2.1, and 0.2.1-rc.1, read a record that
@@ -469,6 +474,20 @@ reason `repetition_suspected` (`truncated` false, no gaps), `transcript_coverage
 the fixed warning, and `repetition_suspected: true` on each copy and on no other item.
 `repetition_contract` makes them and also holds the brief views, the stream, a read clear of the
 copies (unchanged), a gap and a loop together, and the cut at 100.
+`transcript-get.prompted.json` and `search.prompted.json` (since 0.5.0, ADR 0040) read a 60 s stand-in
+local recognition prompted with the terms `Lexeme Forms, SQL, watch list`: `local_asr.prompt_terms`
+on the revision, `prompt_flags` on the segment that holds a term (`holds_prompted_term`) and on the
+one that reads like the list (`holds_prompted_term`, `prompt_echo`), the fixed warning, and the
+status `complete`. `prompt_terms_contract` makes them and also holds the brief views, the stream, a
+read with no flagged segment (no warning) and the same words recognised without terms (unchanged).
+`transcript-get.language.json` and `search.language.json` (since 0.5.0, story Q23) read a 110 s stand-in
+local recognition in five chunks, two of them heard as Turkish: one whose text was recognised again in
+English and one kept in Turkish. `status` is `partial` with the reason `language_suspected`
+(`truncated` false, no gaps), `transcript_coverage.language_suspected_ranges` says where, the
+segments of both chunks have `language_suspected: true` and `language_heard: "tr"`, and
+`local_asr.language_decoded_again_chunks` is 1. `language_contract` makes them and also holds the
+brief views, the stream, a read clear of both (complete), a run given its language
+(`given_language`, `language_source`) and a run with no doubt (unchanged).
 `candidates.omit-periodic.json` and `candidates.omit-periodic.brief.json` (0.2.2, #367) are the
 F02 page of `candidates.json` asked for with `--omit periodic`: the same candidates without the
 one whose only reason is `periodic_coverage`, and `data.omitted` saying so (`count` 1); every other
@@ -498,6 +517,11 @@ synthetic 15 s video every 5 s plus one visual candidate at 6 s, built by `vsift
 frame limit after two with the candidates of 12-15 s not yet known (`partial`, coverage
 `frames_pending` and `deadline_exceeded`), and a search for `R-17` whose first page finds the
 transcript cue and two on-screen hits, one held over two frames in the same place.
+`ocr.reused.json` is a call that read the frame at 0 s as failed and the candidate at 6 s as a
+repeat of the frame at 5 s, and left 10 s pending without a stop (`partial`).
+`ocr.quick.json` is a quick call that read the whole plan, in which the candidate at 6 s kept the
+text of 5 s because it looked unchanged (`complete`, `read_quickly` 1), and
+`ocr-search.quick.json` searches that index (`partial`, reason `frames_read_quickly`).
 `search.screen-text-unavailable.json` is the same search on a session whose screen-text record
 fails verification: the transcript page is unchanged and the member is `unavailable`, naming the
 index and `integrity_failure`.
@@ -510,6 +534,8 @@ reason `not_run`); both are built by `screen_text_contract`.
 `bundle-screen-text-index-record.json` is a two-frame index record (one read, one rejected
 image, one target with no frame), checked by `vsift-infrastructure`'s
 `screen_text_index_store` tests, which also validate the records of a real retained bundle.
+`bundle-screen-text-index-record.reused.json` is the same record with a third frame whose line
+reuses a reading (record version 2).
 `bundle-evidence-record.json` is the record of a `frame get` at 1.025 s over a fake
 20 fps stream, checked by `vsift-infrastructure`'s `evidence_store` tests, which also
 validate every operation's record and the evidence of retained bundles.
@@ -566,10 +592,13 @@ request holds the session or the root's share of the machine's capacity (#342): 
 already has both). `crop`, `audio` and `candidates` answer the same way. It is checked by
 `navigation_contract` and by a unit test of the CLI, which builds it from the typed cause.
 `transcript-get.pending-transcription.json` is the `transcript get` (and `search`) failure of a session with
-no transcript to read yet while a transcription job of it is running (#517, since 0.3.0): the same code
-(`INVALID_ARGUMENT`), `retryable` and message as the plain answer, with the session and the job in
+no transcript to read yet while a transcription job of it is running (#517, since 0.3.0): the session and the job in
 `affected_ids`, a remediation that says not to start another transcription, and the job's `job status` as its
-command (`job resume` for an interrupted job, which has its own remediation text); no field is added. Since
+command. Through `0.4.1` it had the code (`INVALID_ARGUMENT`), `retryable` and message of the plain answer; from `0.5.0`
+(story Q24, #724) it is `BUSY` with `retryable` true, `retry_after_ms` 5000 and the message "The transcript is not
+available yet.", the one deliberate change of a published code (known limit L-127). `transcript-get.pending-transcription-interrupted.json`
+is the same read when the job was interrupted: `INVALID_ARGUMENT`, its own message, and `job resume` as the command;
+no field is added. Since
 `0.4.0-rc.2` (#704) the running and queued texts say the read was early, not wrong, and name the `job_status`
 tool for an assistant over MCP. It is
 checked by `navigation_contract`, by a unit test of the CLI and by `engine_jobs` and `job_cli_contract`.

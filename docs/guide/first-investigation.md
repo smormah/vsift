@@ -178,8 +178,10 @@ tsg_067b85ad…  00:00:00.775000 --> 00:00:02.850000  match: phrase
 Lifecycle: ephemeral, expires 2026-10-05T17:59:29Z
 ```
 
-Search finds the exact words you type, nothing cleverer: `1017` finds `1017`, and a word the speaker
-did not say finds nothing. `match: phrase` means the words were found together, in order.
+Search finds the words you type, literally: `1017` finds `1017`, and a word the speaker did not say
+finds nothing. `match: phrase` means the words were found together, in order. Exact hits come first;
+after them come words your query only begins or lies inside (`match: word_start`, `inside_word` or
+`inside_number`), which are not the word you typed.
 
 ## 6. Find the moments the screen changed
 
@@ -303,7 +305,7 @@ Lifecycle: ephemeral, expires 2026-10-05T17:21:00Z
 $ vsift transcript retranscribe <session>
 New transcript revision of session ses_4ad48dbf…
 Revision 1: trv_582a2361… (local_asr, language en, segments in all: 1)
-Local ASR: whisper_cpp, model base, decoding r0-v2, 4 threads
+Local ASR: whisper_cpp, model base, decoding r0-v3, 4 threads
   Model sha256: 60ed5bc3…
   Executable sha256: 95e3c0b0…
   Chunks: 1 (1 transcribed, 0 silent, 0 without audio)

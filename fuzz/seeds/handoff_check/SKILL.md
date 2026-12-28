@@ -120,7 +120,7 @@ vsift transcript get <session> --from <from-us> --to <to-us> --view brief --limi
   with `--limit 5`; if it still stops, report the read as incomplete.
 - A `partial` search or read is usable. Each stretch in `transcript_coverage.untranscribed_ranges` is a
   `transcript` gap, reason `untranscribed_range`, never silence (handoff.md, Gaps); a search cannot find words
-  there. Quote only `display_text`.
+  there. Marked text is not a gap ([commands.md](references/commands.md), Marks). Quote only `display_text`.
 - **Stop when** you have the time spans that matter, or the transcript holds none (a gap, not absence).
 
 ### 4. INSPECT_CARDS
@@ -269,6 +269,5 @@ VSIFT_HANDOFF
 ## Reading results and errors
 
 Every command except `setup check` answers with one envelope (`status`, `data`, `warnings`, `error`, `coverage`,
-`lifecycle`). On failure read `error.code`, `error.retryable`, `error.retry_after_ms` and `error.remediation` and do
-what the failure-code table of [references/commands.md](references/commands.md) says: retry at most once, never
-install, else go to REPORT with the gap and its code. A remediation's `command` runs only if `free` (safety.md).
+`lifecycle`). On failure do what the failure-code table of [references/commands.md](references/commands.md) says:
+retry at most once (except as it says), never install, else go to REPORT with the gap and its code. A remediation's `command` runs only if `free` (safety.md).

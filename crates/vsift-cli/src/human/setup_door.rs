@@ -10,21 +10,21 @@
 //! fingerprints stay in `setup plan`.
 
 use vsift::{
-    CorePartSet, InstallFailureReason, OptionalCapability, OptionalComponent, OptionalComponentSet,
-    PieceProgress, PieceStage,
+    CorePart, CorePartSet, InstallFailureReason, OptionalCapability, OptionalComponent,
+    OptionalComponentSet, PieceProgress, PieceStage,
 };
 use vsift_contract::{SetupOutcome, SetupPartName, SetupResponse};
 
 use super::{
     setup_check::{
-        Door, Next, Standing, extra_words, push_extras_line, push_guide, push_next, push_overview,
+        Door, Next, extra_words, push_extras_line, push_guide, push_next, push_overview,
     },
     text::{RenderedText, Styling, TerminalText, Tone, TooLarge},
     view::{InstallComponent, PlanAction, SetupPlan},
 };
 use crate::{
     command::ExecutionProfile,
-    door::{CheckedSetup, InstallResults, QuestionLine, extra_capability},
+    door::{CheckedSetup, InstallResults, QuestionLine, core_needs_update, extra_capability},
 };
 
 /// Where a person sets up a part `VSift` cannot install here.
@@ -124,6 +124,16 @@ fn piece(component: &str) -> Option<(Part, &'static str)> {
     })
 }
 
+/// The core part a managed component belongs to, by the component's name in a
+/// `setup.install` result.
+pub(crate) fn core_part_of(component: &str) -> Option<CorePart> {
+    match piece(component)?.0 {
+        Part::Video => Some(CorePart::Video),
+        Part::Speech => Some(CorePart::Speech),
+        _ => None,
+    }
+}
+
 /// One piece the door offers to download.
 #[derive(Clone, Debug)]
 struct OfferedPiece {
@@ -140,7 +150,10 @@ struct OfferedPiece {
 #[derive(Clone, Debug)]
 pub(crate) struct DoorOffer {
     pieces: Vec<OfferedPiece>,
+    /// The parts to add or install.
     parts: Vec<Part>,
+    /// The parts that are here and only get newer versions.
+    updated: Vec<Part>,
     unavailable: Vec<Part>,
     /// What each included extra adds, its size and its terms, in the plan's
     /// own words.
@@ -148,8 +161,9 @@ pub(crate) struct DoorOffer {
 }
 
 impl DoorOffer {
-    /// The offer a plan makes for a setup that stands as `standing` does.
-    pub(crate) fn of(plan: &SetupPlan, standing: Standing<'_>) -> Self {
+    /// The offer a plan makes for the setup that was `checked`.
+    pub(crate) fn of(plan: &SetupPlan, checked: &CheckedSetup) -> Self {
+        let standing = checked.standing();
         let pending = |action: &&PlanAction| action.state.as_deref() != Some("current");
         let mut pieces: Vec<OfferedPiece> = plan
             .actions
@@ -189,9 +203,22 @@ impl DoorOffer {
             .filter(|(part, missing)| *missing && !parts.contains(part))
             .map(|(part, _)| part)
             .collect();
+        let is_update = |piece: &OfferedPiece| {
+            checked
+                .updates
+                .iter()
+                .any(|update| update.component.identifier() == piece.component)
+        };
+        let (updated, parts) = parts.into_iter().partition(|part| {
+            pieces
+                .iter()
+                .filter(|piece| piece.part == *part)
+                .all(is_update)
+        });
         Self {
             pieces,
             parts,
+            updated,
             unavailable,
             extra_summaries,
         }
@@ -320,17 +347,41 @@ pub(crate) fn door_no_terminal(
         .filter(|(_, missing)| *missing)
         .map(|(part, _)| part)
         .collect();
-    if !missing.is_empty() && !standing.timed_out() {
-        text.push_fixed("To install without questions: vsift setup --unattended --install ");
-        for (index, part) in missing.iter().enumerate() {
-            if index > 0 {
-                text.push_fixed(",");
-            }
-            text.push_fixed(part.in_a_sentence());
+    if !standing.timed_out() {
+        if missing.is_empty() {
+            let outdated: Vec<Part> = [
+                (Part::Video, CorePart::Video),
+                (Part::Speech, CorePart::Speech),
+            ]
+            .into_iter()
+            .filter(|(_, part)| core_needs_update(checked, *part))
+            .map(|(part, _)| part)
+            .collect();
+            push_unattended(
+                &mut text,
+                "To update without questions: vsift setup --unattended --install ",
+                &outdated,
+            );
+        } else {
+            push_unattended(
+                &mut text,
+                "To install without questions: vsift setup --unattended --install ",
+                &missing,
+            );
         }
-        text.end_line();
     }
     text.finish()
+}
+
+/// The unattended command for `parts`, after `words`; nothing for no part.
+fn push_unattended(text: &mut TerminalText, words: &'static str, parts: &[Part]) {
+    for (index, part) in parts.iter().enumerate() {
+        text.push_fixed(if index == 0 { words } else { "," })
+            .push_fixed(part.in_a_sentence());
+    }
+    if !parts.is_empty() {
+        text.end_line();
+    }
 }
 
 /// The close when there is nothing to download: the setup is complete, its
@@ -417,13 +468,8 @@ pub(crate) fn door_offer(
     if noted {
         text.blank_line();
     }
-    text.push_fixed("VSift can ")
-        .push_fixed(if offer.parts.iter().any(|part| part.is_core()) {
-            "install "
-        } else {
-            "add "
-        });
-    push_parts(&mut text, &offer.parts);
+    text.push_fixed("VSift can ");
+    push_deeds(&mut text, offer, Case::Lower);
     text.push_fixed(" for you:").end_line().blank_line();
 
     let names: Vec<usize> = offer
@@ -484,16 +530,41 @@ fn name_columns(component: &str) -> usize {
     )
 }
 
+/// How the first word of [`push_deeds`] is written.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Case {
+    Capital,
+    Lower,
+}
+
+/// What the offer does, as a person says it: `install speech`, `add web
+/// videos`, `update video`, or `install speech and update video`.
+fn push_deeds(text: &mut TerminalText, offer: &DoorOffer, case: Case) {
+    if !offer.parts.is_empty() {
+        let core = offer.parts.iter().any(|part| part.is_core());
+        text.push_fixed(match (core, case) {
+            (true, Case::Capital) => "Install ",
+            (true, Case::Lower) => "install ",
+            (false, Case::Capital) => "Add ",
+            (false, Case::Lower) => "add ",
+        });
+        push_parts(text, &offer.parts);
+    }
+    if !offer.updated.is_empty() {
+        text.push_fixed(match (offer.parts.is_empty(), case) {
+            (true, Case::Capital) => "Update ",
+            (true, Case::Lower) => "update ",
+            (false, _) => " and update ",
+        });
+        push_parts(text, &offer.updated);
+    }
+}
+
 /// The one question, with the cursor left after it.
 pub(crate) fn door_question(offer: &DoorOffer) -> Result<RenderedText, TooLarge> {
     let mut text = TerminalText::result();
     text.end_line();
-    text.push_fixed(if offer.parts.iter().any(|part| part.is_core()) {
-        "Install "
-    } else {
-        "Add "
-    });
-    push_parts(&mut text, &offer.parts);
+    push_deeds(&mut text, offer, Case::Capital);
     text.push_fixed(" now? [y/N] ");
     text.finish_question()
 }
@@ -522,8 +593,18 @@ pub(crate) fn door_installing(
 ) -> Result<RenderedText, TooLarge> {
     let mut text = TerminalText::result();
     leave_question(&mut text, line);
-    text.push_fixed("Installing ");
-    push_parts(&mut text, &offer.parts);
+    if !offer.parts.is_empty() {
+        text.push_fixed("Installing ");
+        push_parts(&mut text, &offer.parts);
+    }
+    if !offer.updated.is_empty() {
+        text.push_fixed(if offer.parts.is_empty() {
+            "Updating "
+        } else {
+            ", updating "
+        });
+        push_parts(&mut text, &offer.updated);
+    }
     text.push_fixed(": ")
         .push_unsigned(offer.pieces.len() as u64);
     text.push_fixed(if offer.pieces.len() == 1 {

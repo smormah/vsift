@@ -6,9 +6,10 @@ name: Online links live
 # and SHA-256, RM09's NASA page, which must be refused as a web page with no
 # yt-dlp set up, and RM06's Internet Archive page through a real managed yt-dlp
 # installed by the test into its own folder, ADR 0028 section 4.9).
-# A dispatch also sends that page through the pinned yt-dlp a user would supply
-# on Windows and macOS, and, when asked with `youtube`, tries one NASA video on
-# YouTube after everything else has passed. Neither runs on a pull request.
+# A dispatch also fetches that page on Windows and macOS, through a yt-dlp a user
+# would supply and through the pair VSift installs itself, and, when asked with
+# `youtube`, tries one NASA video on YouTube after everything else has passed.
+# None of that runs on a pull request.
 # The ordinary tests never reach the network; this manual workflow is the one
 # place the fetch meets real servers. It needs no secret and no token, and
 # keeps no credentials from the checkout.
@@ -68,14 +69,23 @@ jobs:
           cargo test --release --locked -p vsift-cli --test link_live --
           --ignored --skip a_nasa_youtube_page --skip the_listed_videos --nocapture
 
-  # ADR 0028 section 4.6: a yt-dlp the user supplies is the only way to use
-  # public pages on Windows and macOS. The pinned publisher files (2026.08.19,
-  # the sizes and SHA-256 of ADR 0028 section 4.1) are fetched by the runner and
-  # size-checked here; the test registers them and checks the recorded digest.
-  # No runtime is registered, and this page needs none. The requests carry no
-  # credentials or personal details.
+  # Windows and macOS, one page in two ways, each its own step so that one
+  # failure does not hide the other's answer. Before them, a small file of the
+  # same site without yt-dlp. If that is fast, the page's own file can still be
+  # slow: when a page runs out of time, the test fetches that file directly for
+  # a minute and says which it was. VSift stops a fetch after 15 minutes here,
+  # so three downloads, two such minutes and the build fit in 60. Two
+  # full 10-minute reads of a finished file would not: a job that GitHub ends
+  # at 60 minutes had no answer, which says nothing about the site's speed.
+  # ADR 0028 section 4.6: a yt-dlp the user supplies. The publisher's files
+  # (2026.12.12, the sizes and SHA-256 of ADR 0028's amendment of 2026-12-27)
+  # are fetched by the runner and size-checked here; the test registers them and
+  # checks the recorded digest. No runtime is registered, and this page needs
+  # none.
+  # The same amendment: the yt-dlp and Deno that VSift installs itself.
+  # The requests carry no credentials or personal details.
   page-windows:
-    name: A public page through a user-supplied yt-dlp (Windows x64)
+    name: A public page through a user-supplied and a managed yt-dlp (Windows x64)
     if: github.event_name == 'workflow_dispatch' && inputs.candidates == '' && !inputs.qualify
     runs-on: windows-2025
     timeout-minutes: 60
@@ -92,12 +102,19 @@ jobs:
 
       - name: Fetch the pinned yt-dlp.exe and check its size
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30 \
             --output "$RUNNER_TEMP/yt-dlp.exe" \
-            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.exe"
-          test "$(wc -c < "$RUNNER_TEMP/yt-dlp.exe")" -eq 17840399
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"
+          test "$(wc -c < "$RUNNER_TEMP/yt-dlp.exe")" -eq 23676803
 
-      - name: Fetch the page through it (release build)
+      - name: Fetch a file of the page's site without yt-dlp, to compare its speed (release build)
+        run: >-
+          cargo test --release --locked -p vsift-cli --test link_live
+          the_site_of_that_page_serves_a_pinned_file_directly
+          -- --ignored --exact --nocapture
+
+      - name: Fetch the page through the user-supplied yt-dlp (release build)
+        if: ${{ !cancelled() }}
         run: |
           VSIFT_LIVE_USER_YT_DLP="$(cygpath -w "$RUNNER_TEMP/yt-dlp.exe")"
           export VSIFT_LIVE_USER_YT_DLP
@@ -105,8 +122,15 @@ jobs:
             a_public_page_is_fetched_through_a_registered_yt_dlp \
             -- --ignored --exact --nocapture
 
+      - name: Install yt-dlp and Deno with VSift and fetch the page through them (release build)
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo test --release --locked -p vsift-cli --test link_live
+          a_public_page_is_fetched_through_the_managed_yt_dlp
+          -- --ignored --exact --nocapture
+
   page-macos:
-    name: A public page through a user-supplied yt-dlp (macOS arm64)
+    name: A public page through a user-supplied and a managed yt-dlp (macOS arm64)
     if: github.event_name == 'workflow_dispatch' && inputs.candidates == '' && !inputs.qualify
     runs-on: macos-15
     timeout-minutes: 60
@@ -120,18 +144,32 @@ jobs:
 
       - name: Fetch the pinned yt-dlp_macos and check its size
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30 \
             --output "$RUNNER_TEMP/yt-dlp_macos" \
-            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_macos"
-          test "$(wc -c < "$RUNNER_TEMP/yt-dlp_macos" | tr -d ' ')" -eq 37146048
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos"
+          test "$(wc -c < "$RUNNER_TEMP/yt-dlp_macos" | tr -d ' ')" -eq 37929376
           chmod 755 "$RUNNER_TEMP/yt-dlp_macos"
 
-      - name: Fetch the page through it (release build)
+      - name: Fetch a file of the page's site without yt-dlp, to compare its speed (release build)
+        run: >-
+          cargo test --release --locked -p vsift-cli --test link_live
+          the_site_of_that_page_serves_a_pinned_file_directly
+          -- --ignored --exact --nocapture
+
+      - name: Fetch the page through the user-supplied yt-dlp (release build)
+        if: ${{ !cancelled() }}
         run: |
           export VSIFT_LIVE_USER_YT_DLP="$RUNNER_TEMP/yt-dlp_macos"
           cargo test --release --locked -p vsift-cli --test link_live \
             a_public_page_is_fetched_through_a_registered_yt_dlp \
             -- --ignored --exact --nocapture
+
+      - name: Install yt-dlp and Deno with VSift and fetch the page through them (release build)
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo test --release --locked -p vsift-cli --test link_live
+          a_public_page_is_fetched_through_the_managed_yt_dlp
+          -- --ignored --exact --nocapture
 
   # ADR 0028 section 4.9, the planner's ruling on #561: dispatch-only, after the
   # Generic and Internet Archive runs. A bot wall is expected from a hosted
@@ -181,9 +219,9 @@ jobs:
 
       - name: Fetch the pinned yt-dlp and check its size and digest
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2             --output "$RUNNER_TEMP/yt-dlp"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux"
-          test "$(wc -c < "$RUNNER_TEMP/yt-dlp")" -eq 40446224
-          echo "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a  $RUNNER_TEMP/yt-dlp" | sha256sum --check
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux"
+          test "$(wc -c < "$RUNNER_TEMP/yt-dlp")" -eq 41443808
+          echo "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a  $RUNNER_TEMP/yt-dlp" | sha256sum --check
           chmod 755 "$RUNNER_TEMP/yt-dlp"
 
       - name: Check the search script
@@ -193,17 +231,34 @@ jobs:
         run: python3 tools/online-video-qualification/search_formats.py "$RUNNER_TEMP/yt-dlp"
 
   # #409's platform qualification, step 2: every page of the named list through
-  # the managed pair, and the record of what happened, kept as this run's
-  # artifact for 90 days. The record holds the tool versions, the date and each
-  # outcome, and no link. Only a pair joined counts as a real pair; a bot wall
-  # is a result, never something to get round.
+  # the managed pair, on each system VSift installs it on, and the record of
+  # what happened, kept as this run's artifacts for 90 days, one per system. A
+  # record holds the system, the tool versions, the date and each outcome, and no
+  # link. Only a pair joined counts as a real pair; a bot wall is a result, never
+  # something to get round. One system's failure does not stop the others.
   qualification:
-    name: Platform qualification (Ubuntu 24.04)
+    name: Platform qualification (${{ matrix.name }})
     if: github.event_name == 'workflow_dispatch' && inputs.qualify
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 24.04
+            runner: ubuntu-24.04
+            record: online-video-qualification-record-ubuntu-24.04-x64
+          - name: Windows x64
+            runner: windows-2025
+            record: online-video-qualification-record-windows-x64
+          - name: macOS arm64
+            runner: macos-15
+            record: online-video-qualification-record-macos-arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -215,7 +270,9 @@ jobs:
           VSIFT_QUALIFICATION_DATE="$(date -u +%Y-%m-%d)"
           VSIFT_QUALIFICATION_RECORD="$RUNNER_TEMP/online-video-qualification-record.json"
           export VSIFT_QUALIFICATION_DATE VSIFT_QUALIFICATION_RECORD
-          cargo test --release --locked -p vsift-cli --test link_live             the_listed_videos_are_fetched_or_refused_and_recorded             -- --ignored --exact --nocapture
+          cargo test --release --locked -p vsift-cli --test link_live \
+            the_listed_videos_are_fetched_or_refused_and_recorded \
+            -- --ignored --exact --nocapture
 
       - name: Show the record
         if: always()
@@ -228,7 +285,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: online-video-qualification-record
+          name: ${{ matrix.record }}
           path: ${{ runner.temp }}/online-video-qualification-record.json
           if-no-files-found: warn
           retention-days: 90
