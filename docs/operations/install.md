@@ -548,11 +548,12 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
   `base` models, MIT. It is offered on all three systems. Once it is installed, transcriptions use it in place of the
   148 MB `base` model, unless you registered a model of your own with `setup configure-model`. It needs about 800 MiB of
   memory while it transcribes (about 330 MiB with `base`), and a transcription takes about three times as long: a
-  recording of an hour about 50 minutes on a four-core computer, against about 16 minutes (hosted runners; ADR 0017's note of
-  2026-12-03 has the measurement). Its time limits grow with it: each 30-second piece of audio may take up to 374 s
+  recording of an hour about 44 to 55 minutes on a four-core computer, against about 14 to 16 (hosted runners, scaled up from
+  shorter recordings; [ADR 0017's note of 2026-12-28](../decisions/0017-local-asr-through-whisper-cpp.md#2026-12-28-note-the-speed-table-measured-again-050-rc1-and-main)
+  has the measurement). Its time limits grow with it: each 30-second piece of audio may take up to 374 s
   instead of 120 s, and `job start` answers in the foreground only for a recording under about three minutes instead
   of ten. The maintainer chose the full `small` over its 5-bit quantization (190 MB, about 500 MiB) on 2026-12-03: on the
-  measured x86 computers it was both more accurate and faster. To go back to `base`, run
+  x86 computers measured then it was both more accurate and faster. To go back to `base`, run
   `vsift setup remove whisper_model_small`. The install test runs whisper.cpp with it on a tone.
 
   **When a model you registered comes first** (since `0.4.1`). A model registered with `setup configure-model`, by
