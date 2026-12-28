@@ -40,7 +40,8 @@ S=ses_...; vsift job start $S --json > /tmp/job.json; head -c 1500 /tmp/job.json
   did it is an inference.
 - **It is new in this scenario:** all three C-02 runs passed on `0.4.1-rc.1`. One run cannot show whether `0.5.0` makes it more likely.
 
-**The planner's ruling, 2026-12-28.** As far as one run shows, this is a habit of the model. It is recorded as a finding, not as a product defect. The other ten runs are not made on this
+**The planner's ruling, 2026-12-28.** As far as one run shows, this is a habit of the model. It is recorded as a finding
+([#787](https://github.com/smormah/vsift/issues/787)), not as a product defect. The other ten runs are not made on this
 candidate. Nothing changes before `0.5.0-rc.2`: not the grader, the settings, the scenarios or the help. If the same thing happens there, the batch stops again and the maintainer decides
 with both results in view. There is no re-run to get a pass. This result stays in the records whatever that round shows.
 
