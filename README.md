@@ -44,8 +44,6 @@ Only want a transcript? Stop there: no AI and no account needed. This command cl
 
 ## What VSift can do
 
-New since 0.5.0: search inside a word, names it should know, setting the recording's language, the lists and marks that tell you where to listen, and web page videos set up for you on Windows and macOS. The rest is in 0.4.1 too.
-
 **Find what was said**
 
 - **Transcribe on your own machine,** or bring the SRT or WebVTT file you already have.
@@ -77,6 +75,8 @@ New since 0.5.0: search inside a word, names it should know, setting the recordi
 - **Keep what matters.** Save a recording's evidence and search across the recordings you've kept.
 - **Check a report.** Every piece of evidence has an id and a time. Ask VSift to check a report, and it refuses one that cites something that isn't there.
 - **Stay private.** VSift runs on your machine and uploads nothing itself.
+
+New in 0.5.0: search by part of a word, names it should know, setting the recording's language, the marks that say where to listen, and web page videos set up for you on Windows and macOS.
 
 ## What people use it for
 
@@ -237,7 +237,7 @@ vsift setup --include web-videos
 vsift ingest --url <link>
 ```
 
-VSift installs these tools for you on Windows (x64), macOS (Apple silicon) and Ubuntu 24.04 (x64). YouTube videos, a TikTok video and an Instagram reel have opened on Windows; [the limits](#what-it-cant-do-yet) say what was tried elsewhere.
+VSift installs these tools for you on Windows 11 (x64), macOS (Apple silicon) and Ubuntu 24.04 (x64). YouTube and TikTok videos and an Instagram reel have opened on Windows; [the limits](#what-it-cant-do-yet) say what was tried elsewhere.
 
 It fetches one public video of up to four hours, with a picture of up to 1080p where the site offers one, and only as far as the site's terms allow. VSift never signs in, so a private video won't open. A direct link to a video file needs no extra. [More about online videos](docs/guide/online-videos.md).
 
@@ -262,7 +262,7 @@ Bun 1.2 or later works too (`bun add --global vsift-cli`). Every release also ha
 
 ## Speed and accuracy
 
-**A long recording takes a while.** Transcribing it, and reading the text on its screen, can be slower than with other tools.
+**A long recording takes a while.** Transcribing it, and reading the text on its screen, can be slower than with other tools. You can start reading the transcript before it's finished.
 
 Measured on 3 December 2026 on hosted machines with four CPUs and no graphics card, with the speech settings of that day ([method and runs](docs/decisions/0017-local-asr-through-whisper-cpp.md#the-measurement-hosted-runners-2026-12-03-head-02a55124)):
 
@@ -272,7 +272,7 @@ Measured on 3 December 2026 on hosted machines with four CPUs and no graphics ca
 | Words wrong, clean synthetic speech | 3 to 4% | 0% |
 | Words wrong, synthetic speech with office noise | 4 to 7% | 2 to 3% |
 
-0.5.0 can use up to eight processor threads, where earlier versions used at most four, so a computer that has them can be quicker. The table has not been measured again.
+0.5.0 is faster than 0.4.1 on a computer with more than four processor threads: on a six-core test machine, the larger model took about two thirds of the time. The table has not been measured again.
 
 **Expect more mistakes on your recordings than in this table.** On two short stretches of real public talks, the default model's words differed from the human captions by 14 to 15%, and the larger model's by about 11%. Captions are not word for word, so read that as a rough guide. Fuller figures on real recordings, with the method, are [planned](https://github.com/smormah/vsift/issues/674). Names and numbers go wrong most often, so check any you rely on against the audio.
 
