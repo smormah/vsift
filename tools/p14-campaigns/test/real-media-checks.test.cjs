@@ -164,7 +164,31 @@ test('a coverage statement that adds up passes, and each way of not adding up is
   const looped = { ...good, untranscribed_ranges: [], transcribed_ranges: [{ from_us: 0, to_us: 100 }], repetition_suspected_ranges: [{ from_us: 30, to_us: 40 }] };
   assert.deepEqual(checks.coverageProblems(looped, 'partial'), []);
   named(looped, 'complete', /status complete but suspected repetition is listed/);
-  named({ ...looped, repetition_suspected_ranges: [] }, 'partial', /status partial but no gap and no suspected repetition/);
+  named({ ...looped, repetition_suspected_ranges: [] }, 'partial', /status partial but no gap, no suspected repetition and no language in doubt is listed/);
+  // 0.5.0 (story Q23): so does a stretch whose language is in doubt.
+  const doubted = { ...looped, repetition_suspected_ranges: [], language_suspected_ranges: [{ from_us: 30, to_us: 60 }] };
+  assert.deepEqual(checks.coverageProblems(doubted, 'partial'), []);
+  assert.deepEqual(checks.coverageProblems(doubted, 'complete'), ['status complete but a language in doubt is listed']);
+});
+
+test('wordless ranges (0.5.0, story Q19) are the third part of the split, and no gap', () => {
+  const split = { searched_range: { from_us: 0, to_us: 100 }, transcribed_ranges: [{ from_us: 0, to_us: 60 }, { from_us: 80, to_us: 100 }],
+    untranscribed_ranges: [], wordless_ranges: [{ from_us: 60, to_us: 80 }], no_speech_ranges: [{ from_us: 10, to_us: 20 }], ranges_truncated: false };
+  assert.deepEqual(checks.coverageProblems(split, 'complete'), []);
+  assert.deepEqual(checks.coverageProblems(split, 'partial'), ['status partial but no gap, no suspected repetition and no language in doubt is listed'], 'a wordless range alone does not make it partial');
+  // All three kinds side by side.
+  const three = { ...split, transcribed_ranges: [{ from_us: 0, to_us: 60 }], untranscribed_ranges: [{ from_us: 80, to_us: 100 }] };
+  assert.deepEqual(checks.coverageProblems(three, 'partial'), []);
+  // An overlap is named by its two lists, even where the total still adds up.
+  assert.deepEqual(checks.coverageProblems({ ...split, wordless_ranges: [{ from_us: 50, to_us: 80 }] }, 'complete'), ['a range is both transcribed and wordless']);
+  assert.deepEqual(checks.coverageProblems({ ...three, wordless_ranges: [{ from_us: 60, to_us: 90 }] }, 'partial'), ['a range is both untranscribed and wordless']);
+  // A missing stretch is still named, with or without the list.
+  const missing = 'transcribed, untranscribed and wordless ranges cover';
+  assert.deepEqual(checks.coverageProblems({ ...split, wordless_ranges: [{ from_us: 60, to_us: 75 }] }, 'complete'), [`${missing} 95 of the 100 us searched`]);
+  const { wordless_ranges: _, ...without } = split;
+  assert.deepEqual(checks.coverageProblems(without, 'complete'), [`${missing} 80 of the 100 us searched`]);
+  // An answer without the list (none found, or a release before 0.5.0) is judged as before.
+  assert.deepEqual(checks.coverageProblems({ ...without, transcribed_ranges: [{ from_us: 0, to_us: 100 }] }, 'complete'), []);
 });
 
 test('a failure on valid media is a finding of its own kind', () => {
