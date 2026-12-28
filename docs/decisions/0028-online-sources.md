@@ -842,6 +842,8 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
 - **The live checks, 2026-12-28.** `Online links live` fetched yt-dlp 2026.08.19 for its Windows, macOS and `candidates`
   jobs; it fetches 2026.12.12 now. A dispatch also fetches the Internet Archive page through the pair VSift installs on
   Windows and macOS, and `qualify` reads its list on all three systems, with one record of each. The list is unchanged.
+  What the runs of 2026-12-28 saw, the failed ones included, is on
+  [the qualification's page](../operations/online-video-qualification.md#on-three-systems-28-december-2026).
   Hosted runners cannot show YouTube, which refuses them: real YouTube links have worked on Windows only
   ([L-209](../planning/known-limits.md#l-209)).
 
