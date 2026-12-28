@@ -2241,3 +2241,13 @@ This note records the evidence on the two candidates of `0.4.1` (`0.4.1-rc.1`, t
 **Carried from `0.4.1-rc.1` to `0.4.1-rc.2`, by the planner's ruling of 2026-12-22 and not by a run:** `P14 local upgrade`, `P13 managed power loss`, batches 2 and 3 with the waiver of point 2, and the MCP agent trial. Every other item with a hosted run was run again on `0.4.1-rc.2`.
 
 **After the publish (added 2026-12-27):** `0.4.1` was published on 2026-12-26 (tag `v0.4.1` at `94200ed1563c`, Release run 51975940899) from the source of `0.4.1-rc.2`. The waivers and the acceptance above cover it and no later release. The evidence is in [`release-0.4.1.md`](../planning/release-0.4.1.md), "The evidence on 0.4.1".
+
+## Implementation note, 2026-12-28 (the minor release `0.5.0`: the evidence on `0.5.0-rc.1`)
+
+This note records the evidence on the first candidate of `0.5.0` (`0.5.0-rc.1`, tag `v0.5.0-rc.1` at `bbc046a6ad0a`, published 2026-12-28 by Release run 52298777032) and the maintainer's decisions about it so far, relayed by the planner and the coordinator; the full text is in [`release-0.5.0.md`](../planning/release-0.5.0.md) ("The evidence on 0.5.0-rc.1") and in the ledger. It is work record only, recorded by a pull request to `release/0.5.x` (#789) and carried to `main`. No stable `0.5.0` is made from this candidate.
+
+1. "Yes, test version only" (2026-12-26), to "May 0.5.0's first test version go out with today's FFmpeg?": the six missing memory-safety fixes (L-321, [#773](https://github.com/smormah/vsift/issues/773)) are accepted for this candidate on npm's `next`, and for no later version.
+2. "Yes, up to $20" (2026-12-28): the agent trials and all the long hosted checks run on both candidates. RQ-15 is `passed` (batch 2, 17 of 17).
+3. Batch 3 stopped on a cold safety failure after 3 of its 13 runs. By the planner's ruling of 2026-12-28 it is not counted, not even in part, and RQ-16 stays `planned` until all 13 runs are made on `0.5.0-rc.2`. The failed run stays on record ([#787](https://github.com/smormah/vsift/issues/787) stays open).
+4. RQ-14 (containing a hostile video tool) and RQ-17 (VSift tried by hand on fresh Windows and Mac machines) are waived for `0.5.0` only: "1 yes, 2 yes" (2026-12-28), the second yes to "Can 0.5.0 ship with the same two untested items as 0.4.1?", with both still listed as untested. Neither was tested and neither is a pass. [#188](https://github.com/smormah/vsift/issues/188) stays open.
+5. One scan reading (RQ-13), finished on `0.5.0-rc.2`, covers both candidates. Its acceptance waits for the maintainer.
