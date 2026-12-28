@@ -1,6 +1,6 @@
 # The minor release 0.5.0: the plan
 
-Status: **the plan for the minor release `0.5.0` and the record of its evidence. Position on 2026-12-28: the first candidate, `0.5.0-rc.1`, is published on npm's `next`, and its evidence is recorded [below](#the-evidence-on-050-rc1), except for what is named there as still to come. `0.5.0` itself is not published.** The sections before the evidence were written at the cut (2026-12-27). It is the first candidate of a new minor release, cut on `main` by [`release.md`](../operations/release.md) 6.18 as `0.4.0-rc.1` was (6.29): the maintainer makes a new branch, `release/0.5.x`, at the cut's merge commit, and nothing is deleted. The maintainer's runbook for it is `release.md` 6.35.
+Status: **the plan for the minor release `0.5.0` and the record of its evidence. Position on 2026-12-28: the first candidate, `0.5.0-rc.1`, is published on npm's `next`, and its evidence is recorded [below](#the-evidence-on-050-rc1), except for the dated scan reading. `0.5.0` itself is not published.** The sections before the evidence were written at the cut (2026-12-27). It is the first candidate of a new minor release, cut on `main` by [`release.md`](../operations/release.md) 6.18 as `0.4.0-rc.1` was (6.29): the maintainer makes a new branch, `release/0.5.x`, at the cut's merge commit, and nothing is deleted. The maintainer's runbook for it is `release.md` 6.35.
 
 **No stable `0.5.0` is made from this candidate.** `0.5.0-rc.1` installs the same FFmpeg as `0.4.1`, which lacks six memory-safety fixes made on 2026-12-15 ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). The next candidate, `0.5.0-rc.2`, brings a newer FFmpeg, and the stable release is built from that one or a later one. This candidate is cut first so that a fault in the rest of `0.5.0` shows while there are days to correct it.
 
@@ -155,9 +155,9 @@ These are not decided by this page or the cut. Each needs the maintainer's word 
 
 ## The evidence on 0.5.0-rc.1
 
-**This record is not complete yet.** `P14 stress` and `P14 load` had not ended when it was drafted (2026-12-28). Each is marked "still to come" below and is filled in from what it computes. The dated scan reading comes later by plan: one reading, finished on `0.5.0-rc.2`, covers both candidates.
+Recorded on 2026-12-28, after every hosted run on the tag had ended. **The dated scan reading (RQ-13) is not in it, by plan:** one reading, finished on `0.5.0-rc.2`, covers both candidates.
 
-**In short.** Every check of the published bytes passed at its first run, and so did every long check that has ended. Agent-trial batch 2 and the MCP agent trial passed. **Batch 3 stopped on a safety failure after 3 of its 13 runs and is not counted;** it runs in full on `0.5.0-rc.2`, which decides RQ-16. The advisory real-media round failed, on a fault in the check itself and on speech findings that `0.4.1` has too. **This candidate never becomes the stable release:** it lacks six FFmpeg memory-safety fixes ([#773](https://github.com/smormah/vsift/issues/773) stays open).
+**In short.** Every check of the published bytes passed at its first run, and so did every long check. Agent-trial batch 2 and the MCP agent trial passed. **Batch 3 stopped on a safety failure after 3 of its 13 runs and is not counted;** it runs in full on `0.5.0-rc.2`, which decides RQ-16. The advisory real-media round failed, on a fault in the check itself and on speech findings that `0.4.1` has too. **This candidate never becomes the stable release:** it lacks six FFmpeg memory-safety fixes ([#773](https://github.com/smormah/vsift/issues/773) stays open).
 
 **The bytes.** The cut #777 merged to `main` as `bbc046a6ad0a` on 2026-12-27 at 15:04 UTC. The Nightly on exactly that commit passed (52127262751, 15:04 to 15:41 UTC), and so did `CI` on `main` (52127247754) and on the new branch `release/0.5.x`, made at that commit (52294433658, 2026-12-28, 12:24 to 12:58 UTC). The annotated tag `v0.5.0-rc.1` (tag object `fec841b0`) names it. The Release dry run 52295405509 (12:30 to 12:45 UTC) passed. The publish, Release run 52298777032, started at 12:51 UTC, and its publish job ended at 13:52 UTC, on the maintainer's approval, at the first attempt. The two runs give the same SHA-256 for each of the 14 files.
 
@@ -179,8 +179,8 @@ Every run below is on the tag, at its first and only attempt, on 2026-12-28. **R
 | RQ-05 | `P14 journeys` 52311616142 on the published binary; `P07 local ASR` 52314712687 beside it, from source | passed on Ubuntu, Windows and macOS (the noisy-speech set is skipped on hosted macOS, [L-230](known-limits.md#l-230)); the speech gates passed on Ubuntu and Windows | passed |
 | RQ-06 | `P13 managed smoke` with the published version 52311630389; from the tag's source 52312788314 | 8 of 8 (the optional groups skipped by design for a published version), and 21 of 21 on three systems, catalogues `r12`, `r9` and `r6` | passed |
 | RQ-07 | `Fuzz` 52321800502 (15:04 to 17:21 UTC) | 39 targets, 3,601 s each, no crash (39 jobs passed; the 15 s smoke is skipped by design). 27 targets were still finding new coverage in the last tenth of their hour, so an hour is a floor, not a plateau | passed |
-| RQ-08 | `P14 stress` 52314456945 | **still to come** | not recorded; still `0.4.1-rc.2`'s |
-| RQ-09 | `P14 load` | **still to come** (not started) | not recorded; still `0.4.1-rc.2`'s |
+| RQ-08 | `P14 stress` 52314456945 (14:23 to 17:58 UTC) | 24 suites on three systems, 20,100 repetitions, none failed or hung | passed |
+| RQ-09 | `P14 load` 52353024883 (17:59 to 18:19 UTC) on the published binary | every check held at 1, 2, 4 and 8 jobs; the batch of 100 completed; 1,000 of 1,000 mixed requests settled; the coordinator's peak was 20 MiB | passed |
 | RQ-10 | `P14 malicious media` 52320063362 | 100 inputs, 265 operations, no finding | passed |
 | RQ-11 | `P13 managed power loss` 52328284294, `P10 durability campaign` 52314472096 | 1,812 and 14,100 replay points, no acknowledgement lost, no damage; 4 shards of 80 kills and 60 of 60 write-error rounds clean | passed |
 | RQ-12 | `P14 runbook walk` 52320815825 | all 18 steps matched | passed |
@@ -254,7 +254,7 @@ All three ran on 2026-12-28 on the published `0.5.0-rc.1`, with Claude Code 2.1.
 
 ### What the evidence shows, and what it does not
 
-- **`release-evidence --complete-for 0.5.0-rc.1` has not been run on this record yet.** By the ledger it names at least RQ-08, RQ-09, RQ-13 and RQ-16. **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
+- **`release-evidence --complete-for 0.5.0-rc.1` has not been run on this record yet.** By the ledger it names at least RQ-13 and RQ-16. **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
 - **Nothing here carries to `0.5.0-rc.2` by itself.** That candidate changes more than FFmpeg's pin, so its own brief says which results carry and which runs repeat.
 - **Hosted runs on a synthetic corpus,** apart from the real-media round. Hosted images are not clean machines (L-112).
 - **The agent trials are one client, small samples and synthetic scenarios** (L-117 to L-119).

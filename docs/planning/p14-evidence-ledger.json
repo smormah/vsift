@@ -4079,10 +4079,38 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.5.0-rc.1",
+        "commit": "bbc046a6ad0a7a04a68acfa56be1dc37556b25d5"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 stress",
+            "run_id": 52314456945
+          },
+          "date": "2026-12-28",
+          "note": "P14 stress with its default counts on the tag v0.5.0-rc.1 (bbc046a6, the merge of the cut #777; tag object fec841b0), 14:23 to 17:58 UTC: 25 of 25 jobs passed at the first attempt, and no repetition failed or hung: on each of Ubuntu 24.04, Windows Server 2025 and macOS 15, 200 repetitions of admission, engine and locks, 100 of delivery and 1,500 each of roots and supervisor, idle and loaded; 20,100 repetitions in all."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.5.0.md"
+          },
+          "date": "2026-12-28",
+          "note": "The section \"The evidence on 0.5.0-rc.1\": the hosted runs."
+        }
+      ],
+      "issues": [
+        312,
+        314,
+        321,
+        519,
+        627,
+        707,
+        751
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -4099,18 +4127,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-08, decided by this candidate's own run."
-        }
-      ],
-      "issues": [
-        312,
-        314,
-        321,
-        519,
-        627,
-        707,
-        751
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -4322,7 +4339,7 @@
           "note": "The delivery ledger's P10 entry records 40 of 40 macOS stress rounds after the lock-anchor fix. Lock stress is a manual workflow on Ubuntu and macOS; Windows has none, and #128 and #206 are intermittent Windows failures not yet reproduced."
         }
       ],
-      "date": "2026-12-24"
+      "date": "2026-12-28"
     },
     {
       "id": "RQ-09",
@@ -4380,10 +4397,29 @@
       },
       "status": "passed",
       "applies_to": {
-        "version": "0.4.1-rc.2",
-        "commit": "8e024c8488d00eb01c0b8c61a3534ac53235a9de"
+        "version": "0.5.0-rc.1",
+        "commit": "bbc046a6ad0a7a04a68acfa56be1dc37556b25d5"
       },
       "evidence": [
+        {
+          "reference": {
+            "type": "workflow_run",
+            "workflow": "P14 load",
+            "run_id": 52353024883
+          },
+          "date": "2026-12-28",
+          "note": "Dispatched with version 0.5.0-rc.1 on the tag v0.5.0-rc.1 (bbc046a6, the merge of the cut #777; tag object fec841b0), 17:59 to 18:19 UTC, hosted Ubuntu 24.04 in the strict worker container, on the published binary (vsift 0.5.0-rc.1 (bbc046a6ad0a)): both jobs passed at the first attempt and every check held: 24 requests at each of 1, 2, 4 and 8 admitted jobs, a batch of 100 of 100, 1,000 of 1,000 mixed requests settled over 5 SIGTERM drains and 5 SIGKILLs, the coordinator's largest peak 20 MiB, 158 of 158 bundles valid, no descendant 10 s after a cancel, a warm candidate page p95 of 6 ms."
+        },
+        {
+          "reference": {
+            "type": "record",
+            "path": "docs/planning/release-0.5.0.md"
+          },
+          "date": "2026-12-28",
+          "note": "The section \"The evidence on 0.5.0-rc.1\": the hosted runs."
+        }
+      ],
+      "prior": [
         {
           "reference": {
             "type": "workflow_run",
@@ -4400,9 +4436,7 @@
           },
           "date": "2026-12-24",
           "note": "The section \"The evidence on 0.4.1-rc.2 (recorded 2026-12-24)\": RQ-09."
-        }
-      ],
-      "prior": [
+        },
         {
           "reference": {
             "type": "workflow_run",
@@ -4599,7 +4633,7 @@
           "note": "The admission ladder ran at 1, 2 and 4 jobs once, on one Windows machine; the 8-job rung, the 100-request batch and the soak never ran."
         }
       ],
-      "date": "2026-12-24"
+      "date": "2026-12-28"
     },
     {
       "id": "RQ-10",
