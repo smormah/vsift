@@ -293,8 +293,9 @@ was measured, on what.
 ## AI assistants
 
 - **Two assistants have been tried**, Claude Code and Codex, each with two models, on synthetic videos, with the skill
-  (Codex last on 0.2.2-rc.1). On the first candidate of 0.5.0, Claude Code passed all 17 counted runs with the skill and
-  all five over `vsift mcp`. The trial without the skill was stopped after 3 of its 13 runs, because an assistant tried
+  (Codex last on 0.2.2-rc.1). On the first candidate of 0.5.0, Claude Code passed all
+  [17 counted runs with the skill](../planning/p14-agent-trials/batch-2-0.5.0-rc.1/SUMMARY.md) and all
+  [five over `vsift mcp`](../planning/p14-agent-trials/mcp-0.5.0-rc.1/SUMMARY.md). The trial without the skill was stopped after 3 of its 13 runs, because an assistant tried
   to save a file outside its folder; its own client refused, so nothing was written
   ([#787](https://github.com/smormah/vsift/issues/787)). The one run with Codex over `vsift mcp`, on
   the 0.4.0 candidate, did not pass ([the record](../planning/p14-agent-trials/mcp-0.4.0-rc.2/SUMMARY.md)).

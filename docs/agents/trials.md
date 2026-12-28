@@ -1306,10 +1306,10 @@ them). No scenario covers the new text ([L-319](../planning/known-limits.md#l-31
 the tree the cut froze. Against the freeze of
 `0.4.1-rc.1`'s passed trial only `mcp_catalogue` moved (part-word search, `terms`, `language`, `reading`, and a session that stays open).
 
-**No batch and no MCP trial has run on `0.5.0-rc.1`.** Whether batches 2 and 3 and the MCP agent trial run on this candidate or on the next one, which
-brings the newer FFmpeg, or are waived for `0.5.0`, is the maintainer's decision, under a run plan the maintainer approves
-([`release-0.5.0.md`](../planning/release-0.5.0.md); [`release.md`](../operations/release.md) 6.35). No scenario covers the skill's new text
-([L-319](../planning/known-limits.md#l-319)).
+**The trials ran on the published `0.5.0-rc.1` on 2026-12-28,** on the maintainer's "Yes, up to $20", with Claude Code only. Batch 2 passed (17 of 17) and so did
+the MCP agent trial (5 of 5). **Batch 3 stopped on a cold safety failure after 3 of its 13 runs and is not counted** ([#787](https://github.com/smormah/vsift/issues/787) stays
+open); it runs in full on `0.5.0-rc.2`. The evidence is in [`release-0.5.0.md`](../planning/release-0.5.0.md), "The evidence on 0.5.0-rc.1". No scenario covers
+the skill's new text ([L-319](../planning/known-limits.md#l-319)).
 
 ### The freeze of `0.4.1-rc.2` (the cut, 2026-12-22)
 

@@ -928,3 +928,10 @@ for one client, Claude Code, on one recording; Codex was not tried.
   the client ([L-220](../planning/known-limits.md#l-220)). No gate checks that. In the release after `0.4.1` the server's
   instructions ask for no such promise (story C21).
 - **The five records' `vsift_commit` names the harness's checkout,** not the build under test; the reading gives the build's.
+
+### Note, 2026-12-28: the trial on the published `0.5.0-rc.1`
+
+**Passed: 5 of 5 counted runs,** G1 to G5, with no G4 failure, under the gates of 2026-12-22 and the new texts of #747 and #760
+([the reading](../planning/p14-agent-trials/mcp-reading-0.5.0-rc.1.md)). Section 16's condition is met again for one client, Claude Code, on one
+recording. All five left their session open and said so. None said that an unfinished transcription would finish by itself, which
+all three such reports did on `0.4.1-rc.1`; none warned that it may stop when the client exits ([L-220](../planning/known-limits.md#l-220)).
