@@ -129,7 +129,7 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
   JSON results already use, is never in a plan unless included, and is never needed for local
   investigation. Including `yt_dlp` includes `js_runtime_deno`, which is installed before it and
   removed with it.
-- *(Replaced on 2026-12-26: managed on Windows and macOS too, and at new pins; see the amendment of that date.)*
+- *(Replaced on 2026-12-27: managed on Windows and macOS too, and at new pins; see the second amendment, of that date.)*
   **Managed on Linux only (maintainer, 2026-10-21; unchanged by the cross-platform decision):** the
   managed yt-dlp and Deno are offered on the qualified Linux target, Ubuntu 24.04 x86-64. On Windows
   and macOS the plan lists `yt_dlp` as `unavailable`, and a user-supplied yt-dlp is the way to use
@@ -282,8 +282,8 @@ the setup half is on draft pull request #503 (branch `v030/409-optional-componen
 - `setup configure yt_dlp --executable <absolute-path>` registers a yt-dlp. With it, the user may
   register a JavaScript runtime: `setup configure js_runtime --executable <path>`, Deno only in
   `0.3.0`.
-- *(Replaced on 2026-12-26: VSift installs a yt-dlp on Windows and macOS too, and on every system the registered one
-  takes precedence; see the amendment of 2026-12-27.)* **On Windows and macOS** this is the way to use pages. On Linux
+- *(Replaced on 2026-12-27: VSift installs a yt-dlp on Windows and macOS too, and on every system the registered one
+  takes precedence; see the second amendment, of that date.)* **On Windows and macOS** this is the way to use pages. On Linux
   it takes precedence over the managed one, like every configured tool.
 - **Reporting:** it is reported as user-managed, with its version line and SHA-256, and its lower
   trust: keeping it current is the user's job. A managed yt-dlp is never run with a user's runtime,
