@@ -76,7 +76,7 @@ Only want a transcript? Stop there: no AI and no account needed. This command cl
 - **Check a report.** Every piece of evidence has an id and a time. Ask VSift to check a report, and it refuses one that cites something that isn't there.
 - **Stay private.** VSift runs on your machine and uploads nothing itself.
 
-New in 0.5.0: search by part of a word, names it should know, setting the recording's language, the marks that say where to listen, and web page videos set up for you on Windows and macOS.
+New since 0.5.0: search by part of a word, names it should know, setting the recording's language, the marks that tell you where to listen, and web page videos set up for you on Windows and macOS. The rest is in 0.4.1 too.
 
 ## What people use it for
 
