@@ -1788,7 +1788,10 @@ standard error is a terminal, `transcript retranscribe`, `job resume` and a quic
 `job start` show one line on standard error, updated at most once a second and cleared
 before the result: `Transcribing 34:10 of 1:30:00 (37%), 2.1x real time, about 27 min left
 (estimate)`. It never appears in JSON or JSON Lines output, nor when standard error is a
-file or a pipe.
+file or a pipe. Under the same conditions `ingest --url` writes one line, which stays, before
+it fetches a link it accepted: `Fetching the video. A long one can take several minutes; VSift
+stops the download after 30 minutes.` It names the `--max-download-seconds` in force and nothing
+of the link.
 
 | Condition | Code |
 | --- | --- |
