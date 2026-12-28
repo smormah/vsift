@@ -264,17 +264,20 @@ Bun 1.2 or later works too (`bun add --global vsift-cli`). Every release also ha
 
 **A long recording takes a while.** Transcribing it, and reading the text on its screen, can be slower than with other tools. You can start reading the transcript before it's finished.
 
-Measured on 28 December 2026 on hosted machines with four CPUs and no graphics card ([method and runs](docs/decisions/0017-local-asr-through-whisper-cpp.md#2026-12-28-note-the-speed-table-measured-again-050-rc1-and-main)). The word errors are 0.5.0-rc.1's; the times are from a slightly later build with the same transcription code:
+Measured on 28 December 2026 on hosted machines with four CPUs and no graphics card, with builds of 0.5.0 made before its release ([method and runs](docs/decisions/0017-local-asr-through-whisper-cpp.md#2026-12-28-note-the-speed-table-measured-again-050-rc1-and-main)):
 
 | | Default model | Larger model |
 |---|---|---|
-| Time to transcribe an hour of video (Linux) | about 16 minutes | about 50 minutes |
+| The whole `vsift <video>` command, for an hour of video | about 19 to 21 minutes | about 52 to 61 minutes |
+| Transcription on its own, for an hour of video | about 14 to 16 minutes | about 44 to 55 minutes |
 | Words wrong, clean synthetic speech | 3 to 4% | 0% |
 | Words wrong, synthetic speech with office noise | 5 to 7% | 2 to 3% |
 
+The times are scaled up from recordings of 2 to 10 minutes and a synthetic clip of about 3 minutes; no full hour was run. The whole command was timed on Linux only, transcription on Linux and Windows. Reading on-screen text and labelling speakers take extra time that isn't in the table.
+
 0.5.0 is faster than 0.4.1 on a computer with more than four processor threads: on a six-core test machine, the larger model took about two thirds of the time.
 
-**Expect more mistakes on your recordings than in this table.** On two short stretches of real public talks, measured on 3 December, the default model's words differed from the human captions by 14 to 15%, and the larger model's by about 11%. Captions are not word for word, so read that as a rough guide. Fuller figures on real recordings, with the method, are [planned](https://github.com/smormah/vsift/issues/674). Names and numbers go wrong most often, so check any you rely on against the audio.
+**Expect more mistakes on your recordings than in this table.** On two short stretches of real public talks, measured on 3 December 2026, the default model's words differed from the human captions by 14 to 15%, and the larger model's by about 11%. Captions are not word for word, so read that as a rough guide. Fuller figures on real recordings, with the method, are [planned](https://github.com/smormah/vsift/issues/674). Names and numbers go wrong most often, so check any you rely on against the audio.
 
 ## How it works
 

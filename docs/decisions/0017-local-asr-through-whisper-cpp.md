@@ -1575,24 +1575,28 @@ Where the two differ, Ubuntu is given first.
 | `small` | 0.00% | 35 of 35 | 2.34 / 2.98 / 2.55 / 1.91% | 2.34 / 2.98 / 2.34 / 1.91% | 0.924 / 0.858 | 783 / 802 MiB |
 
 **Time on real recordings:** `P14 real media` run 52371206785, on `main` at `d5750e61`, Ubuntu 24.04, 4 CPUs. Every item passed with
-both models, and no chunk was decoded twice.
+both models, and no chunk was decoded twice. Seconds, with the real-time factor. "Transcription" is the campaign's
+`transcript retranscribe` over the whole recording; "whole command" is the bare `vsift <video>`, a separate run that also finds the screen
+changes and writes the files and frames.
 
-| Recording | Length | `base` | `small` |
-| --- | --- | --- | --- |
-| RM01 | 136.0 s | 34.1 s (0.25) | 112.8 s (0.83) |
-| RM07 | 579.2 s | 151.1 s (0.26) | 468.2 s (0.81) |
-| RM10 | 201.2 s | 47.7 s (0.24) | 146.7 s (0.73) |
+| Recording | Length | `base`: transcription | `base`: whole command | `small`: transcription | `small`: whole command |
+| --- | --- | --- | --- | --- | --- |
+| RM01 | 135.958 s | 34.1 (0.251) | 47.1 (0.346) | 112.8 (0.830) | 138.7 (1.020) |
+| RM07 | 579.163 s | 151.1 (0.261) | 180.3 (0.311) | 468.2 (0.808) | 516.6 (0.892) |
+| RM10 | 201.201 s | 47.7 (0.237) | 69.2 (0.344) | 146.7 (0.729) | 173.6 (0.863) |
 
-So an hour takes 14 to 16 minutes with `base` and 44 to 50 minutes with `small`, scaled from recordings of 2 to 10 minutes. No
-hour-long recording was timed. The README says "about 16" and "about 50", the slow end of each.
+**The README's minutes** are these factors times 60, as the range over every measurement of the two runs. Transcription, over the three
+recordings and the 188.7-second synthetic clip on both systems: 14 to 16 minutes for an hour with `base` and 44 to 55 with `small`. The
+whole command, over the three recordings on Ubuntu: 19 to 21 and 52 to 61. No hour-long recording was timed. Reading on-screen text and
+labelling speakers are not in these times.
 
-- **The processors.** The Windows log reads "AMD64 Family 25 Model 17". The logs don't name the Ubuntu processors.
-- **The timing clip on Ubuntu is slower than on 2026-12-03 (`base` 0.274 against 0.154), and the machine is the likely reason.** That
-  runner was an Intel Xeon 6975P-C at AWS, this one runs at Azure. An earlier `base` run on an AMD EPYC 7763 at Azure
-  (47610818986) gave 0.253, and the times on real recordings are 2 to 4% shorter than in the first campaign. Compare no
-  real-time factor across runs without its processor.
-- **`small_q5_1` was a little faster than `small` on both machines here,** where it was slower in the first measurement. Which of
-  the two is faster depends on the processor, so "slower on these x86 runners" above holds for the runners of that day only. The
+- **The processors.** Windows logs "AMD64 Family 25 Model 17 Stepping 1" with 4 logical CPUs. The Ubuntu names are not in the log.
+- **The timing clip on Ubuntu took longer than on 2026-12-03:** `base` 0.274 against 0.154, `small` 0.924 against 0.450. That day's
+  machine was an Intel Xeon 6975P-C. The real recordings came out slightly quicker than in the first campaign (overall `base` 0.254 against
+  0.261, `small` 0.794 against 0.820), and hosted machines differ from run to run: the tag's own P07 run earlier the same day,
+  52314712687, gave `base` 0.241. So a different processor is a likely cause, and it is not shown.
+- **`small_q5_1` was a little faster than `small` on both machines here,** where it was slower in the first measurement. So
+  "slower on these x86 runners" above holds for the runners of that day only; why it differs is not shown. The
   choice of `small` also rests on its accuracy and is not reopened here.
 - **Not repeated:** the word error rate against the human captions of RM01 and RM07 (the logs hold no words), and macOS.
 - **Not shown:** the gain on a computer with more than four threads. These machines have four.
