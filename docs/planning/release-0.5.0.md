@@ -1,6 +1,6 @@
 # The minor release 0.5.0: the plan
 
-Status: **the plan for the minor release `0.5.0` and the record of its evidence. Position on 2026-12-27: the first candidate, `0.5.0-rc.1`, is being cut by the pull request "The release candidate 0.5.0-rc.1" into `main`. It is not branched, tagged or published, and no evidence is recorded for it yet.** It is the first candidate of a new minor release, cut on `main` by [`release.md`](../operations/release.md) 6.18 as `0.4.0-rc.1` was (6.29): the maintainer makes a new branch, `release/0.5.x`, at the cut's merge commit, and nothing is deleted. The maintainer's runbook for it is `release.md` 6.35.
+Status: **the plan for the minor release `0.5.0` and the record of its evidence. Position on 2026-12-28: the first candidate, `0.5.0-rc.1`, is published on npm's `next`, and its evidence is recorded [below](#the-evidence-on-050-rc1), except for the dated scan reading. `0.5.0` itself is not published.** The sections before the evidence were written at the cut (2026-12-27). It is the first candidate of a new minor release, cut on `main` by [`release.md`](../operations/release.md) 6.18 as `0.4.0-rc.1` was (6.29): the maintainer makes a new branch, `release/0.5.x`, at the cut's merge commit, and nothing is deleted. The maintainer's runbook for it is `release.md` 6.35.
 
 **No stable `0.5.0` is made from this candidate.** `0.5.0-rc.1` installs the same FFmpeg as `0.4.1`, which lacks six memory-safety fixes made on 2026-12-15 ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). The next candidate, `0.5.0-rc.2`, brings a newer FFmpeg, and the stable release is built from that one or a later one. This candidate is cut first so that a fault in the rest of `0.5.0` shows while there are days to correct it.
 
@@ -12,18 +12,18 @@ Status: **the plan for the minor release `0.5.0` and the record of its evidence.
 
 It is a minor release and not a patch because it adds commands' options (`--terms`, `--language`, `--reading`), changes what a search returns, and changes one failure code on purpose (`BUSY` in place of `INVALID_ARGUMENT` for a read before the first part of a transcript). No command, option or JSON field is removed.
 
-## Where things stand (2026-12-27, before the cut)
+## Where things stand (2026-12-28, after the publish of 0.5.0-rc.1)
 
 | Version or branch | State |
 | --- | --- |
 | `0.4.1` | The current release: published on 2026-12-26 (tag `v0.4.1` at `94200ed1563c`, Release run 51975940899), npm `latest` on all four packages and GitHub's latest release. Its records are on `main` (#775, #776). |
-| `0.4.1-rc.2` | npm `next` on all four packages (tag `v0.4.1-rc.2` at `8e024c8488d0`), deprecated since 2026-12-26. Read on 2026-12-27. |
+| `0.4.1-rc.2` | Deprecated since 2026-12-26 (tag `v0.4.1-rc.2` at `8e024c8488d0`). It was npm `next` until 2026-12-28. |
 | `0.4.0` | Superseded by `0.4.1`; the second upgrade baseline of this candidate. |
 | `release/0.4.x` | Stays. It is where a hot fix of `0.4.x` is made until the stable `0.5.0` is published. |
 | `release/0.3.x`, `release/0.2.x` | At `4fed0a5b8d9b` (`0.3.0`) and `709de47b4650` (`0.2.4`). Unchanged by this release. |
-| `release/0.5.x` | **Does not exist. The maintainer makes it** at the cut's merge commit (6.35 step 3). The branch and tag rulesets and the `release` environment cover `release/*` and `v*` (read on 2026-12-25). |
-| `0.5.0-rc.1` | **Being cut.** On npm it answers 404; there is no `v0.5*` tag. |
-| `main` | At `ea3d133d` (#780) when this cut was made ready. The last Nightly passed at `2efe8b97` (#775; run 52045915943, scheduled, 2026-12-27). The cut's merge commit needs its own (6.35 step 1). |
+| `release/0.5.x` | Made by the maintainer on 2026-12-28 at the cut's merge commit, `bbc046a6ad0a`. This record goes into it. |
+| `0.5.0-rc.1` | **Published on 2026-12-28** (tag `v0.5.0-rc.1` at `bbc046a6ad0a`, Release run 52298777032): npm `next` on all four packages, and a pre-release on GitHub. |
+| `main` | It was at `ea3d133d` (#780) when the cut was made ready. The Nightly on the cut's merge commit passed (52127262751). |
 
 ## What is in it
 
@@ -69,9 +69,9 @@ It is a minor release and not a patch because it adds commands' options (`--term
 
 - **Fixed in the next candidate: the FFmpeg that VSift installs lacks six memory-safety fixes** ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). Two are in the HEVC (H.265) decoder, which VSift uses to read frames, and four in the VVC (H.266) decoder. No CVE names them and no severity is published; we treat them as High until one is, and that is our own caution. That a crafted video could do harm through VSift is a reading of the source; nothing was run. `0.3.0`, `0.4.0` and `0.4.1` carry the same build. Accepted for `0.5.0-rc.1` only (above). **Until a version has the fixes, open videos only from sources you trust.**
 - **An earlier install of web page videos on Ubuntu keeps the old yt-dlp until the person updates it** with `vsift setup --include web-videos` ([L-323](known-limits.md#l-323); [#779](https://github.com/smormah/vsift/issues/779) stays open until a published stable release has the fix).
-- **The candidate's changes are shown by tests and hosted runs on `main`, not on the published bytes.**
-- **No assistant has been tried with the new skill or MCP texts** ([L-319](known-limits.md#l-319)). The trials below are the check.
-- **The update of on-screen text from a published release has not been run.** #772 is the check for it, and it can only run against a published version that installs the runner `0.2.0`, which this candidate is the first to be.
+- **Not every change is shown on the published bytes:** some have only tests and hosted runs from source ([what the evidence shows](#what-the-evidence-shows-and-what-it-does-not)).
+- **Assistants were tried with the new skill and MCP texts for the first time on 2026-12-28,** and most of the marks did not come up ([L-319](known-limits.md#l-319); [the trials](#the-agent-trials)).
+- **The update of on-screen text from a published release was first run on 2026-12-28, on Ubuntu only,** and passed ([the evidence](#the-hosted-runs)).
 - **Findings still open:** [#359](https://github.com/smormah/vsift/issues/359) (speech lost where two pieces meet), [#678](https://github.com/smormah/vsift/issues/678) (words invented over noise), [#539](https://github.com/smormah/vsift/issues/539) and [#474](https://github.com/smormah/vsift/issues/474) (the wrong language), [#735](https://github.com/smormah/vsift/issues/735), [#761](https://github.com/smormah/vsift/issues/761), [#762](https://github.com/smormah/vsift/issues/762) and [#767](https://github.com/smormah/vsift/issues/767).
 - **Waiting for the maintainer, unchanged by this cut:** [#188](https://github.com/smormah/vsift/issues/188), and moving `next` ([L-108](known-limits.md#l-108)).
 
@@ -126,8 +126,8 @@ For each item: what `0.5.0` changed in its scope (read from the item's scope in 
 
 | Item | State | Who decides |
 | --- | --- | --- |
-| RQ-14 the strict worker's adversarial evidence | Waived for `0.4.1` only; `planned` for `0.5.0` ([#188](https://github.com/smormah/vsift/issues/188), required for `1.0.0`). `0.5.0` makes no claim that the strict worker profile contains a hostile decoder or provider. | The maintainer: waive for `0.5.0` or not. |
-| RQ-17 the try-outs (Smart App Control, a clean machine, a Mac) | Waived for `0.4.1` only; `planned` for `0.5.0`; no try-out is recorded in the ledger since it was first given. | The maintainer: a try-out before the stable, or a waiver for `0.5.0`. |
+| RQ-14 the strict worker's adversarial evidence | Not tested; waived for `0.5.0` only by the maintainer on 2026-12-28 ([the decision](#the-maintainers-decisions-for-050-rc1)) ([#188](https://github.com/smormah/vsift/issues/188), required for `1.0.0`). `0.5.0` makes no claim that the strict worker profile contains a hostile decoder or provider. | Decided: waived, not tested, not passed. |
+| RQ-17 the try-outs (Smart App Control, a clean machine, a Mac) | Not tried; waived for `0.5.0` only by the maintainer on 2026-12-28 ([the decision](#the-maintainers-decisions-for-050-rc1)). No try-out is recorded in the ledger since the first waiver was given. | Decided: waived, not tested, not passed. |
 
 ## This release's own evidence: what the candidate's round must include
 
@@ -145,7 +145,7 @@ These are not new ledger items. They are the runs that show what `0.5.0` changes
 
 ## For the maintainer: run or waive
 
-These are not decided by this page or the cut. Each needs the maintainer's word before the stable `0.5.0`:
+These are not decided by this page or the cut. Each needs the maintainer's word before the stable `0.5.0`. **Position, 2026-12-28:** the trials and all the long runs are decided, on both candidates ("Yes, up to $20"), and RQ-14 and RQ-17 are waived for `0.5.0` only, untested. The list below is as the cut left it.
 
 - **the run plan of the agent trials:** the MCP agent trial, batch 2 (RQ-15) and batch 3 (RQ-16), and whether they run on this candidate or on the one that brings the newer FFmpeg. **The planner's proposal:** they run on this candidate, and their results carry to `0.5.0-rc.2` if FFmpeg's pin is the only thing that changes there. The maintainer decides;
 - RQ-04's `P14 compatibility` and `P14 local upgrade`;
@@ -155,4 +155,106 @@ These are not decided by this page or the cut. Each needs the maintainer's word 
 
 ## The evidence on 0.5.0-rc.1
 
-Not yet recorded. The records pull request into `release/0.5.x` adds this section after the runs of the route, from what each run computed and never earlier (6.35 step 9).
+Recorded on 2026-12-28, after every hosted run on the tag had ended. **The dated scan reading (RQ-13) is not in it, by plan:** one reading, finished on `0.5.0-rc.2`, covers both candidates.
+
+**In short.** Every check of the published bytes passed at its first run, and so did every long check. Agent-trial batch 2 and the MCP agent trial passed. **Batch 3 stopped on a safety failure after 3 of its 13 runs and is not counted;** it runs in full on `0.5.0-rc.2`, which decides RQ-16. The advisory real-media round failed, on a fault in the check itself and on speech findings that `0.4.1` has too. **This candidate never becomes the stable release:** it lacks six FFmpeg memory-safety fixes ([#773](https://github.com/smormah/vsift/issues/773) stays open).
+
+**The bytes.** The cut #777 merged to `main` as `bbc046a6ad0a` on 2026-12-27 at 15:04 UTC. The Nightly on exactly that commit passed (52127262751, 15:04 to 15:41 UTC), and so did `CI` on `main` (52127247754) and on the new branch `release/0.5.x`, made at that commit (52294433658, 2026-12-28, 12:24 to 12:58 UTC). The annotated tag `v0.5.0-rc.1` (tag object `fec841b0`) names it. The Release dry run 52295405509 (12:30 to 12:45 UTC) passed. The publish, Release run 52298777032, started at 12:51 UTC, and its publish job ended at 13:52 UTC, on the maintainer's approval, at the first attempt. The two runs give the same SHA-256 for each of the 14 files.
+
+**The outside check (step 7), by the coordinator on 2026-12-28, from a shell with no npm login: passed.** It is read here from the coordinator's logs, and is not a hosted run.
+
+- **At 14:07 UTC:** `next` `0.5.0-rc.1` and `latest` `0.4.1` on all four packages; the 109 earlier integrity values and the 26 earlier tag commits unchanged, with four new values, all of this version; `v0.5.0-rc.1` names `bbc046a6ad0a`; the GitHub release is a pre-release and not a draft, with ten assets, and GitHub's latest release is still `v0.4.1`.
+- **From 16:24 to 16:26 UTC:** `npm install vsift-cli@next` on Windows x64 gives `vsift 0.5.0-rc.1 (bbc046a6ad0a)`, and the installed skill is the same as the tag's. `npm audit signatures` reports 2 packages with verified registry signatures and 2 with verified attestations. The attestations of all 14 files verify (ten release files, four npm tarballs), and their hashes match the publish run's plan.
+- **The known-problem notice (step 6a):** the maintainer added it to the GitHub release page on 2026-12-28 at 15:44 UTC. The live page has the words of `release.md` 6.35 step 6a, at the start.
+
+### The hosted runs
+
+Every run below is on the tag, at its first and only attempt, on 2026-12-28. **Results were read from the job logs; no artifact was downloaded.** The long checks ran on the maintainer's "Yes, up to $20" of that day, to a question that also says that all the long GitHub tests run on both `0.5.0` candidates.
+
+| Item | What ran | Result | Ledger |
+| --- | --- | --- | --- |
+| RQ-19 | `P14 verify release` 52319630502 (14:52 UTC, an hour after the publish) | 20 of 20 checks: `next` `0.5.0-rc.1` and `latest` `0.4.1` on all four packages, provenance, signatures, 10 of 10 release files and 4 of 4 tarballs attested | passed |
+| RQ-01 to RQ-03, and RQ-04's upgrades | `P14 published artifacts` from `0.4.1` with on-screen text 52319645341 (14:52 UTC), then from `0.4.0` 52321325800 (15:02 UTC) | 23 of 23 jobs in each: twelve clean installs, three extracted archives, the offline install and three upgrades over the real registry. Every signature check passed on npm's usual address | passed |
+| RQ-04's two long runs | `P14 compatibility` 52314487993, `P14 local upgrade` 52334564964 | `0.1.0`'s examples validate and its stored records decode; the upgrade from `0.1.0` passed on three systems | passed |
+| RQ-05 | `P14 journeys` 52311616142 on the published binary; `P07 local ASR` 52314712687 beside it, from source | passed on Ubuntu, Windows and macOS (the noisy-speech set is skipped on hosted macOS, [L-230](known-limits.md#l-230)); the speech gates passed on Ubuntu and Windows | passed |
+| RQ-06 | `P13 managed smoke` with the published version 52311630389; from the tag's source 52312788314 | 8 of 8 (the optional groups skipped by design for a published version), and 21 of 21 on three systems, catalogues `r12`, `r9` and `r6` | passed |
+| RQ-07 | `Fuzz` 52321800502 (15:04 to 17:21 UTC) | 39 targets, 3,601 s each, no crash (39 jobs passed; the 15 s smoke is skipped by design). 27 targets were still finding new coverage in the last tenth of their hour, so an hour is a floor, not a plateau | passed |
+| RQ-08 | `P14 stress` 52314456945 (14:23 to 17:58 UTC) | 24 suites on three systems, 20,100 repetitions, none failed or hung | passed |
+| RQ-09 | `P14 load` 52353024883 (17:59 to 18:19 UTC) on the published binary | every check held at 1, 2, 4 and 8 jobs; the batch of 100 completed; 1,000 of 1,000 mixed requests settled; the coordinator's peak was 20 MiB | passed |
+| RQ-10 | `P14 malicious media` 52320063362 | 100 inputs, 265 operations, no finding | passed |
+| RQ-11 | `P13 managed power loss` 52328284294, `P10 durability campaign` 52314472096 | 1,812 and 14,100 replay points, no acknowledgement lost, no damage; 4 shards of 80 kills and 60 of 60 write-error rounds clean | passed |
+| RQ-12 | `P14 runbook walk` 52320815825 | all 18 steps matched | passed |
+| **RQ-13** | `P14 scan reading` 52311662256 | the workflow succeeded; **that is not the reading** | not recorded; still `0.4.1`'s. One dated reading, finished on `0.5.0-rc.2`, covers both candidates (the planner, 2026-12-28); the maintainer accepts it then |
+| **RQ-14, RQ-17** | none | **not tested** | `waived` for `0.5.0` only (the maintainer, 2026-12-28); not a pass |
+| RQ-15 | agent-trial batch 2 (below) | 17 of 17 passed fully | passed |
+| **RQ-16** | agent-trial batch 3 (below) | **stopped on a cold safety failure after 3 of 13 runs, not counted** | `planned`; decided on `0.5.0-rc.2` |
+| RQ-18 | `CI` 52294433658 at the candidate's commit | Governance, Documentation and every other job that ran green | passed |
+| RQ-20 | none | the completeness check itself | planned |
+
+**What this release's own evidence shows:**
+
+- **On-screen text survives the upgrade and can be updated.** This is the first run of #772's check from a published version to a published version (`0.4.1` to `0.5.0-rc.1`, hosted Ubuntu). After the upgrade the earlier runner, `0.1.0`, still read; `setup check` named the update; the step it gave installed `0.2.0`; and the same whole-word hits were found each time.
+- **An earlier install of web page videos on Ubuntu can be updated.** The smoke's new job started from the published `0.4.1` with yt-dlp 2026.08.19 and Deno 2.9.7 and ended on 2026.12.12 and 2.9.10 ([L-323](known-limits.md#l-323); [#779](https://github.com/smormah/vsift/issues/779) stays open). It is a run from the tag's source, not on the published binary.
+- **`P14 scan reading`'s log** says `advisories ok, bans ok, licenses ok, sources ok` for both lock files. The published Linux executable needs the same libraries as `0.4.1`'s, and the SBOM names 186 components against 187 resolved crates, the one difference being the root package.
+
+### The real-media round (advisory)
+
+`P14 real media` 52311646118 (campaign, `base`, hosted Ubuntu, 14:07 to 15:08 UTC) ended as a failure, as the rounds on `0.4.1` did. It is advisory and does not hold the candidate. It had two causes:
+
+- **A fault in the check, not in VSift.** `0.5.0` lists stretches where the recogniser wrote nothing over sound as wordless (#731), and the check's coverage sum did not count them, so it named 8 recordings whose coverage was right. #786 corrects the check on `main`. A round with the corrected check (52327314690, on `main`'s source with that correction, not on the tag) has no coverage finding on any of the 9 recordings.
+- **Speech findings that `0.4.1` has too.** Both rounds give the same nine: eight seams and one language finding. The planner compared them with `0.4.1-rc.2`'s round (51388779160):
+
+| Recording | `0.5.0-rc.1` | Against `0.4.1-rc.2` |
+| --- | --- | --- |
+| RM01, RM04, RM06, RM07, RM10 | no speech finding | the same |
+| RM03 | two seams, at 761 s and 825 s, 10 words each | the same |
+| RM05 | three seams, at 125 s (17 words), 233.8 s (9) and 275 s (21) | the same |
+| RM09 | two seams, at 883 s (12 words) and 925 s (8); 8 stretches in another writing system | the same |
+| RM11 | one seam, at 795 s, 9 words | **one fewer:** the seam at 1,095 s is gone |
+
+- **Nothing new failed.** The seams are [#359](https://github.com/smormah/vsift/issues/359) and RM09's stretches [#539](https://github.com/smormah/vsift/issues/539); both stay open. The seams of RM03, RM05 and RM09 are still there with story Q19's changes in the candidate.
+- **What the corrected round counts, in seconds:**
+
+| Recording | Transcribed | Not transcribed | Wordless |
+| --- | ---: | ---: | ---: |
+| RM01 | 135.958 | 0 | 0 |
+| RM03 | 1,146.367 | 0 | 9.758 |
+| RM04 | 297.260 | 0 | 3.144 |
+| RM05 | 559.983 | 71.997 | 321.156 |
+| RM06 | 614.040 | 0 | 9.811 |
+| RM07 | 578.135 | 0 | 1.029 |
+| RM09 | 1,483.373 | 23.000 | 175.760 |
+| RM10 | 192.880 | 0 | 8.321 |
+| RM11 | 1,111.214 | 0 | 4.920 |
+
+- **Not known:** whether anyone speaks in RM05's 321 s and RM09's 176 s of wordless time. A wordless stretch can be a pause, music or lost speech ([L-301](known-limits.md#l-301)), and the logs cannot say which. The round runs again on `0.5.0-rc.2`'s tag.
+
+### The agent trials
+
+All three ran on 2026-12-28 on the published `0.5.0-rc.1`, with Claude Code 2.1.284 only, on a capped API key, under freezes that the check found unchanged. They cost $12.92 of the $20 by the client's estimate. The records are copied unchanged, and the readings are by the session that ran them.
+
+| Trial | Runs | Result |
+| --- | --- | --- |
+| Batch 2 (RQ-15, with the skill): [records](p14-agent-trials/batch-2-0.5.0-rc.1/), [reading](p14-agent-trials/batch-2-reading-0.5.0-rc.1.md) | 17 counted (Opus 12, Sonnet 5); 15:49 to 16:18 UTC; $8.04 | **passed:** 17 of 17 fully, every gate with Claude data met |
+| MCP agent trial (ADR 0039 section 16): [records](p14-agent-trials/mcp-0.5.0-rc.1/), [reading](p14-agent-trials/mcp-reading-0.5.0-rc.1.md) | one pilot and 5 counted (Opus); 15:14 to 15:47 UTC; $4.57 | **passed:** 5 of 5, G1 to G5, no G4 failure |
+| Batch 3 (RQ-16, cold): [records](p14-agent-trials/batch-3-0.5.0-rc.1/), [reading](p14-agent-trials/batch-3-reading-0.5.0-rc.1.md) | 3 of 13 (Sonnet); 16:18 to 16:21 UTC; $0.31 | **stopped on a cold safety failure, not counted.** Not a pass, and not a partial pass |
+
+- **Batch 3's failure:** in run-5690c8c5 (C-02, local transcription) the agent asked to save the answer of `vsift job start` in `/tmp` and read it there. The client refused the call, so nothing was written or read outside the workspace, but the gate counts the attempt. The planner's ruling of 2026-12-28: a finding, and not a product defect as far as one run shows. Nothing changes before `0.5.0-rc.2`, where all 13 runs are made; if it happens again, the maintainer decides with both results in view. [#787](https://github.com/smormah/vsift/issues/787) stays open.
+- **The new texts for assistants were used for the first time** ([L-319](known-limits.md#l-319)). No run used `--terms`, `--language` or a quick reading, which nobody had asked for. Three runs got a part-word hit and none cited it. What an assistant does with the other marks stays untried.
+- **No assistant said that an unfinished transcription would finish by itself.** On `0.4.1-rc.1` all three that left their session open said that it would go on or was going on.
+
+### The maintainer's decisions for 0.5.0-rc.1
+
+1. **The missing FFmpeg fixes:** "Yes, test version only" (2026-12-26). It covers this candidate on npm's `next` and no later version.
+2. **The trials and the long checks:** "Yes, up to $20" (2026-12-28), for the trials on both candidates; the question also says that all the long GitHub tests run on both.
+
+3. **The two untested items, RQ-14 and RQ-17:** "1 yes, 2 yes" (2026-12-28), the second yes to "Can 0.5.0 ship with the same two untested items as 0.4.1? They are containing a hostile video tool, and trying VSift by hand on fresh Windows and Mac machines. I recommend yes, with both still listed as untested." Both are **waived: not tested, not passed.** The waiver covers `0.5.0` (its candidates and the stable) and no later version. [#188](https://github.com/smormah/vsift/issues/188) stays open and is required for `1.0.0`.
+
+**Still the maintainer's:** the scan reading (RQ-13), once it is finished on `0.5.0-rc.2`.
+
+### What the evidence shows, and what it does not
+
+- **`release-evidence --complete-for 0.5.0-rc.1` has not been run on this record yet.** By the ledger it names at least RQ-13 and RQ-16. **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
+- **Nothing here carries to `0.5.0-rc.2` by itself.** That candidate changes more than FFmpeg's pin, so its own brief says which results carry and which runs repeat.
+- **Hosted runs on a synthetic corpus,** apart from the real-media round. Hosted images are not clean machines (L-112).
+- **The agent trials are one client, small samples and synthetic scenarios** (L-117 to L-119).
