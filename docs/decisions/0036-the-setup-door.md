@@ -509,6 +509,6 @@ and offered nothing, so the fix of a security problem in FFmpeg needed `setup pl
   outcome is `fail` with the tool's own code, the part stays `ready`, and its `next_step` says what to do. A part that
   the caller did not name is left alone. A script that runs this every time can therefore download, once, after VSift
   itself was updated.
-- **Known gap:** the plan looks only at tools outside VSift's store ([ADR 0023](0023-r0-distribution-managed-installation-and-handoff-check.md),
-  "a plan's intent and its observed state"). If a working FFmpeg or whisper.cpp is also on `PATH`, the plan has no action
-  for that tool, so neither the door nor `setup plan` brings the update.
+- **A tool that also works on `PATH` is updated too,** because the plan now holds every core tool that VSift's store
+  selects, unless its path is registered ([ADR 0023](0023-r0-distribution-managed-installation-and-handoff-check.md), note
+  of 2026-12-27).

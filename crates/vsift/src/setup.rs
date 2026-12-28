@@ -529,8 +529,23 @@ impl Engine {
         observation
     }
 
+    /// The core components with a version selected in the managed store. It
+    /// opens no version and creates nothing; a store that is absent or cannot be
+    /// read selects none, as for the commands that would use it.
+    fn managed_selections(&self) -> Vec<ManagedComponent> {
+        self.managed_store().map_or_else(Vec::new, |store| {
+            ManagedComponent::ALL
+                .into_iter()
+                .filter(|component| !component.is_optional())
+                .filter(|component| store.selects(*component).unwrap_or(false))
+                .collect()
+        })
+    }
+
     /// The plan's intent from the configuration, the clock, the catalogue
     /// and the tools outside the managed store, with the configured paths.
+    /// Of the managed store it reads only which core components have a version
+    /// selected, which an install of the plan does not change for them.
     async fn plan_intent(
         &self,
         request: SetupPlanRequest,
@@ -565,6 +580,7 @@ impl Engine {
             DiagnoseRuntime::new(probe).execute().await,
             detect_managed_target(),
             selections,
+            &self.managed_selections(),
             request.parts,
             request.include,
             now_unix_seconds,

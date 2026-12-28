@@ -42,6 +42,19 @@ impl SetupSelectionState {
             RuntimeDependency::Whisper => self.whisper.as_deref(),
         }
     }
+
+    /// Whether commands use the managed `FFmpeg` or `FFprobe`: a version is
+    /// selected, and at least one of the two has no registered path.
+    fn uses_managed_media(&self, managed: &[ManagedComponent]) -> bool {
+        managed.contains(&ManagedComponent::MediaTools)
+            && (self.ffmpeg.is_none() || self.ffprobe.is_none())
+    }
+
+    /// Whether commands use the managed whisper.cpp: a version is selected and
+    /// no path is registered.
+    fn uses_managed_whisper(&self, managed: &[ManagedComponent]) -> bool {
+        managed.contains(&ManagedComponent::WhisperCli) && self.whisper.is_none()
+    }
 }
 
 impl SetupProfile {
@@ -1248,6 +1261,7 @@ pub fn plan_managed_setup_including(
         diagnosis,
         target,
         selection_state,
+        &[],
         CorePartSet::ALL,
         include,
         now_unix_seconds,
@@ -1259,6 +1273,17 @@ pub fn plan_managed_setup_including(
 /// section 6): a part left out is offered nothing, so its tools are
 /// planned as for a host with no catalogue for them. A plan of
 /// [`CorePartSet::ALL`] is exactly the plan `setup plan` builds.
+///
+/// `managed` holds the components the managed store selects a version of,
+/// whichever version that is. Commands use such a version ahead of a tool on
+/// `PATH`, so it is planned although the `diagnosis`, which looks outside the
+/// store, found one that works; otherwise a newer reviewed version could never
+/// arrive (ADR 0023, note of 2026-12-27). Only *that* a version is selected
+/// counts, never which: that is the same before and after the install, so an
+/// accepted plan stays accepted. For the same reason it decides the actions
+/// only: each dependency's disposition still comes from the `diagnosis` alone.
+/// A tool with a registered path is used ahead of the managed one and causes
+/// nothing.
 #[allow(
     clippy::too_many_arguments,
     reason = "the inputs of one plan, each a distinct observation or choice"
@@ -1269,6 +1294,7 @@ pub fn plan_managed_setup_of_parts(
     diagnosis: RuntimeDiagnosis,
     target: ManagedTarget,
     selection_state: SetupSelectionState,
+    managed: &[ManagedComponent],
     parts: CorePartSet,
     include: OptionalComponentSet,
     now_unix_seconds: u64,
@@ -1307,10 +1333,9 @@ pub fn plan_managed_setup_of_parts(
         media: media_offered,
         whisper: whisper_offered,
         model: model_offered,
-    } = CoreOffer::of(catalogue.as_ref().filter(|_| qualified), &diagnosis);
-    let media_offered = media_offered && parts.contains(CorePart::Video);
-    let whisper_offered = whisper_offered && parts.contains(CorePart::Speech);
-    let model_offered = model_offered && parts.contains(CorePart::Speech);
+    } = CoreOffer::of(catalogue.as_ref().filter(|_| qualified), &diagnosis).within(parts);
+    let media_wanted = media_missing || selection_state.uses_managed_media(managed);
+    let whisper_wanted = whisper_missing || selection_state.uses_managed_whisper(managed);
 
     let dependencies = diagnosis
         .dependencies
@@ -1344,8 +1369,8 @@ pub fn plan_managed_setup_of_parts(
     };
 
     let wanted = |component: ManagedComponent| match component {
-        ManagedComponent::MediaTools => media_missing && media_offered,
-        ManagedComponent::WhisperCli => whisper_missing && whisper_offered,
+        ManagedComponent::MediaTools => media_wanted && media_offered,
+        ManagedComponent::WhisperCli => whisper_wanted && whisper_offered,
         ManagedComponent::WhisperModel => selection_state.model.is_none() && model_offered,
         // The core list holds no optional component (the catalogue check
         // refuses one); optional ones are planned below.
@@ -1441,6 +1466,15 @@ impl CoreOffer {
             media: offers(ManagedComponent::MediaTools),
             whisper,
             model: offers(ManagedComponent::WhisperModel) && (whisper || whisper_available),
+        }
+    }
+
+    /// The same offer, limited to the core `parts` asked for.
+    fn within(self, parts: CorePartSet) -> Self {
+        Self {
+            media: self.media && parts.contains(CorePart::Video),
+            whisper: self.whisper && parts.contains(CorePart::Speech),
+            model: self.model && parts.contains(CorePart::Speech),
         }
     }
 }
@@ -1904,6 +1938,54 @@ mod tests {
             first.validate_acceptance(&"0".repeat(64)),
             Err(PlanAcceptanceError::DigestMismatch)
         );
+        Ok(())
+    }
+
+    /// ADR 0023, note of 2026-12-27: a tool that works outside the store does not
+    /// stop the plan of one the managed store selects, unless it is registered.
+    /// Only the action depends on the store, so a half-present pair on `PATH`
+    /// keeps its digest across the install.
+    #[test]
+    fn a_managed_tool_is_planned_beside_one_that_works() -> Result<(), Box<dyn std::error::Error>> {
+        let build = |missing: &[RuntimeDependency],
+                     selections: SetupSelectionState,
+                     managed: &[ManagedComponent]| {
+            Ok::<_, Box<dyn std::error::Error>>(super::plan_managed_setup_of_parts(
+                SetupProfile::Worker,
+                diagnosis(missing),
+                ManagedTarget::Ubuntu2404X86_64,
+                selections,
+                managed,
+                super::CorePartSet::ALL,
+                super::OptionalComponentSet::EMPTY,
+                1_000,
+                Some(catalogue()?),
+            ))
+        };
+        let media = ManagedComponent::MediaTools;
+        let whisper = ManagedComponent::WhisperCli;
+        let registered = |ffprobe: bool| SetupSelectionState {
+            ffmpeg: Some(String::from("/fixture/ffmpeg")),
+            ffprobe: ffprobe.then(|| String::from("/fixture/ffprobe")),
+            whisper: Some(String::from("/fixture/whisper-cli")),
+            ..with_model()
+        };
+        for (selections, managed, planned) in [
+            (with_model(), vec![], vec![]),
+            (with_model(), vec![media], vec![media]),
+            (with_model(), vec![whisper], vec![whisper]),
+            (with_model(), vec![media, whisper], vec![media, whisper]),
+            (registered(false), vec![media, whisper], vec![media]),
+            (registered(true), vec![media, whisper], vec![]),
+        ] {
+            let plan = build(&[], selections, &managed)?;
+            assert_eq!(planned_components(&plan), planned, "{managed:?}");
+        }
+
+        let before = build(&[RuntimeDependency::Ffprobe], with_model(), &[])?;
+        let after = build(&[RuntimeDependency::Ffprobe], with_model(), &[media])?;
+        assert_eq!(planned_components(&before), [media]);
+        assert_eq!(before.digest, after.digest);
         Ok(())
     }
 
