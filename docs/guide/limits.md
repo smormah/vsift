@@ -43,7 +43,7 @@ was measured, on what.
   Captions are not word for word, so that is a rough guide. Regional accents and people talking over each other have not
   been measured; expect more mistakes there.
 - **Noise makes it worse** ([L-020](../planning/known-limits.md#l-020)). With steady office noise added to synthetic
-  speech it got 4 to 7% of the words wrong, and on one short, noisy clip in two languages more than half. Real noise
+  speech it got 5 to 7% of the words wrong, and on one short, noisy clip in two languages more than half. Real noise
   is not measured. A transcript of a noisy recording can be substantially wrong.
 - **Names and numbers are the usual casualties** ([L-021](../planning/known-limits.md#l-021)). In the tests,
   "queued", "invoice 4407" and "E-409" were misheard. Search will not bridge the difference: `4407` does not

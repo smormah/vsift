@@ -1556,3 +1556,43 @@ listed, a published run equals one that was not, a mark is gained and never lost
 `engine_jobs.rs` (`a_jobs_language_reaches_its_first_window_and_its_whole_run`, run by the `P07 local ASR` workflow); `whisper_output.rs`
 (`a_named_language_changes_one_argument_and_the_probe_is_a_closed_list`, `the_probability_is_read_from_exactly_one_pinned_line`);
 `local_asr_store.rs`; and the contract's `language_contract.rs`.
+
+## 2026-12-28 note: the speed table measured again (`0.5.0-rc.1` and `main`)
+
+The measurement of 2026-12-03 was repeated for the README's speed table, because the decoding profile has since gone from
+`r0-v1` to `r0-v3`. **These are measurements, not release evidence.** All figures are read from the job logs. The two runs
+measured different commits; the commits between them change setup, web page videos and texts, and no transcription code.
+
+**Accuracy and a timing clip:** `P07 local ASR` run 52371206989 with `larger_profiles`, on `v0.5.0-rc.1` (`bbc046a6`), the same
+synthetic corpus, noisy set and four recogniser threads as on 2026-12-03. Ubuntu 24.04 and Windows 2025, 4 logical CPUs each.
+Where the two differ, Ubuntu is given first.
+
+| Profile | Clean WER | Critical terms | Noisy set WER, clean / 20 / 10 / 5 dB: Ubuntu | The same: Windows | Real-time factor | Peak memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| `base` (default) | 3.25% / 4.06% | 33 of 35 | 5.11 / 5.33 / 5.11 / 7.24% | 4.90 / 5.33 / 5.11 / 7.24% | 0.274 / 0.261 | 315 / 334 MiB |
+| `base_q5_1` | 4.06% | 34 / 33 of 35 | 5.54 / 4.90 / 5.11 / 7.67% | 5.33 / 4.90 / 4.05 / 7.24% | 0.281 / 0.251 | 230 / 249 MiB |
+| `small_q5_1` | 0.81% | 34 of 35 | 2.77 / 2.13 / 2.34 / 2.13% | 2.98 / 2.34 / 1.91 / 1.49% | 0.890 / 0.786 | 498 / 515 MiB |
+| `small` | 0.00% | 35 of 35 | 2.34 / 2.98 / 2.55 / 1.91% | 2.34 / 2.98 / 2.34 / 1.91% | 0.924 / 0.858 | 783 / 802 MiB |
+
+**Time on real recordings:** `P14 real media` run 52371206785, on `main` at `d5750e61`, Ubuntu 24.04, 4 CPUs. Every item passed with
+both models, and no chunk was decoded twice.
+
+| Recording | Length | `base` | `small` |
+| --- | --- | --- | --- |
+| RM01 | 136.0 s | 34.1 s (0.25) | 112.8 s (0.83) |
+| RM07 | 579.2 s | 151.1 s (0.26) | 468.2 s (0.81) |
+| RM10 | 201.2 s | 47.7 s (0.24) | 146.7 s (0.73) |
+
+So an hour takes 14 to 16 minutes with `base` and 44 to 50 minutes with `small`, scaled from recordings of 2 to 10 minutes. No
+hour-long recording was timed. The README says "about 16" and "about 50", the slow end of each.
+
+- **The processors.** The Windows log reads "AMD64 Family 25 Model 17". The logs don't name the Ubuntu processors.
+- **The timing clip on Ubuntu is slower than on 2026-12-03 (`base` 0.274 against 0.154), and the machine is the likely reason.** That
+  runner was an Intel Xeon 6975P-C at AWS, this one runs at Azure. An earlier `base` run on an AMD EPYC 7763 at Azure
+  (47610818986) gave 0.253, and the times on real recordings are 2 to 4% shorter than in the first campaign. Compare no
+  real-time factor across runs without its processor.
+- **`small_q5_1` was a little faster than `small` on both machines here,** where it was slower in the first measurement. Which of
+  the two is faster depends on the processor, so "slower on these x86 runners" above holds for the runners of that day only. The
+  choice of `small` also rests on its accuracy and is not reopened here.
+- **Not repeated:** the word error rate against the human captions of RM01 and RM07 (the logs hold no words), and macOS.
+- **Not shown:** the gain on a computer with more than four threads. These machines have four.
