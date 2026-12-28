@@ -126,8 +126,8 @@ For each item: what `0.5.0` changed in its scope (read from the item's scope in 
 
 | Item | State | Who decides |
 | --- | --- | --- |
-| RQ-14 the strict worker's adversarial evidence | Waived for `0.4.1` only; `planned` for `0.5.0` ([#188](https://github.com/smormah/vsift/issues/188), required for `1.0.0`). `0.5.0` makes no claim that the strict worker profile contains a hostile decoder or provider. | The maintainer: waive for `0.5.0` or not. |
-| RQ-17 the try-outs (Smart App Control, a clean machine, a Mac) | Waived for `0.4.1` only; `planned` for `0.5.0`; no try-out is recorded in the ledger since it was first given. | The maintainer: a try-out before the stable, or a waiver for `0.5.0`. |
+| RQ-14 the strict worker's adversarial evidence | Not tested; waived for `0.5.0` only by the maintainer on 2026-12-28 ([the decision](#the-maintainers-decisions-for-050-rc1)) ([#188](https://github.com/smormah/vsift/issues/188), required for `1.0.0`). `0.5.0` makes no claim that the strict worker profile contains a hostile decoder or provider. | Decided: waived, not tested, not passed. |
+| RQ-17 the try-outs (Smart App Control, a clean machine, a Mac) | Not tried; waived for `0.5.0` only by the maintainer on 2026-12-28 ([the decision](#the-maintainers-decisions-for-050-rc1)). No try-out is recorded in the ledger since the first waiver was given. | Decided: waived, not tested, not passed. |
 
 ## This release's own evidence: what the candidate's round must include
 
@@ -145,7 +145,7 @@ These are not new ledger items. They are the runs that show what `0.5.0` changes
 
 ## For the maintainer: run or waive
 
-These are not decided by this page or the cut. Each needs the maintainer's word before the stable `0.5.0`. **Position, 2026-12-28:** the trials and all the long runs are decided, on both candidates ("Yes, up to $20"); RQ-14 and RQ-17 are open.
+These are not decided by this page or the cut. Each needs the maintainer's word before the stable `0.5.0`. **Position, 2026-12-28:** the trials and all the long runs are decided, on both candidates ("Yes, up to $20"), and RQ-14 and RQ-17 are waived for `0.5.0` only, untested. The list below is as the cut left it.
 
 - **the run plan of the agent trials:** the MCP agent trial, batch 2 (RQ-15) and batch 3 (RQ-16), and whether they run on this candidate or on the one that brings the newer FFmpeg. **The planner's proposal:** they run on this candidate, and their results carry to `0.5.0-rc.2` if FFmpeg's pin is the only thing that changes there. The maintainer decides;
 - RQ-04's `P14 compatibility` and `P14 local upgrade`;
@@ -185,7 +185,7 @@ Every run below is on the tag, at its first and only attempt, on 2026-12-28. **R
 | RQ-11 | `P13 managed power loss` 52328284294, `P10 durability campaign` 52314472096 | 1,812 and 14,100 replay points, no acknowledgement lost, no damage; 4 shards of 80 kills and 60 of 60 write-error rounds clean | passed |
 | RQ-12 | `P14 runbook walk` 52320815825 | all 18 steps matched | passed |
 | **RQ-13** | `P14 scan reading` 52311662256 | the workflow succeeded; **that is not the reading** | not recorded; still `0.4.1`'s. One dated reading, finished on `0.5.0-rc.2`, covers both candidates (the planner, 2026-12-28); the maintainer accepts it then |
-| **RQ-14, RQ-17** | none | not tested | `planned`: the maintainer waives them for `0.5.0` or not |
+| **RQ-14, RQ-17** | none | **not tested** | `waived` for `0.5.0` only (the maintainer, 2026-12-28); not a pass |
 | RQ-15 | agent-trial batch 2 (below) | 17 of 17 passed fully | passed |
 | **RQ-16** | agent-trial batch 3 (below) | **stopped on a cold safety failure after 3 of 13 runs, not counted** | `planned`; decided on `0.5.0-rc.2` |
 | RQ-18 | `CI` 52294433658 at the candidate's commit | Governance, Documentation and every other job that ran green | passed |
@@ -248,11 +248,13 @@ All three ran on 2026-12-28 on the published `0.5.0-rc.1`, with Claude Code 2.1.
 1. **The missing FFmpeg fixes:** "Yes, test version only" (2026-12-26). It covers this candidate on npm's `next` and no later version.
 2. **The trials and the long checks:** "Yes, up to $20" (2026-12-28), for the trials on both candidates; the question also says that all the long GitHub tests run on both.
 
-**Still the maintainer's:** RQ-14 and RQ-17, to waive for `0.5.0` or not, and the scan reading (RQ-13) once it is finished on `0.5.0-rc.2`.
+3. **The two untested items, RQ-14 and RQ-17:** "1 yes, 2 yes" (2026-12-28), the second yes to "Can 0.5.0 ship with the same two untested items as 0.4.1? They are containing a hostile video tool, and trying VSift by hand on fresh Windows and Mac machines. I recommend yes, with both still listed as untested." Both are **waived: not tested, not passed.** The waiver covers `0.5.0` (its candidates and the stable) and no later version. [#188](https://github.com/smormah/vsift/issues/188) stays open and is required for `1.0.0`.
+
+**Still the maintainer's:** the scan reading (RQ-13), once it is finished on `0.5.0-rc.2`.
 
 ### What the evidence shows, and what it does not
 
-- **`release-evidence --complete-for 0.5.0-rc.1` has not been run on this record yet.** By the ledger it names at least RQ-07, RQ-08, RQ-09, RQ-13, RQ-14, RQ-16 and RQ-17.
+- **`release-evidence --complete-for 0.5.0-rc.1` has not been run on this record yet.** By the ledger it names at least RQ-07, RQ-08, RQ-09, RQ-13 and RQ-16. **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
 - **Nothing here carries to `0.5.0-rc.2` by itself.** That candidate changes more than FFmpeg's pin, so its own brief says which results carry and which runs repeat.
 - **Hosted runs on a synthetic corpus,** apart from the real-media round. Hosted images are not clean machines (L-112).
 - **The agent trials are one client, small samples and synthetic scenarios** (L-117 to L-119).

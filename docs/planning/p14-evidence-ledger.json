@@ -6138,7 +6138,16 @@
         "candidate": "required",
         "stable": "carry"
       },
-      "status": "planned",
+      "status": "waived",
+      "decision": {
+        "statement": "Decision of the maintainer, 2026-12-28 (typed in the planner's chat, relayed by the planner): to \"Can 0.5.0 ship with the same two untested items as 0.4.1? They are containing a hostile video tool, and trying VSift by hand on fresh Windows and Mac machines. I recommend yes, with both still listed as untested.\" (the second of two questions) they answered \"1 yes, 2 yes\". RQ-14 is WAIVED for 0.5.0: that the strict worker profile contains a hostile decoder or provider was not tested. 0.5.0 makes no claim that it does, and the adversarial evidence (L-068) is still required for 1.0.0; #188 stays open. It does not cover a claim of containment. It covers 0.5.0 (its release candidates and the stable 0.5.0) and nothing later: the release after 0.5.0 gets no waiver from it. A waived item names no version, so this text, not the completeness check, limits it (L-179), and the cut of the next release sets the item back to planned. It is not a pass. The texts of the earlier waivers, back to the first decision, are kept in prior.",
+        "reference": {
+          "type": "record",
+          "path": "docs/planning/release-0.5.0.md"
+        },
+        "date": "2026-12-28"
+      },
+      "reason": "The adversarial half of SEC-T01 is still not produced. The strict profile is attested and shown present (the non-adversarial evidence in prior); the claims registry keeps BAN-02, so no public text says the profile contains hostile media.",
       "prior": [
         {
           "reference": {
@@ -6173,7 +6182,7 @@
           "note": "Non-adversarial evidence accepted by the maintainer for P11: strict-Linux attestation passes inside the hardened strict-worker-boundary container. Adversarial containment is open (L-068, #188)."
         }
       ],
-      "date": "2026-12-27"
+      "date": "2026-12-28"
     },
     {
       "id": "RQ-15",
@@ -6813,7 +6822,16 @@
         "candidate": "required",
         "stable": "carry"
       },
-      "status": "planned",
+      "status": "waived",
+      "decision": {
+        "statement": "Decision of the maintainer, 2026-12-28 (typed in the planner's chat, relayed by the planner): to \"Can 0.5.0 ship with the same two untested items as 0.4.1? They are containing a hostile video tool, and trying VSift by hand on fresh Windows and Mac machines. I recommend yes, with both still listed as untested.\" (the second of two questions) they answered \"1 yes, 2 yes\". RQ-17 is WAIVED for 0.5.0: no Smart App Control or SmartScreen try-out, no clean-machine install and no Mac Gatekeeper try-out was done for 0.5.0, which ships documented as untried under decision H of ADR 0024 (L-098, L-143). It does not cover a claim that VSift runs on such a machine. It covers 0.5.0 (its release candidates and the stable 0.5.0) and nothing later: the release after 0.5.0 gets no waiver from it. A waived item names no version, so this text, not the completeness check, limits it (L-179), and the cut of the next release sets the item back to planned. It is not a pass. The texts of the earlier waivers, back to the first decision, are kept in prior.",
+        "reference": {
+          "type": "record",
+          "path": "docs/planning/release-0.5.0.md"
+        },
+        "date": "2026-12-28"
+      },
+      "reason": "No try-out observation is recorded, so the item's pass rule is not met and it is waived, not passed. The public statement that depends on it (CL-201) requires it to be passed and stays unused.",
       "prior": [
         {
           "reference": {
@@ -6848,7 +6866,7 @@
           "note": "Smart App Control was read as Off on the maintainer's Windows 11 Pro machine, so the 0.1.0 install and run there says nothing about it."
         }
       ],
-      "date": "2026-12-27"
+      "date": "2026-12-28"
     },
     {
       "id": "RQ-18",
