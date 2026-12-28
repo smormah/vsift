@@ -44,7 +44,7 @@ Only want a transcript? Stop there: no AI and no account needed. This command cl
 
 ## What VSift can do
 
-New since 0.5.0: search inside a word, names it should know, the marks that tell you where to listen, and web page videos set up for you on Windows and macOS. The rest is in 0.4.1 too.
+New since 0.5.0: search inside a word, names it should know, setting the recording's language, the lists and marks that tell you where to listen, and web page videos set up for you on Windows and macOS. The rest is in 0.4.1 too.
 
 **Find what was said**
 
@@ -164,7 +164,7 @@ Add `--json` to any of these for output a program can read. The frames at full s
 
 **On a long recording** `vsift job start <session>` works in the background. You can search and read the finished part of the transcript while the rest is still being heard, and every answer read early says what is still pending. Know where to look? `--first <from>:<to>` transcribes that stretch first.
 
-**When a name must be spelled right,** give VSift the terms: `vsift ./your-video.mp4 --terms "Kaydence Pay, SQL"`. It can also write a term nobody said, so every passage that holds one is marked for you to check. **When the whole recording is in one language,** say so with `vsift transcript retranscribe <session> --language en`.
+**When a name must be spelled right,** give VSift the terms: `vsift ./your-video.mp4 --terms "Lexeme Forms, SQL"`. It can also write a term nobody said, so every passage that holds one is marked for you to check. **When the whole recording is in one language,** say so with `vsift transcript retranscribe <session> --language en`.
 
 The [user guide](docs/guide/index.md) goes through it step by step.
 
@@ -306,7 +306,7 @@ The [architecture overview](docs/architecture.md) explains each layer and the bo
 
 VSift is early (0.x). These are the limits you are most likely to meet; the [limits page](docs/guide/limits.md) has the rest in plain words, and the [register](docs/planning/known-limits.md) has all of them.
 
-- **0.4.1 and earlier install an FFmpeg that lacks six memory-safety fixes from December 2026** ([details](docs/planning/known-limits.md#l-321)). 0.5.0 installs a newer one. If you have an earlier version, update VSift and run `vsift setup`, and until then open only videos you trust.
+- **If you have a version before 0.5.0,** the FFmpeg it installed may lack [six memory-safety fixes](docs/planning/known-limits.md#l-321). Open videos only from sources you trust until you have updated VSift and run `vsift setup` again.
 - **It can miss words without saying so.** A stretch VSift could not transcribe is listed as a gap, and sound with no words written for it is listed too, though it may only be a pause. Words can still go missing [with no sign](https://github.com/smormah/vsift/issues/359), so check the audio for anything that matters.
 - **Noise and mixed languages make it worse.** On noisy recordings the recogniser can write words nobody said. Sentences it repeats are flagged; [other invented words are not](docs/planning/known-limits.md#l-199). The mark for a wrong language [can't see every case](docs/guide/limits.md#the-words-speech-recognition).
 - **Reading on-screen text is slow** on dense screens: about [1 to 2.5 seconds a frame](docs/planning/known-limits.md#l-271) on hosted machines, measured on 4 December 2026.
