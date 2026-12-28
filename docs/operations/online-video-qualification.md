@@ -26,6 +26,14 @@ token, credential, cookie or sign-in. A bot wall or a login wall is a result to 
 
 - **A plain dispatch** fetches one Internet Archive page through the pair VSift installs, on Ubuntu 24.04, Windows x64 and
   macOS arm64. On Windows and macOS the same page also goes through a yt-dlp that the run registers as a person's own.
+  Before that, both fetch a small pinned file of the same site without yt-dlp. That step fails when the page's video could
+  not arrive within the limit below at that file's speed. A fast small file does not show that the page's own file is served
+  fast.
+- **Limits:** each fetch has 15 minutes of VSift's own time (`--max-download-seconds 900`), and the test waits longer than
+  that, so a slow site ends in VSift's typed answer. While a fetch runs, the log says every 15 seconds how many seconds have
+  passed and how many bytes are on disk, and nothing else about the page. When the Internet Archive page runs out of time, the
+  test fetches the page's own file directly, without yt-dlp, for a minute. It still fails, and says whether the site served
+  that file slowly too or it came at least twice as fast without yt-dlp.
 - **`qualify`:** dispatch `Online links live` with `qualify` set, once for a change to page fetching and at each re-pin of
   yt-dlp, beside the existing `youtube` input. On each of the three systems it installs the managed pair, then takes each
   page below through `ingest --url`. There is one record per system, kept for 90 days:

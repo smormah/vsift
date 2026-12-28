@@ -25,18 +25,23 @@
 //! - `hang-phase <1|2>`: sleeps past any deadline in that phase;
 //! - `grow <name> <hex magic> <bytes>`: writes that much, then stalls with the
 //!   file still open, as yt-dlp keeps it for the whole download;
+//! - `grow-with-child <name> <hex magic> <bytes>`: the same, after starting a
+//!   second process that holds this run's output pipes, as the one-file build
+//!   does; `child.txt` beside the executable gets this run's process id;
 //! - `join-fail`: the `FFmpeg` copy exits 1.
 
 use std::{
     env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
-    process::ExitCode,
+    process::{self, Command, ExitCode},
     thread,
     time::Duration,
 };
 
 const HANG: Duration = Duration::from_secs(600);
+/// The one argument of the second process: it only sleeps.
+const CHILD: &str = "stand-in-child";
 
 fn main() -> ExitCode {
     match run() {
@@ -61,6 +66,10 @@ fn run() -> io::Result<u8> {
         .skip(1)
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
+    if arguments == [CHILD] {
+        thread::sleep(HANG);
+        return Ok(0);
+    }
     record(&arguments)?;
     let scenario = fs::read_to_string(beside_me("scenario.txt")?)?;
     let name = env::current_exe()?
@@ -153,6 +162,12 @@ fn yt_dlp(arguments: &[String], scenario: &str) -> io::Result<u8> {
     for line in lines(scenario, "grow") {
         let _still_open = open_media(&output, line)?;
         thread::sleep(HANG);
+    }
+    for line in lines(scenario, "grow-with-child") {
+        let mut child = Command::new(env::current_exe()?).arg(CHILD).spawn()?;
+        fs::write(beside_me("child.txt")?, process::id().to_string())?;
+        let _still_open = open_media(&output, line)?;
+        child.wait()?;
     }
     Ok(exit_code(scenario, "exit2"))
 }

@@ -745,6 +745,45 @@ async fn a_hung_tool_and_a_stalled_download_are_stopped() -> TestResult {
     Ok(())
 }
 
+/// yt-dlp's one-file build does its work in a second process that holds the
+/// same output pipes. A stalled download ends both, and the answer does not
+/// wait for the pipes. `VSift` starts yt-dlp as the leader of its own process
+/// group, so the group's id is the first process's.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stalled_download_ends_the_tool_and_its_child() -> TestResult {
+    use rustix::{
+        io::Errno,
+        process::{Pid, test_kill_process_group},
+    };
+
+    let root = OwnedRoot::new()?;
+    let store = root.store().await?;
+    let tools = user_tools(&root)?
+        .with_waits_for_tests(Duration::from_secs(20), Duration::from_millis(400));
+    root.scenario(
+        &single_info(),
+        &[format!("grow-with-child vsift-page.18.mp4 {MP4} 1024")],
+    )?;
+    assert_eq!(
+        refused(stage(&store, DownloadLimits::DEFAULT, &tools, &NeverCancelled).await)?,
+        SourceFetchReason::Stalled
+    );
+    assert_eq!(root.session_files()?, Vec::<PathBuf>::new());
+    let group = fs::read_to_string(root.tools().join("child.txt"))?.parse::<i32>()?;
+    let group = Pid::from_raw(group).ok_or("no process group")?;
+    // The system reaps the second process, whose parent is gone, soon after.
+    let waited = std::time::Instant::now();
+    while test_kill_process_group(group) != Err(Errno::SRCH) {
+        assert!(
+            waited.elapsed() < Duration::from_secs(20),
+            "a process of the tool's group is left"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    Ok(())
+}
+
 /// One scenario per phrase of section 4.8, on either phase's failure, and an
 /// unrecognised one. The text chooses the reason and goes nowhere else.
 #[tokio::test]
