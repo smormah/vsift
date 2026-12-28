@@ -43,13 +43,15 @@ const OWNED_PREFIX: &str = "vsift-link-live-";
 /// `VSift`'s own time limit for a fetch here, below its default of 30 minutes,
 /// so that a slow site ends in `VSift`'s typed answer and not in this test's.
 const FETCH_SECONDS: u32 = 900;
+/// The same for the fetch that a page's `deadline` is compared with.
+const COMPARED_SECONDS: u32 = 60;
 /// The size of the video on [`RM06_PAGE`] on 28 December 2026.
 #[cfg(any(windows, target_os = "macos"))]
 const RM06_PAGE_BYTES: u64 = 831_074_170;
-/// How long this test waits for that answer: the limit above, `VSift`'s limit
-/// for reading the finished file once (10 minutes), and 2 minutes for the
-/// tools' check, the first request and the stop.
-const FETCH_WAIT: Duration = Duration::from_mins(27);
+/// How long this test waits for `VSift`'s answer beyond the fetch's own limit:
+/// `VSift`'s limit for reading the finished file once (10 minutes), and 2
+/// minutes for the tools' check, the first request and the stop.
+const WAIT_BEYOND_LIMIT: Duration = Duration::from_mins(12);
 /// The same for every other command.
 const COMMAND_WAIT: Duration = Duration::from_mins(20);
 /// How often a running fetch says how far it is.
@@ -84,6 +86,9 @@ const RM06: Pinned = Pinned {
 const RM09_PAGE: &str = "https://images.nasa.gov/details/KSC-20240225-MH-JBS01-0001-CCP_SpaceX_Crew_8_Arrival_KSC-M4585";
 
 const RM06_PAGE: &str = "https://archive.org/details/jsc2023m000168_NTV_VF_Astronauts_Discuss_Record_Breaking_Mission_230912-MP4.mp4";
+
+/// The file that yt-dlp takes from [`RM06_PAGE`], by its own link.
+const RM06_PAGE_FILE: &str = "https://archive.org/download/jsc2023m000168_NTV_VF_Astronauts_Discuss_Record_Breaking_Mission_230912-MP4.mp4/jsc2023m000168_NTV_VF_Astronauts_Discuss_Record_Breaking_Mission_230912-MP4.mp4";
 
 /// NASA's own upload of Perseverance's landing, on its official channel.
 const NASA_YOUTUBE_PAGE: &str = "https://www.youtube.com/watch?v=4czjS9h4Fpg";
@@ -190,42 +195,132 @@ fn vsift(root: &OwnedRoot, arguments: &[&str]) -> Result<(Option<i32>, Value), B
     Ok((code, serde_json::from_slice(&stdout)?))
 }
 
+/// `VSift`'s answer to one fetch.
+struct Fetched {
+    code: Option<i32>,
+    answer: Value,
+    /// Bytes a second: of the whole source when it was fetched, else up to the
+    /// last look at the disk. `None` when there was neither.
+    rate: Option<u128>,
+}
+
+/// [`fetch_within`] the usual limit, where only the answer matters.
+fn fetch(root: &OwnedRoot, id: &str, link: &str) -> Result<(Option<i32>, Value), Box<dyn Error>> {
+    let fetched = fetch_within(root, id, link, FETCH_SECONDS)?;
+    Ok((fetched.code, fetched.answer))
+}
+
 /// Fetches one link and prints how long the answer took. While it runs, the
 /// elapsed seconds and the bytes on disk are printed: numbers only, never a
-/// name or a link. They tell a slow connection from a download that stands
-/// still, which a run without an answer could not (dispatch 52321213784).
-fn fetch(root: &OwnedRoot, id: &str, link: &str) -> Result<(Option<i32>, Value), Box<dyn Error>> {
+/// name or a link. They tell a slow download from one that stands still, which
+/// a run without an answer could not (dispatch 52321213784).
+fn fetch_within(
+    root: &OwnedRoot,
+    id: &str,
+    link: &str,
+    limit: u32,
+) -> Result<Fetched, Box<dyn Error>> {
     let sessions = root.0.join("sessions");
-    let limit = FETCH_SECONDS.to_string();
+    let seconds = limit.to_string();
     let started = Instant::now();
-    let answer = thread::scope(|scope| {
+    let (answer, last) = thread::scope(|scope| {
         let (finished, running) = mpsc::channel::<()>();
-        scope.spawn(move || {
+        let looks = scope.spawn(move || {
+            let mut last = None;
             while running.recv_timeout(REPORT_EVERY) == Err(RecvTimeoutError::Timeout) {
                 let bytes = OnDisk::under(&sessions);
+                let elapsed = started.elapsed();
                 println!(
                     "{id}: {} s, {} bytes of the video, {} bytes in all",
-                    started.elapsed().as_secs(),
+                    elapsed.as_secs(),
                     bytes.video,
                     bytes.all
                 );
+                // A look after VSift has removed a stopped download finds none.
+                if bytes.video > 0 {
+                    last = Some((bytes.video, elapsed));
+                }
             }
+            last
         });
         let answer = vsift_bytes(
             root,
-            &["ingest", "--url", link, "--max-download-seconds", &limit],
-            FETCH_WAIT,
+            &["ingest", "--url", link, "--max-download-seconds", &seconds],
+            Duration::from_secs(limit.into()) + WAIT_BEYOND_LIMIT,
         );
         drop(finished);
-        answer
+        (answer, looks.join().ok().flatten())
     });
-    let seconds = started.elapsed().as_secs_f64();
+    let elapsed = started.elapsed();
     let (code, stdout) = answer?;
     if stdout.is_empty() {
-        return Err(format!("{id}: VSift gave no answer in {seconds:.1} s").into());
+        return Err(format!(
+            "{id}: VSift gave no answer in {:.1} s",
+            elapsed.as_secs_f64()
+        )
+        .into());
     }
-    println!("{id}: VSift answered after {seconds:.1} s");
-    Ok((code, serde_json::from_slice(&stdout)?))
+    println!("{id}: VSift answered after {:.1} s", elapsed.as_secs_f64());
+    let answer: Value = serde_json::from_slice(&stdout)?;
+    let rate = answer["data"]["source_bytes"]
+        .as_u64()
+        .map(|bytes| (bytes, elapsed))
+        .or(last)
+        .map(|(bytes, elapsed)| u128::from(bytes) * 1_000 / elapsed.as_millis().max(1));
+    Ok(Fetched { code, answer, rate })
+}
+
+/// Fetches [`RM06_PAGE`] and returns `VSift`'s answer. A `deadline` still fails
+/// the test, but first the page's own file is fetched without yt-dlp for a
+/// minute, so that the message says whether the site served that file slowly or
+/// only the fetch through yt-dlp was slow. [`RM06`] cannot tell: it is another
+/// file of the same item, and came fast while the page's was slow (run
+/// 52340427919).
+fn fetch_rm06_page(root: &OwnedRoot) -> Result<Value, Box<dyn Error>> {
+    let page = fetch_within(root, "RM06 page", RM06_PAGE, FETCH_SECONDS)?;
+    println!(
+        "RM06 page: {}",
+        page.answer["data"]
+            .get("origin")
+            .unwrap_or(&page.answer["error"])
+    );
+    if page.answer["error"]["reason"] == "deadline" {
+        // Anything left means that a tool may still be running and using the
+        // connection, and then the comparison proves nothing.
+        println!(
+            "RM06 page: {} bytes of the video are left after the stop",
+            OnDisk::under(&root.0.join("sessions")).video
+        );
+        // A folder of its own, so that nothing the page left counts as this
+        // fetch's bytes.
+        let direct = fetch_within(
+            &OwnedRoot::new()?,
+            "the page's file without yt-dlp",
+            RM06_PAGE_FILE,
+            COMPARED_SECONDS,
+        )?;
+        return Err(compared(&page, &direct).into());
+    }
+    assert_eq!(page.code, Some(0), "{}", page.answer);
+    Ok(page.answer)
+}
+
+/// What a page's `deadline` means beside the same file fetched directly. One
+/// download's rate varied from 0.31 to 0.49 MB a second by itself (run
+/// 52340427919), so only twice the page's rate counts as faster.
+fn compared(page: &Fetched, direct: &Fetched) -> String {
+    let reason = &direct.answer["error"]["reason"];
+    match (page.rate, direct.rate) {
+        (Some(page), Some(direct)) if direct >= page.saturating_mul(2) => format!(
+            "the page's download ran out of time, and the same file came faster without yt-dlp: {direct} bytes a second against {page}"
+        ),
+        (Some(page), Some(direct)) => format!(
+            "the page's download ran out of time, and the site served this file slowly without yt-dlp too: {direct} bytes a second against {page}"
+        ),
+        (page, direct) => format!(
+            "the page's download ran out of time, and there is nothing to compare: {page:?} bytes a second for the page, {direct:?} without yt-dlp ({reason})"
+        ),
+    }
 }
 
 /// The bytes a running fetch has on disk, in this test's own folder.
@@ -372,10 +467,11 @@ fn pinned_public_domain_videos_are_fetched_into_sessions_as_their_pinned_bytes()
     Ok(())
 }
 
-/// The page's own site without yt-dlp: how fast it is from this machine, to
-/// compare the page's download with. It fails when the page's video could not
-/// arrive in time at that speed: a slow run is not a pass, and the message says
-/// that the network was slow. Ubuntu's run fetches the same file in
+/// The page's own site without yt-dlp, from this machine. It fails when the
+/// page's video could not arrive in time at this file's speed: a slow run is not
+/// a pass. A fast file here does not show that the page's own, larger file is
+/// served fast; [`fetch_rm06_page`] compares that one. Ubuntu's run fetches this
+/// file in
 /// `pinned_public_domain_videos_are_fetched_into_sessions_as_their_pinned_bytes`.
 #[cfg(any(windows, target_os = "macos"))]
 #[test]
@@ -388,7 +484,7 @@ fn the_site_of_that_page_serves_a_pinned_file_directly() -> TestResult {
     let reason = &opened["error"]["reason"];
     assert!(
         reason != "deadline" && reason != "stalled",
-        "the network was slow: without yt-dlp, {} bytes did not arrive in {} s ({reason})",
+        "the site or the network was slow: without yt-dlp, {} bytes did not arrive in {} s ({reason})",
         RM06.bytes,
         elapsed.as_secs()
     );
@@ -403,7 +499,7 @@ fn the_site_of_that_page_serves_a_pinned_file_directly() -> TestResult {
     println!("RM06 file: {rate} bytes a second; the page's video needs {needed}");
     assert!(
         rate >= needed,
-        "the network was slow: {rate} bytes a second without yt-dlp, and the page's video needs {needed}"
+        "the site or the network was slow: {rate} bytes a second without yt-dlp, and the page's video needs {needed}"
     );
     Ok(())
 }
@@ -415,12 +511,7 @@ fn the_site_of_that_page_serves_a_pinned_file_directly() -> TestResult {
 fn a_public_page_is_fetched_through_the_managed_yt_dlp() -> TestResult {
     let root = OwnedRoot::new()?;
     install_online_links(&root)?;
-    let (code, opened) = fetch(&root, "RM06 page", RM06_PAGE)?;
-    println!(
-        "RM06 page: {}",
-        opened["data"].get("origin").unwrap_or(&opened["error"])
-    );
-    assert_eq!(code, Some(0), "{opened}");
+    let opened = fetch_rm06_page(&root)?;
     let origin = &opened["data"]["origin"];
     assert_eq!(origin["kind"], "platform_page");
     assert_eq!(origin["yt_dlp"]["source"], "managed");
@@ -454,12 +545,7 @@ fn a_public_page_is_fetched_through_a_registered_yt_dlp() -> TestResult {
         &["setup", "configure", "yt-dlp", "--executable", &supplied],
     )?;
     assert_eq!(code, Some(0), "{configured}");
-    let (code, opened) = fetch(&root, "RM06 page", RM06_PAGE)?;
-    println!(
-        "RM06 page: {}",
-        opened["data"].get("origin").unwrap_or(&opened["error"])
-    );
-    assert_eq!(code, Some(0), "{opened}");
+    let opened = fetch_rm06_page(&root)?;
     let origin = &opened["data"]["origin"];
     assert_eq!(origin["kind"], "platform_page");
     assert_eq!(origin["yt_dlp"]["source"], "user_managed");
