@@ -40,7 +40,7 @@ vsift ./your-video.mp4
   <img src="docs/assets/readme/what-you-get.svg" alt="The command vsift ./walkthrough.mp4 writes three things beside the video: walkthrough.txt, a transcript with times; walkthrough.srt, subtitles; and the folder walkthrough-vsift, with a list of screen changes and a frame for each. One piece of evidence is opened: the frame at 7 seconds showing order 1017 as QUEUED, with its id, its time and its SHA-256." width="100%">
 </p>
 
-Only want a transcript? Stop there: no AI and no account needed. This command closes its session when it finishes, and the files and their hashes stay. Its list of screen changes can leave out one that comes less than five seconds after another; a session lists every change VSift found. To search a recording, or to cite it in a report, open a session that stays open, with the commands [below](#see-it-work).
+Only want a transcript? Stop there: no AI and no account needed. The list of screen changes stays short: it can skip one that comes less than five seconds after the last, and when it does, it gives you the commands that show them all. This command closes its session when it finishes, and the files and their hashes stay. To search a recording, or to cite it in a report, open a session that stays open, with the commands [below](#see-it-work).
 
 ## What VSift can do
 
