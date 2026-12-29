@@ -9,7 +9,7 @@ and dark themes, and a `<title>` and `<desc>` for screen readers.
 | --- | --- | --- |
 | `hero.svg` | Logo, wordmark, the category (a video evidence engine); three frames pass through a sieve and come out as speech, a screen change and the exact frame | The real session below |
 | `logo.svg` | The mark alone, 128 px | — |
-| `what-you-get.svg` | The three things `vsift <video>` writes, and one piece of evidence opened: the frame at 10 s with its time, id and hash | ADR 0037 section 4 for the files; until the demo is recorded again, the frame and its id are the real session's `frame get`, and then they come from `screen-changes.txt` |
+| `what-you-get.svg` | The three things `vsift <video>` writes, and one piece of evidence opened: the frame at 7 s with its time, id and hash | Real output of the plain command in the recording below; the frame, its id and its hash are a line of the `screen-changes.txt` it wrote |
 | `demo-terminal.svg` | Animated terminal (CSS keyframes, a loop of about 16 s that rests on the refusal): search, then a draft with a made-up citation refused by `handoff check` and the report without it passing | Real output of the build named below, trimmed |
 | `evidence-timeline.svg` | 0–14 s timeline: speech, screen changes and the three real frames | The real session; the frames embedded as 496 px PNG |
 | `pipeline.svg` | From video to cited handoff, with the "on your machine" boundary | `docs/architecture.md` |
@@ -17,17 +17,22 @@ and dark themes, and a `<title>` and `<desc>` for screen readers.
 | `frame-*.png` | The three frames `frame get` returned, at full size | The real session |
 | `crop-10s-failed.png` | The 480x110 crop of the `1017 FAILED` row that `crop` returned | The real session |
 
-**The real session.** A build of `main` at commit `8a35d1f4` (it reports `0.2.3-rc.1`), with its
+**The real session.** Recorded on 2026-12-29 with a build from source of the tag `v0.5.0-rc.1`
+(commit `bbc046a6`; the program reports `0.5.0-rc.1`; it is not the published package), with its
 configuration and session folders isolated in a temporary folder, on
 `fixtures/corpus/generated/F04-speech.mp4` (14 s, synthetic; shown as `walkthrough.mp4`), FFmpeg 9.0
-and local ASR with whisper.cpp v1.9.5 `base`: session `ses_477beb509a9ca0dca8ce010caef54bdb`,
-revision `trv_ee2e0040…`, speech segment `tsg_2d12cbeb…` (0.000–7.000 s, 82.20%), visual candidates
-`vcd_39f16b3a…`, `vcd_822b22cc…` and `vcd_d80c7914…` at 0, 7 and 10 s, frames `evd_67a452fe…`,
-`evd_4c3284fd…` and `evd_2243ab20…`, crop `evd_4191e17c…` (`--rect 120,280,480,110`). The three
-frames are byte for byte the ones `vsift-cli@0.1.0` returned (same SHA-256), so the PNG files did
-not change; the ids did. Every command shown is in every release since `0.2.3`. The demo and the
-walk-through are to be recorded again from the published `0.4.1`; until then they stay this
-build's output, labelled with its commit.
+and local ASR with whisper.cpp v1.9.5 `base`, on Windows: session `ses_4bc9239572c58e288ff78442a6ce86c2`,
+revision `trv_8d22df7f…`, speech segment `tsg_da65865b…` (0.000–7.000 s, 82.20%), visual candidates
+`vcd_0c931b68…`, `vcd_fe297e8d…` and `vcd_dce72a01…` at 0, 7 and 10 s, frames `evd_f495d02b…`,
+`evd_95de2688…` and `evd_c15b048a…`, crop `evd_80712d2c…` (`--rect 120,280,480,110`). The three
+frames and the crop are byte for byte the ones in this folder (same SHA-256), so the PNG files did
+not change; the ids did.
+
+**The plain command.** `vsift ./walkthrough.mp4` in the same recording wrote the files that
+`what-you-get.svg` shows, in a session of its own that it closed. Its `screen-changes.txt` lists 2
+of the 3 changes, at 0 and 7 s. The one at 10 s comes 3 s after the one before it, so the
+settled-screens rule leaves it out ([ADR 0037](../../decisions/0037-vsift-video-the-action.md)).
+That is why the graphic opens the frame at 7 s (`evd_43bd92c2…`), not the one at 10 s.
 
 **The made-up claim.** `draft.md` and `report.md` were written for the demo, against the session
 above. Both make the same three claims about the segment and the frames at 7 and 10 s; `draft.md`

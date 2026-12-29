@@ -37,10 +37,10 @@ vsift ./your-video.mp4
 ## What you get back
 
 <p align="center">
-  <img src="docs/assets/readme/what-you-get.svg" alt="The command vsift ./walkthrough.mp4 writes three things beside the video: walkthrough.txt, a transcript with times; walkthrough.srt, subtitles; and the folder walkthrough-vsift, with the screen changes and a frame for each. One piece of evidence is opened: the frame at 10 seconds showing order 1017 as FAILED, with its id, its time and its SHA-256." width="100%">
+  <img src="docs/assets/readme/what-you-get.svg" alt="The command vsift ./walkthrough.mp4 writes three things beside the video: walkthrough.txt, a transcript with times; walkthrough.srt, subtitles; and the folder walkthrough-vsift, with a list of screen changes and a frame for each. One piece of evidence is opened: the frame at 7 seconds showing order 1017 as QUEUED, with its id, its time and its SHA-256." width="100%">
 </p>
 
-Only want a transcript? Stop there: no AI and no account needed. This command closes its session when it finishes, and the files and their hashes stay. To search a recording, or to cite it in a report, open a session that stays open, with the commands [below](#see-it-work).
+Only want a transcript? Stop there: no AI and no account needed. This command closes its session when it finishes, and the files and their hashes stay. Its list of screen changes can leave out one that comes less than five seconds after another; a session lists every change VSift found. To search a recording, or to cite it in a report, open a session that stays open, with the commands [below](#see-it-work).
 
 ## What VSift can do
 
@@ -97,31 +97,31 @@ A narrator scrolls a table for 14 seconds. *What happens to order 1017, and does
 
 And this is what a person or an assistant can now write, with each statement tied to something you can open:
 
-> Between 00:00:00 and 00:00:07 the narrator says order 1017's status changes from queued to failed while the header stays fixed (`tsg_2d12cbeb…`). The frame at 00:00:07 shows `1017 QUEUED` (`evd_4c3284fd…`); at 00:00:10 it shows `1017 FAILED` (`evd_2243ab20…`).
+> Between 00:00:00 and 00:00:07 the narrator says order 1017's status changes from queued to failed while the header stays fixed (`tsg_da65865b…`). The frame at 00:00:07 shows `1017 QUEUED` (`evd_95de2688…`); at 00:00:10 it shows `1017 FAILED` (`evd_c15b048a…`).
 
 <details>
 <summary><b>Show the commands and their output</b></summary>
 <br>
 
-Real output of a build of this repository at commit `8a35d1f4`, trimmed, on a 14-second synthetic test clip, with file names shortened.
+Real output of a build of 0.5.0-rc.1, trimmed, on a 14-second synthetic test clip, with file names shortened.
 
 **Open it.** VSift hashes the recording and opens a disposable session with its own private copy.
 
 ```console
 $ vsift ingest ./walkthrough.mp4
-Opened session ses_477beb509a9ca0dca8ce010caef54bdb
+Opened session ses_4bc9239572c58e288ff78442a6ce86c2
 Source: src_sha256_c93562cb… (140234 bytes)
-Lifecycle: ephemeral, expires 2026-10-31T13:20:36Z
+Lifecycle: ephemeral, expires 2026-12-30T07:09:06Z
 ```
 
 **Hear it.** Speech recognition runs locally; then search what was said.
 
 ```console
-$ vsift transcript retranscribe ses_477beb50…
-Revision 1: trv_ee2e0040… (local_asr, language en, segments in all: 1)
+$ vsift transcript retranscribe ses_4bc92395…
+Revision 1: trv_8d22df7f… (local_asr, language en, segments in all: 1)
 
-$ vsift search ses_477beb50… --query "1017"
-tsg_2d12cbeb…  00:00:00.000000 --> 00:00:07.000000  match: phrase
+$ vsift search ses_4bc92395… --query "1017"
+tsg_da65865b…  00:00:00.000000 --> 00:00:07.000000  match: phrase
   confidence 82.20%, language en
   | Scroll to Order 1017. The status changes from queued to failed, while the header remains fixed.
 ```
@@ -129,17 +129,17 @@ tsg_2d12cbeb…  00:00:00.000000 --> 00:00:07.000000  match: phrase
 **See it.** List the moments the picture changed, then fetch the frame, or a crop of it.
 
 ```console
-$ vsift candidates ses_477beb50… --from 0 --to 14000000
-vcd_39f16b3a…  at 00:00:00.000000  first_frame
-vcd_822b22cc…  at 00:00:07.000000  visual_change
-vcd_d80c7914…  at 00:00:10.000000  visual_change
+$ vsift candidates ses_4bc92395… --from 0 --to 14000000
+vcd_0c931b68…  at 00:00:00.000000  first_frame
+vcd_fe297e8d…  at 00:00:07.000000  visual_change
+vcd_dce72a01…  at 00:00:10.000000  visual_change
 
-$ vsift frame get ses_477beb50… --candidate vcd_d80c7914…
-  requested  00:00:10.000000 -> 00:00:10.000000 (0 us)  evd_2243ab20…
+$ vsift frame get ses_4bc92395… --candidate vcd_dce72a01…
+  requested  00:00:10.000000 -> 00:00:10.000000 (0 us)  evd_c15b048a…
   Image 1440x900, 25741 bytes, sha256 eb8702ef…
 
-$ vsift crop ses_477beb50… evd_2243ab20… --rect 120,280,480,110
-evd_4191e17c…  crop 480x110 at x 120, y 280 of evd_2243ab20…
+$ vsift crop ses_4bc92395… evd_c15b048a… --rect 120,280,480,110
+evd_80712d2c…  crop 480x110 at x 120, y 280 of evd_c15b048a…
   Image 480x110, 6317 bytes, sha256 a2df0e68…
 ```
 
@@ -148,14 +148,14 @@ evd_4191e17c…  crop 480x110 at x 120, y 280 of evd_2243ab20…
 **Check it.** The draft cites a frame that doesn't exist; the report doesn't.
 
 ```console
-$ vsift handoff check --session ses_477beb50… < draft.md
+$ vsift handoff check --session ses_4bc92395… < draft.md
 Handoff check: not valid, 1 problem(s) to fix before sending
 - at /citations/3/evidence_id (evidence_not_in_session)
   This evidence id is not in the session's evidence records; copy the evidence_id from the command that extracted it.
 
-$ vsift handoff check --session ses_477beb50… < report.md
+$ vsift handoff check --session ses_4bc92395… < report.md
 Handoff check: valid
-Session: ses_477beb50…, 3 cited identities checked
+Session: ses_4bc92395…, 3 cited identities checked
 ```
 
 Add `--json` to any of these for output a program can read. The frames at full size: [0 s](docs/assets/readme/frame-0s-queued.png), [7 s](docs/assets/readme/frame-7s-queued.png), [10 s](docs/assets/readme/frame-10s-failed.png).
@@ -202,7 +202,7 @@ It runs on your machine, talks only to the client that started it, and installs,
   <img src="docs/assets/readme/demo-terminal.svg" alt="An animated terminal with real, trimmed output. A search for 1017 finds the narration from 0 to 7 seconds. A draft report written for the demo claims that at 12 seconds order 1017 is retried and shows COMPLETED, and cites a frame that does not exist. vsift handoff check answers not valid, evidence_not_in_session. The report without that claim is valid." width="100%">
 </p>
 
-<p align="center"><sub>Real output of a build of this repository at commit <code>8a35d1f4</code>, trimmed, on a 14-second synthetic test clip. The draft was written for the demo.</sub></p>
+<p align="center"><sub>Real output of a build of 0.5.0-rc.1, trimmed, on a 14-second synthetic test clip. The draft was written for the demo.</sub></p>
 
 `vsift handoff check` holds a report to the recording. It refuses a citation that isn't in the session, and a claim that rests only on images the report itself says nobody looked at.
 
