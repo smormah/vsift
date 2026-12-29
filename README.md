@@ -237,7 +237,7 @@ vsift setup --include web-videos
 vsift ingest --url <link>
 ```
 
-VSift installs these tools for you on Windows 11 (x64), macOS (Apple silicon) and Ubuntu 24.04 (x64). YouTube and TikTok videos and an Instagram reel have opened on Windows; [the limits](#what-it-cant-do-yet) say what was tried elsewhere.
+VSift installs these tools for you on Windows 11 (x64), macOS (Apple silicon) and Ubuntu 24.04 (x64). YouTube videos, a TikTok video and an Instagram reel have opened on Windows; [the limits](#what-it-cant-do-yet) say what was tried elsewhere.
 
 It fetches one public video of up to four hours, with a picture of up to 1080p where the site offers one, and only as far as the site's terms allow. VSift never signs in, so a private video won't open. A direct link to a video file needs no extra. [More about online videos](docs/guide/online-videos.md).
 
