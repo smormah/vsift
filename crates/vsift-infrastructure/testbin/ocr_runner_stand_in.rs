@@ -6,6 +6,10 @@
 //! `ocr-<behaviour>`, as the smoke fixture does. It uses only the standard
 //! library.
 //!
+//! Whatever its behaviour, it does nothing and exits 65 unless ONNX Runtime's
+//! usage data is switched off in its environment, as it must be at every start
+//! of the real runner (L-325).
+//!
 //! Behaviours:
 //! - `good`: `describe` answers protocol 1 with fixed digests; `read` reads each
 //!   image's size from its PNG header and writes one line per image whose text
@@ -50,6 +54,10 @@ fn main() -> ExitCode {
 }
 
 fn run() -> io::Result<ExitCode> {
+    if env::var("ORT_DISABLE_TELEMETRY").as_deref() != Ok("1") {
+        writeln!(io::stderr(), "ocr: usage data is not switched off")?;
+        return Ok(ExitCode::from(65));
+    }
     let executable = env::current_exe()?;
     let stem = executable
         .file_stem()

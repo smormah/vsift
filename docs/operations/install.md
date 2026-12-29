@@ -522,8 +522,11 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
   on Ubuntu 24.04 x64, 18 MB on Windows x64, 25 MB on macOS on Apple silicon; `setup plan` states the next whole
   megabyte, 24, 19 and 25). It is offered on all three systems. The
   runner is MIT OR Apache-2.0, ONNX Runtime is MIT and the models are Apache-2.0 (PaddleOCR's, converted to ONNX
-  by RapidOCR); the archive carries every licence file beside them. Everything runs on your machine and nothing is
-  sent anywhere. The archive is one of VSift's own engine releases (`ocr-runner-v0.2.0-r1`; releases up to `0.4.1` install `ocr-runner-v0.1.0-r1`), built twice and
+  by RapidOCR); the archive carries every licence file beside them. Everything runs on your machine and, from `0.5.0`,
+  nothing is sent anywhere. **In earlier versions, on Linux and macOS, the ONNX Runtime library queues usage data to be sent
+  to Microsoft when text is read.** In our test on Linux it held the runner's full path, which normally includes your
+  account name, and nothing from the picture or its text. `vsift setup remove ocr_runner` stops it; what the library has
+  already queued stays in a folder of its own, which you can delete ([L-325](../planning/known-limits.md#l-325)). The archive is one of VSift's own engine releases (`ocr-runner-v0.2.0-r1`; releases up to `0.4.1` install `ocr-runner-v0.1.0-r1`), built twice and
   compared byte for byte and attested like the other engines
   ([`engines.md`](engines.md)); the ONNX Runtime library is already inside it (taken from Microsoft's NuGet
   package since the GitHub archives went away, [L-254](../planning/known-limits.md#l-254)), so the group pins

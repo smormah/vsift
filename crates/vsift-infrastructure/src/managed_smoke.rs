@@ -72,7 +72,8 @@ use crate::{
     ManagedRuntimeRole, MediaProviderConformance, ProcessCancellation, ProcessError,
     ProcessRequest, ProcessSupervisor, ProcessWorkingDirectory, SherpaOnnxDiarizer,
     StagedManagedCandidate, SupervisorPolicy, TerminationReason, TrustedExecutable, WhisperCli,
-    WhisperOutputLimits, managed_artifact_store::RuntimeFault, run_within_budget,
+    WhisperOutputLimits, managed_artifact_store::RuntimeFault,
+    onnx_runtime_environment::without_onnx_usage_data, run_within_budget,
 };
 
 /// Bytes read from an executable to identify its format and machine.
@@ -240,7 +241,8 @@ enum BannerEnvironment {
     Empty,
     /// The private smoke directory as the temporary folder, and the fixed
     /// variables of an optional component: `YTDLP_NO_PLUGINS` for yt-dlp,
-    /// no update check and no colour for Deno. On Windows, `SystemRoot` too.
+    /// no update check and no colour for Deno. ONNX Runtime's usage data is
+    /// switched off for all of them. On Windows, `SystemRoot` too.
     Optional(&'static [(&'static str, &'static str)]),
 }
 
@@ -582,7 +584,11 @@ impl<V: SmokeFixtureVerifiers> StagedCompatibilitySmoke<V> {
         let request = match probe.environment {
             BannerEnvironment::Empty => request,
             BannerEnvironment::Optional(variables) => {
-                let mut request = request;
+                // For every optional component, not only the two that hold ONNX
+                // Runtime today, so that a later one cannot be left out. The
+                // others do not know the variable.
+                let mut request =
+                    without_onnx_usage_data(request).map_err(|_| Reason::Preparation)?;
                 for name in ["TMPDIR", "TEMP", "TMP"] {
                     request = request
                         .with_environment(name, smoke_path.as_os_str())
