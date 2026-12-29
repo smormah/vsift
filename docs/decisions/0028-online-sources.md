@@ -863,6 +863,22 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
   fails there and leaves no session.
 - **What does not change:** the reason codes and the schemas.
 
+*Implementation note, 2026-12-29 (the planner's decision; #672 stays open): the runtime runs without its JIT compilers.*
+Where VSift gives yt-dlp a runtime, it now also passes `--extractor-args youtube-ejs:jitless=true`, after `--js-runtimes`, in
+both phases. It is one fixed pair of arguments: section 4.7's rule that no `--extractor-args` comes from input stands. With no
+runtime it is not passed.
+
+- **Why.** To read YouTube, yt-dlp runs a script that the site chooses in Deno, whose engine is V8. Many of V8's
+  memory-safety faults are in its just-in-time compilers. yt-dlp's documentation describes the setting as better security at the cost of speed. Read
+  in the source of the pinned 2026.12.12, it adds `--v8-flags=--jitless` to the Deno run that solves YouTube's challenge.
+- **What it does not do.** It removes part of the attack surface, not all of it: the rest of V8 still reads the script. A
+  fault in the pinned Deno stays a fault.
+- **The cost.** The script takes longer, inside the 120 s that phase 1 has. On 2026-12-29 the pinned Deno ran a made-up loop
+  on Windows, offline, in 0.2 s with the compilers and 1.1 s without; that says little about YouTube's script. **It has not
+  yet been tried on a real page.**
+- **When it is taken out.** If a page fails because of it, or phase 1 takes over 60 s.
+- **Tests:** both phases' exact arguments with a runtime, and none of this without one.
+
 ## Consequences
 
 - VSift makes network requests for the first time outside `setup install`, only on

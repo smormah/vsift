@@ -70,6 +70,9 @@ FIXED_ARGUMENTS = [
     MATCH_FILTER,
 ]
 
+# What VSift adds when it gives a runtime: no JIT compilers in it (ADR 0028's note of 2026-12-29).
+RUNTIME_WITHOUT_JIT = ["--extractor-args", "youtube-ejs:jitless=true"]
+
 MAX_CANDIDATES = 8
 PHASE_TIMEOUT_SECONDS = 120
 
@@ -168,7 +171,9 @@ def available_shapes(info: dict) -> dict:
 
 def runtime_arguments(runtime: str | None) -> list[str]:
     """No runtime found on PATH is ever used: none, or exactly the one given."""
-    return ["--no-js-runtimes", *(["--js-runtimes", f"deno:{runtime}"] if runtime else [])]
+    if not runtime:
+        return ["--no-js-runtimes"]
+    return ["--no-js-runtimes", "--js-runtimes", f"deno:{runtime}", *RUNTIME_WITHOUT_JIT]
 
 
 def run_yt_dlp(
