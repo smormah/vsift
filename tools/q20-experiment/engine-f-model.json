@@ -1,0 +1,13 @@
+{
+  "purpose": "THROWAWAY BRANCH ONLY (Q20, never merged). The model engine F loads: faster-whisper's own `small` (int8 at run time), pinned by repository revision. Read from the Hugging Face model API's metadata only (https://huggingface.co/api/models/Systran/faster-whisper-small?blobs=true, User-Agent vsift-maintenance-check, 15 Dec 2026); nothing was downloaded to read it.",
+  "repository": "Systran/faster-whisper-small",
+  "revision": "536b0662742c02347bc0e980a01041f333bce120",
+  "licence": "mit",
+  "metadata_gap": "The API gives a SHA-256 only for files stored in Git LFS (model.bin). config.json, tokenizer.json and vocabulary.txt are ordinary Git files: their metadata gives the size and the Git blob SHA-1 at the pinned revision, and no SHA-256. They are verified by those two and their SHA-256 is printed for the record; the job runs only when the dispatch accepts that (input q20_engine_f_accept_blob_sha1).",
+  "files": [
+    { "path": "model.bin", "bytes": 483546902, "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671", "git_blob_sha1": null },
+    { "path": "config.json", "bytes": 2370, "sha256": null, "git_blob_sha1": "e5047537059bd8f182d9ca64c470201585015187" },
+    { "path": "tokenizer.json", "bytes": 2203239, "sha256": null, "git_blob_sha1": "7818adb6de9fa3064d3ff81226fdd675be1f6344" },
+    { "path": "vocabulary.txt", "bytes": 459861, "sha256": null, "git_blob_sha1": "c9074644d9d1205686f16d411564729461324b75" }
+  ]
+}
