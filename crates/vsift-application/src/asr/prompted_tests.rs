@@ -21,7 +21,7 @@ use vsift_domain::{
     CheckpointOutcome, ChunkCheckpoint, ChunkPlan, ChunkTime, CueText, DetectionProbability,
     DetectionReading, LanguageTag, MediaTime, PlannedChunk, PromptTerms, ProviderChunkOutput,
     ProviderSegment, ProviderToken, ProviderTokenKind, RecognitionKey, Sha256Hex, SourceSegment,
-    SourceSegmentId, SpokenLanguage,
+    SourceSegmentId, SpokenLanguage, TimeRange,
 };
 
 use super::{
@@ -333,23 +333,40 @@ impl ChunkCheckpoints for Checkpoints {
 
 type Ran = Result<(AsrTranscription, CheckpointUse), AsrRunFailure>;
 
+/// The recording that the recogniser's chunks cover.
+fn recording(recogniser: &Recogniser) -> Built<SourceSegment> {
+    let chunks = u64::try_from(recogniser.chunks.len())?;
+    Ok(SourceSegment::whole_file(
+        SourceSegmentId::parse("sgm_0123456789abcdef")?,
+        MediaTime::from_micros((chunks * STRIDE_SECONDS + 5) * SECOND),
+    )?)
+}
+
 async fn run_with(
     recogniser: &Recogniser,
     checkpoints: &Checkpoints,
     key: &str,
     stop: &Stop,
 ) -> Built<Ran> {
-    let chunks = u64::try_from(recogniser.chunks.len())?;
-    let source = SourceSegment::whole_file(
-        SourceSegmentId::parse("sgm_0123456789abcdef")?,
-        MediaTime::from_micros((chunks * STRIDE_SECONDS + 5) * SECOND),
-    )?;
+    let range = recording(recogniser)?.range();
+    run_over(recogniser, checkpoints, key, stop, range).await
+}
+
+/// A run over `range`, which may be a part of the recording.
+async fn run_over(
+    recogniser: &Recogniser,
+    checkpoints: &Checkpoints,
+    key: &str,
+    stop: &Stop,
+    range: TimeRange,
+) -> Built<Ran> {
+    let source = recording(recogniser)?;
     let expected = identity(recogniser.terms.clone())?;
     let key = RecognitionKey::new(Sha256Hex::parse(key)?);
     Ok(transcribe_range_checkpointed(
         TranscribeRangeRequest {
             source_segment: &source,
-            range: source.range(),
+            range,
             plan: ChunkPlan::R0,
             audio_stream: 1,
             expected: &expected,
@@ -476,6 +493,29 @@ async fn a_prompted_answer_that_runs_on_into_the_next_chunk_is_refused() -> Test
     let chunks = [Script::new(BASE, Heard::RunsOn("en", OPENING, SPELT)); 2];
     let kept = run_once(&Recogniser::new(&chunks, terms()?)).await?;
     assert_eq!(texts(&kept), [OPENING, MISSPELT, OPENING, SPELT]);
+    Ok(())
+}
+
+/// The end of a run over a part of the recording is a seam too, though the run
+/// has no next chunk: the part goes into a transcript that has text there, and
+/// a run over the whole recording can take the stored answer. The same answer
+/// is kept where the recording itself ends.
+#[tokio::test]
+async fn the_edge_of_a_run_over_a_part_is_a_seam() -> TestResult {
+    let runs_on = Script::new(BASE, Heard::RunsOn("en", OPENING, SPELT));
+    let first_window = recording(&Recogniser::new(&[runs_on], None))?.range();
+    for (chunks, expected) in [(vec![runs_on; 2], MISSPELT), (vec![runs_on], SPELT)] {
+        let recogniser = Recogniser::new(&chunks, terms()?);
+        let (kept, _) = run_over(
+            &recogniser,
+            &Checkpoints::default(),
+            DIGEST,
+            &Stop(AtomicBool::new(false)),
+            first_window,
+        )
+        .await??;
+        assert_eq!(texts(&kept), [OPENING, expected]);
+    }
     Ok(())
 }
 
