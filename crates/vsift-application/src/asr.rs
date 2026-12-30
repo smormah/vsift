@@ -2740,4 +2740,7 @@ mod loop_retry_tests;
 mod language_tests;
 
 #[cfg(test)]
+mod prompted_tests;
+
+#[cfg(test)]
 mod identity_read_tests;
