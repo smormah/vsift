@@ -6955,9 +6955,9 @@ arrived.**
 - **What remains:**
   - Up to 7 words in a row can still be lost or replaced before, between and after the stretches of 3 or more words that both answers have, with nothing to say so. Each chunk is judged alone, so where two chunks meet it is up to 7 words on each side; the neighbour's copy of the shared 5 s usually has them.
   - The answer with the terms can hold the same words in fewer, longer segments, so its times can be coarser. On one recording an answer with the terms was a single segment of 25 s where the one without had segments of about 5 s. That one had lost words too, so it is refused now, but one with all its words would be kept.
-  - Where the answer without the terms stands, the names stay as the model wrote them, and nothing says in which chunks. A chunk with fewer than 3 words is never tried with the terms.
+  - Where the answer without the terms stands, the names stay as the model wrote them, and nothing says in which chunks. A chunk with fewer than 3 words, a suspected loop or a recorded gap is never tried with the terms. In the noisy set that cost two terms, both in one clip.
 - **Who it affects:** only someone who gives `--terms`. Without them nothing changes.
-- **Evidence:** @@REG_EVIDENCE@@
+- **Evidence:** ADR 0040, note of 2026-12-30, has the runs and tables. In the hosted runs of 2026-12-30 with four terms, RM07 gave 1,825 words against 1,822 without them (`small`) and 1,839 against 1,812 (`base`), and recognition took 1.5 to 1.9 times as long on the long recordings. `small` still found 74 of 87 made-up names, and 184 of 196 terms in the noisy set (186 before). @@REG_SEAMS@@
 - **Impact: medium by the rubric:** a user of the option will meet the longer time, and a short loss can go unseen; the original audio decides.
 - **Why:** a name respelt with a word or two around it must pass, or the terms would never help. The smallest loss on record that a reader would miss was nine words.
 - **Mitigation:** give `--terms` only when you need the words spelt. Where the exact words matter, compare with a transcription without them (`transcript retranscribe --from --to`) or listen. Transcribe again what you made with `0.5.0-rc.1` and `--terms`.

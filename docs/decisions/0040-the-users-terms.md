@@ -361,7 +361,34 @@ estimate of the time left is measured on finished chunks, so it includes the sec
 - A checkpoint stores the raw output of the answer that was kept. A resume never decodes a finished chunk again, and starts an
   unfinished one from the base.
 
-**Evidence.** @@ADR_EVIDENCE@@
+**Evidence** (hosted Linux x64 runs of 2026-12-30, on throwaway branches that are never merged; the log holds counts and times, no text).
+The rule was measured in two steps. The first version (head `799f31cc`) had no demand for an anchor; the final one (head `c2a1a86a` and
+later) has it. That demand can only put the answer without the terms in place of a prompted one.
+
+| What | Result |
+|---|---|
+| Made-up names, `small`, final rule (run 52838092404) | 74 of 87; all 72 clips kept the prompted answer, with the same terms and errors as on 2026-12-16 |
+| Made-up names, `base`, first version (52832635945) | 53 of 87, as before |
+| Noisy set, `small`, first version (52832615476) | 184 of 196 (clean 46, 20 dB 47, 10 dB 46, 5 dB 45, of 49 each), against 172 without the terms; 186 on 2026-12-16 |
+| Noisy set, `base`, first version (52832635945) | 173 of 196 |
+| Corpus clips, first version | `small` 38 of 38, `base` 35 of 38, both as without the terms |
+| Terms that nobody says, first version | no whole term outside a marked segment; unmarked single words: `small` 4 in 289 rows, `base` 5 in 289 |
+| Time to recognise, long recordings (52832575116, 52832656012) | 1.5 to 1.9 times the run without terms |
+
+- **The two terms fewer in the noisy set** are in one clip, EN01 at 5 dB. Its answer without the terms has a recorded gap, so it
+  is not prompted. The other 57 clips that both runs measured with true terms found the same terms with the same errors.
+- **Unmarked single words:** the four of `small`, and four of `base`, are the ones already on record above; N05 at 5 dB with `base` is new.
+  That the final rule cannot add an invented word is reasoning, not a measurement.
+- **Long recordings, first version.** Words without and with four terms, and the prompted chunks that kept the answer without them:
+
+  | Recording | `small` | `base` |
+  |---|---|---|
+  | RM07 | 1,822 and 1,825; 2 of 23 | 1,812 and 1,839; 3 of 23 |
+  | RM03 | 2,756 and 2,785; 5 of 46 | 2,830 and 2,852; 6 of 43 |
+  | RM01 | 384 and 379; 0 of 6 | 394 and 406; 2 of 5 |
+
+  The refused answers lacked 8 to 88 words in a row.
+- **A second check compares the whole transcripts, apart from the rule.** @@ADR_SEAMS@@
 
 **What remains** is [L-328](../planning/known-limits.md#l-328): up to 7 words in a row can still go, on each side of the place
 where two chunks meet because each chunk is judged alone (the neighbour's copy usually has them), and the times of a kept prompted
