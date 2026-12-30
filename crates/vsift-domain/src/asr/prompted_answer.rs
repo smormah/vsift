@@ -90,8 +90,16 @@ impl ValidatedChunk {
         let improves = base.can_be_improved_by_a_prompt()
             && self.language() == base.language()
             && !ChunkLoops::of(&self).calls_for_a_retry()
-            && holds_the_words_of(&units(&self), &units(base));
+            && holds_the_words_of(&units(&self), &units(base), MOST_WORDS_WITHOUT_AN_ANCHOR);
         improves.then_some(self)
+    }
+
+    /// THROWAWAY BRANCH ONLY: the most words in a row that this answer lacks of
+    /// `base`, by the rule's own alignment, chosen to make that number least.
+    #[must_use]
+    pub fn words_in_a_row_lost_from(&self, base: &Self) -> Option<usize> {
+        let (prompted, base) = (units(self), units(base));
+        (0..=base.len()).find(|&most| holds_the_words_of(&prompted, &base, most))
     }
 }
 
@@ -135,11 +143,11 @@ fn push_word(units: &mut Vec<Unit>, word: &mut String) {
 /// anchor that ending later allows, so one number is enough. The answer is
 /// exact and the same every time, for `base` times `prompted` steps and memory
 /// for one row.
-fn holds_the_words_of(prompted: &[Unit], base: &[Unit]) -> bool {
+fn holds_the_words_of(prompted: &[Unit], base: &[Unit], most: usize) -> bool {
     if prompted.len() > MAX_COMPARED_WORDS || base.len() > MAX_COMPARED_WORDS {
         return false;
     }
-    let most_without = MOST_WORDS_WITHOUT_AN_ANCHOR * WORD;
+    let most_without = most * WORD;
     // The weight of the base's words before each position.
     let mut before = vec![0_usize];
     for unit in base {
