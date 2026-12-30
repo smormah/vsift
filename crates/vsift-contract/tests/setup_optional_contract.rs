@@ -534,6 +534,55 @@ fn the_default_desktop_plan_offers_online_links_and_asks_for_the_operator() -> T
     matches_example(&response, "examples/setup-plan.optional-offered.json")
 }
 
+/// Web page videos are a preview, and the plan says what is known about the
+/// security of the two tools: in all three states, within the schema's 512
+/// characters, and for no other extra (L-326, L-327).
+#[test]
+fn the_web_video_summary_carries_its_security_note_in_every_state() -> TestResult {
+    const NOTE: &str = "Security: as of December 2026, the newest releases of both are still waiting for security updates to libraries inside them. Open only links you trust. Details: https://github.com/smormah/vsift/blob/main/docs/guide/online-videos.md#security";
+    let offered = present(&plan(SetupProfile::Desktop, OptionalComponentSet::EMPTY)?)?;
+    let included = present(&plan(SetupProfile::Desktop, INCLUDED)?)?;
+    let unavailable = load("examples/setup-plan.unavailable.json")?;
+    for (response, status, lead) in [
+        (
+            &offered,
+            "not_included",
+            "Not included (optional, about 83 MB to download): Preview: yt-dlp ",
+        ),
+        (
+            &included,
+            "included",
+            "Included (optional, about 83 MB to download): Preview: yt-dlp ",
+        ),
+        (
+            &unavailable,
+            "unavailable",
+            "Not available here: Preview: yt-dlp ",
+        ),
+    ] {
+        validate("setup-plan.schema.json", response)?;
+        let extras = response["data"]["optional_components"]
+            .as_array()
+            .ok_or("no extras")?;
+        let (web_videos, others) = extras.split_first().ok_or("no web videos")?;
+        assert_eq!(web_videos["name"], "online_links");
+        assert_eq!(web_videos["status"], status);
+        let summary = web_videos["summary"].as_str().ok_or("no summary")?;
+        assert!(summary.starts_with(lead), "{summary}");
+        assert!(summary.ends_with(NOTE), "{summary}");
+        assert!(summary.chars().count() <= 512, "{status}: {summary}");
+        assert_eq!(others.len(), 3);
+        for other in others {
+            let other = other["summary"].as_str().ok_or("no summary")?;
+            assert!(
+                !other.contains("Preview") && !other.contains("Security:"),
+                "{other}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// `--include online_links`: the runtime's and yt-dlp's exact actions are
 /// part of the plan after the core's, the plan still asks for the operator
 /// (who must have said yes), and the saved plan names what it includes.

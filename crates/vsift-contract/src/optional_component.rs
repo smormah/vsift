@@ -24,6 +24,11 @@ pub struct OptionalComponentText {
     pub subject: &'static str,
     /// The notice every offer of it carries, when one applies.
     pub terms_notice: Option<&'static str>,
+    /// What a person should know about its security before it is downloaded,
+    /// when there is something. The `subject` ends with the same words, so the
+    /// plan and the setup door's offer carry them; a run that asks nothing
+    /// prints them on their own.
+    pub security_note: Option<&'static str>,
     /// The systems a managed version of it is offered on, and what works
     /// without it, for a host where it is not offered.
     pub unavailable: &'static str,
@@ -31,6 +36,17 @@ pub struct OptionalComponentText {
     pub installed: &'static str,
     /// What `setup check` and `setup install` call it in a sentence.
     pub name_in_prose: &'static str,
+}
+
+/// The security note of online links, as a literal so that the summary's
+/// `subject` can end with the very same words.
+///
+/// It is dated because it stays in the binary after newer tools are out
+/// (L-326, L-327).
+macro_rules! online_links_security_note {
+    () => {
+        "Security: as of December 2026, the newest releases of both are still waiting for security updates to libraries inside them. Open only links you trust. Details: https://github.com/smormah/vsift/blob/main/docs/guide/online-videos.md#security"
+    };
 }
 
 /// The notice every offer of online links carries.
@@ -48,8 +64,12 @@ pub const fn optional_component_text(component: OptionalComponent) -> OptionalCo
     match component {
         OptionalComponent::OnlineLinks => OptionalComponentText {
             purpose: "Fetches a video from a public web page (YouTube and other sites) when you give VSift a link with ingest --url, using yt-dlp and the JavaScript runtime it needs. Direct HTTPS video links work without it.",
-            subject: "yt-dlp (GPL-3.0-or-later, with the MIT-licensed Deno runtime) fetches videos from YouTube and other sites when you give VSift a link. Downloading is subject to each site's terms.",
+            subject: concat!(
+                "Preview: yt-dlp (GPL-3.0-or-later, with the MIT-licensed Deno runtime) fetches videos from YouTube and other sites when you give VSift a link. Downloading is subject to each site's terms. ",
+                online_links_security_note!()
+            ),
             terms_notice: Some(SITE_TERMS_NOTICE),
+            security_note: Some(online_links_security_note!()),
             unavailable: "A managed yt-dlp is offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64; elsewhere, register a yt-dlp you supply with vsift setup configure yt-dlp --executable <absolute-path>. Direct HTTPS video links (ingest --url) work without it, as does every local file.",
             installed: "Online links can be fetched with ingest --url: yt-dlp and its JavaScript runtime are installed. Sites change and can break extraction; a newer reviewed yt-dlp comes with a VSift release, and managed_updates names it when one is known.",
             name_in_prose: "online links",
@@ -58,6 +78,7 @@ pub const fn optional_component_text(component: OptionalComponent) -> OptionalCo
             purpose: "Reads the text shown on screen in a recording (a terminal, a slide, an error dialog) so that ocr can list it and ocr search can find it. The OCR runner, ONNX Runtime and the two text models run on this machine; nothing is sent anywhere.",
             subject: "VSift's own OCR runner (MIT or Apache-2.0) with ONNX Runtime (MIT) and the PP-OCRv5 text models (Apache-2.0) reads on-screen text from a recording's frames on this machine.",
             terms_notice: None,
+            security_note: None,
             unavailable: "A managed OCR runner is offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64; elsewhere, register a runner you have with vsift setup configure ocr-runner --executable <absolute-path>. Every other command works without it.",
             installed: "On-screen text can be read: the OCR runner, ONNX Runtime and the two text models are installed, so ocr reads a session's frames and ocr search finds the text.",
             name_in_prose: "on-screen text",
@@ -66,6 +87,7 @@ pub const fn optional_component_text(component: OptionalComponent) -> OptionalCo
             purpose: "Labels who speaks when in a recording's transcript (S1, S2 and so on) so that transcript speakers can group the segments by voice and search --speaker can filter by it. sherpa-onnx's speaker-diarization tool, ONNX Runtime and two speaker models run on this machine; nothing is sent anywhere.",
             subject: "sherpa-onnx (Apache-2.0) with ONNX Runtime (MIT), the pyannote segmentation 3.0 model (Copyright (c) 2022 CNRS, MIT) and NVIDIA's NeMo TitaNet small model (Copyright NVIDIA Corporation, Apache-2.0, attributed under CC BY 4.0) group a recording's speech by voice on this machine.",
             terms_notice: Some(SPEAKER_MODELS_NOTICE),
+            security_note: None,
             unavailable: "A managed speaker-diarization tool and its two models are offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64; elsewhere, give their paths to transcript speakers with --diarizer, --segmentation-model and --embedding-model. Transcripts, search and every other command work without them.",
             installed: "Speaker labels can be made: the speaker-diarization tool, ONNX Runtime and the two speaker models are installed, so transcript speakers labels a finished transcript by voice and search --speaker filters by the label.",
             name_in_prose: "speaker labels",
@@ -74,6 +96,7 @@ pub const fn optional_component_text(component: OptionalComponent) -> OptionalCo
             purpose: "Transcribes speech with whisper.cpp's larger small model in place of the base model: a bigger download, about 800 MiB of memory while it transcribes (the base model needs about 330 MiB), and a transcription takes about three times as long. It runs on this machine; nothing is sent anywhere.",
             subject: "whisper.cpp's multilingual small model (MIT), a larger model than the base model, transcribes speech on this machine, more slowly.",
             terms_notice: None,
+            security_note: None,
             unavailable: "The larger speech model is offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64; elsewhere, register a reviewed small model file you have with vsift setup configure-model --file <absolute-path>. Transcription works without it, with the base model.",
             installed: "The larger speech model is installed: transcriptions use whisper.cpp's small model in place of the base model, unless a model of your own is registered with setup configure-model.",
             name_in_prose: "larger speech model",

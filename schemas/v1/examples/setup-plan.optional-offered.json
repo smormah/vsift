@@ -70,7 +70,7 @@
         "next_step": "Not included. Ask the operator first; to add it, run vsift setup plan --profile desktop --include online_links --json and review that plan instead.",
         "purpose": "Fetches a video from a public web page (YouTube and other sites) when you give VSift a link with ingest --url, using yt-dlp and the JavaScript runtime it needs. Direct HTTPS video links work without it.",
         "status": "not_included",
-        "summary": "Not included (optional, about 83 MB to download): yt-dlp (GPL-3.0-or-later, with the MIT-licensed Deno runtime) fetches videos from YouTube and other sites when you give VSift a link. Downloading is subject to each site's terms.",
+        "summary": "Not included (optional, about 83 MB to download): Preview: yt-dlp (GPL-3.0-or-later, with the MIT-licensed Deno runtime) fetches videos from YouTube and other sites when you give VSift a link. Downloading is subject to each site's terms. Security: as of December 2026, the newest releases of both are still waiting for security updates to libraries inside them. Open only links you trust. Details: https://github.com/smormah/vsift/blob/main/docs/guide/online-videos.md#security",
         "terms_notice": "Downloading from a site is subject to that site's terms, which are yours to follow. VSift does not get round sign-in, DRM, age, region or bot checks."
       },
       {

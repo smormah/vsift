@@ -8,7 +8,7 @@ Catalogue: ubuntu-24.04-x86_64-2026-10-21-r4 (no new plans after 2033-05-18T03:3
 Plan digest: a05d2b02e5242fc486d49377776c45faa807a6449fe9b5446c586c135e034936
 
 Optional components:
-  Not included (optional, about 83 MB to download): yt-dlp (GPL-3.0-or-later, with the MIT-licensed Deno runtime) fetches videos from YouTube and other sites when you give VSift a link. Downloading is subject to each site's terms.
+  Not included (optional, about 83 MB to download): Preview: yt-dlp (GPL-3.0-or-later, with the MIT-licensed Deno runtime) fetches videos from YouTube and other sites when you give VSift a link. Downloading is subject to each site's terms. Security: as of December 2026, the newest releases of both are still waiting for security updates to libraries inside them. Open only links you trust. Details: https://github.com/smormah/vsift/blob/main/docs/guide/online-videos.md#security
   To add it: vsift setup plan --profile desktop --include online_links --json
   Next: Not included. Ask the operator first; to add it, run vsift setup plan --profile desktop --include online_links --json and review that plan instead.
   Not included (optional, about 24 MB to download): VSift's own OCR runner (MIT or Apache-2.0) with ONNX Runtime (MIT) and the PP-OCRv5 text models (Apache-2.0) reads on-screen text from a recording's frames on this machine.
