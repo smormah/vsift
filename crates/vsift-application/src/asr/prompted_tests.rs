@@ -52,6 +52,8 @@ enum Heard {
     NoSetting,
     /// These words over 6 to 12 s, and the second ones over 14 to 22 s.
     Says(&'static str, &'static str, &'static str),
+    /// Every word, but the last segment claims the time up to the chunk's end.
+    RunsOn(&'static str, &'static str, &'static str),
     /// The second words alone, over the time of both: how a prompted answer
     /// loses speech.
     Loses(&'static str, &'static str),
@@ -224,6 +226,10 @@ fn answer(heard: Heard) -> Result<Option<ProviderChunkOutput>, SpeechRecognition
         Heard::Says(language, first, last) => (
             language,
             vec![(6_000, 12_000, first), (14_000, 22_000, last)],
+        ),
+        Heard::RunsOn(language, first, last) => (
+            language,
+            vec![(6_000, 12_000, first), (14_000, 29_900, last)],
         ),
         Heard::Loses(language, last) => (language, vec![(6_000, 22_000, last)]),
         Heard::Loops(language, first, last) => {
@@ -459,6 +465,17 @@ async fn the_answer_without_the_terms_stands_unless_the_prompted_one_is_as_compl
         assert_eq!(kept.unplaced, [], "{prompted:?}");
         assert_eq!(recogniser.asked()?.len(), 4, "{prompted:?}");
     }
+    Ok(())
+}
+
+/// In the overlap with the next chunk the base claims nothing, so a prompted
+/// answer that runs on into it is refused, though it has every word. The last
+/// chunk's end is the recording's: nobody else hears that time.
+#[tokio::test]
+async fn a_prompted_answer_that_runs_on_into_the_next_chunk_is_refused() -> TestResult {
+    let chunks = [Script::new(BASE, Heard::RunsOn("en", OPENING, SPELT)); 2];
+    let kept = run_once(&Recogniser::new(&chunks, terms()?)).await?;
+    assert_eq!(texts(&kept), [OPENING, MISSPELT, OPENING, SPELT]);
     Ok(())
 }
 
