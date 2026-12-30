@@ -1981,22 +1981,14 @@ fn print_row(label: &str, row: &Row) {
     }
 }
 
-/// L-328, judged apart from the product's rule: a plain longest common
-/// subsequence of the two whole transcripts, matches of fewer than three words
-/// in a row dropped, and every stretch of the control's words left without a
-/// match. Positions and counts only.
-fn losses(control: &Outcome, heard: &Outcome) -> Vec<(u64, usize)> {
-    let placed: Vec<(u64, &String)> = control
-        .segments
-        .iter()
-        .flat_map(|segment| segment.words.iter().map(|word| (segment.start_us, word)))
-        .collect();
-    let heard = heard.words();
-    let (n, m) = (placed.len(), heard.len());
+/// For each word of `words`, whether it has a match in `heard`: a plain longest
+/// common subsequence, matches of fewer than three words in a row dropped.
+fn matched(words: &[&String], heard: &[String]) -> Vec<bool> {
+    let (n, m) = (words.len(), heard.len());
     let mut longest = vec![vec![0_u16; m + 1]; n + 1];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
-            longest[i][j] = if *placed[i].1 == heard[j] {
+            longest[i][j] = if *words[i] == heard[j] {
                 longest[i + 1][j + 1] + 1
             } else {
                 longest[i + 1][j].max(longest[i][j + 1])
@@ -2006,7 +1998,7 @@ fn losses(control: &Outcome, heard: &Outcome) -> Vec<(u64, usize)> {
     let mut pairs = Vec::new();
     let (mut i, mut j) = (0, 0);
     while i < n && j < m {
-        if *placed[i].1 == heard[j] {
+        if *words[i] == heard[j] {
             pairs.push((i, j));
             i += 1;
             j += 1;
@@ -2031,13 +2023,42 @@ fn losses(control: &Outcome, heard: &Outcome) -> Vec<(u64, usize)> {
             from = at;
         }
     }
+    matched
+}
+
+/// L-328, judged apart from the product's rule: every stretch of the control's
+/// words that [`matched`] leaves without a match in the run with terms, as its
+/// position, its words, and how many of them the run with terms still has at
+/// that time, in runs of three or more. Words the control holds twice at a seam,
+/// or in another order, are all still there; lost speech is not.
+fn losses(control: &Outcome, heard: &Outcome) -> Vec<(u64, usize, usize)> {
+    const NEAR_US: u64 = 5_000_000;
+    let placed: Vec<(&SegmentFacts, &String)> = control
+        .segments
+        .iter()
+        .flat_map(|segment| segment.words.iter().map(move |word| (segment, word)))
+        .collect();
+    let words: Vec<&String> = placed.iter().map(|(_, word)| *word).collect();
     let mut stretches = Vec::new();
     let mut start = None;
-    for (at, is_matched) in matched.iter().copied().chain([true]).enumerate() {
+    for (at, is_matched) in matched(&words, &heard.words())
+        .into_iter()
+        .chain([true])
+        .enumerate()
+    {
         if !is_matched {
             start.get_or_insert(at);
         } else if let Some(first) = start.take() {
-            stretches.push((placed[first].0, at - first));
+            let from_us = placed[first].0.start_us;
+            let near = heard.words_overlapping(
+                from_us.saturating_sub(NEAR_US),
+                placed[at - 1].0.end_us + NEAR_US,
+            );
+            let still = matched(&words[first..at], &near)
+                .into_iter()
+                .filter(|is_matched| *is_matched)
+                .count();
+            stretches.push((from_us, at - first, still));
         }
     }
     stretches
@@ -2047,8 +2068,13 @@ fn print_losses(label: &str, row: &Row, control: &Outcome) {
     let stretches = losses(control, &row.outcome);
     let long: Vec<String> = stretches
         .iter()
-        .filter(|(_, words)| *words >= 8)
-        .map(|(at, words)| format!("{:.1} s: {words}", seconds(*at)))
+        .filter(|(_, words, _)| *words >= 8)
+        .map(|(at, words, still)| {
+            format!(
+                "{:.1} s: {words}, {still} of them still there",
+                seconds(*at)
+            )
+        })
         .collect();
     println!(
         "Q20 LOSSES {label} {} {} {} {}: words {} without terms, {} with; longest stretch only without terms {} words; stretches of 8 or more {} [{}]; chunks {}, prompted {}, base kept {} (chunk: words lacking) {:?}; wall {:.1} s without, {:.1} s with",
@@ -2058,7 +2084,11 @@ fn print_losses(label: &str, row: &Row, control: &Outcome) {
         row.variant,
         control.words().len(),
         row.outcome.words().len(),
-        stretches.iter().map(|(_, words)| *words).max().unwrap_or(0),
+        stretches
+            .iter()
+            .map(|(_, words, _)| *words)
+            .max()
+            .unwrap_or(0),
         long.len(),
         long.join(", "),
         row.outcome.chunks,
@@ -3107,6 +3137,22 @@ fn losses_are_the_control_words_no_run_of_three_matches() {
         "nobody said six seven here",
         "fourteen fifteen sixteen seventeen",
     ]);
-    assert_eq!(losses(&control, &lost), [(5_000_000, 8)]);
-    assert_eq!(losses(&control, &said(&[])), [(0, 17)]);
+    assert_eq!(losses(&control, &lost), [(5_000_000, 8, 0)]);
+    assert_eq!(losses(&control, &said(&[])), [(0, 17, 0)]);
+    // Said twice at a seam by the control and once with the terms: nothing lost.
+    let twice = said(&[
+        "one two three four five six seven eight nine",
+        "one two three four five six seven eight nine",
+        "fourteen fifteen sixteen seventeen",
+    ]);
+    let once = said(&[
+        "one two three four five six seven eight nine",
+        "fourteen fifteen sixteen seventeen",
+    ]);
+    assert!(
+        losses(&twice, &once)
+            .iter()
+            .all(|(_, words, still)| *words == 9 && still == words)
+    );
+    assert_eq!(losses(&twice, &once).len(), 1);
 }
