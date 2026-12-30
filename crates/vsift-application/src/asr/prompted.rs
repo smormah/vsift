@@ -53,6 +53,8 @@ where
     let raw = output.clone();
     Ok(validate_chunk_output(chunk, audio, work.bounds, output)
         .ok()
-        .and_then(|prompted| prompted.prompted_in_place_of(&base.validated))
+        .and_then(|prompted| {
+            prompted.prompted_in_place_of(&base.validated, work.bounds, work.overlap_us)
+        })
         .map(|kept| KeptAnswer::as_is(kept, raw)))
 }

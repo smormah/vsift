@@ -13,9 +13,12 @@ use crate::{
     LanguageTag,
     asr::{
         ANCHOR_WORDS, MAX_COMPARED_WORDS, MOST_WORDS_WITHOUT_AN_ANCHOR, ProviderSegment,
-        ValidatedChunk, validate_chunk_output,
+        ValidatedChunk, merge_chunks, validate_chunk_output,
     },
 };
+
+/// What two chunks share, as the plan has it.
+const OVERLAP: u64 = 5 * SECOND;
 
 /// A chunk's answer in `language`, its sentences spread evenly over 28 s.
 fn answer_in(language: &str, sentences: &[&str]) -> Built<ValidatedChunk> {
@@ -43,7 +46,7 @@ fn answer(sentences: &[&str]) -> Built<ValidatedChunk> {
 /// Whether the prompted answer takes the base's place.
 fn is_kept(base: &[&str], prompted: &[&str]) -> Built<bool> {
     Ok(answer(prompted)?
-        .prompted_in_place_of(&answer(base)?)
+        .prompted_in_place_of(&answer(base)?, range(0, 30 * SECOND)?, OVERLAP)
         .is_some())
 }
 
@@ -162,7 +165,8 @@ fn terms_spelt_as_the_person_gave_them_are_kept() -> TestResult {
         "read all of it there before we look at the triathlon and biathlon words",
         "that somebody else has already entered in Dagbani for us.",
     ];
-    let kept = answer(&prompted)?.prompted_in_place_of(&answer(&base)?);
+    let kept =
+        answer(&prompted)?.prompted_in_place_of(&answer(&base)?, range(0, 30 * SECOND)?, OVERLAP);
     assert_eq!(kept, Some(answer(&prompted)?));
     // The same words, whatever the times and the segments they lie in.
     assert!(is_kept(&base, &[&base.join(" ")])?);
@@ -307,7 +311,10 @@ fn a_recorded_gap_keeps_the_base() -> TestResult {
         .with_dropped_loop(&[range(20 * SECOND, 24 * SECOND)?], range(0, 60 * SECOND)?)
         .ok_or("the gap was not recorded")?;
     assert!(!base.can_be_improved_by_a_prompt());
-    assert_eq!(answer(&[&speech])?.prompted_in_place_of(&base), None);
+    assert_eq!(
+        answer(&[&speech])?.prompted_in_place_of(&base, range(0, 30 * SECOND)?, OVERLAP),
+        None
+    );
     Ok(())
 }
 
@@ -317,12 +324,12 @@ fn another_language_keeps_the_base() -> TestResult {
     let base = answer_in("en", &[&speech])?;
     assert!(
         answer_in("tr", &[&speech])?
-            .prompted_in_place_of(&base)
+            .prompted_in_place_of(&base, range(0, 30 * SECOND)?, OVERLAP)
             .is_none()
     );
     assert!(
         answer_in("en", &[&speech])?
-            .prompted_in_place_of(&base)
+            .prompted_in_place_of(&base, range(0, 30 * SECOND)?, OVERLAP)
             .is_some()
     );
     Ok(())
@@ -339,7 +346,7 @@ fn text_without_spaces_is_compared_by_its_letters() -> TestResult {
     ];
     let kept = |prompted: &[&str]| -> Built<bool> {
         Ok(answer_in("ja", prompted)?
-            .prompted_in_place_of(&answer_in("ja", &base)?)
+            .prompted_in_place_of(&answer_in("ja", &base)?, range(0, 30 * SECOND)?, OVERLAP)
             .is_some())
     };
     assert!(kept(&base)?);
@@ -360,7 +367,7 @@ fn text_without_spaces_is_compared_by_its_letters() -> TestResult {
 fn a_letter_added_to_text_without_spaces_does_not_shift_the_rest() -> TestResult {
     let kept = |base: &str, prompted: &str| -> Built<bool> {
         Ok(answer_in("ja", &[prompted])?
-            .prompted_in_place_of(&answer_in("ja", &[base])?)
+            .prompted_in_place_of(&answer_in("ja", &[base])?, range(0, 30 * SECOND)?, OVERLAP)
             .is_some())
     };
     let base = "今日は新しい報告書について皆さんに説明します";
@@ -393,5 +400,99 @@ fn an_answer_too_long_to_compare_keeps_the_base() -> TestResult {
     assert!(is_kept(&longest, &longest)?);
     longest.push("more");
     assert!(!is_kept(&longest, &longest)?);
+    Ok(())
+}
+
+/// The chunk of `window` in a recording of 80 s, answered with one segment for
+/// each `(start, end, words)`, in milliseconds from the window's start.
+fn timed(window: (u64, u64), segments: &[(u64, u64, &str)]) -> Built<ValidatedChunk> {
+    let index = u32::try_from(window.0 / 25)?;
+    let window = (window.0 * SECOND, window.1 * SECOND);
+    let segments = segments
+        .iter()
+        .map(|(start, end, words)| provider_segment(*start, *end, words))
+        .collect::<Built<Vec<ProviderSegment>>>()?;
+    Ok(validate_chunk_output(
+        &chunk(index, window.0, window.1)?,
+        range(window.0, window.1)?,
+        range(0, 80 * SECOND)?,
+        output(segments),
+    )?)
+}
+
+/// Whether the prompted answer takes the base's place in the recording of 80 s.
+fn is_kept_in_the_recording(base: &ValidatedChunk, prompted: ValidatedChunk) -> Built<bool> {
+    Ok(prompted
+        .prompted_in_place_of(base, range(0, 80 * SECOND)?, OVERLAP)
+        .is_some())
+}
+
+/// The first chunk's words end at 24.8 s, before the overlap. With the same
+/// words the prompted answer runs on to 29.9 s, and the merge would give it the
+/// time in which only the second chunk wrote words: all of them would go,
+/// though neither chunk lacks one.
+#[test]
+fn new_time_at_a_seam_keeps_the_base_and_the_neighbours_words() -> TestResult {
+    let (early, late, only_there) = (words(0, 40), words(100, 12), words(200, 10));
+    let first = |end| timed((0, 30), &[(0, 18_000, &early), (18_000, end, &late)]);
+    let second = timed(
+        (25, 55),
+        &[(0, 4_000, &only_there), (4_000, 29_000, "after")],
+    )?;
+    let there = |first: ValidatedChunk| {
+        merge_chunks(&[first.into_parts().0, second.clone().into_parts().0])
+            .segments
+            .iter()
+            .any(|kept| kept.segment.text().text() == only_there)
+    };
+    let base = first(24_800)?;
+    assert!(there(base.clone()));
+    assert!(!there(first(29_900)?));
+    assert!(!is_kept_in_the_recording(&base, first(29_900)?)?);
+    // Up to the merge's own tolerance the neighbour's words stand.
+    assert!(is_kept_in_the_recording(&base, first(25_500)?)?);
+    assert!(!is_kept_in_the_recording(&base, first(25_501)?)?);
+    assert!(there(first(25_500)?));
+    Ok(())
+}
+
+#[test]
+fn the_same_time_at_a_seam_is_accepted_and_so_is_new_time_away_from_one() -> TestResult {
+    let (one, two) = (words(0, 12), words(100, 12));
+    let both = format!("{one} {two}");
+    let base = timed((25, 55), &[(1_000, 10_000, &one), (14_000, 28_000, &two)])?;
+    // One segment instead of two: the pause from 10 to 14 s is far from a seam.
+    let coarser = timed((25, 55), &[(1_000, 28_000, &both)])?;
+    assert!(is_kept_in_the_recording(&base, coarser)?);
+    // The first five seconds are a seam as well as the last five.
+    let earlier = timed((25, 55), &[(0, 10_000, &one), (14_000, 28_000, &two)])?;
+    assert!(!is_kept_in_the_recording(&base, earlier)?);
+    let later = timed((25, 55), &[(1_000, 10_000, &one), (14_000, 29_000, &two)])?;
+    assert!(!is_kept_in_the_recording(&base, later)?);
+    Ok(())
+}
+
+/// At the recording's own edges no other chunk hears the time.
+#[test]
+fn the_edges_of_the_recording_are_not_seams() -> TestResult {
+    let speech = words(0, 12);
+    let at = |window, start, end| timed(window, &[(start, end, &speech)]);
+    assert!(is_kept_in_the_recording(
+        &at((0, 30), 3_000, 20_000)?,
+        at((0, 30), 0, 20_000)?
+    )?);
+    assert!(is_kept_in_the_recording(
+        &at((50, 80), 10_000, 26_000)?,
+        at((50, 80), 10_000, 30_000)?
+    )?);
+    // The other edge of each is one.
+    assert!(!is_kept_in_the_recording(
+        &at((0, 30), 3_000, 20_000)?,
+        at((0, 30), 3_000, 30_000)?
+    )?);
+    assert!(!is_kept_in_the_recording(
+        &at((50, 80), 10_000, 26_000)?,
+        at((50, 80), 0, 26_000)?
+    )?);
     Ok(())
 }

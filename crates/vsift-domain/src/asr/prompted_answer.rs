@@ -20,16 +20,28 @@
 //! its place, however short the base is. Short, quiet chunks are where a prompt
 //! is likeliest to bring words that nobody said.
 //!
+//! **It may not claim new time at a seam.** Where two chunks overlap, the merge
+//! ([`crate::merge_chunks`]) lets the segment that claims a time keep it,
+//! whatever its words. A prompted answer often writes the same words in fewer,
+//! longer segments; one that now ran on into the overlap would push out words
+//! that only the neighbour wrote, and neither chunk would lack a word. So in an
+//! overlap it may claim at most [`SEAM_COVERAGE_TOLERANCE_MICROS`] in a row that
+//! the base does not. The overlaps follow from the chunk and the source alone,
+//! not from the run, because a run can take a chunk that another run answered.
+//!
 //! What the prompted answer has between two anchors does not matter. A count of
 //! the difference would let one sentence stand in place of another of the same
 //! length, which happened. The price is that a chunk whose words the terms
 //! respell at length keeps the base and loses the help of the terms: the safe
 //! side.
 
-use crate::ValidatedChunk;
+use crate::{
+    TimeRange, ValidatedChunk,
+    spans::{Span, SpanSet, merged, span},
+};
 
 use super::{
-    ChunkLoops,
+    ChunkLoops, SEAM_COVERAGE_TOLERANCE_MICROS,
     language::{LETTERS_PER_UNSPACED_WORD, is_unspaced},
     normalized_words,
 };
@@ -85,14 +97,57 @@ impl ValidatedChunk {
 
     /// This prompted answer in place of `base`, the chunk's answer without the
     /// prompt; `None` when the base must stand. The module says when.
+    ///
+    /// `source` is the whole recording and `overlap_us` the time two chunks
+    /// share: every edge of the chunk that is not an edge of the recording has
+    /// a neighbour, in this run or in the text the run is spliced into.
     #[must_use]
-    pub fn prompted_in_place_of(self, base: &Self) -> Option<Self> {
+    pub fn prompted_in_place_of(
+        self,
+        base: &Self,
+        source: TimeRange,
+        overlap_us: u64,
+    ) -> Option<Self> {
+        let overlaps = overlaps_with_neighbours(self.chunk.window(), source, overlap_us);
         let improves = base.can_be_improved_by_a_prompt()
             && self.language() == base.language()
             && !ChunkLoops::of(&self).calls_for_a_retry()
+            && !claims_new_time(&self, base, &overlaps)
             && holds_the_words_of(&units(&self), &units(base));
         improves.then_some(self)
     }
+}
+
+/// The parts of `window` that a neighbouring chunk hears too.
+fn overlaps_with_neighbours(window: TimeRange, source: TimeRange, overlap_us: u64) -> Vec<Span> {
+    let ((start, end), (first, last)) = (span(window), span(source));
+    let before = (start > first).then(|| (start, end.min(start.saturating_add(overlap_us))));
+    let after = (end < last).then(|| (start.max(end.saturating_sub(overlap_us)), end));
+    before.into_iter().chain(after).collect()
+}
+
+/// Whether `prompted` claims, inside one of `overlaps`, a stretch longer than
+/// the merge's own tolerance that `base` does not claim.
+fn claims_new_time(prompted: &ValidatedChunk, base: &ValidatedChunk, overlaps: &[Span]) -> bool {
+    let mut claimed = SpanSet::default();
+    for segment in base.segments() {
+        claimed.insert(span(segment.range()));
+    }
+    let claims = merged(
+        prompted
+            .segments()
+            .iter()
+            .map(|segment| span(segment.range()))
+            .collect(),
+    );
+    overlaps.iter().any(|&(from, until)| {
+        claims
+            .iter()
+            .map(|&(start, end)| (start.max(from), end.min(until)))
+            .filter(|(start, end)| start < end)
+            .flat_map(|claim| claimed.gaps_within(claim))
+            .any(|(start, end)| end - start > SEAM_COVERAGE_TOLERANCE_MICROS)
+    })
 }
 
 /// The words of `answer`, in provider order.
