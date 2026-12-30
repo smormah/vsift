@@ -74,7 +74,7 @@ Only want a transcript? Stop there: no AI and no account needed. The list of scr
 - **Stop and carry on.** An interrupted transcription continues from where it stopped.
 - **Keep what matters.** Save a recording's evidence and search across the recordings you've kept.
 - **Check a report.** Every piece of evidence has an id and a time. Ask VSift to check a report, and it refuses one that cites something that isn't there.
-- **Stay private.** VSift runs on your machine and uploads nothing itself.
+- **Stay private.** VSift runs on your machine and uploads nothing itself. Versions 0.3.0 to 0.4.1 had one exception, on Linux and macOS: the optional on-screen text reader let a Microsoft library send usage data ([details](https://github.com/smormah/vsift/issues/794)).
 
 New since 0.5.0: search by part of a word, names it should know, setting the recording's language, the marks that tell you where to listen, and web page videos set up for you on Windows and macOS. The rest is in 0.4.1 too.
 
