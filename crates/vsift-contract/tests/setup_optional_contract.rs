@@ -539,7 +539,7 @@ fn the_default_desktop_plan_offers_online_links_and_asks_for_the_operator() -> T
 /// characters, and for no other extra (L-326, L-327).
 #[test]
 fn the_web_video_summary_carries_its_security_note_in_every_state() -> TestResult {
-    const NOTE: &str = "Security: as of December 2026, the newest releases of both are still waiting for security updates to libraries inside them. Open only links you trust. Details: https://github.com/smormah/vsift/blob/main/docs/guide/online-videos.md#security";
+    const NOTE: &str = "Security: as of December 2026, the newest yt-dlp and Deno are still waiting for security updates to libraries inside them. Open only links you trust. Details: https://github.com/smormah/vsift/blob/main/docs/guide/online-videos.md#security";
     let offered = present(&plan(SetupProfile::Desktop, OptionalComponentSet::EMPTY)?)?;
     let included = present(&plan(SetupProfile::Desktop, INCLUDED)?)?;
     let unavailable = load("examples/setup-plan.unavailable.json")?;

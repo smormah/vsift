@@ -45,7 +45,7 @@ pub struct OptionalComponentText {
 /// (L-326, L-327).
 macro_rules! online_links_security_note {
     () => {
-        "Security: as of December 2026, the newest releases of both are still waiting for security updates to libraries inside them. Open only links you trust. Details: https://github.com/smormah/vsift/blob/main/docs/guide/online-videos.md#security"
+        "Security: as of December 2026, the newest yt-dlp and Deno are still waiting for security updates to libraries inside them. Open only links you trust. Details: https://github.com/smormah/vsift/blob/main/docs/guide/online-videos.md#security"
     };
 }
 
