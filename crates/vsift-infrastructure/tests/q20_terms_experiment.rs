@@ -2343,6 +2343,9 @@ enum Seam {
     NoNewTime,
     /// Rule S2: nor may it leave out time its base claims there.
     SameTime,
+    /// Rules S and E: and at most three words in a row may be missing where one
+    /// of them stands in a segment that reaches into an overlap.
+    NoNewTimeAndEdges,
 }
 
 impl Seam {
@@ -2358,6 +2361,10 @@ impl Seam {
             Self::Free => true,
             Self::NoNewTime => {
                 longest_uncovered(prompted, base, *overlap) <= SEAM_COVERAGE_TOLERANCE_MICROS
+            }
+            Self::NoNewTimeAndEdges => {
+                longest_uncovered(prompted, base, *overlap) <= SEAM_COVERAGE_TOLERANCE_MICROS
+                    && prompted.holds_the_edges_of(base, overlaps, 3)
             }
             Self::SameTime => {
                 longest_uncovered(prompted, base, *overlap) <= SEAM_COVERAGE_TOLERANCE_MICROS
@@ -2492,9 +2499,9 @@ fn long_stretches(control: &Outcome, heard: &Outcome) -> Vec<(u64, usize, usize)
         .collect()
 }
 
-/// The present rule, S and S2 side by side, from the answers of this one run.
+/// The present rule, S, and S with E side by side, from the answers of this one run.
 fn print_seams(label: &str, row: &Row, control: &Outcome) {
-    for seam in [Seam::Free, Seam::NoNewTime, Seam::SameTime] {
+    for seam in [Seam::Free, Seam::NoNewTime, Seam::NoNewTimeAndEdges] {
         let (replayed, refused) = replay(&row.outcome, seam);
         let long = long_stretches(control, &replayed);
         let most_gone = long
@@ -3674,6 +3681,22 @@ fn a_shared_run_counts_whatever_else_matches() {
 
 /// Two chunks of 30 s, the second from 25 s, as the product plans them.
 fn two_chunks(first_end_ms: u64, second_start_ms: u64) -> Built<(ValidatedChunk, ValidatedChunk)> {
+    chunk_pair(
+        first_end_ms,
+        "nine ten eleven twelve thirteen",
+        second_start_ms,
+    )
+}
+
+fn first_chunk(end_ms: u64, last: &str) -> Built<ValidatedChunk> {
+    Ok(chunk_pair(end_ms, last, 0)?.0)
+}
+
+fn chunk_pair(
+    first_end_ms: u64,
+    last: &str,
+    second_start_ms: u64,
+) -> Built<(ValidatedChunk, ValidatedChunk)> {
     let id = vsift_domain::SourceSegmentId::parse("sgm_0123456789abcdef")?;
     let span = |from: u64, to: u64| {
         TimeRange::new(
@@ -3716,7 +3739,7 @@ fn two_chunks(first_end_ms: u64, second_start_ms: u64) -> Built<(ValidatedChunk,
             30,
             &[
                 (0, 18_000, "one two three four five six seven eight"),
-                (18_000, first_end_ms, "nine ten eleven twelve thirteen"),
+                (18_000, first_end_ms, last),
             ],
         )?,
         answer(
@@ -3768,5 +3791,25 @@ fn a_replay_shows_what_the_merge_dropped_and_what_each_seam_rule_does() -> TestR
     };
     assert_eq!(replay(&starts_late, Seam::NoNewTime).1, Vec::<u32>::new());
     assert_eq!(replay(&starts_late, Seam::SameTime).1, vec![1]);
+    Ok(())
+}
+
+/// Rule E: the base's second segment (18 to 24.8 s) does not reach the overlap
+/// from 25 s, and with an end at 27 s it does.
+#[test]
+fn fewer_words_may_be_missing_at_a_seam() -> TestResult {
+    let overlaps = [(25_000_000, 30_000_000)];
+    let (prompted, _) = two_chunks(27_000, 0)?;
+    let (at_the_seam, _) = two_chunks(27_000, 0)?;
+    let (inside, _) = two_chunks(24_800, 0)?;
+    // The prompted answer has the base's first eight words and `kept` of the
+    // five of the second segment, from its start.
+    let missing = |base: &ValidatedChunk, kept: &str| -> Built<bool> {
+        Ok(first_chunk(27_000, kept)?.holds_the_edges_of(base, &overlaps, 3))
+    };
+    assert!(prompted.holds_the_edges_of(&at_the_seam, &overlaps, 3));
+    assert!(missing(&at_the_seam, "nine ten other words here")?);
+    assert!(!missing(&at_the_seam, "nine other words are here")?);
+    assert!(missing(&inside, "nine other words are here")?);
     Ok(())
 }

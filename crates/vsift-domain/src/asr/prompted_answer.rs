@@ -64,6 +64,8 @@ const WORD: usize = LETTERS_PER_UNSPACED_WORD;
 struct Unit {
     text: String,
     weight: usize,
+    /// Whether it stands in a segment that reaches into an overlap.
+    at_a_seam: bool,
 }
 
 impl ValidatedChunk {
@@ -94,6 +96,24 @@ impl ValidatedChunk {
         improves.then_some(self)
     }
 
+    /// THROWAWAY BRANCH ONLY: rule E of L-328. [`Self::prompted_in_place_of`],
+    /// and at most `at_a_seam` words in a row may lack an anchor where one of
+    /// them stands in a segment of the base that reaches into `overlaps`.
+    #[must_use]
+    pub fn holds_the_edges_of(
+        &self,
+        base: &Self,
+        overlaps: &[(u64, u64)],
+        at_a_seam: usize,
+    ) -> bool {
+        holds_the_words_at_seams(
+            &units(self),
+            &units_with(base, overlaps),
+            MOST_WORDS_WITHOUT_AN_ANCHOR,
+            at_a_seam,
+        )
+    }
+
     /// THROWAWAY BRANCH ONLY: the most words in a row that this answer lacks of
     /// `base`, by the rule's own alignment, chosen to make that number least.
     #[must_use]
@@ -105,32 +125,46 @@ impl ValidatedChunk {
 
 /// The words of `answer`, in provider order.
 fn units(answer: &ValidatedChunk) -> Vec<Unit> {
+    units_with(answer, &[])
+}
+
+/// [`units`], each marked when its segment reaches into one of `overlaps`.
+fn units_with(answer: &ValidatedChunk, overlaps: &[(u64, u64)]) -> Vec<Unit> {
     let mut units = Vec::new();
     for segment in answer.segments() {
+        let (start, end) = (
+            segment.range().start().as_micros(),
+            segment.range().end().as_micros(),
+        );
+        let at_a_seam = overlaps
+            .iter()
+            .any(|&(from, until)| start < until && end > from);
         for word in normalized_words(segment.text().text()) {
             let mut spaced = String::new();
             for letter in word.chars() {
                 if is_unspaced(letter) {
-                    push_word(&mut units, &mut spaced);
+                    push_word(&mut units, &mut spaced, at_a_seam);
                     units.push(Unit {
                         text: letter.to_string(),
                         weight: 1,
+                        at_a_seam,
                     });
                 } else {
                     spaced.push(letter);
                 }
             }
-            push_word(&mut units, &mut spaced);
+            push_word(&mut units, &mut spaced, at_a_seam);
         }
     }
     units
 }
 
-fn push_word(units: &mut Vec<Unit>, word: &mut String) {
+fn push_word(units: &mut Vec<Unit>, word: &mut String, at_a_seam: bool) {
     if !word.is_empty() {
         units.push(Unit {
             text: std::mem::take(word),
             weight: WORD,
+            at_a_seam,
         });
     }
 }
@@ -144,14 +178,27 @@ fn push_word(units: &mut Vec<Unit>, word: &mut String) {
 /// exact and the same every time, for `base` times `prompted` steps and memory
 /// for one row.
 fn holds_the_words_of(prompted: &[Unit], base: &[Unit], most: usize) -> bool {
+    holds_the_words_at_seams(prompted, base, most, most)
+}
+
+/// [`holds_the_words_of`] with a limit of its own, `at_a_seam`, for a gap that
+/// contains a word at a seam.
+fn holds_the_words_at_seams(
+    prompted: &[Unit],
+    base: &[Unit],
+    most: usize,
+    at_a_seam: usize,
+) -> bool {
     if prompted.len() > MAX_COMPARED_WORDS || base.len() > MAX_COMPARED_WORDS {
         return false;
     }
-    let most_without = most * WORD;
     // The weight of the base's words before each position.
     let mut before = vec![0_usize];
+    // How many of the base's words before each position are at a seam.
+    let mut seams = vec![0_usize];
     for unit in base {
         before.push(before.last().copied().unwrap_or(0) + unit.weight);
+        seams.push(seams.last().copied().unwrap_or(0) + usize::from(unit.at_a_seam));
     }
     // Where in `prompted` an anchor can end that ends at each position of the
     // base; the start of the chunk counts as one.
@@ -159,7 +206,14 @@ fn holds_the_words_of(prompted: &[Unit], base: &[Unit], most: usize) -> bool {
     let within_reach = |ends: &[Option<usize>], at: usize| {
         (0..=at)
             .rev()
-            .take_while(|&end| before[at] - before[end] <= most_without)
+            .take_while(|&end| {
+                let limit = if seams[at] > seams[end] {
+                    at_a_seam
+                } else {
+                    most
+                };
+                before[at] - before[end] <= limit * WORD
+            })
             .filter_map(|end| ends[end])
             .min()
     };
