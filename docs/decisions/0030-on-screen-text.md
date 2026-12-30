@@ -593,7 +593,7 @@ library was chosen and at each pin.
 empty environment. After `describe` there was no folder and no file. After one `read` the library's folder was there, with a
 device id and a database in which one event waited to be sent. **The event holds the runner's full path**, and a managed runner
 sits in the user's own folder, so the path normally holds their account name. With `ORT_DISABLE_TELEMETRY=1` neither run made a
-folder or a file, and the text read was the same. **Not shown:** a request leaving the machine, and anything on macOS.
+folder or a file, and the text read was the same. **Not shown:** a request leaving the machine.
 [L-325](../planning/known-limits.md#l-325) says what the event held.
 
 **The decision (planner).** VSift sets `ORT_DISABLE_TELEMETRY=1` in every program it starts that holds ONNX Runtime:
@@ -613,7 +613,10 @@ folder or a file, and the text read was the same. **Not shown:** a request leavi
 start fail without it. A second test lists every place in the shipped crates where a program is started, and fails on a new one
 until someone says whether it holds ONNX Runtime. On Ubuntu and macOS, `P13 managed smoke` checks after a real install and
 reading that the library's folder was never made, and that it does appear without the variable, with the network cut off
-(`tools/p13_ocr_usage_data.py`). **That hosted check has not run yet.**
+(`tools/p13_ocr_usage_data.py`). It first ran on 2026-12-30 (run 52660443445) and passed on both: no folder after VSift's own reading,
+none in the control with the variable, and the folder without it. On Ubuntu its files held the runner's full path. On macOS that
+path was not found in them; by the uploader's source, it takes only the program's file name there. No run has watched a request
+leave a machine.
 
 **Not done here:** switching telemetry off inside the runner, which would cover Windows' event tracing too, or a library built
 without it. Either needs a new runner release.

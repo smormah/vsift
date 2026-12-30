@@ -526,7 +526,7 @@ flagged), and SEC-T02 is re-run over all of it (verification section 7).
 
 *Note, 2026-12-29 ([L-325](known-limits.md#l-325)).* A library inside a tool can itself send data. ONNX Runtime
 1.31.0 is built to do so by default on Linux and macOS. On Linux it was seen to queue an event with the runner's full path,
-which normally holds the user's account name. The pins' reviews did not look for that. VSift now switches it
+which normally holds the user's account name; on macOS it makes the same files, and that path was not found in them. The pins' reviews did not look for that. VSift now switches it
 off in every program it starts that holds the library (ADR 0030, note of the same day). A desktop run's process containment
 does not cut the network, so for any other tool this rests on the review of what is pinned.
 
