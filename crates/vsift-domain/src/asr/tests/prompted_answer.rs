@@ -206,6 +206,34 @@ fn seven_words_may_be_missing_and_eight_may_not() -> TestResult {
     Ok(())
 }
 
+/// Without an anchor the base stands, however few its words: up to seven words
+/// may be missing beside speech that both answers have, never all there is.
+#[test]
+fn an_answer_that_shares_no_speech_with_the_base_never_takes_its_place() -> TestResult {
+    assert!(!is_kept(
+        &["alpha bravo charlie delta echo"],
+        &["one two three four five"]
+    )?);
+    let seven = "alpha bravo charlie delta echo foxtrot golf";
+    assert!(is_kept(
+        &[seven],
+        &["one two charlie delta echo three four"]
+    )?);
+    assert!(!is_kept(
+        &[seven],
+        &["one two charlie delta three four five"]
+    )?);
+    // Three words are an anchor of their own; two can never be one.
+    assert!(is_kept(&["open the page"], &["Open the page."])?);
+    assert!(!is_kept(&["open the page"], &["Open the Lexeme page."])?);
+    for two in ["thank you", "lexime forms"] {
+        assert!(!answer(&[two])?.can_be_improved_by_a_prompt(), "{two}");
+        assert!(!is_kept(&[two], &[two])?, "{two}");
+        assert!(!is_kept(&[two], &["Lexeme Forms"])?, "{two}");
+    }
+    Ok(())
+}
+
 /// One and two matching words inside a replaced sentence are chance; three are
 /// the same speech.
 #[test]
@@ -323,6 +351,34 @@ fn text_without_spaces_is_compared_by_its_letters() -> TestResult {
     ])?);
     assert!(!kept(&["レクシーム"])?);
     assert!(!kept(&[base[2]])?);
+    Ok(())
+}
+
+/// The letters are aligned one by one. In fixed groups of three, a letter added
+/// near the start would shift every group after it, and nothing would match.
+#[test]
+fn a_letter_added_to_text_without_spaces_does_not_shift_the_rest() -> TestResult {
+    let kept = |base: &str, prompted: &str| -> Built<bool> {
+        Ok(answer_in("ja", &[prompted])?
+            .prompted_in_place_of(&answer_in("ja", &[base])?)
+            .is_some())
+    };
+    let base = "今日は新しい報告書について皆さんに説明します";
+    assert!(kept(
+        base,
+        "今日はね新しい報告書について皆さんに説明します"
+    )?);
+    assert!(!kept(base, "明後日まで会議室が使えないのでご注意ください")?);
+    // Nine letters are an anchor and eight are not; 21 may be missing, not 22.
+    let eight = "新しい報告書につ";
+    assert_eq!(eight.chars().count(), 8);
+    assert!(!kept(eight, eight)?);
+    let anchor = "新しい報告書につい";
+    assert!(kept(anchor, anchor)?);
+    let lost = "明後日まで会議室が使えないのでご注意くださ";
+    assert_eq!(lost.chars().count(), 21);
+    assert!(kept(&format!("{lost}{anchor}"), anchor)?);
+    assert!(!kept(&format!("{lost}い{anchor}"), anchor)?);
     Ok(())
 }
 

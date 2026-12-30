@@ -15,7 +15,10 @@
 //! answers have is an anchor; a shorter match is chance ("we", "you can").
 //! The prompted answer passes when some choice of anchors, in the same order in
 //! both answers, leaves at most [`MOST_WORDS_WITHOUT_AN_ANCHOR`] of the base's
-//! words before the first, between any two, and after the last.
+//! words before the first, between any two, and after the last. **It needs at
+//! least one anchor:** an answer that shares no speech with the base never takes
+//! its place, however short the base is. Short, quiet chunks are where a prompt
+//! is likeliest to bring words that nobody said.
 //!
 //! What the prompted answer has between two anchors does not matter. A count of
 //! the difference would let one sentence stand in place of another of the same
@@ -68,17 +71,16 @@ impl ValidatedChunk {
     /// prompted one, so that the chunk is worth decoding again.
     ///
     /// It cannot when it has no words: words that only the prompt brings are
-    /// more likely invented than heard. Nor when it holds a suspected loop or a
+    /// more likely invented than heard. Nor when its words are too few for one
+    /// anchor ([`ANCHOR_WORDS`]), because then no prompted answer could take its
+    /// place. Nor when it holds a suspected loop or a
     /// recorded gap ([`Self::unplaced`]): a prompted answer in its place would
     /// hide what a reader is told about this one.
     #[must_use]
     pub fn can_be_improved_by_a_prompt(&self) -> bool {
         self.unplaced().is_empty()
             && !ChunkLoops::of(self).calls_for_a_retry()
-            && self
-                .segments()
-                .iter()
-                .any(|segment| !normalized_words(segment.text().text()).is_empty())
+            && units(self).iter().map(|unit| unit.weight).sum::<usize>() >= ANCHOR_WORDS * WORD
     }
 
     /// This prompted answer in place of `base`, the chunk's answer without the
@@ -178,5 +180,7 @@ fn holds_the_words_of(prompted: &[Unit], base: &[Unit]) -> bool {
         ends.push(end);
         anchors = extended;
     }
+    // The last anchor must be one: the start of the chunk does not count here.
+    ends[0] = None;
     within_reach(&ends, base.len()).is_some()
 }
