@@ -363,7 +363,8 @@ estimate of the time left is measured on finished chunks, so it includes the sec
 
 **Evidence.** @@ADR_EVIDENCE@@
 
-**What remains** is [L-328](../planning/known-limits.md#l-328): up to 7 words in a row can still go, and the times of a kept prompted
+**What remains** is [L-328](../planning/known-limits.md#l-328): up to 7 words in a row can still go, on each side of the place
+where two chunks meet because each chunk is judged alone (the neighbour's copy usually has them), and the times of a kept prompted
 answer can be coarser.
 
 **Alternatives not taken.** Comparing the times of the segments cannot see the loss. Comparing word counts lets one sentence stand for another. Splicing the missing words back in

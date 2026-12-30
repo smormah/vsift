@@ -6953,7 +6953,7 @@ arrived.**
 - **What went wrong in `0.5.0-rc.1`:** the prompt could make the recogniser leave out speech, mostly at the start of a 30-second chunk, and the transcript still said `complete`. On the public recording RM07 with four terms, `small` wrote 1,608 words instead of 1,771 and `base` 1,658 instead of 1,763. The longest losses were 68 words over about 21 s, twice. That the prompt makes each chunk skip its first words is our reading of it, not proven. `0.4.1` and earlier have no `--terms`.
 - **On `main`:** each chunk is recognised without the terms first. The answer with them replaces it only when no more than 7 words in a row are missing or different.
 - **What remains:**
-  - Up to 7 words in a row can still be lost or replaced before, between and after the stretches of 3 or more words that both answers have, with nothing to say so.
+  - Up to 7 words in a row can still be lost or replaced before, between and after the stretches of 3 or more words that both answers have, with nothing to say so. Each chunk is judged alone, so where two chunks meet it is up to 7 words on each side; the neighbour's copy of the shared 5 s usually has them.
   - The answer with the terms can hold the same words in fewer, longer segments, so its times can be coarser. On one recording an answer with the terms was a single segment of 25 s where the one without had segments of about 5 s. That one had lost words too, so it is refused now, but one with all its words would be kept.
   - Where the answer without the terms stands, the names stay as the model wrote them, and nothing says in which chunks. A chunk with fewer than 3 words is never tried with the terms.
 - **Who it affects:** only someone who gives `--terms`. Without them nothing changes.
