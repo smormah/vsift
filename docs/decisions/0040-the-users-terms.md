@@ -325,15 +325,16 @@ time.
    whole.** The two are never mixed.
 
 A prompted decoding that fails or is refused leaves the base and does not fail the run; a cancellation still ends it. A chunk
-decoded again in the run's language ([ADR 0017](0017-local-asr-through-whisper-cpp.md), note of 2026-12-22) follows the same rule. A base with no
-words, with a suspected loop or with a recorded gap is not prompted at all: the prompt could only put invented words there, or
+decoded again in the run's language ([ADR 0017](0017-local-asr-through-whisper-cpp.md), note of 2026-12-22) follows the same rule. A base with too few
+words for an anchor, with a suspected loop or with a recorded gap is not prompted at all: the prompt could only put invented words there, or
 hide what the reader is told.
 
 **The rule for lost words** (`vsift_domain::ValidatedChunk::prompted_in_place_of`). Words are compared, not times, because the times
 of a prompted answer cover the loss. Three or more consecutive words that both answers have are an anchor. The prompted answer
 passes when some choice of anchors, in the same order in both, leaves **at most 7 of the base's words** in a row without
-an anchor: before the first, between two, or after the last. In a script written without spaces three letters count as a
-word. What the prompted answer has between two anchors does not matter, so a sentence put in the place of another is
+an anchor: before the first, between two, or after the last. **Without a single anchor the base stands**, however short it is:
+short, quiet chunks are where a prompt is likeliest to bring words nobody said. A script written without spaces is compared
+letter by letter, and three letters weigh as much as a word: an anchor needs 9 letters, and at most 21 may be missing. What the prompted answer has between two anchors does not matter, so a sentence put in the place of another is
 a loss too. Answers of more than 1,024 words are not compared, and the base stands.
 
 **What it costs.** A run with terms takes about twice as long to recognise. It is not optional and not limited to some chunks: nobody
@@ -355,7 +356,8 @@ estimate of the time left is measured on finished chunks, so it includes the sec
 - The `SpeechRecognizer` port gains `recognize_prompted`, with a default that has no such answer. Its other methods never
   use the terms. A host's own recogniser with `--terms` is still refused.
 - The recognition key and the seed key name the terms as `terms-over-unprompted=` instead of `terms=`, so no run takes a chunk that the
-  prompt alone had answered. The request digests and the revision id keep `terms=`: they name what was asked for.
+  prompt alone had answered. The request digests and the revision id keep `terms=`: they name what was asked for. A new
+  run always gets a new revision number, so an older transcript cannot pass for a new one.
 - A checkpoint stores the raw output of the answer that was kept. A resume never decodes a finished chunk again, and starts an
   unfinished one from the base.
 
