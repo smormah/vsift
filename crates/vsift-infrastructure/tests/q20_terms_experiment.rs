@@ -779,6 +779,8 @@ struct Counted<'a, R> {
     asked: AtomicU64,
     /// The last answer without the prompt, by chunk (in memory only).
     base: Mutex<BTreeMap<u32, ValidatedChunk>>,
+    /// L-328: the prompted answers that took the base's place, by chunk.
+    improved: Mutex<BTreeMap<u32, ValidatedChunk>>,
     /// L-328: each chunk whose prompted answer was not kept, and the words in a
     /// row it lacked (`None`: refused, looped or failed).
     fell_back: Mutex<Vec<(u32, Option<usize>)>>,
@@ -792,6 +794,7 @@ impl<'a, R> Counted<'a, R> {
             source,
             asked: AtomicU64::new(0),
             base: Mutex::default(),
+            improved: Mutex::default(),
             fell_back: Mutex::default(),
         }
     }
@@ -804,6 +807,32 @@ impl<'a, R> Counted<'a, R> {
     ) -> Option<ValidatedChunk> {
         let decoded = decoded_audio_range(pcm.actual_start, pcm.samples.len())?;
         validate_chunk_output(chunk, decoded, self.source, output).ok()
+    }
+
+    /// What each chunk holds before the merge, in chunk order. A second decoding
+    /// after a loop is not followed: such a chunk shows its first answer.
+    fn answers(&self) -> Built<Vec<Answer>> {
+        let mut answers = self.base.lock().map_err(|_| "poisoned")?.clone();
+        answers.extend(self.improved.lock().map_err(|_| "poisoned")?.clone());
+        let improved = self.improved.lock().map_err(|_| "poisoned")?;
+        Ok(answers
+            .into_iter()
+            .map(|(chunk, answer)| Answer {
+                chunk,
+                prompted: improved.contains_key(&chunk),
+                segments: answer
+                    .segments()
+                    .iter()
+                    .map(|segment| {
+                        (
+                            segment.range().start().as_micros(),
+                            segment.range().end().as_micros(),
+                            normalise(segment.text().text()),
+                        )
+                    })
+                    .collect(),
+            })
+            .collect())
     }
 
     fn keep_base(&self, chunk: &PlannedChunk, pcm: &SpeechPcm, output: &ProviderChunkOutput) {
@@ -824,7 +853,10 @@ impl<'a, R> Counted<'a, R> {
         let lost = match (prompted, base) {
             (Some(prompted), Some(base)) => {
                 let lost = prompted.words_in_a_row_lost_from(&base);
-                if prompted.prompted_in_place_of(&base).is_some() {
+                if let Some(kept) = prompted.prompted_in_place_of(&base) {
+                    if let Ok(mut improved) = self.improved.lock() {
+                        improved.insert(chunk.index(), kept);
+                    }
                     return;
                 }
                 lost
@@ -1088,6 +1120,14 @@ struct SegmentFacts {
     prompt_flagged: bool,
 }
 
+/// L-328: what one chunk holds before the merge (in memory only).
+#[derive(Clone, Debug)]
+struct Answer {
+    chunk: u32,
+    prompted: bool,
+    segments: Vec<(u64, u64, Vec<String>)>,
+}
+
 /// One transcription of one item, before scoring.
 #[derive(Clone, Debug)]
 struct Outcome {
@@ -1100,6 +1140,9 @@ struct Outcome {
     prompted_chunks: Option<u64>,
     /// L-328: chunks whose prompted answer was not kept, and what they lacked.
     fell_back: Vec<(u32, Option<usize>)>,
+    answers: Vec<Answer>,
+    /// The chunk each of `segments` came from.
+    from_chunk: Vec<u32>,
     chunks: usize,
     /// Segments the product's reading flags under ADR 0040.
     prompt_flagged: Option<usize>,
@@ -1306,6 +1349,7 @@ impl Bench {
             expected,
         };
         let mut fell_back = Vec::new();
+        let mut answers = Vec::new();
         let started = Instant::now();
         let (transcription, second, prompted) = if recipe.carry {
             let carry = ContextCarry {
@@ -1331,6 +1375,7 @@ impl Bench {
             let transcription =
                 transcribe_range(request, &audio, &counted, &ProcessCancellation::new()).await?;
             fell_back.clone_from(&*counted.fell_back.lock().map_err(|_| "poisoned")?);
+            answers = counted.answers()?;
             (
                 transcription,
                 counted.second.load(Ordering::SeqCst),
@@ -1358,6 +1403,11 @@ impl Bench {
                     .as_ref()
                     .is_some_and(|terms| terms.flags_for(merged.segment.text().text()).any()),
             })
+            .collect();
+        let from_chunk = transcription
+            .segments
+            .iter()
+            .map(|merged| merged.chunk)
             .collect();
         let unplaced = transcription.unplaced.len();
         let revision = build_asr_revision(AsrRevisionRequest {
@@ -1407,6 +1457,8 @@ impl Bench {
             second_decodings: Some(second),
             prompted_chunks: prompted,
             fell_back,
+            answers,
+            from_chunk,
             chunks: windows.len(),
             prompt_flagged: Some(prompt_flagged),
         }))
@@ -2032,6 +2084,19 @@ fn matched(words: &[&String], heard: &[String]) -> Vec<bool> {
 /// that time, in runs of three or more. Words the control holds twice at a seam,
 /// or in another order, are all still there; lost speech is not.
 fn losses(control: &Outcome, heard: &Outcome) -> Vec<(u64, usize, usize)> {
+    let starts: Vec<u64> = control
+        .segments
+        .iter()
+        .flat_map(|segment| segment.words.iter().map(|_| segment.start_us))
+        .collect();
+    losses_at(control, heard)
+        .into_iter()
+        .filter_map(|(first, words, still)| Some((*starts.get(first)?, words, still)))
+        .collect()
+}
+
+/// [`losses`], each at the position of its first word among the control's.
+fn losses_at(control: &Outcome, heard: &Outcome) -> Vec<(usize, usize, usize)> {
     const NEAR_US: u64 = 5_000_000;
     let placed: Vec<(&SegmentFacts, &String)> = control
         .segments
@@ -2058,10 +2123,143 @@ fn losses(control: &Outcome, heard: &Outcome) -> Vec<(u64, usize, usize)> {
                 .into_iter()
                 .filter(|is_matched| *is_matched)
                 .count();
-            stretches.push((from_us, at - first, still));
+            stretches.push((first, at - first, still));
         }
     }
     stretches
+}
+
+/// For each of `words`, whether it stands in `heard` within some run of three or
+/// more words that both have, wherever that run lies. Unlike [`matched`], one
+/// alignment cannot hide a run that another would show.
+fn in_shared_runs(words: &[String], heard: &[String]) -> Vec<bool> {
+    let mut there = vec![false; words.len()];
+    for (at, run) in words.windows(3).enumerate() {
+        if heard.windows(3).any(|other| other == run) {
+            there[at..at + 3].fill(true);
+        }
+    }
+    there
+}
+
+fn how_many(words: &[String], heard: &[String]) -> usize {
+    in_shared_runs(words, heard)
+        .into_iter()
+        .filter(|there| *there)
+        .count()
+}
+
+/// The segments near `[from, to)` as "chunk:start-end/words", numbers only.
+fn shape<'a>(
+    segments: impl Iterator<Item = (u32, u64, u64, &'a Vec<String>)>,
+    from: u64,
+    to: u64,
+) -> String {
+    segments
+        .filter(|(_, start, end, _)| *end > from && *start < to)
+        .map(|(chunk, start, end, words)| {
+            format!(
+                "{chunk}:{:.1}-{:.1}/{}",
+                seconds(start),
+                seconds(end),
+                words.len()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// L-328: where the words of each long stretch went. Numbers only, no text: how
+/// many stand after the merge near that time, and how many in each chunk's kept
+/// answer before it. Words there before and not after were dropped by the merge;
+/// words in neither are lacking in the chunks' answers themselves.
+fn print_whys(label: &str, row: &Row, control: &Outcome) {
+    const NEAR_US: u64 = 5_000_000;
+    let heard = &row.outcome;
+    let merged = |outcome: &Outcome, from: u64, to: u64| {
+        shape(
+            outcome
+                .segments
+                .iter()
+                .zip(&outcome.from_chunk)
+                .map(|(segment, chunk)| (*chunk, segment.start_us, segment.end_us, &segment.words)),
+            from,
+            to,
+        )
+    };
+    let before = |outcome: &Outcome, from: u64, to: u64| {
+        shape(
+            outcome.answers.iter().flat_map(|answer| {
+                answer
+                    .segments
+                    .iter()
+                    .map(|(start, end, words)| (answer.chunk, *start, *end, words))
+            }),
+            from,
+            to,
+        )
+    };
+    for (first, count, _) in losses_at(control, heard) {
+        if count < 8 {
+            continue;
+        }
+        let placed: Vec<(usize, &String)> = control
+            .segments
+            .iter()
+            .enumerate()
+            .flat_map(|(at, segment)| segment.words.iter().map(move |word| (at, word)))
+            .skip(first)
+            .take(count)
+            .collect();
+        let (Some((opening, _)), Some((closing, _))) = (placed.first(), placed.last()) else {
+            continue;
+        };
+        let words: Vec<String> = placed.iter().map(|(_, word)| (*word).clone()).collect();
+        let from = control.segments[*opening].start_us.saturating_sub(NEAR_US);
+        let to = control.segments[*closing].end_us + NEAR_US;
+        let mut by_chunk: BTreeMap<u32, usize> = BTreeMap::new();
+        for (at, _) in &placed {
+            if let Some(chunk) = control.from_chunk.get(*at) {
+                *by_chunk.entry(*chunk).or_default() += 1;
+            }
+        }
+        let after = heard.words_overlapping(from, to);
+        let single = words.iter().filter(|word| after.contains(word)).count();
+        let answers: Vec<String> = heard
+            .answers
+            .iter()
+            .filter_map(|answer| {
+                let own: Vec<String> = answer
+                    .segments
+                    .iter()
+                    .filter(|(start, end, _)| *end > from && *start < to)
+                    .flat_map(|(_, _, words)| words.iter().cloned())
+                    .collect();
+                (!own.is_empty()).then(|| {
+                    format!(
+                        "{}{}: {}",
+                        answer.chunk,
+                        if answer.prompted { "p" } else { "b" },
+                        how_many(&words, &own)
+                    )
+                })
+            })
+            .collect();
+        println!(
+            "Q20 WHY {label} {} {} {} {}: {:.1} s, {count} words, written without terms by chunk {by_chunk:?}; with terms after the merge {} in runs of three ({single} as single words), before it by chunk [{}] (p prompted, b base); without terms merged [{}] before [{}]; with terms merged [{}] before [{}]",
+            row.item.set.name(),
+            row.item.name,
+            row.item.level,
+            row.variant,
+            seconds(control.segments[*opening].start_us),
+            how_many(&words, &after),
+            answers.join(", "),
+            merged(control, from, to),
+            before(control, from, to),
+            merged(heard, from, to),
+            before(heard, from, to),
+        );
+    }
 }
 
 fn print_losses(label: &str, row: &Row, control: &Outcome) {
@@ -2098,6 +2296,7 @@ fn print_losses(label: &str, row: &Row, control: &Outcome) {
         control.wall.as_secs_f64(),
         row.outcome.wall.as_secs_f64(),
     );
+    print_whys(label, row, control);
 }
 
 fn stretch_json(stretch: &StretchRow) -> Value {
@@ -2550,6 +2749,8 @@ fn engine_f_outcome(answer: &Value) -> Built<Outcome> {
         .ok_or("an answer without duration_s")?;
     Ok(Outcome {
         fell_back: Vec::new(),
+        answers: Vec::new(),
+        from_chunk: Vec::new(),
         chunks: 0,
         segments,
         wall: Duration::try_from_secs_f64(wall.max(0.0))?,
@@ -2764,6 +2965,8 @@ fn segment(text: &str, start_s: u64, end_s: u64) -> SegmentFacts {
 fn outcome_of(segments: Vec<SegmentFacts>) -> Outcome {
     Outcome {
         fell_back: Vec::new(),
+        answers: Vec::new(),
+        from_chunk: Vec::new(),
         chunks: 0,
         segments,
         wall: Duration::ZERO,
@@ -3155,4 +3358,12 @@ fn losses_are_the_control_words_no_run_of_three_matches() {
             .all(|(_, words, still)| *words == 9 && still == words)
     );
     assert_eq!(losses(&twice, &once).len(), 1);
+}
+
+#[test]
+fn a_shared_run_counts_whatever_else_matches() {
+    let words = normalise("alpha beta gamma delta epsilon zeta eta we came back");
+    let heard = normalise("we think that we came back uh later on that day");
+    assert_eq!(how_many(&words, &heard), 3);
+    assert_eq!(how_many(&words, &normalise("we came home and back")), 0);
 }

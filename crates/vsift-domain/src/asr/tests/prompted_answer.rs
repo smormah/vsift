@@ -395,3 +395,67 @@ fn an_answer_too_long_to_compare_keeps_the_base() -> TestResult {
     assert!(!is_kept(&longest, &longest)?);
     Ok(())
 }
+
+/// L-328, run H: what each chunk holds after the rule, and what the merge keeps.
+/// Both prompted answers have every word of their base; only the time of the
+/// first chunk's last segment is coarser.
+#[test]
+fn probe_coarser_times_and_the_merge() -> TestResult {
+    let first = chunk(0, 0, 30 * SECOND)?;
+    let second = chunk(1, 25 * SECOND, 55 * SECOND)?;
+    let source = range(0, 60 * SECOND)?;
+    let answer = |planned, from, until, segments: Vec<ProviderSegment>| -> Built<ValidatedChunk> {
+        let mut answer = output(segments);
+        answer.language = Some(LanguageTag::parse("en")?);
+        Ok(validate_chunk_output(
+            planned,
+            range(from, until)?,
+            source,
+            answer,
+        )?)
+    };
+    let early = words(0, 40);
+    let last = words(100, 12);
+    let ten = words(200, 10);
+    let rest = words(300, 60);
+    let one = |end| -> Built<ValidatedChunk> {
+        answer(
+            &first,
+            0,
+            30 * SECOND,
+            vec![
+                provider_segment(0, 18_000, &early)?,
+                provider_segment(18_000, end, &last)?,
+            ],
+        )
+    };
+    let two = || -> Built<ValidatedChunk> {
+        answer(
+            &second,
+            25 * SECOND,
+            55 * SECOND,
+            vec![
+                provider_segment(0, 4_000, &ten)?,
+                provider_segment(4_000, 29_000, &rest)?,
+            ],
+        )
+    };
+    let count = |end| -> Built<usize> {
+        let base = one(24_800)?;
+        let kept = one(end)?.prompted_in_place_of(&base).ok_or("refused")?;
+        assert_eq!(kept.words_in_a_row_lost_from(&base), Some(0));
+        let merged = crate::asr::merge_chunks(&[kept.into_parts().0, two()?.into_parts().0]);
+        Ok(merged
+            .segments
+            .iter()
+            .flat_map(|kept| super::super::normalized_words(kept.segment.text().text()))
+            .filter(|word| ten.split(' ').any(|own| own == word))
+            .count())
+    };
+    println!(
+        "PROBE end 24.8: {} of 10; end 29.9: {} of 10",
+        count(24_800)?,
+        count(29_900)?
+    );
+    Ok(())
+}
