@@ -101,8 +101,8 @@ pub struct RetranscribeRequest {
     /// 0033, D5): the run keeps its own in it and takes those of a chunk with
     /// the same window instead of recognising it again. `None` shares nothing.
     pub seed: Option<RecognitionSeed>,
-    /// The person's terms every decoding is prompted with (`--terms`, ADR
-    /// 0040); `None` for none. They bind the request digest and the job, so
+    /// The person's terms (`--terms`, ADR 0040), which one more decoding of
+    /// each chunk is prompted with; `None` for none. They bind the request digest and the job, so
     /// the same operation id with other terms is
     /// [`EngineError::IdempotencyConflict`]. Only whisper.cpp takes them: a
     /// host's recognizer is refused ([`EngineError::TermsNeedWhisper`]).

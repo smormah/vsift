@@ -11,7 +11,10 @@
   [ADR 0035](0035-search-across-kept-sessions.md) (a search hit can carry a flag);
   [ADR 0037](0037-vsift-video-the-action.md) section 4 (the files beside the video record the terms);
   [ADR 0039](0039-a-thin-mcp-server.md) section 3 (`start_transcription` gains one optional argument).
-- Tracking: story Q20. Register entries L-302 to L-304 (section 11).
+- Tracking: story Q20. Register entries L-302 to L-304 (section 11) and L-328.
+- **Amended 2026-12-30** ([the note at the end](#2026-12-30-note-the-answer-without-the-terms-is-the-base-l-328)): each chunk is
+  recognised without the terms first, and the prompted answer may only improve on it. Sections 1, 3, 4 and 12 are
+  changed where they say so.
 
 ## Context
 
@@ -84,6 +87,8 @@ A domain value `PromptTerms` (in `vsift-domain`) is the only way terms reach the
 
 ### 3. Decoding
 
+- *(Changed by the note of 2026-12-30: the prompt goes on one more decoding of its own, after the two below, which
+  carry none.)*
 - The prompt reaches `whisper-cli` as **`--prompt <text>`**, one argument of the closed list, on the
   first decoding of every chunk and on the second decoding of a chunk the loop rule retries
   (decoding profile `r0-v2`), exactly as measured. `--carry-initial-prompt` is not used (not measured).
@@ -103,7 +108,7 @@ A domain value `PromptTerms` (in `vsift-domain`) is the only way terms reach the
   exceed 223 tokens, and none of it once the text alone does. This is the same rolling-context behaviour
   the measurement used; it is part of register entry L-303.
 - The prompt is set when the engine builds the whisper.cpp recogniser. The `SpeechRecognizer` port does
-  not change. A host-supplied recogniser (the embeddable engine) has no prompt path: `--terms` with one is
+  not change *(it gains one method since the note of 2026-12-30)*. A host-supplied recogniser (the embeddable engine) has no prompt path: `--terms` with one is
   refused with a typed error (`INVALID_ARGUMENT`, remediation: the host's recogniser takes no terms).
 
 ### 4. Identity: a prompted run never reuses an unprompted one
@@ -297,3 +302,67 @@ Accepted, with:
 - **Carrying the previous chunk's text as the prompt.** Measured and rejected (Context).
 - **`--carry-initial-prompt`.** Not measured; it would keep the terms in every pass of a chunk, which
   could raise both recall and echo.
+
+## 2026-12-30 note: the answer without the terms is the base (L-328)
+
+Status: ruled by the planner on 2026-12-30; the maintainer approved the change the same day.
+
+**What was wrong.** In `0.5.0-rc.1` a run with `--terms` could leave out speech that the same run without them wrote, and
+still answer `complete`. On the public recording RM07 with four terms, the `small` model wrote 1,608 words against 1,771 without
+the terms, in two identical runs; two stretches of about 21 s each lost 68 words. `base` wrote 1,658 against 1,763, and one
+chunk's whole answer was "Lexeme Forms, Lexeme Forms,". Nearly every loss began at the start of a 30-second chunk. Each
+chunk is a `whisper-cli` run of its own that starts with the prompt, so **we infer that the prompt makes the recogniser skip a
+chunk's first words; we have not proved it.** No rule saw the loss, because the segment after it claims the lost
+time.
+
+**What changes.** For each chunk of a run with terms:
+
+1. The chunk is recognised **without the prompt**, through the whole path a run without terms takes: the second decoding after a
+   suspected loop, the language check and every rule. What that keeps is the **base**.
+2. It is recognised once more **with the prompt**, by the first decoding's arguments plus `--prompt`, in the base's language.
+3. The prompted answer takes the base's place, whole, only if the output rules accept it, neither answer holds a suspected loop,
+   both are in the same language, and it lost none of the base's words by the rule below. **Otherwise the base stands,
+   whole.** The two are never mixed.
+
+A prompted decoding that fails or is refused leaves the base and does not fail the run; a cancellation still ends it. A chunk
+decoded again in the run's language ([ADR 0017](0017-local-asr-through-whisper-cpp.md), note of 2026-12-22) follows the same rule. A base with no
+words, with a suspected loop or with a recorded gap is not prompted at all: the prompt could only put invented words there, or
+hide what the reader is told.
+
+**The rule for lost words** (`vsift_domain::ValidatedChunk::prompted_in_place_of`). Words are compared, not times, because the times
+of a prompted answer cover the loss. Three or more consecutive words that both answers have are an anchor. The prompted answer
+passes when some choice of anchors, in the same order in both, leaves **at most 7 of the base's words** in a row without
+an anchor: before the first, between two, or after the last. In a script written without spaces three letters count as a
+word. What the prompted answer has between two anchors does not matter, so a sentence put in the place of another is
+a loss too. Answers of more than 1,024 words are not compared, and the base stands.
+
+**What it costs.** A run with terms takes about twice as long to recognise. It is not optional and not limited to some chunks: nobody
+could say beforehand where speech goes missing. The deadline is per decoding, as before; there is none for the whole run. The
+estimate of the time left is measured on finished chunks, so it includes the second decoding by itself.
+
+**What stays the same.**
+
+- A run without terms: the same arguments, the same number of decodings, the same keys, ids, records and output.
+- The decoding profile stays `r0-v3`: the lists it names are still the ones a run without terms uses.
+- `MERGE_RULES_VERSION` stays 6. It names how stored answers become a transcript, and the same stored answers still merge the same
+  way. Which answer is stored is decided before.
+- The flags of section 6. They are read from the run's terms, whichever answer a chunk kept, so a marked segment may come from the
+  answer without the prompt.
+- No new warning, field or code. The result does not say which chunks kept the base.
+
+**What changes underneath.**
+
+- The `SpeechRecognizer` port gains `recognize_prompted`, with a default that has no such answer. Its other methods never
+  use the terms. A host's own recogniser with `--terms` is still refused.
+- The recognition key and the seed key name the terms as `terms-over-unprompted=` instead of `terms=`, so no run takes a chunk that the
+  prompt alone had answered. The request digests and the revision id keep `terms=`: they name what was asked for.
+- A checkpoint stores the raw output of the answer that was kept. A resume never decodes a finished chunk again, and starts an
+  unfinished one from the base.
+
+**Evidence.** @@ADR_EVIDENCE@@
+
+**What remains** is [L-328](../planning/known-limits.md#l-328): up to 7 words in a row can still go, and the times of a kept prompted
+answer can be coarser.
+
+**Alternatives not taken.** Comparing the times of the segments cannot see the loss. Comparing word counts lets one sentence stand for another. Splicing the missing words back in
+would make a text that no decoding wrote.

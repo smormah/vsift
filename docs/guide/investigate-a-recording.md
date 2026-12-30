@@ -141,7 +141,9 @@ word the recogniser has not heard is often written as something else, and then s
 separated by commas, when you transcribe: `vsift ./demo.mp4 --terms "Lexeme Forms, Wikidata, SQL"`, or
 `vsift transcript retranscribe <session> --terms "..."`, or `vsift job start <session> --terms "..."`. At most 32 terms and 200
 bytes in all. In a test on a product demo with the `small` model, 74 of 87 mentions of the product's names were found with
-the terms, none without. The terms are a hint: they can also make the recogniser write a term nobody said, mostly over noise
+the terms, none without. **It takes about twice as long:** VSift recognises each half minute without your terms first, and
+keeps the answer with them only when no speech went missing from it (up to seven words in a row can still differ,
+[L-328](../planning/known-limits.md#l-328)). The terms are a hint: they can also make the recogniser write a term nobody said, mostly over noise
 or silence ([L-302](../planning/known-limits.md#l-302)). So a piece that holds one of your terms, or reads like your list, is
 marked `May come from the terms prompt` when you read or search, the result ends with a warning, and `vsift <video>` marks the
 line in its `.txt`; listen to it before quoting it. Give only terms you expect to be spoken in the recording: a term that is

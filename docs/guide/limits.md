@@ -155,6 +155,11 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   spoken. The hint does not
   reach every part of a 30-second piece of audio, so a term can be spelt right early and wrong later. Other programs on the
   same computer can see the terms while the recogniser runs, so never give a secret.
+- **Transcribing with your terms takes about twice as long** ([L-328](../planning/known-limits.md#l-328)). The terms can make
+  the recogniser leave out speech, so VSift recognises each 30-second piece without them first and keeps the answer with them
+  only when nothing of note is missing. Up to seven words in a row can still be lost or changed. In a piece where the check
+  fails, your terms do not help. `0.5.0-rc.1` had no such check and could leave out whole sentences: transcribe
+  again what you made with it and `--terms`.
 
 ## The voices: speaker labels (`0.3.0`)
 
