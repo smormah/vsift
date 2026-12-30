@@ -270,7 +270,13 @@ real meetings, accents or noisy rooms, so every accuracy figure below says what 
   VSift starts them without a shell and limits their time and output (and, for FFmpeg, each memory allocation), but
   a flaw in one of them, triggered by a crafted video, would run with your rights. Open videos you would be willing to open in any player.
 - **Nothing is uploaded by VSift.** An assistant that reads its output may send what it reads to its own service;
-  that is up to the assistant and how you set it up.
+  that is up to the assistant and how you set it up. **There is one exception before `0.5.0`, on Linux and
+  macOS, if you added on-screen text:** when VSift reads text on screen, a library inside the reader queues usage data to be
+  sent to Microsoft. In our test on Linux it held the reader's full path, which normally includes your account name, a hash of
+  a random device id, and details of the system and processor, but nothing from the picture or its text. We have not seen it
+  being sent, and have not tested macOS. `vsift setup remove ocr_runner` stops it;
+  setting the library's own variable yourself does not, because VSift starts the reader with an empty environment
+  ([L-325](../planning/known-limits.md#l-325)).
 - **Text in a video can try to give orders to an assistant** ([L-007](../planning/known-limits.md#l-007)). VSift
   labels it untrusted and an assistant using the skill refuses to act on it, but no tool can make every model immune.
 - **One local copy.** Sessions and bundles live on your disk. If the disk or the machine is lost, so is the evidence

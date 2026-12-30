@@ -15,7 +15,10 @@ for you ([let your agent investigate](let-your-agent-investigate.md)).
 **Is my video uploaded anywhere?** Not by VSift: it works on your machine and talks to no server while you use it.
 (`vsift setup install` on Ubuntu 24.04 downloads the reviewed tools, after you accept a plan, and nothing else
 downloads anything.) If you give VSift's output to an AI assistant, whatever the assistant does with it, including
-sending it to its model, is up to that assistant.
+sending it to its model, is up to that assistant. **There is one exception before `0.5.0`, on Linux and macOS:**
+if you added on-screen text, a library inside its reader collects usage data for Microsoft. In our test on Linux that included
+the reader's full path, which normally holds your account name, and nothing from the picture
+([what we know](limits.md#safety-and-your-data)).
 
 **Does it need the internet?** To install VSift and the tools, yes. To use it, no.
 

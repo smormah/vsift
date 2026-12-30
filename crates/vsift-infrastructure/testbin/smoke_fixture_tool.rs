@@ -33,6 +33,11 @@
 //! on Windows `SystemRoot`, which a one-file Python build needs there.
 //! Anything else exits 65, so a smoke that forgot one fails.
 //!
+//! `ocr` (the OCR runner, which answers `describe`) and `diarizer` hold ONNX
+//! Runtime in real life. Whatever they are asked, they exit 65 unless its usage
+//! data is switched off in their environment (`ORT_DISABLE_TELEMETRY=1`,
+//! L-325). `ocr` needs the optional tools' temporary folder as well.
+//!
 //! The `diarizer` answers only the diarization run the smoke makes: both model
 //! paths name files that exist and the one positional argument is the smoke's
 //! three-second 16 kHz mono WAV. It then prints a configuration line first, as
@@ -87,6 +92,7 @@ fn run() -> io::Result<ExitCode> {
     let optional_banner = match tool {
         "deno" => arguments == ["--version"],
         "yt-dlp" => arguments == ["--ignore-config", "--no-plugin-dirs", "--version"],
+        "ocr" => arguments == ["describe"],
         _ => false,
     };
     let speaker_run = tool == "diarizer" && speaker_arguments_are_reviewed(&arguments);
@@ -94,7 +100,7 @@ fn run() -> io::Result<ExitCode> {
         || speaker_run
         || matches!(arguments.as_slice(), [only] if only == "-version");
     let help = matches!(arguments.as_slice(), [only] if only == "--help");
-    if optional_banner && !optional_environment_is_reviewed(tool) {
+    if usage_data_may_be_on(tool) || (optional_banner && !optional_environment_is_reviewed(tool)) {
         writeln!(io::stderr(), "{tool}: fixture environment differs")?;
         return Ok(ExitCode::from(65));
     }
@@ -258,6 +264,12 @@ fn speaker_arguments_are_reviewed(arguments: &[String]) -> bool {
         && bytes.get(8..16) == Some(b"WAVEfmt ".as_slice())
 }
 
+/// Whether `tool` holds ONNX Runtime in real life and its usage data is not
+/// switched off for this process.
+fn usage_data_may_be_on(tool: &str) -> bool {
+    matches!(tool, "ocr" | "diarizer") && env::var("ORT_DISABLE_TELEMETRY").as_deref() != Ok("1")
+}
+
 /// Whether the optional `tool` was given the smoke's environment.
 fn optional_environment_is_reviewed(tool: &str) -> bool {
     let Some(temporary) = env::var_os("TMPDIR") else {
@@ -269,6 +281,7 @@ fn optional_environment_is_reviewed(tool: &str) -> bool {
     let fixed = match tool {
         "yt-dlp" => env::var("YTDLP_NO_PLUGINS").as_deref() == Ok("1"),
         "deno" => env::var("DENO_NO_UPDATE_CHECK").as_deref() == Ok("1"),
+        "ocr" => !usage_data_may_be_on(tool),
         _ => false,
     };
     // A one-file Python build may not start on Windows without it.
