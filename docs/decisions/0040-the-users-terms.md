@@ -321,7 +321,7 @@ time.
    suspected loop, the language check and every rule. What that keeps is the **base**.
 2. It is recognised once more **with the prompt**, by the first decoding's arguments plus `--prompt`, in the base's language.
 3. The prompted answer takes the base's place, whole, only if the output rules accept it, neither answer holds a suspected loop,
-   both are in the same language, and it lost none of the base's words by the rule below. **Otherwise the base stands,
+   both are in the same language, it lost none of the base's words, and it claims no new time at a seam, both by the rules below. **Otherwise the base stands,
    whole.** The two are never mixed.
 
 A prompted decoding that fails or is refused leaves the base and does not fail the run; a cancellation still ends it. A chunk
@@ -336,6 +336,15 @@ an anchor: before the first, between two, or after the last. **Without a single 
 short, quiet chunks are where a prompt is likeliest to bring words nobody said. A script written without spaces is compared
 letter by letter, and three letters weigh as much as a word: an anchor needs 9 letters, and at most 21 may be missing. What the prompted answer has between two anchors does not matter, so a sentence put in the place of another is
 a loss too. Answers of more than 1,024 words are not compared, and the base stands.
+
+**The rule for new time at a seam** (the same function). Consecutive chunks overlap by 5 s, and the merge there goes by time: the
+chunk whose half of the overlap holds a segment's middle decides, and another chunk's copy is dropped if that chunk has any segment
+at that time, whatever its words. A prompted answer that writes the same words in fewer, longer segments can claim time in which its
+base wrote nothing. The merge would then drop words that only the neighbour has, although neither chunk lacks one; a test
+with made-up chunks showed all ten words of a segment go. So inside an overlap a prompted answer may claim at most 0.5 s in a row
+that its base does not (`SEAM_COVERAGE_TOLERANCE_MICROS`, the merge's own tolerance). Every edge of a chunk that is not the start or the end
+of the recording counts, also at the edge of a run over a part: a later run over the whole recording can take that chunk's stored
+answer, and the part is put into a transcript that has text there.
 
 **What it costs.** A run with terms takes about twice as long to recognise. It is not optional and not limited to some chunks: nobody
 could say beforehand where speech goes missing. The deadline is per decoding, as before; there is none for the whole run. The
@@ -362,12 +371,13 @@ estimate of the time left is measured on finished chunks, so it includes the sec
   unfinished one from the base.
 
 **Evidence** (hosted Linux x64 runs of 2026-12-30, on throwaway branches that are never merged; the log holds counts and times, no text).
-The rule was measured in two steps. The first version (head `799f31cc`) had no demand for an anchor; the final one (head `c2a1a86a` and
-later) has it. That demand can only put the answer without the terms in place of a prompted one.
+The rule grew in three steps: the words alone (head `799f31cc`), the demand for an anchor (`c2a1a86a`), and the rule for seams
+(worked out in the same run from the same answers, `7d29b4c7` and `379b243d`). Each later step can only put the answer without the
+terms in place of a prompted one. The seam rule cannot change a clip of a single chunk, which all clips of the first six rows are.
 
 | What | Result |
 |---|---|
-| Made-up names, `small`, final rule (run 52838092404) | 74 of 87; all 72 clips kept the prompted answer, with the same terms and errors as on 2026-12-16 |
+| Made-up names, `small`, with the anchor (run 52838092404) | 74 of 87; all 72 clips kept the prompted answer, with the same terms and errors as on 2026-12-16 |
 | Made-up names, `base`, first version (52832635945) | 53 of 87, as before |
 | Noisy set, `small`, first version (52832615476) | 184 of 196 (clean 46, 20 dB 47, 10 dB 46, 5 dB 45, of 49 each), against 172 without the terms; 186 on 2026-12-16 |
 | Noisy set, `base`, first version (52832635945) | 173 of 196 |
@@ -378,7 +388,7 @@ later) has it. That demand can only put the answer without the terms in place of
 - **The two terms fewer in the noisy set** are in one clip, EN01 at 5 dB. Its answer without the terms has a recorded gap, so it
   is not prompted. The other 57 clips that both runs measured with true terms found the same terms with the same errors.
 - **Unmarked single words:** the four of `small`, and four of `base`, are the ones already on record above; N05 at 5 dB with `base` is new.
-  That the final rule cannot add an invented word is reasoning, not a measurement.
+  That the later steps cannot add an invented word is reasoning, not a measurement.
 - **Long recordings, first version.** Words without and with four terms, and the prompted chunks that kept the answer without them:
 
   | Recording | `small` | `base` |
@@ -388,11 +398,33 @@ later) has it. That demand can only put the answer without the terms in place of
   | RM01 | 384 and 379; 0 of 6 | 394 and 406; 2 of 5 |
 
   The refused answers lacked 8 to 88 words in a row.
-- **A second check compares the whole transcripts, apart from the rule.** @@ADR_SEAMS@@
+- **A second check compares the whole transcripts, apart from the rule:** every stretch of 8 or more words of the text without the
+  terms that has no counterpart in order, and how many of its words the text with them still has within 5 s. As far as we
+  could read them in the test machine's own transcripts, most such stretches are words that the text without the terms holds twice at a
+  seam, or in another order. The planner's line was at most 7 words gone.
+  - `small` (runs 52838673930 and 52843044521): at most 5 words gone, on RM07, RM01 and RM03.
+  - `base`, RM07 and RM01 (52850473516, 52854330787): at most 3 gone, and none with the rule for seams.
+  - `base`, RM03 (52850447067, 52854306057): **one place misses the line, 825.0 s, with all 8 words gone**, with the rule for seams as
+    without it; elsewhere at most 5. No new time is claimed there. The terms move the middle of one segment by half a second, past the
+    middle of the overlap, so the merge keeps the other chunk's wording of the same seconds. That chunk's own answer without the
+    terms had 3 of the 8 words in a row. Which wording is right the logs cannot say.
+- **What the rule for seams costs, with `base`** (occurrences of the terms found):
 
-**What remains** is [L-328](../planning/known-limits.md#l-328): up to 7 words in a row can still go, on each side of the place
-where two chunks meet because each chunk is judged alone (the neighbour's copy usually has them), and the times of a kept prompted
-answer can be coarser.
+  | Recording | Without terms | Words and anchor only | With the rule for seams |
+  |---|---|---|---|
+  | RM07, four terms | 10 | 36 | 32 |
+  | RM07, one term | 1 | 6 | 6 |
+  | RM01, four terms | 21 | 22 | 22 |
+  | RM03, four terms | 17 | 25 | 25 |
 
-**Alternatives not taken.** Comparing the times of the segments cannot see the loss. Comparing word counts lets one sentence stand for another. Splicing the missing words back in
+  It sends 4 of 23 chunks of RM07 back to the base and 1 of 47 of RM03. The loss it closes was built in a test. In the
+  recordings, it brought back three words on RM07 and changed no other listed stretch.
+
+**What remains** is [L-328](../planning/known-limits.md#l-328): up to 7 words in a row can still go inside a chunk. Where two
+chunks meet, the other chunk's wording can be kept, so more than 7 words in a row can differ from the text without the terms: 8 in
+the one case measured, and we give no upper limit. The times of a kept prompted answer can be coarser.
+
+**Alternatives not taken.** At a seam, allowing only 3 missing words in a row instead of 7: measured (runs 52854306057 and
+52854330787, `base`). It cures 825.0 s, but on RM03 it finds 20 occurrences of the terms instead of 25, below the 23 the planner had set
+beforehand. Refusing also an answer that leaves out time at a seam: it closed nothing more and cost one more occurrence on RM07. Comparing the times of the segments cannot see the loss. Comparing word counts lets one sentence stand for another. Splicing the missing words back in
 would make a text that no decoding wrote.
