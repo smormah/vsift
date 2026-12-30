@@ -446,7 +446,8 @@ impl WhisperCli {
     /// The same recognizer prompted with the person's terms (ADR 0040), or
     /// without a prompt when `terms` is `None`, as [`WhisperCli::new`] is.
     ///
-    /// Every decoding of every chunk is given the same prompt: the terms
+    /// Only the decoding asked for with the prompt gets it
+    /// ([`WhisperDecoding::Prompted`]), the same for every chunk: the terms
     /// joined by [`vsift_domain::PROMPT_SEPARATOR`], at most
     /// [`vsift_domain::MAX_PROMPT_BYTES`] bytes, so it always fits the 223
     /// tokens whisper.cpp keeps for a prompt.
@@ -467,7 +468,7 @@ impl WhisperCli {
         self
     }
 
-    /// The terms every decoding is prompted with, if any.
+    /// The person's terms, if any.
     #[must_use]
     pub const fn prompt_terms(&self) -> Option<&PromptTerms> {
         self.prompt_terms.as_ref()
@@ -484,9 +485,9 @@ impl WhisperCli {
     /// 5 and best-of 5; `-sns` suppresses non-speech tokens; `-ng` keeps
     /// recognition on the CPU so results do not depend on a GPU driver.
     ///
-    /// With the person's terms ([`WhisperCli::with_prompt_terms`]) the list
-    /// ends with `--prompt` and the prompt as one argument, on both decodings
-    /// (ADR 0040). The command line reads the argument after `--prompt` as its
+    /// [`WhisperDecoding::Prompted`] is the first list and, with the person's
+    /// terms ([`WhisperCli::with_prompt_terms`]), `--prompt` and the prompt as
+    /// one argument at its end (ADR 0040). No other decoding has the prompt. The command line reads the argument after `--prompt` as its
     /// value whatever it starts with, so a term that starts with `-` is not
     /// taken for a flag (`examples/cli/cli.cpp` of v1.9.5, `ARGV_NEXT`).
     /// `--carry-initial-prompt` is never passed: the prompt conditions a
@@ -531,7 +532,9 @@ impl WhisperCli {
         for flag in ["-p", "1", "-bs", "5", "-bo", "5", "-sns", "-ng"] {
             arguments.push(flag.into());
         }
-        if let Some(terms) = &self.prompt_terms {
+        if decoding == WhisperDecoding::Prompted
+            && let Some(terms) = &self.prompt_terms
+        {
             arguments.push(WHISPER_PROMPT_FLAG.into());
             arguments.push(terms.prompt().into());
         }
@@ -893,6 +896,10 @@ pub enum WhisperDecoding {
     /// flags as a loop ([`vsift_domain::ChunkLoops`]); the application keeps
     /// whichever answer that rule prefers.
     AfterALoop,
+    /// The one further decoding of a chunk in a run with the person's terms,
+    /// with them as the prompt (ADR 0040); the application keeps it only when
+    /// it lost none of the first answer's words (L-328).
+    Prompted,
 }
 
 /// What the second decoding adds to the first's arguments: `-et 2.80 -bs 1`.
@@ -1000,6 +1007,20 @@ impl SpeechRecognizer for WhisperSpeechRecognizer {
             DecodingPass::AfterALoop => WhisperDecoding::AfterALoop,
         };
         self.decode(Some(language), decoding, chunk, pcm)
+            .await
+            .map(Some)
+    }
+
+    async fn recognize_prompted(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        language: Option<SpokenLanguage>,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        if self.cli.prompt_terms().is_none() {
+            return Ok(None);
+        }
+        self.decode(language, WhisperDecoding::Prompted, chunk, pcm)
             .await
             .map(Some)
     }

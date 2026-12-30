@@ -49,8 +49,10 @@ use crate::{
 };
 
 mod language;
+mod prompted;
 
 use language::{Question, Unjudged, ask, how_sure, replaced};
+use prompted::improved_by_the_terms;
 
 /// Decoded mono 16 kHz signed 16-bit speech for one planned chunk.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -176,7 +178,8 @@ pub struct RecognizerIdentity {
     pub decoding: AsrDecodingProfile,
     /// Recognizer threads.
     pub threads: NonZeroU16,
-    /// The person's terms every decoding is prompted with (ADR 0040), if any.
+    /// The person's terms (ADR 0040), if any: each chunk is decoded once more
+    /// with them as its prompt ([`SpeechRecognizer::recognize_prompted`]).
     /// They change what the recogniser writes, so they are part of what
     /// recognises: the recognition and seed keys and the revision identity
     /// bind them when present, and a run records them.
@@ -270,6 +273,28 @@ pub trait SpeechRecognizer: Send + Sync {
     ) -> impl Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>> + Send
     {
         let _ = (chunk, pcm, language, pass);
+        async { Ok(None) }
+    }
+
+    /// Recognizes `pcm` with the recognizer's usual setting and the person's
+    /// terms as its prompt (ADR 0040), in `language`, or in the one it finds
+    /// when that is `None`. Every other method answers without the prompt.
+    ///
+    /// Asked only in a run with terms, after the answer without the prompt,
+    /// which stands unless this one lost none of its words
+    /// ([`ValidatedChunk::prompted_in_place_of`], L-328).
+    ///
+    /// `Ok(None)` means the recognizer was given no terms or cannot take any,
+    /// and the answer without them stands. That is the default, as for
+    /// [`Self::recognize_again`].
+    fn recognize_prompted(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        language: Option<SpokenLanguage>,
+    ) -> impl Future<Output = Result<Option<ProviderChunkOutput>, SpeechRecognitionError>> + Send
+    {
+        let _ = (chunk, pcm, language);
         async { Ok(None) }
     }
 }
@@ -564,6 +589,13 @@ pub struct AsrTranscription {
 /// first chunks were heard as. A chunk heard as another is decoded again in the
 /// run's when the language was given, or when the recognizer was unsure of what
 /// it named ([`RunLanguage`], decoding profile `r0-v3`, #539).
+///
+/// A run with the person's terms (`expected.prompt_terms`) recognises each chunk
+/// as above, without them, and then once more with them as the prompt
+/// ([`SpeechRecognizer::recognize_prompted`]). The prompted answer replaces the
+/// first only when it lost none of its words
+/// ([`ValidatedChunk::prompted_in_place_of`], L-328), so a run with terms never
+/// holds less speech than one without, beyond what that rule allows.
 ///
 /// Nothing is returned unless the run finished: a failure or cancellation
 /// discards all work, so a caller never commits part of a run.
@@ -1007,6 +1039,7 @@ where
         audio,
         recognizer,
         cancellation,
+        terms: request.expected.prompt_terms.as_ref(),
     };
     let chunks = plan_run(&request)?;
     ensure_identity(recognizer, request.expected).await?;
@@ -1128,6 +1161,9 @@ struct ChunkWork<'w, A, R, C> {
     audio: &'w A,
     recognizer: &'w R,
     cancellation: &'w C,
+    /// The person's terms: with any, each chunk is asked for once more with
+    /// them ([`improved_by_the_terms`]).
+    terms: Option<&'w PromptTerms>,
 }
 
 // References and numbers: copyable whatever the ports are, which a derive
@@ -1824,6 +1860,14 @@ where
         chunk, decoded, &pcm, work, None, validated, raw,
     ))
     .await?;
+    // Boxed for the same reason. The base's own language is asked for, so the
+    // prompt cannot move the chunk to another one.
+    let language = kept.validated.language().and_then(SpokenLanguage::of_tag);
+    let kept = Box::pin(improved_by_the_terms(
+        chunk, decoded, &pcm, work, language, &kept,
+    ))
+    .await?
+    .unwrap_or(kept);
     let asked = match early {
         EarlyReading::Asked => FirstHearing::of(&kept.validated).worth_asking_early(),
         EarlyReading::NotNeeded => None,
