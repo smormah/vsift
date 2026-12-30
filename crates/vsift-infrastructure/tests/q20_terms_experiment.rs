@@ -85,8 +85,9 @@ use vsift_application::{
 use vsift_domain::PromptTerms;
 use vsift_domain::{
     ChunkLoops, ChunkPlan, DurabilityRequirement, LoopRetryVerdict, MediaSelection, MediaTime,
-    OperationId, PlannedChunk, ProviderChunkOutput, SearchCoverage, SessionId, TimeRange,
-    ValidatedChunk, decoded_audio_range, recognizer_threads, validate_chunk_output,
+    OperationId, PlannedChunk, ProviderChunkOutput, SEAM_COVERAGE_TOLERANCE_MICROS, SearchCoverage,
+    SessionId, TimeRange, ValidatedChunk, decoded_audio_range, merge_chunks, recognizer_threads,
+    validate_chunk_output,
 };
 use vsift_infrastructure::{
     BoundSource, ExecutableResolver, FfmpegMedia, FfmpegSpeechAudio, FilesystemSessionStore,
@@ -781,6 +782,8 @@ struct Counted<'a, R> {
     base: Mutex<BTreeMap<u32, ValidatedChunk>>,
     /// L-328: the prompted answers that took the base's place, by chunk.
     improved: Mutex<BTreeMap<u32, ValidatedChunk>>,
+    /// L-328: every prompted answer the output rules accept, kept or not.
+    prompted: Mutex<BTreeMap<u32, ValidatedChunk>>,
     /// L-328: each chunk whose prompted answer was not kept, and the words in a
     /// row it lacked (`None`: refused, looped or failed).
     fell_back: Mutex<Vec<(u32, Option<usize>)>>,
@@ -795,6 +798,7 @@ impl<'a, R> Counted<'a, R> {
             asked: AtomicU64::new(0),
             base: Mutex::default(),
             improved: Mutex::default(),
+            prompted: Mutex::default(),
             fell_back: Mutex::default(),
         }
     }
@@ -809,29 +813,26 @@ impl<'a, R> Counted<'a, R> {
         validate_chunk_output(chunk, decoded, self.source, output).ok()
     }
 
-    /// What each chunk holds before the merge, in chunk order. A second decoding
-    /// after a loop is not followed: such a chunk shows its first answer.
+    /// What each chunk holds before the merge, in chunk order.
     fn answers(&self) -> Built<Vec<Answer>> {
-        let mut answers = self.base.lock().map_err(|_| "poisoned")?.clone();
-        answers.extend(self.improved.lock().map_err(|_| "poisoned")?.clone());
+        let base = self.base.lock().map_err(|_| "poisoned")?;
         let improved = self.improved.lock().map_err(|_| "poisoned")?;
-        Ok(answers
-            .into_iter()
-            .map(|(chunk, answer)| Answer {
-                chunk,
-                prompted: improved.contains_key(&chunk),
-                segments: answer
-                    .segments()
-                    .iter()
-                    .map(|segment| {
-                        (
-                            segment.range().start().as_micros(),
-                            segment.range().end().as_micros(),
-                            normalise(segment.text().text()),
-                        )
-                    })
-                    .collect(),
+        Ok(base
+            .iter()
+            .map(|(chunk, answer)| match improved.get(chunk) {
+                Some(kept) => Answer::of(*chunk, true, kept),
+                None => Answer::of(*chunk, false, answer),
             })
+            .collect())
+    }
+
+    /// Each chunk's answer without the prompt, with the prompted one if any.
+    fn pairs(&self) -> Built<Vec<(ValidatedChunk, Option<ValidatedChunk>)>> {
+        let base = self.base.lock().map_err(|_| "poisoned")?;
+        let prompted = self.prompted.lock().map_err(|_| "poisoned")?;
+        Ok(base
+            .iter()
+            .map(|(chunk, answer)| (answer.clone(), prompted.get(chunk).cloned()))
             .collect())
     }
 
@@ -845,6 +846,9 @@ impl<'a, R> Counted<'a, R> {
 
     fn judge(&self, chunk: &PlannedChunk, pcm: &SpeechPcm, output: Option<&ProviderChunkOutput>) {
         let prompted = output.and_then(|output| self.validated(chunk, pcm, output.clone()));
+        if let (Some(answer), Ok(mut all)) = (&prompted, self.prompted.lock()) {
+            all.insert(chunk.index(), answer.clone());
+        }
         let base = self
             .base
             .lock()
@@ -900,8 +904,9 @@ impl<R: SpeechRecognizer> SpeechRecognizer for Counted<'_, R> {
         language: vsift_domain::SpokenLanguage,
         pass: vsift_application::DecodingPass,
     ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        let after_a_loop = matches!(pass, vsift_application::DecodingPass::AfterALoop);
         let output = self.inner.recognize_in(chunk, pcm, language, pass).await?;
-        if let Some(output) = &output {
+        if let Some(output) = output.as_ref().filter(|_| !after_a_loop) {
             self.keep_base(chunk, pcm, output);
         }
         Ok(output)
@@ -925,7 +930,23 @@ impl<R: SpeechRecognizer> SpeechRecognizer for Counted<'_, R> {
         pcm: &SpeechPcm,
     ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
         self.second.fetch_add(1, Ordering::SeqCst);
-        self.inner.recognize_again(chunk, pcm).await
+        let output = self.inner.recognize_again(chunk, pcm).await?;
+        // The base the product keeps after a loop (decoding profile `r0-v2`).
+        if let Some(retried) = output
+            .as_ref()
+            .and_then(|output| self.validated(chunk, pcm, output.clone()))
+            && let Ok(mut base) = self.base.lock()
+            && let Some(first) = base.get(&chunk.index())
+        {
+            let loops = ChunkLoops::of(first);
+            if loops.judge(&retried) == LoopRetryVerdict::KeepRetryWithGap {
+                let lost = loops.stretches_lost_to(&retried);
+                if let Some(kept) = retried.with_dropped_loop(&lost, self.source) {
+                    base.insert(chunk.index(), kept);
+                }
+            }
+        }
+        Ok(output)
     }
 }
 
@@ -1128,6 +1149,26 @@ struct Answer {
     segments: Vec<(u64, u64, Vec<String>)>,
 }
 
+impl Answer {
+    fn of(chunk: u32, prompted: bool, answer: &ValidatedChunk) -> Self {
+        Self {
+            chunk,
+            prompted,
+            segments: answer
+                .segments()
+                .iter()
+                .map(|segment| {
+                    (
+                        segment.range().start().as_micros(),
+                        segment.range().end().as_micros(),
+                        normalise(segment.text().text()),
+                    )
+                })
+                .collect(),
+        }
+    }
+}
+
 /// One transcription of one item, before scoring.
 #[derive(Clone, Debug)]
 struct Outcome {
@@ -1141,6 +1182,8 @@ struct Outcome {
     /// L-328: chunks whose prompted answer was not kept, and what they lacked.
     fell_back: Vec<(u32, Option<usize>)>,
     answers: Vec<Answer>,
+    /// Each chunk's answer without the prompt, and the prompted one if any.
+    pairs: Vec<(ValidatedChunk, Option<ValidatedChunk>)>,
     /// The chunk each of `segments` came from.
     from_chunk: Vec<u32>,
     chunks: usize,
@@ -1350,6 +1393,7 @@ impl Bench {
         };
         let mut fell_back = Vec::new();
         let mut answers = Vec::new();
+        let mut pairs = Vec::new();
         let started = Instant::now();
         let (transcription, second, prompted) = if recipe.carry {
             let carry = ContextCarry {
@@ -1376,6 +1420,7 @@ impl Bench {
                 transcribe_range(request, &audio, &counted, &ProcessCancellation::new()).await?;
             fell_back.clone_from(&*counted.fell_back.lock().map_err(|_| "poisoned")?);
             answers = counted.answers()?;
+            pairs = counted.pairs()?;
             (
                 transcription,
                 counted.second.load(Ordering::SeqCst),
@@ -1458,6 +1503,7 @@ impl Bench {
             prompted_chunks: prompted,
             fell_back,
             answers,
+            pairs,
             from_chunk,
             chunks: windows.len(),
             prompt_flagged: Some(prompt_flagged),
@@ -2173,9 +2219,9 @@ fn shape<'a>(
 /// many stand after the merge near that time, and how many in each chunk's kept
 /// answer before it. Words there before and not after were dropped by the merge;
 /// words in neither are lacking in the chunks' answers themselves.
-fn print_whys(label: &str, row: &Row, control: &Outcome) {
+#[expect(clippy::too_many_lines, reason = "a throwaway report, one line of it")]
+fn print_whys(label: &str, row: &Row, heard: &Outcome, control: &Outcome) {
     const NEAR_US: u64 = 5_000_000;
-    let heard = &row.outcome;
     let merged = |outcome: &Outcome, from: u64, to: u64| {
         shape(
             outcome
@@ -2245,8 +2291,33 @@ fn print_whys(label: &str, row: &Row, control: &Outcome) {
                 })
             })
             .collect();
+        let own = |answer: &ValidatedChunk| {
+            let near: Vec<String> = Answer::of(0, false, answer)
+                .segments
+                .into_iter()
+                .filter(|(start, end, _)| *end > from && *start < to)
+                .flat_map(|(_, _, words)| words)
+                .collect();
+            how_many(&words, &near)
+        };
+        let pairs: Vec<String> = heard
+            .pairs
+            .iter()
+            .filter(|(base, _)| {
+                let window = base.clone().into_parts().0.chunk.window();
+                window.end().as_micros() > from && window.start().as_micros() < to
+            })
+            .map(|(base, prompted)| {
+                format!(
+                    "{}: {} and {:?}",
+                    base.clone().into_parts().0.chunk.index(),
+                    own(base),
+                    prompted.as_ref().map(own)
+                )
+            })
+            .collect();
         println!(
-            "Q20 WHY {label} {} {} {} {}: {:.1} s, {count} words, written without terms by chunk {by_chunk:?}; with terms after the merge {} in runs of three ({single} as single words), before it by chunk [{}] (p prompted, b base); without terms merged [{}] before [{}]; with terms merged [{}] before [{}]",
+            "Q20 WHY {label} {} {} {} {}: {:.1} s, {count} words, written without terms by chunk {by_chunk:?}; with terms after the merge {} in runs of three ({single} as single words), before it by chunk [{}] (p prompted, b base), each chunk's answer without and with the prompt [{}]; without terms merged [{}] before [{}]; with terms merged [{}] before [{}]",
             row.item.set.name(),
             row.item.name,
             row.item.level,
@@ -2254,12 +2325,242 @@ fn print_whys(label: &str, row: &Row, control: &Outcome) {
             seconds(control.segments[*opening].start_us),
             how_many(&words, &after),
             answers.join(", "),
+            pairs.join(", "),
             merged(control, from, to),
             before(control, from, to),
             merged(heard, from, to),
             before(heard, from, to),
         );
     }
+}
+
+/// Which prompted answers a replay keeps, after the rule on the words.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Seam {
+    /// The product's rule as it stands: seams are not looked at.
+    Free,
+    /// Rule S: in an overlap with a neighbour, no time its base does not claim.
+    NoNewTime,
+    /// Rule S2: nor may it leave out time its base claims there.
+    SameTime,
+}
+
+impl Seam {
+    /// Whether a chunk of `window` may keep `prompted`, by time alone.
+    /// `overlaps` are the parts of the window that a neighbour hears too.
+    fn allows(
+        self,
+        base: &ValidatedChunk,
+        prompted: &ValidatedChunk,
+        overlaps: &[(u64, u64)],
+    ) -> bool {
+        overlaps.iter().all(|overlap| match self {
+            Self::Free => true,
+            Self::NoNewTime => {
+                longest_uncovered(prompted, base, *overlap) <= SEAM_COVERAGE_TOLERANCE_MICROS
+            }
+            Self::SameTime => {
+                longest_uncovered(prompted, base, *overlap) <= SEAM_COVERAGE_TOLERANCE_MICROS
+                    && longest_uncovered(base, prompted, *overlap) <= SEAM_COVERAGE_TOLERANCE_MICROS
+            }
+        })
+    }
+}
+
+/// The time `answer` claims inside `within`, merged and in order.
+fn claimed(answer: &ValidatedChunk, within: (u64, u64)) -> Vec<(u64, u64)> {
+    let mut spans: Vec<(u64, u64)> = answer
+        .segments()
+        .iter()
+        .map(|segment| {
+            (
+                segment.range().start().as_micros().max(within.0),
+                segment.range().end().as_micros().min(within.1),
+            )
+        })
+        .filter(|(start, end)| start < end)
+        .collect();
+    spans.sort_unstable();
+    let mut merged: Vec<(u64, u64)> = Vec::new();
+    for (start, end) in spans {
+        match merged.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    merged
+}
+
+/// The longest stretch inside `within` that `answer` claims and `other` does not.
+fn longest_uncovered(answer: &ValidatedChunk, other: &ValidatedChunk, within: (u64, u64)) -> u64 {
+    let taken = claimed(other, within);
+    let mut longest = 0;
+    for (start, end) in claimed(answer, within) {
+        let mut from = start;
+        for &(other_start, other_end) in &taken {
+            if other_end <= from || other_start >= end {
+                continue;
+            }
+            longest = longest.max(other_start.saturating_sub(from));
+            from = from.max(other_end);
+        }
+        longest = longest.max(end.saturating_sub(from));
+    }
+    longest
+}
+
+/// The run as it would be if the seams were judged by `seam`, from the same
+/// answers: each chunk's choice again, then the product's own merge.
+/// The second value is the chunks that only `seam` sends back to the base.
+fn replay(outcome: &Outcome, seam: Seam) -> (Outcome, Vec<u32>) {
+    let windows: Vec<(u64, u64)> = outcome
+        .pairs
+        .iter()
+        .map(|(base, _)| {
+            let window = base.clone().into_parts().0.chunk.window();
+            (window.start().as_micros(), window.end().as_micros())
+        })
+        .collect();
+    let mut chunks = Vec::new();
+    let mut answers = Vec::new();
+    let mut refused = Vec::new();
+    for (at, (base, prompted)) in outcome.pairs.iter().enumerate() {
+        let index = base.clone().into_parts().0.chunk.index();
+        let mut overlaps = Vec::new();
+        if let Some(before) = at.checked_sub(1).and_then(|before| windows.get(before)) {
+            overlaps.push((windows[at].0, before.1));
+        }
+        if let Some(after) = windows.get(at + 1) {
+            overlaps.push((after.0, windows[at].1));
+        }
+        let by_words = prompted
+            .clone()
+            .and_then(|prompted| prompted.prompted_in_place_of(base));
+        let kept = by_words.filter(|prompted| {
+            let allowed = seam.allows(base, prompted, &overlaps);
+            if !allowed {
+                refused.push(index);
+            }
+            allowed
+        });
+        let is_prompted = kept.is_some();
+        let kept = kept.unwrap_or_else(|| base.clone());
+        answers.push(Answer::of(index, is_prompted, &kept));
+        chunks.push(kept.into_parts().0);
+    }
+    let merged = merge_chunks(&chunks);
+    let replayed = Outcome {
+        from_chunk: merged.segments.iter().map(|merged| merged.chunk).collect(),
+        segments: merged
+            .segments
+            .iter()
+            .map(|merged| SegmentFacts {
+                words: normalise(merged.segment.text().text()),
+                start_us: merged.segment.range().start().as_micros(),
+                end_us: merged.segment.range().end().as_micros(),
+                band: band_of(merged.segment.range(), None),
+                sure: Sure::of(merged.segment.confidence().basis_points()),
+                prompt_flagged: false,
+            })
+            .collect(),
+        answers,
+        ..outcome.clone()
+    };
+    (replayed, refused)
+}
+
+/// For each stretch of eight or more words: position, words, and how many of
+/// them stand near that time in runs of three, whatever the alignment.
+fn long_stretches(control: &Outcome, heard: &Outcome) -> Vec<(u64, usize, usize)> {
+    const NEAR_US: u64 = 5_000_000;
+    let placed: Vec<(&SegmentFacts, &String)> = control
+        .segments
+        .iter()
+        .flat_map(|segment| segment.words.iter().map(move |word| (segment, word)))
+        .collect();
+    losses_at(control, heard)
+        .into_iter()
+        .filter(|(_, count, _)| *count >= 8)
+        .filter_map(|(first, count, _)| {
+            let stretch = placed.get(first..first + count)?;
+            let from = stretch.first()?.0.start_us;
+            let to = stretch.last()?.0.end_us;
+            let words: Vec<String> = stretch.iter().map(|(_, word)| (*word).clone()).collect();
+            let near = heard.words_overlapping(from.saturating_sub(NEAR_US), to + NEAR_US);
+            Some((from, count, how_many(&words, &near)))
+        })
+        .collect()
+}
+
+/// The present rule, S and S2 side by side, from the answers of this one run.
+fn print_seams(label: &str, row: &Row, control: &Outcome) {
+    for seam in [Seam::Free, Seam::NoNewTime, Seam::SameTime] {
+        let (replayed, refused) = replay(&row.outcome, seam);
+        let long = long_stretches(control, &replayed);
+        let most_gone = long
+            .iter()
+            .map(|(_, words, still)| words - still)
+            .max()
+            .unwrap_or(0);
+        let listed: Vec<String> = long
+            .iter()
+            .map(|(at, words, still)| format!("{:.1} s: {still} of {words} there", seconds(*at)))
+            .collect();
+        let kept = replayed
+            .answers
+            .iter()
+            .filter(|answer| answer.prompted)
+            .count();
+        println!(
+            "Q20 SEAM {label} {} {} {} {} {seam:?}: words {} without terms, {} with; term hits {} without terms, {} with; prompted answers kept {kept} of {}, refused by the seam alone {refused:?}; stretches of 8 or more {} [{}]; most words gone {most_gone}{}",
+            row.item.set.name(),
+            row.item.name,
+            row.item.level,
+            row.variant,
+            control.words().len(),
+            replayed.words().len(),
+            term_hits(&row.item.true_terms, &control.words()),
+            term_hits(&row.item.true_terms, &replayed.words()),
+            row.outcome.prompted_chunks.unwrap_or(0),
+            long.len(),
+            listed.join(", "),
+            if seam == Seam::Free {
+                if replayed.words() == row.outcome.words() {
+                    "; the replay equals the run"
+                } else {
+                    "; MISMATCH: the replay is not the run"
+                }
+            } else {
+                ""
+            },
+        );
+        if seam != Seam::Free {
+            print_whys(&format!("{label} {seam:?}"), row, &replayed, control);
+        }
+    }
+    let claims: Vec<String> = row
+        .outcome
+        .pairs
+        .iter()
+        .filter_map(|(base, prompted)| {
+            let prompted = prompted.as_ref()?;
+            let window = base.clone().into_parts().0.chunk.window();
+            let all = (window.start().as_micros(), window.end().as_micros());
+            Some(format!(
+                "{}: lacks {:?}, new {:.1} s, left {:.1} s",
+                base.clone().into_parts().0.chunk.index(),
+                prompted.words_in_a_row_lost_from(base),
+                seconds(longest_uncovered(prompted, base, all)),
+                seconds(longest_uncovered(base, prompted, all)),
+            ))
+        })
+        .collect();
+    println!(
+        "Q20 CLAIMS {label} {} {}: by prompted chunk, words lacking and the longest time claimed anew or left out in the whole chunk [{}]",
+        row.item.name,
+        row.variant,
+        claims.join("; ")
+    );
 }
 
 fn print_losses(label: &str, row: &Row, control: &Outcome) {
@@ -2296,7 +2597,8 @@ fn print_losses(label: &str, row: &Row, control: &Outcome) {
         control.wall.as_secs_f64(),
         row.outcome.wall.as_secs_f64(),
     );
-    print_whys(label, row, control);
+    print_whys(label, row, &row.outcome, control);
+    print_seams(label, row, control);
 }
 
 fn stretch_json(stretch: &StretchRow) -> Value {
@@ -2750,6 +3052,7 @@ fn engine_f_outcome(answer: &Value) -> Built<Outcome> {
     Ok(Outcome {
         fell_back: Vec::new(),
         answers: Vec::new(),
+        pairs: Vec::new(),
         from_chunk: Vec::new(),
         chunks: 0,
         segments,
@@ -2966,6 +3269,7 @@ fn outcome_of(segments: Vec<SegmentFacts>) -> Outcome {
     Outcome {
         fell_back: Vec::new(),
         answers: Vec::new(),
+        pairs: Vec::new(),
         from_chunk: Vec::new(),
         chunks: 0,
         segments,
@@ -3366,4 +3670,103 @@ fn a_shared_run_counts_whatever_else_matches() {
     let heard = normalise("we think that we came back uh later on that day");
     assert_eq!(how_many(&words, &heard), 3);
     assert_eq!(how_many(&words, &normalise("we came home and back")), 0);
+}
+
+/// Two chunks of 30 s, the second from 25 s, as the product plans them.
+fn two_chunks(first_end_ms: u64, second_start_ms: u64) -> Built<(ValidatedChunk, ValidatedChunk)> {
+    let id = vsift_domain::SourceSegmentId::parse("sgm_0123456789abcdef")?;
+    let span = |from: u64, to: u64| {
+        TimeRange::new(
+            MediaTime::from_micros(from * 1_000_000),
+            MediaTime::from_micros(to * 1_000_000),
+        )
+    };
+    let answer = |index, from, to, segments: &[(u64, u64, &str)]| -> Built<ValidatedChunk> {
+        let segments = segments
+            .iter()
+            .map(|(start, end, words)| {
+                Ok(vsift_domain::ProviderSegment {
+                    start: vsift_domain::ChunkTime::from_millis(*start).ok_or("time")?,
+                    end: vsift_domain::ChunkTime::from_millis(*end).ok_or("time")?,
+                    text: Some(vsift_domain::CueText::new(
+                        (*words).to_owned(),
+                        (*words).to_owned(),
+                    )?),
+                    tokens: vec![vsift_domain::ProviderToken {
+                        kind: vsift_domain::ProviderTokenKind::Text,
+                        probability: 0.9,
+                    }],
+                })
+            })
+            .collect::<Built<Vec<_>>>()?;
+        Ok(validate_chunk_output(
+            &PlannedChunk::new(id.clone(), index, span(from, to)?),
+            span(from, to)?,
+            span(0, 60)?,
+            ProviderChunkOutput {
+                language: None,
+                segments,
+            },
+        )?)
+    };
+    Ok((
+        answer(
+            0,
+            0,
+            30,
+            &[
+                (0, 18_000, "one two three four five six seven eight"),
+                (18_000, first_end_ms, "nine ten eleven twelve thirteen"),
+            ],
+        )?,
+        answer(
+            1,
+            25,
+            55,
+            &[
+                (
+                    second_start_ms,
+                    4_000,
+                    "red orange yellow green blue indigo violet black white",
+                ),
+                (4_000, 29_000, "spring summer autumn winter"),
+            ],
+        )?,
+    ))
+}
+
+#[test]
+fn a_replay_shows_what_the_merge_dropped_and_what_each_seam_rule_does() -> TestResult {
+    let (first, second) = two_chunks(24_800, 0)?;
+    let (coarser, _) = two_chunks(29_900, 0)?;
+    let (_, later) = two_chunks(24_800, 1_000)?;
+    let control = replay(
+        &Outcome {
+            pairs: vec![(first.clone(), None), (second.clone(), None)],
+            ..outcome_of(Vec::new())
+        },
+        Seam::Free,
+    )
+    .0;
+    let run = Outcome {
+        pairs: vec![
+            (first.clone(), Some(coarser)),
+            (second.clone(), Some(second.clone())),
+        ],
+        ..outcome_of(Vec::new())
+    };
+    let (free, refused) = replay(&run, Seam::Free);
+    assert_eq!(long_stretches(&control, &free), vec![(25_000_000, 9, 0)]);
+    assert_eq!(refused, Vec::<u32>::new());
+    let (closed, refused) = replay(&run, Seam::NoNewTime);
+    assert_eq!(long_stretches(&control, &closed), Vec::new());
+    assert_eq!(refused, vec![0]);
+    // Time left out at a seam is only S2's to refuse.
+    let starts_late = Outcome {
+        pairs: vec![(first, None), (second, Some(later))],
+        ..outcome_of(Vec::new())
+    };
+    assert_eq!(replay(&starts_late, Seam::NoNewTime).1, Vec::<u32>::new());
+    assert_eq!(replay(&starts_late, Seam::SameTime).1, vec![1]);
+    Ok(())
 }
