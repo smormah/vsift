@@ -853,7 +853,8 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
 - **Why.** Seen on 2026-12-28: a short Instagram reel was refused as `too_long`; yt-dlp's answer for it has no length, and
   with this change it opens. A LinkedIn post was refused as `too_long` the same day; on a second try yt-dlp could not read
   its page, so its length is not known. Read in the source of the pinned yt-dlp 2026.12.12: its reader for ordinary LinkedIn
-  posts never states a length.
+  posts never states a length. (2026-12-30: that post opened on two machines and is 83 s long. So the first refusal was for
+  the missing length, and VSift no longer refuses a page for that.)
 - **What bounds such a download.** Everything that bounds one with a stated length: the size limit counted on disk, the time
   limit, 30 seconds without growth, the refusal of a live stream the site reports, and HTTPS formats only. A direct link
   (section 3) never stated a length before its download either.
@@ -874,8 +875,13 @@ runtime it is not passed.
 - **What it does not do.** It removes part of the attack surface, not all of it: the rest of V8 still reads the script. A
   fault in the pinned Deno stays a fault.
 - **The cost.** The script takes longer, inside the 120 s that phase 1 has. On 2026-12-29 the pinned Deno ran a made-up loop
-  on Windows, offline, in 0.2 s with the compilers and 1.1 s without; that says little about YouTube's script. **It has not
-  yet been tried on a real page.**
+  on Windows, offline, in 0.2 s with the compilers and 1.1 s without; that says little about YouTube's script. **On
+  2026-12-30 one YouTube video opened with the option on two Windows machines, one try on each.** On the first, reading the
+  page took 15.4 s with the option and 10.9 s without it. The download runs the page's script again, so it took about as much
+  longer again: the whole command took 34.0 s with the option and 23.2 s without it, one try each, while a backup was running.
+  On the second, faster machine, reading the page took 8.5 s and the whole command 17.9 s with the option. Without it the whole
+  command had taken 11.2 s there on 2026-12-28, another day and another build. The comparison to rely on is the first machine's.
+  The file's size and the two frames looked at were the same each time.
 - **When it is taken out.** If a page fails because of it, or phase 1 takes over 60 s.
 - **Tests:** both phases' exact arguments with a runtime, and none of this without one.
 

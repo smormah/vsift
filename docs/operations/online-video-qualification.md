@@ -1,14 +1,16 @@
 # Online video: the opt-in platform qualification (#409)
 
-Status (2026-12-28, for `0.5.0`): **real YouTube links have worked on Windows, and once in an Ubuntu 24.04
+Status (2026-12-30, for `0.5.0`): **real YouTube links have worked on Windows, and once in an Ubuntu 24.04
 container. On macOS none was tried.** YouTube refuses hosted runners with a bot check, so what a hosted run shows is that
 VSift installs yt-dlp and Deno and opens other public pages with them.
 
-- **On Windows, through the yt-dlp 2026.12.12 and Deno 2.9.10 that VSift itself installs** (28 December 2026, ordinary
-  network, development builds of `0.5.0`): YouTube videos, a YouTube Short and a TikTok video each opened on two machines, one
-  of them a separate test machine. An Instagram reel opened on one of them, through the same yt-dlp registered by hand
-  (`setup configure yt-dlp`). Sound and picture came apart and were joined for YouTube and for the Instagram reel. **No
-  LinkedIn post has opened**, and an Instagram post with several photos or videos does not.
+- **On Windows, through the yt-dlp 2026.12.12 and Deno 2.9.10 that VSift itself installs** (28 and 30 December 2026,
+  ordinary network, development builds of `0.5.0`): YouTube videos, a YouTube Short, a TikTok video and an Instagram reel each
+  opened on two machines, one of them a separate test machine. Sound and picture came apart and were joined for YouTube and for
+  the Instagram reel. An Instagram post with several photos or videos does not open.
+- **LinkedIn, on the same two machines:** one LinkedIn post opened on two Windows computers on 30 December 2026. Two tries on
+  one of them on 28 December had failed: VSift refused the first as too long, and on the second yt-dlp, in the same version,
+  could not read the page. That is two of four tries, so a LinkedIn link may or may not work.
 - **YouTube on Windows, the first time:** on 2 November 2026, from an ordinary network: one NASA video, with a
   user-supplied yt-dlp 2026.08.19 and Deno 2.9.7, joined by the person's own FFmpeg (`joined: audio_video`, 97,793,603
   bytes). It was a one-off check, not a gate.
