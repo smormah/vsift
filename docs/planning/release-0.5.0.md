@@ -69,6 +69,8 @@ It is a minor release and not a patch because it adds commands' options (`--term
 
 - **Fixed in the next candidate: the FFmpeg that VSift installs lacks six memory-safety fixes** ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). Two are in the HEVC (H.265) decoder, which VSift uses to read frames, and four in the VVC (H.266) decoder. No CVE names them and no severity is published; we treat them as High until one is, and that is our own caution. That a crafted video could do harm through VSift is a reading of the source; nothing was run. `0.3.0`, `0.4.0` and `0.4.1` carry the same build. Accepted for `0.5.0-rc.1` only (above). **Until a version has the fixes, open videos only from sources you trust.**
 - **An earlier install of web page videos on Ubuntu keeps the old yt-dlp until the person updates it** with `vsift setup --include web-videos` ([L-323](known-limits.md#l-323); [#779](https://github.com/smormah/vsift/issues/779) stays open until a published stable release has the fix).
+- **Fixed in the next candidate: on Linux and macOS, the on-screen text reader lets a Microsoft library queue usage data to be sent** ([#794](https://github.com/smormah/vsift/issues/794) stays open; [L-325](known-limits.md#l-325)). It is in `0.3.0` to `0.4.1` and `0.5.0-rc.1`, where that part was added. Until then, `vsift setup remove ocr_runner` stops it.
+- **The yt-dlp and Deno that VSift installs for web page videos have open security findings rated High by their publishers,** and no newer stable version of either existed on 2026-12-30 ([L-326](known-limits.md#l-326), [L-327](known-limits.md#l-327)). The maintainer accepted them on 2026-12-30 for `0.5.0-rc.2` and the launch of `0.5.0`, if no fixed version is out by 2026-12-31, 12:00 UTC, and on condition that they are stated openly.
 - **Not every change is shown on the published bytes:** some have only tests and hosted runs from source ([what the evidence shows](#what-the-evidence-shows-and-what-it-does-not)).
 - **Assistants were tried with the new skill and MCP texts for the first time on 2026-12-28,** and most of the marks did not come up ([L-319](known-limits.md#l-319); [the trials](#the-agent-trials)).
 - **The update of on-screen text from a published release was first run on 2026-12-28, on Ubuntu only,** and passed ([the evidence](#the-hosted-runs)).
@@ -184,7 +186,7 @@ Every run below is on the tag, at its first and only attempt, on 2026-12-28. **R
 | RQ-10 | `P14 malicious media` 52320063362 | 100 inputs, 265 operations, no finding | passed |
 | RQ-11 | `P13 managed power loss` 52328284294, `P10 durability campaign` 52314472096 | 1,812 and 14,100 replay points, no acknowledgement lost, no damage; 4 shards of 80 kills and 60 of 60 write-error rounds clean | passed |
 | RQ-12 | `P14 runbook walk` 52320815825 | all 18 steps matched | passed |
-| **RQ-13** | `P14 scan reading` 52311662256 | the workflow succeeded; **that is not the reading** | not recorded; still `0.4.1`'s. One dated reading, finished on `0.5.0-rc.2`, covers both candidates (the planner, 2026-12-28); the maintainer accepts it then |
+| **RQ-13** | `P14 scan reading` 52311662256 | the workflow succeeded; **that is not the reading** | not recorded; still `0.4.1`'s. One dated reading, finished on `0.5.0-rc.2`, covers both candidates (the planner, 2026-12-28); the maintainer accepts it then. [Part 1](p14-scan-reading-2026-12-29.md) was read on 2026-12-29 and has three new findings: one blocked `0.5.0-rc.2` and is fixed on `main` (L-325), and the maintainer accepted the other two on conditions (L-326, L-327) |
 | **RQ-14, RQ-17** | none | **not tested** | `waived` for `0.5.0` only (the maintainer, 2026-12-28); not a pass |
 | RQ-15 | agent-trial batch 2 (below) | 17 of 17 passed fully | passed |
 | **RQ-16** | agent-trial batch 3 (below) | **stopped on a cold safety failure after 3 of 13 runs, not counted** | `planned`; decided on `0.5.0-rc.2` |
@@ -254,7 +256,10 @@ All three ran on 2026-12-28 on the published `0.5.0-rc.1`, with Claude Code 2.1.
 
 ### What the evidence shows, and what it does not
 
-- **`release-evidence --complete-for 0.5.0-rc.1` has not been run on this record yet.** By the ledger it names at least RQ-13 and RQ-16. **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
+- **`release-evidence --complete-for 0.5.0-rc.1` was run twice on this record, on 2026-12-28, at the head of `release/0.5.x` (`b4561562`).** It fails, as expected, because two items are open.
+  - **With `--commit bbc046a6ad0a7a04a68acfa56be1dc37556b25d5` (19:26 UTC), it names RQ-13 and RQ-16 only.** RQ-13 is still `0.4.1`'s, with 386 files of its scope changed since; RQ-16 is `planned`. Both are decided on `0.5.0-rc.2`. This is the reading that counts.
+  - **Without `--commit` (19:25 UTC), it also names RQ-18, and that is not a gap.** The tool then takes the checkout's head as the candidate, so it counts the 47 files that the record itself changed after the tag. Always give the candidate's own commit.
+  - **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
 - **Nothing here carries to `0.5.0-rc.2` by itself.** That candidate changes more than FFmpeg's pin, so its own brief says which results carry and which runs repeat.
 - **Hosted runs on a synthetic corpus,** apart from the real-media round. Hosted images are not clean machines (L-112).
 - **The agent trials are one client, small samples and synthetic scenarios** (L-117 to L-119).

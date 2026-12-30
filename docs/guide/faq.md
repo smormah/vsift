@@ -16,6 +16,10 @@ for you ([let your agent investigate](let-your-agent-investigate.md)).
 what you ask for: its tools, after you say yes to `vsift setup` (on Windows x64, macOS on Apple silicon and Ubuntu 24.04
 x64), and a video, when you give it a link ([online videos](online-videos.md)). If you give VSift's output to an
 AI assistant, whatever the assistant does with it, including sending it to its model, is up to that assistant.
+**There is one exception before `0.5.0`, on Linux and macOS:**
+if you added on-screen text, a library inside its reader collects usage data for Microsoft. In our test on Linux that included
+the reader's full path, which normally holds your account name, and nothing from the picture
+([what we know](limits.md#safety-and-your-data)).
 
 **Does it need the internet?** To install VSift and the tools, and to fetch a video from a link, yes. For
 everything else, no.

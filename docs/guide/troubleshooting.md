@@ -347,8 +347,8 @@ one word said over and over in one piece), and on a noisy recording that usually
 text, and a transcript file you have is the sure remedy. Transcribing the stretch again may loop the same way
 ([limits](limits.md), [L-276](../planning/known-limits.md#l-276)).
 
-**`search` or `transcript get` is `partial` with nothing missing, and segments say `May not be in the language spoken` (
-0.5.0 and later).** Nothing is missing: the recogniser heard that half minute as another language than the rest of the
+**`search` or `transcript get` is `partial` with nothing missing, and segments say `May not be in the language spoken`
+(0.5.0 and later).** Nothing is missing: the recogniser heard that half minute as another language than the rest of the
 recording, or its words do not read as the language they are written in. They may be a translation, or invented. In `--json` the
 envelope's `reasons` holds `language_suspected` while `gaps` stays empty. Listen to the stretch before you quote it
 (`vsift audio <session> --from <from_us> --to <to_us>`). If the whole recording is in one language, transcribe it again and name

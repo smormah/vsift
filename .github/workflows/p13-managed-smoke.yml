@@ -412,7 +412,10 @@ jobs:
   # empty PATH, so the managed runner alone reads the frames; its index must
   # name the pinned runner, models and runtime. The downloads are the pinned
   # artifacts of the accepted catalogue; no credentials and no personal
-  # details are sent.
+  # details are sent. On Ubuntu and macOS the job also checks that ONNX Runtime
+  # sent no usage data (L-325, tools/p13_ocr_usage_data.py): the folder it
+  # makes for that must not exist after VSift's own reading, and must appear in
+  # a control reading without VSift's variable, run with the network cut off.
   managed-install-ocr:
     name: Managed install with on-screen text (Ubuntu 24.04)
     if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
@@ -424,14 +427,37 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test the usage-data check
+        run: python3 -m unittest discover -s tools -p test_p13_ocr_usage_data.py
+
+      - name: No usage-data folder before the install
+        run: python3 tools/p13_ocr_usage_data.py absent
+
+      # The test's base folder is kept (VSIFT_P13_KEEP_BASE), so the control
+      # below can start the installed runner.
       - name: Plan with ocr, install, check, then read F05's on-screen text with the managed runner
         env:
           VSIFT_P13_REAL_INSTALL: "1"
+          VSIFT_P13_KEEP_BASE: "1"
         run: >-
           cargo test --release --locked -p vsift-cli
           --test p13_managed_install_real
           real_managed_install_with_ocr_installs_and_reads_on_screen_text
           -- --ignored --exact --nocapture
+
+      # L-325: VSift switches ONNX Runtime's usage data off, so its folder in
+      # the account's home was never made.
+      - name: No usage-data folder after VSift installed the runner and read with it
+        run: python3 tools/p13_ocr_usage_data.py absent
+
+      # The negative control: without VSift's variable the folder appears. The
+      # network is cut off for it, and what it queued is deleted.
+      - name: Show, without a network, that the check can see the fault
+        run: python3 tools/p13_ocr_usage_data.py control
+
+      - name: Remove the kept base folder
+        if: always()
+        run: rm -rf "${TMPDIR:-/tmp}"/vsift-p13-real-ocr-*
 
   managed-install-ocr-windows:
     name: Managed install with on-screen text (Windows x64)
@@ -516,14 +542,37 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test the usage-data check
+        run: python3 -m unittest discover -s tools -p test_p13_ocr_usage_data.py
+
+      - name: No usage-data folder before the install
+        run: python3 tools/p13_ocr_usage_data.py absent
+
+      # The test's base folder is kept (VSIFT_P13_KEEP_BASE), so the control
+      # below can start the installed runner.
       - name: Plan with ocr, install, check, then read F05's on-screen text with the managed runner
         env:
           VSIFT_P13_REAL_INSTALL: "1"
+          VSIFT_P13_KEEP_BASE: "1"
         run: >-
           cargo test --release --locked -p vsift-cli
           --test p13_managed_install_real
           real_managed_install_with_ocr_installs_and_reads_on_screen_text
           -- --ignored --exact --nocapture
+
+      # L-325: VSift switches ONNX Runtime's usage data off, so its folder in
+      # the account's home was never made.
+      - name: No usage-data folder after VSift installed the runner and read with it
+        run: python3 tools/p13_ocr_usage_data.py absent
+
+      # The negative control: without VSift's variable the folder appears. The
+      # network is cut off for it, and what it queued is deleted.
+      - name: Show, without a network, that the check can see the fault
+        run: python3 tools/p13_ocr_usage_data.py control
+
+      - name: Remove the kept base folder
+        if: always()
+        run: rm -rf "${TMPDIR:-/tmp}"/vsift-p13-real-ocr-*
 
   # ADR 0031, ADR 0032 (W5c): the same install with the optional `speakers`
   # group (`setup plan --include speakers`) on all three systems, built from this

@@ -50,6 +50,7 @@ use crate::{
     FilesystemSessionStore, HostIsolation, ProcessCancellation, ProcessError, ProcessRequest,
     ProcessSupervisor, ProcessWorkingDirectory, SupervisorPolicy, TerminationReason,
     TrustedExecutable,
+    onnx_runtime_environment::without_onnx_usage_data,
     whisper_build::{hash_file_bounded, hex},
 };
 
@@ -968,6 +969,7 @@ impl OcrRunner {
         let cwd = ProcessWorkingDirectory::of_executable(&self.executable)
             .map_err(|_| ScreenTextReadError::Unavailable)?;
         let request = ProcessRequest::new(self.executable.clone(), cwd, deadline)
+            .and_then(without_onnx_usage_data)
             .map_err(|_| ScreenTextReadError::Unavailable)?
             .with_arguments(arguments);
         let stdout = NonZeroUsize::new(MAX_RUNNER_OUTPUT_BYTES).unwrap_or(NonZeroUsize::MIN);
