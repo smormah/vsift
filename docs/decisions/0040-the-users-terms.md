@@ -402,23 +402,37 @@ terms in place of a prompted one. The seam rule cannot change a clip of a single
   terms that has no counterpart in order, and how many of its words the text with them still has within 5 s. As far as we
   could read them in the test machine's own transcripts, most such stretches are words that the text without the terms holds twice at a
   seam, or in another order. The planner's line was at most 7 words gone.
-  - `small` (runs 52838673930 and 52843044521): at most 5 words gone, on RM07, RM01 and RM03.
+  - `small`, RM07, RM01 and RM03 (52838673930 and 52843044521, before the rule for seams): at most 5 words gone.
   - `base`, RM07 and RM01 (52850473516, 52854330787): at most 3 gone, and none with the rule for seams.
   - `base`, RM03 (52850447067, 52854306057): **one place misses the line, 825.0 s, with all 8 words gone**, with the rule for seams as
     without it; elsewhere at most 5. No new time is claimed there. The terms move the middle of one segment by half a second, past the
     middle of the overlap, so the merge keeps the other chunk's wording of the same seconds. That chunk's own answer without the
     terms had 3 of the 8 words in a row. Which wording is right the logs cannot say.
-- **What the rule for seams costs, with `base`** (occurrences of the terms found):
+- **The final code** (branch `l328/terms-evidence-6`, `110370d1`, 2026-12-31: runs 52920452996, 52920488511 and 52920520534). The
+  made-up names give 74 of 87 with `small` again, and all 72 clips kept the prompted answer. In the long recordings 825.0 s with `base`
+  is still the only place with more than 7 words gone. Elsewhere at most 5 are gone, on RM03 with `base` and `small` and on RM07 with
+  `small`; none on RM07 with `base` nor on RM01 with either. Recognition took 1.5 to 1.8 times as long.
+- **What the rule for seams costs** (occurrences of the terms found: without terms, by the words and the anchor only, and with the
+  rule for seams as well):
 
-  | Recording | Without terms | Words and anchor only | With the rule for seams |
-  |---|---|---|---|
-  | RM07, four terms | 10 | 36 | 32 |
-  | RM07, one term | 1 | 6 | 6 |
-  | RM01, four terms | 21 | 22 | 22 |
-  | RM03, four terms | 17 | 25 | 25 |
+  | Recording | `base` | `small` |
+  |---|---|---|
+  | RM07, four terms | 10, 36, 32 | 23, 36, **28** |
+  | RM07, one term | 1, 6, 6 | 3, 7, 7 |
+  | RM01, four terms | 21, 22, 22 | 22, 22, 22 |
+  | RM03, four terms | 17, 25, 25 | 23, 31, 31 |
+  | Total | 49, 89, 85 | 71, 96, 88 |
 
-  It sends 4 of 23 prompted chunks of RM07 back to the base and 1 of 44 of RM03 (1 of 43 in the second run). The loss it closes was built in a test. In the
-  recordings, it brought back three words on RM07 and changed no other listed stretch.
+  **On RM07 with four terms and `small` it gives up 8 of the 13 occurrences the terms had gained;** it refused chunks 1, 13 and 16 of
+  the 23 prompted there. With `base` it gives up 4 of 26, for chunks 4, 7, 14 and 17 of 23. On RM03 it refused 1 of 43 prompted chunks
+  with `base` (1 of 44 in an earlier run) and 3 of 46 with `small`, and no occurrence was lost.
+- **What it brings: no recording has shown the loss it prevents, and with `small` the recordings show only its cost.** That loss, a
+  neighbour's whole segment, was built in a test. With `base` the rule brought back three words on RM07 with one term, at 200.0 s. With
+  `small` it brought back none, and on RM07 with four terms it added a stretch: at 425.0 s, 5 of 10 words are gone with it, while
+  without it that stretch is not listed and the most words gone in one place are 3. The merge there joins chunk 16 without the terms to
+  chunk 17 with them; that this mix is the cause is our guess.
+- **Why it stays all the same.** A term it costs is written as it would be without `--terms`, and a reader can see that. A dropped
+  segment is speech that goes missing with nothing to say so, which is what this note is about.
 
 **What remains** is [L-328](../planning/known-limits.md#l-328): up to 7 words in a row can still go inside a chunk. Where two
 chunks meet, the other chunk's wording can be kept, so more than 7 words in a row can differ from the text without the terms: 8 in
