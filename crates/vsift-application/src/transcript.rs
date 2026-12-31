@@ -489,6 +489,30 @@ pub(crate) fn person_lines(
         .collect()
 }
 
+/// [`person_lines`] for the keys that let one run take another's chunks: the
+/// recognition key and the seed key.
+///
+/// The terms' line has a label of its own, `terms-over-unprompted=`. Under
+/// `terms=`, `0.5.0-rc.1` stored chunks that the prompt alone had answered,
+/// some with speech missing (L-328), and no run may take one of those. The
+/// request digests and the revision identity name what was asked for, which is
+/// the same, and keep theirs.
+pub(crate) fn recognition_lines(
+    terms: Option<&PromptTerms>,
+    language: Option<&'static str>,
+) -> Vec<String> {
+    terms
+        .map(|terms| {
+            format!(
+                "terms-over-unprompted={}",
+                sha256_hex(terms.prompt().as_bytes())
+            )
+        })
+        .into_iter()
+        .chain(person_lines(None, language))
+        .collect()
+}
+
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     let mut text = String::with_capacity(digest.len() * 2);

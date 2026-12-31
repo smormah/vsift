@@ -518,6 +518,9 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
   the Deno runtime it runs, so `ingest --url` can read a public video page, in two downloads: about 85 MB on Ubuntu 24.04 x64, 68 MB on Windows
   x64 and 78 MB on macOS on Apple silicon (Windows and macOS since `0.5.0`). yt-dlp's build is GPL-3.0-or-later,
   Deno is MIT, and downloading from a site is subject to that site's terms. Direct HTTPS video links do not need it.
+  **It is a preview:** both tools have known security issues that their newest releases did not fix on 30 December 2026,
+  and setup says so before it installs them. Open only links you trust
+  ([what is known](../guide/online-videos.md#security)).
 - **`ocr`** is what reading the text shown on screen needs (`vsift ocr` and `vsift ocr search`): VSift's own OCR
   runner with ONNX Runtime 1.31.0 and the two PP-OCRv5 text models, **one download of about 18 to 25 MB** (23 MB
   on Ubuntu 24.04 x64, 18 MB on Windows x64, 25 MB on macOS on Apple silicon; `setup plan` states the next whole

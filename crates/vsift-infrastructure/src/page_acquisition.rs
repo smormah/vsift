@@ -104,6 +104,12 @@ const FIXED_ARGUMENTS: [&str; 28] = [
     "--output",
     "vsift-page.%(format_id)s.%(ext)s",
 ];
+/// yt-dlp's own setting for the runtime it starts: Deno runs the site's
+/// script without V8's just-in-time compilers (`--v8-flags=--jitless`), where
+/// many of V8's memory-safety faults are found. It takes away part of the
+/// attack surface, not all of it, and makes the script slower. The one
+/// `--extractor-args` there is; none ever comes from input.
+const RUNTIME_WITHOUT_JIT: [&str; 2] = ["--extractor-args", "youtube-ejs:jitless=true"];
 /// The proxy variables `VSift` itself honours, in both spellings. They pass
 /// through the environment and never the command line, where other local
 /// users could read them.
@@ -364,7 +370,8 @@ impl Run<'_> {
     }
 
     /// The request for one yt-dlp run: the fixed arguments, the runtime after
-    /// `--no-js-runtimes`, the output folder, then the link after `--`.
+    /// `--no-js-runtimes` and without its JIT compilers, the output folder, then
+    /// the link after `--`.
     fn ytdlp_request(
         &self,
         selection: &str,
@@ -380,7 +387,10 @@ impl Run<'_> {
         if let Some(runtime) = &self.tools.js_runtime {
             let mut path = OsString::from("deno:");
             path.push(runtime.executable.path());
-            request = request.with_argument("--js-runtimes").with_argument(path);
+            request = request
+                .with_argument("--js-runtimes")
+                .with_argument(path)
+                .with_arguments(RUNTIME_WITHOUT_JIT);
         }
         request = request
             .with_argument("--paths")

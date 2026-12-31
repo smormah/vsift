@@ -439,6 +439,8 @@ async fn one_file_is_fetched_with_the_exact_invocation_and_recorded() -> TestRes
             String::from("--no-js-runtimes"),
             String::from("--js-runtimes"),
             format!("deno:{}", deno.display()),
+            String::from("--extractor-args"),
+            String::from("youtube-ejs:jitless=true"),
             String::from("--paths"),
             output.clone(),
         ]);
@@ -545,6 +547,7 @@ async fn a_users_ytdlp_runs_with_no_runtime_when_it_has_none() -> TestResult {
     for call in root.calls()? {
         assert!(call.arguments.iter().any(|a| a == "--no-js-runtimes"));
         assert!(!call.arguments.iter().any(|a| a == "--js-runtimes"));
+        assert!(!call.arguments.iter().any(|a| a == "--extractor-args"));
         assert_eq!(call.variable("DENO_NO_UPDATE_CHECK"), None);
         assert_eq!(call.variable("DENO_DIR"), None);
     }

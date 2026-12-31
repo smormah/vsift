@@ -201,8 +201,10 @@ pub(crate) struct WatchArguments {
     /// spoken can turn a nearby ordinary word into one of its words, unmarked.
     /// The prompt can also write a whole term nobody said, most of all over
     /// noise: every segment that holds a term, or reads like the list itself,
-    /// is marked for checking against the audio. At most 32 terms, 64 bytes
-    /// each, 200 bytes in all.
+    /// is marked for checking against the audio. Transcribing takes about twice
+    /// as long: each part is recognised without the terms first, and the answer
+    /// with them is kept only when hardly anything is missing from it. At most
+    /// 32 terms, 64 bytes each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
 }
@@ -972,8 +974,10 @@ pub(crate) struct TranscriptRetranscribeArguments {
     /// spoken can turn a nearby ordinary word into one of its words, unmarked.
     /// The prompt can also write a whole term nobody said, most of all over
     /// noise: every segment that holds a term, or reads like the list itself,
-    /// is marked for checking against the audio. At most 32 terms, 64 bytes
-    /// each, 200 bytes in all.
+    /// is marked for checking against the audio. Transcribing takes about twice
+    /// as long: each part is recognised without the terms first, and the answer
+    /// with them is kept only when hardly anything is missing from it. At most
+    /// 32 terms, 64 bytes each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
     /// The language spoken in the recording, as its code: --language de. Give it
@@ -1848,8 +1852,10 @@ pub(crate) struct JobStartArguments {
     /// spoken can turn a nearby ordinary word into one of its words, unmarked.
     /// The prompt can also write a whole term nobody said, most of all over
     /// noise: every segment that holds a term, or reads like the list itself,
-    /// is marked for checking against the audio. At most 32 terms, 64 bytes
-    /// each, 200 bytes in all.
+    /// is marked for checking against the audio. Transcribing takes about twice
+    /// as long: each part is recognised without the terms first, and the answer
+    /// with them is kept only when hardly anything is missing from it. At most
+    /// 32 terms, 64 bytes each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
     /// The language spoken in the recording, as its code: --language de. Give it

@@ -161,6 +161,13 @@ was measured, on what.
   spoken. The hint does not
   reach every part of a 30-second piece of audio, so a term can be spelt right early and wrong later. Other programs on the
   same computer can see the terms while the recogniser runs, so never give a secret.
+- **Transcribing with your terms takes about twice as long** ([L-328](../planning/known-limits.md#l-328)). The terms can make
+  the recogniser leave out speech, so VSift recognises each 30-second piece without them first and keeps the answer with them
+  only when nothing of note is missing. **A few words can still come out differently or be missing**,
+  usually up to seven in a row and sometimes more where two pieces meet. To check a passage, transcribe it again without
+  `--terms` and compare. In a piece where the check
+  fails, your terms do not help. `0.5.0-rc.1` had no such check and could leave out whole sentences: transcribe
+  again what you made with it and `--terms`.
 
 ## The voices: speaker labels (`0.3.0`)
 
@@ -192,7 +199,9 @@ was measured, on what.
 - **VSift reads text in a picture only when you ask** (`vsift ocr`, new in 0.3.0, with the optional OCR runner, which `vsift setup --include on-screen-text` installs: one download of 18 to 25 MB; on Windows it also needs Microsoft's Visual C++ Redistributable, which most PCs already have). It
   then reads Latin-script text off each candidate's frame and one frame every 10 seconds, and `ocr search` finds it with
   the frame, time and place on the screen, even in a recording with no speech. It reads only those frames, and no other script
-  ([L-202](../planning/known-limits.md#l-202)); a text that appears and goes between them is not found. What it read
+  ([L-202](../planning/known-limits.md#l-202)); a text that appears and goes between them is not found. On a real
+  recording, a page that scrolled past in about five seconds fell between two of those frames, and about 70 of its words
+  were not read, while the coverage said `complete`. `--period-us` reads more frames, and takes longer. What it read
   is the engine's reading: check the frame before you rely on a value. A hit's `read_on` names the frame its
   text was recognised on: another frame than the hit's own when the line looked exactly the same there (OCR runner 0.2.0, from 0.5.0).
   **`vsift ocr --reading quick`** (from 0.5.0) lets a line that looks unchanged keep its earlier text, so a small change can be
@@ -308,7 +317,8 @@ was measured, on what.
   Other assistants and models are untested; two models were tried and fell short of the bar
   ([L-082](../planning/known-limits.md#l-082), [L-084](../planning/known-limits.md#l-084)).
   Codex's own Windows sandbox cannot run VSift ([L-076](../planning/known-limits.md#l-076)).
-  [The skill guide](../agents/skill.md#models-and-clients-trialled) has the figures.
+  [The skill guide](../agents/skill.md#models-and-clients-trialled) has the figures, and later results go into the
+  [release record](../planning/release-0.5.0.md).
 - **A report can still be wrong.** The trial reports were right most of the time, not always; the cited evidence is
   what lets you check. One known slip: stating the content of a blurred region as seen in the pixels when only the
   narration said it ([L-095](../planning/known-limits.md#l-095)).

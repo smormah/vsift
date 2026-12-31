@@ -853,7 +853,8 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
 - **Why.** Seen on 2026-12-28: a short Instagram reel was refused as `too_long`; yt-dlp's answer for it has no length, and
   with this change it opens. A LinkedIn post was refused as `too_long` the same day; on a second try yt-dlp could not read
   its page, so its length is not known. Read in the source of the pinned yt-dlp 2026.12.12: its reader for ordinary LinkedIn
-  posts never states a length.
+  posts never states a length. (2026-12-30: that post opened on two machines and is 83 s long. So the first refusal was for
+  the missing length, and VSift no longer refuses a page for that.)
 - **What bounds such a download.** Everything that bounds one with a stated length: the size limit counted on disk, the time
   limit, 30 seconds without growth, the refusal of a live stream the site reports, and HTTPS formats only. A direct link
   (section 3) never stated a length before its download either.
@@ -862,6 +863,43 @@ section 4.1; the rest of section 4 holds, "Managed on Linux only" included, unti
   decoded. A local file over 4 hours is answered the same way. `ingest` with a transcript reads the media at once, so it
   fails there and leaves no session.
 - **What does not change:** the reason codes and the schemas.
+
+*Implementation note, 2026-12-29 (the planner's decision; #672 stays open): the runtime runs without its JIT compilers.*
+Where VSift gives yt-dlp a runtime, it now also passes `--extractor-args youtube-ejs:jitless=true`, after `--js-runtimes`, in
+both phases. It is one fixed pair of arguments: section 4.7's rule that no `--extractor-args` comes from input stands. With no
+runtime it is not passed.
+
+- **Why.** To read YouTube, yt-dlp runs a script that the site chooses in Deno, whose engine is V8. Many of V8's
+  memory-safety faults are in its just-in-time compilers. yt-dlp's documentation describes the setting as better security at the cost of speed. Read
+  in the source of the pinned 2026.12.12, it adds `--v8-flags=--jitless` to the Deno run that solves YouTube's challenge.
+- **What it does not do.** It removes part of the attack surface, not all of it: the rest of V8 still reads the script. A
+  fault in the pinned Deno stays a fault.
+- **The cost.** The script takes longer, inside the 120 s that phase 1 has. On 2026-12-29 the pinned Deno ran a made-up loop
+  on Windows, offline, in 0.2 s with the compilers and 1.1 s without; that says little about YouTube's script. **On
+  2026-12-30 one YouTube video opened with the option on two Windows machines, one try on each.** On the first, reading the
+  page took 15.4 s with the option and 10.9 s without it. The download runs the page's script again, so it took about as much
+  longer again: the whole command took 34.0 s with the option and 23.2 s without it, one try each, while a backup was running.
+  On the second, faster machine, reading the page took 8.5 s and the whole command 17.9 s with the option. Without it the whole
+  command had taken 11.2 s there on 2026-12-28, another day and another build. The comparison to rely on is the first machine's.
+  The file's size and the two frames looked at were the same each time.
+- **When it is taken out.** If a page fails because of it, or phase 1 takes over 60 s.
+- **Tests:** both phases' exact arguments with a runtime, and none of this without one.
+
+*Note, 2026-12-30 (the maintainer's decision; #672 stays open): web page videos go out as a preview, with a security note in
+setup.* The newest stable yt-dlp and Deno contain parts with known security faults
+([L-326](../planning/known-limits.md#l-326), [L-327](../planning/known-limits.md#l-327)). The part stays optional and is
+offered as before, and setup now says this before it installs it.
+
+- **The words are in one place,** the optional component's `subject` in `vsift-contract`, so section 4.2's `summary` now starts
+  with "Preview:" and ends with the note. The setup door prints that summary before its question, for a first install and for
+  an update, and its heading says "web videos (preview)". `vsift setup --unattended` asks nothing, so it prints the note
+  before the first download. With `--json` it adds no field: a program reads the note in `setup plan`'s `summary`.
+- **The note is dated** ("as of December 2026") because it stays in the binary after newer tools are out. It links to the
+  [guide's section](../guide/online-videos.md#security), which can be kept current.
+- **When it goes:** when VSift pins a yt-dlp and a Deno without these faults.
+- **What does not change:** the schemas, `setup check`, and `setup configure` for tools of one's own.
+- **Tests:** the note in all three states of the plan, within the schema's 512 characters; before the door's question; and
+  before an unattended run's first download.
 
 ## Consequences
 

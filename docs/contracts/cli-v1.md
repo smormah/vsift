@@ -1447,11 +1447,19 @@ option is refused the same way: only whisper.cpp takes a prompt.
 
 **Opt-in, and its own work.** Without the option nothing changes: the argument list, every key, job
 id, revision id and record are byte for byte what they were. With it, the recogniser is given
-`--prompt <terms>` as one argument, on every chunk's first decoding and on a chunk's second decoding
-(decoding profiles `r0-v2` and `r0-v3`). The terms are part of the recognition, seed and operation keys, the
+`--prompt <terms>` as one argument, on one more decoding of each chunk in which at least 3 words were heard. The terms are part of the recognition, seed and operation keys, the
 request digests and the revision id, and are stored with the job, so a prompted run never reuses an
 unprompted one, a resume prompts the same way, and the same `--operation-id` with other terms is
 `IDEMPOTENCY_CONFLICT`. The local-ASR preflight runs unprompted and its pass is shared.
+
+**The answer without the terms comes first.** Every chunk is recognised without the terms first, exactly as in a run
+without the option, and then once more with them. The second answer replaces the first, whole, only when it is in the
+same language, holds no suspected loop and keeps the first one's words: at most 7 words in a row may be missing or
+different between runs of 3 or more words that both have, and there must be at least one such run. Nor may it claim more than 0.5 s of
+new time where the chunk overlaps another, because the merge goes by time there. Otherwise, or when the second decoding fails, the first
+answer stands. Where two chunks meet, the other chunk's wording can still be kept, so more than 7 words can differ there. **A run with terms therefore takes about twice as long to recognise.** The result does not say
+which chunks kept the answer without the terms. In `0.5.0-rc.1` the terms could make whole sentences go missing
+without a word about it ([L-328](../planning/known-limits.md#l-328)).
 
 **What the result says.** The revision's `local_asr.prompt_terms` lists the terms as kept (absent for
 an unprompted run). Every read decides two flags for a locally recognised segment of a prompted run,
@@ -4855,7 +4863,8 @@ person is there when standard input and standard output are both terminals. Then
   VSift installed or an included extra has a newer reviewed version, and the reviewed catalogue has it: the plan `setup plan --profile desktop`
   builds (with any `--include web-videos`), shown as one offer (each piece with its publisher, size and licence,
   the total, that each download is checked against a fixed fingerprint and installed for the user only, and that
-  `vsift setup plan` shows the exact addresses), then one question, `Install <parts> now? [y/N]` (`Add` for extras alone, `Update` for parts that only get newer
+  `vsift setup plan` shows the exact addresses; for an extra also the plan's `summary` of it, which for web videos, a
+  preview, ends with a security note), then one question, `Install <parts> now? [y/N]` (`Add` for extras alone, `Update` for parts that only get newer
   versions). Only `y` or
   `yes`, in any case, is yes; Enter, any other answer, a closed input, Ctrl-C or ten minutes without an answer is
   no, and nothing is installed. On yes it installs through `setup install`'s transaction, accepting the plan it
@@ -4882,7 +4891,9 @@ only): it installs the plan it builds for the named parts (`setup plan`'s plan l
 parts is exactly `setup plan`'s, digest included), and every artifact stays pinned by URL, size and SHA-256 in the
 reviewed catalogue and verified before use. `--accept-plan` is the stricter form: the plan must have exactly that
 digest, or nothing is installed. `--unattended` needs `--install`, and `--install` and `--accept-plan` need
-`--unattended` (a parse failure otherwise). It reports one of three outcomes:
+`--unattended` (a parse failure otherwise). When it is about to download the web videos extra, the readable output
+gives that extra's security note first. With `--json` there is no such field: a program reads the note in
+`optional_components[].summary` of `setup plan`. It reports one of three outcomes:
 
 - **pass** (exit 0): every named part works after the run and no update of a named part or included extra failed, also
   when nothing needed installing;

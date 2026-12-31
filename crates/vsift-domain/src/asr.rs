@@ -36,6 +36,7 @@ use crate::{
 
 mod language;
 mod loop_retry;
+mod prompted_answer;
 mod settled;
 mod wordless_tail;
 
@@ -46,6 +47,7 @@ pub use language::{
     SpokenLanguage,
 };
 pub use loop_retry::{ChunkLoops, LoopRetryVerdict};
+pub use prompted_answer::{ANCHOR_WORDS, MAX_COMPARED_WORDS, MOST_WORDS_WITHOUT_AN_ANCHOR};
 pub use settled::{MAX_EARLY_AUDIO_MICROS, MERGE_RULES_VERSION, SettledTranscript, settled_merge};
 pub use wordless_tail::{WORDLESS_TAIL_MIN_MICROS, audible_tail};
 

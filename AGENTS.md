@@ -82,5 +82,8 @@ verification evidence in the pull request description rather than a follow-up pu
 request. Findings close only with implementation and regression-test evidence.
 Preserve accepted ADRs; record superseding decisions explicitly.
 New known limitations go into `docs/planning/known-limits.md` in the same change.
+A new finding goes to `docs/planning/known-limits.md`, the guide's limits page or the changelog. It goes
+into `README.md` only if it changes whether someone should install VSift or how they stay safe, and
+then it replaces or shortens something there.
 
 Do not leave unexplained TODO comments. Track deferred work in a GitHub issue and reference the issue from the code only when a local marker is necessary.

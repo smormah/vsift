@@ -20,7 +20,7 @@ use vsift_contract::{
     CommandName, LARGER_MODEL_NOT_IN_USE_NEXT_STEP, SETUP_NEXT_AFTER_VIDEO, SETUP_NEXT_AGAIN,
     SETUP_NEXT_CANCELLED, SETUP_NEXT_CONNECTION, SETUP_NEXT_SPACE, STALE_PLAN_REMEDIATION,
     SetupOutcome, SetupPartName, SetupPartResult, SetupPartStatus, SetupResponse,
-    setup_door_response, setup_failure_code, setup_next_install,
+    optional_component_text, setup_door_response, setup_failure_code, setup_next_install,
 };
 
 use super::{
@@ -131,9 +131,14 @@ where
         }
         let human = mode == OutputMode::Human;
         if human {
+            let security_notes: Vec<&'static str> = include
+                .iter()
+                .filter(|extra| extra_needs_install(&checked, *extra))
+                .filter_map(|extra| optional_component_text(extra).security_note)
+                .collect();
             show(
                 writer,
-                human::door_unattended_installing(version, parts, include),
+                human::door_unattended_installing(version, parts, include, &security_notes),
             )?;
         }
         let _interrupts = trap_interruptions

@@ -31,8 +31,8 @@ everything else, no.
 **Which videos does it open?** MP4, MOV, Matroska and WebM files with common codecs, up to 4 hours and 20 GiB.
 An AVI or FLV file is refused: re-save it. The details are in [limits](limits.md).
 
-**Which languages?** The speech model is multilingual, but VSift's tests used English and one Spanish sentence, so
-treat anything else as untried ([limits](limits.md)).
+**Which languages?** The speech model is multilingual, but VSift has been tested mainly in English. A few test
+recordings held Spanish, Portuguese or Russian, so check other languages with more care ([limits](limits.md)).
 
 **How accurate is the transcript?** On clean synthetic speech the default model got 3 to 4% of the words wrong; on a very
 noisy test clip, more than half. On two short stretches of real public talks its words differed from the human
