@@ -295,7 +295,7 @@ fn read_documents<'a>(
         match repository.read_text(path) {
             Ok(source) => documents.push(Document {
                 path,
-                // A graphic is read for the words it shows (L-121).
+                // A graphic is read for the words it shows.
                 text: if Path::new(path)
                     .extension()
                     .is_some_and(|extension| extension.eq_ignore_ascii_case("svg"))
