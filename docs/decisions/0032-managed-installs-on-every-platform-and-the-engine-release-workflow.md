@@ -101,7 +101,7 @@ like any other, through the reviewed GitHub release route.
 - **whisper.cpp's command-line build for macOS arm64**, from tag v1.9.5 (`d1be6fde11ac`): static, Metal embedded,
   OpenMP off, no SDL. Upstream's licence is MIT; the archive carries it.
 - **An LGPL static FFmpeg for macOS arm64 (D1, the maintainer's decision of 2026-10-21)**, from FFmpeg commit
-  `e47273f4d9227152dcbf543cebaf9e2430ddbcc4` (**moved on 2026-11-06 to `7adfbe40dcde598f93a6963d2f7b22cd75202ccc` and on 2026-11-30 to `b19b76de5528db185d0887a931957afbb16d3194`; see the notes of those dates**), the commit the Linux and Windows pins were built from, configured
+  `e47273f4d9227152dcbf543cebaf9e2430ddbcc4` (**moved on 2026-11-06 to `7adfbe40dcde598f93a6963d2f7b22cd75202ccc`, on 2026-11-30 to `b19b76de5528db185d0887a931957afbb16d3194` and on 2026-12-31 to `8012bd6348d71fba31006a7eb94d8d9c3b877be2`; see the notes of those dates**), the commit the Linux and Windows pins were built from, configured
   without `--enable-gpl`, `--enable-version3` or `--enable-nonfree`. VSift then distributes an LGPL binary, so the
   release carries the licence text and the exact corresponding source (the source archive of that commit and the
   build recipe) beside the binary, for as long as the binary is published. **This supersedes ADR 0014's
@@ -574,3 +574,19 @@ carried; only the runner changed.
 - **The step for an optional component names it.** A plan holds an optional component only when it is included, so the old sentence ("review setup
   plan") would have led to a plan without the runner. `next_step` now says `review setup plan --include ocr` (`the_step_for_an_optional_component_includes_it_in_the_plan`);
   the core components' sentence is unchanged. The setup door does not offer the update: it treats an installed extra as done, as before.
+
+## Implementation note, 2026-12-31 (W11: the macOS FFmpeg moves to `n9.1-70` for `0.5.0`)
+
+The build that `0.3.0` to `0.5.0-rc.1` install lacks six memory-safety fixes, two of them in the HEVC decoder
+([L-321](../planning/known-limits.md#l-321); [#773](https://github.com/smormah/vsift/issues/773) stays open). `0.5.0` therefore pins
+BtbN's month-end build `autobuild-2026-12-31-12-43`, FFmpeg `n9.1-70-g8012bd6348`, on Ubuntu and Windows, and the macOS engine is
+built from the same commit first: `8012bd6348d71fba31006a7eb94d8d9c3b877be2`, on `release/9.1`, 70 commits after `n9.1` and 63 after the
+earlier pin. Its engine version is `9.1.0.70-r1` (tag `ffmpeg-macos-v9.1.0.70-r1`) and its reviewed banner is
+`n9.1-70-g8012bd6348-vsift-r1`. All of this was read with `gh api` on 2026-12-31.
+
+- **All six fixes are in the commit's history:** `d51bb70aedfb`, `3019bc879a10`, `02922d76b01c`, `328ab735f6fb`, `afb597dac2b9` and
+  `05bd2918026c` (GitHub's comparison of each with the new commit: ahead, never behind).
+- **Only the commit moves.** The build script and its configuration are unchanged, so the macOS build still links the system's
+  zlib, VideoToolbox and AudioToolbox and no other library, and it still has no software AV1 decoder ([L-216](../planning/known-limits.md#l-216)).
+- **Published engines stay.** `ffmpeg-macos-v9.1.0.7-r1` is pinned by the catalogues of `0.3.0-rc.4` to `0.5.0-rc.1`. The macOS
+  catalogue moves to the new engine with the Ubuntu and Windows pins, in the next pull request.

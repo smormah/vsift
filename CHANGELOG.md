@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- **The FFmpeg that VSift builds for macOS moves to a commit that has the six memory-safety fixes ([L-321](docs/planning/known-limits.md#l-321); [#773](https://github.com/smormah/vsift/issues/773) stays open; for `0.5.0`).** The `ffmpeg-macos` engine recipe names FFmpeg `n9.1-70-g8012bd6348` (commit `8012bd6348d7`, the commit of BtbN's month-end build of 2026-12-31) in place of `n9.1-7`. The engine's version is `9.1.0.70-r1`. **Nothing users see changes yet:** the engine is published after this change, and VSift installs it once the catalogues move. Records: ADR 0032's note of 2026-12-31 and `docs/operations/engines.md`.
+
 ### Added
 
 - **`0.5.0`: VSift installs what web page videos need on Windows (x64) and macOS (Apple silicon) too, as it already did on Ubuntu ([ADR 0028](docs/decisions/0028-online-sources.md) second amendment, 2026-12-27; [L-324](docs/planning/known-limits.md#l-324); #672 stays open).** `vsift setup --include web-videos` (or `setup plan --include online_links`) downloads a reviewed yt-dlp and Deno, checks and tests them, and `vsift ingest --url` can then read a public video page. It is two downloads, about 68 MB on Windows, 78 MB on macOS and 85 MB on Ubuntu. Until now you had to supply your own yt-dlp on Windows and macOS. If you registered one, VSift keeps using yours. Each site's terms still apply, and VSift never signs in.
