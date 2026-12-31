@@ -26,6 +26,9 @@ video is there or the download has failed.
 
 ## What the optional part adds
 
+**This part is a preview.** It works, but the two tools it uses have [known security issues](#security), and
+VSift tells you so before it installs them.
+
 A link to a video's **web page**, such as a video site's page, is not the video file. VSift refuses it
 (`web_page`) unless a tool that can read such pages is set up: yt-dlp, with a JavaScript runtime that some sites
 need to work (Deno). With it, the same command works:
@@ -47,6 +50,23 @@ When it fails, the answer says why
 ([troubleshooting](troubleshooting.md#source_fetch_failed-a-video-link-could-not-be-fetched)); your local files are
 not affected.
 
+## Security
+
+As of 30 December 2026, the yt-dlp (2026.12.12) and the Deno (2.9.10) that VSift installs contain parts with published
+security faults, and the newest release of neither tool had the fixes. We read this in public records and source
+code; we did not try it.
+
+- **yt-dlp:** a hostile site, or someone who can change your connection to it, could make yt-dlp fill your computer's
+  memory ([L-326](../planning/known-limits.md#l-326)).
+- **Deno,** which is used only for YouTube links: a successful attack could run code on your computer with your rights.
+  The attacker would need control of YouTube's own script or of your encrypted connection to it. The records do not say
+  that any of these faults has been used in an attack. VSift switches off a part of Deno where many such faults are
+  (its just-in-time compilers). That lowers the risk and does not remove it
+  ([L-327](../planning/known-limits.md#l-327)).
+
+**What to do:** open only links from sites you trust. If you would rather not have the tools, don't add this part, or
+[take it away](#take-it-away). Videos on your computer and direct links to a video file don't use them.
+
 ## Add it
 
 Nothing here is installed unless you ask. If an AI assistant is setting VSift up for you, it should tell you about
@@ -66,6 +86,9 @@ this option and ask you first.
   vsift setup plan --profile desktop --include online_links --json > plan.json
   vsift setup install --plan plan.json --accept-plan <the plan digest>
   ```
+
+  Both ways show the security note before anything is downloaded. With `vsift setup --unattended`, which asks nothing,
+  the note is printed before the download starts; with `--json` it is in the `summary` that `vsift setup plan` gives.
 
   The core tools are installed first. If this part cannot be installed (a proxy that blocks its download, say), the
   core stays installed and ready, the result says only that online videos are not available and what to try, and

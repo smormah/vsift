@@ -4863,7 +4863,8 @@ person is there when standard input and standard output are both terminals. Then
   VSift installed or an included extra has a newer reviewed version, and the reviewed catalogue has it: the plan `setup plan --profile desktop`
   builds (with any `--include web-videos`), shown as one offer (each piece with its publisher, size and licence,
   the total, that each download is checked against a fixed fingerprint and installed for the user only, and that
-  `vsift setup plan` shows the exact addresses), then one question, `Install <parts> now? [y/N]` (`Add` for extras alone, `Update` for parts that only get newer
+  `vsift setup plan` shows the exact addresses; for an extra also the plan's `summary` of it, which for web videos, a
+  preview, ends with a security note), then one question, `Install <parts> now? [y/N]` (`Add` for extras alone, `Update` for parts that only get newer
   versions). Only `y` or
   `yes`, in any case, is yes; Enter, any other answer, a closed input, Ctrl-C or ten minutes without an answer is
   no, and nothing is installed. On yes it installs through `setup install`'s transaction, accepting the plan it
@@ -4890,7 +4891,9 @@ only): it installs the plan it builds for the named parts (`setup plan`'s plan l
 parts is exactly `setup plan`'s, digest included), and every artifact stays pinned by URL, size and SHA-256 in the
 reviewed catalogue and verified before use. `--accept-plan` is the stricter form: the plan must have exactly that
 digest, or nothing is installed. `--unattended` needs `--install`, and `--install` and `--accept-plan` need
-`--unattended` (a parse failure otherwise). It reports one of three outcomes:
+`--unattended` (a parse failure otherwise). When it is about to download the web videos extra, the readable output
+gives that extra's security note first. With `--json` there is no such field: a program reads the note in
+`optional_components[].summary` of `setup plan`. It reports one of three outcomes:
 
 - **pass** (exit 0): every named part works after the run and no update of a named part or included extra failed, also
   when nothing needed installing;

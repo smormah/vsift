@@ -100,6 +100,19 @@ impl Part {
         }
     }
 
+    /// As the offer's heading names it: web videos are a preview until the
+    /// tools they need have releases without the known security issues.
+    const fn in_the_offer(self) -> &'static str {
+        match self {
+            Self::WebVideos => "web videos (preview)",
+            Self::Video
+            | Self::Speech
+            | Self::OnScreenText
+            | Self::SpeakerLabels
+            | Self::LargerSpeechModel => self.in_a_sentence(),
+        }
+    }
+
     const fn is_core(self) -> bool {
         matches!(self, Self::Video | Self::Speech)
     }
@@ -277,6 +290,11 @@ fn push_size(text: &mut TerminalText, bytes: u64) {
 /// Parts in a sentence: `speech`, `video and speech`, `video, speech and
 /// web videos`.
 fn push_parts(text: &mut TerminalText, parts: &[Part]) {
+    push_parts_as(text, parts, Part::in_a_sentence);
+}
+
+/// Parts in a sentence, each by the words `name` gives it.
+fn push_parts_as(text: &mut TerminalText, parts: &[Part], name: fn(Part) -> &'static str) {
     for (index, part) in parts.iter().enumerate() {
         if index > 0 {
             text.push_fixed(if index + 1 == parts.len() {
@@ -285,7 +303,7 @@ fn push_parts(text: &mut TerminalText, parts: &[Part]) {
                 ", "
             });
         }
-        text.push_fixed(part.in_a_sentence());
+        text.push_fixed(name(*part));
     }
 }
 
@@ -469,7 +487,7 @@ pub(crate) fn door_offer(
         text.blank_line();
     }
     text.push_fixed("VSift can ");
-    push_deeds(&mut text, offer, Case::Lower);
+    push_deeds(&mut text, offer, DeedsIn::Heading);
     text.push_fixed(" for you:").end_line().blank_line();
 
     let names: Vec<usize> = offer
@@ -530,33 +548,39 @@ fn name_columns(component: &str) -> usize {
     )
 }
 
-/// How the first word of [`push_deeds`] is written.
+/// The line [`push_deeds`] writes in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Case {
-    Capital,
-    Lower,
+enum DeedsIn {
+    /// `VSift can add web videos (preview) for you:`
+    Heading,
+    /// `Add web videos now?`
+    Question,
 }
 
 /// What the offer does, as a person says it: `install speech`, `add web
 /// videos`, `update video`, or `install speech and update video`.
-fn push_deeds(text: &mut TerminalText, offer: &DoorOffer, case: Case) {
+fn push_deeds(text: &mut TerminalText, offer: &DoorOffer, line: DeedsIn) {
+    let name = match line {
+        DeedsIn::Heading => Part::in_the_offer,
+        DeedsIn::Question => Part::in_a_sentence,
+    };
     if !offer.parts.is_empty() {
         let core = offer.parts.iter().any(|part| part.is_core());
-        text.push_fixed(match (core, case) {
-            (true, Case::Capital) => "Install ",
-            (true, Case::Lower) => "install ",
-            (false, Case::Capital) => "Add ",
-            (false, Case::Lower) => "add ",
+        text.push_fixed(match (core, line) {
+            (true, DeedsIn::Question) => "Install ",
+            (true, DeedsIn::Heading) => "install ",
+            (false, DeedsIn::Question) => "Add ",
+            (false, DeedsIn::Heading) => "add ",
         });
-        push_parts(text, &offer.parts);
+        push_parts_as(text, &offer.parts, name);
     }
     if !offer.updated.is_empty() {
-        text.push_fixed(match (offer.parts.is_empty(), case) {
-            (true, Case::Capital) => "Update ",
-            (true, Case::Lower) => "update ",
+        text.push_fixed(match (offer.parts.is_empty(), line) {
+            (true, DeedsIn::Question) => "Update ",
+            (true, DeedsIn::Heading) => "update ",
             (false, _) => " and update ",
         });
-        push_parts(text, &offer.updated);
+        push_parts_as(text, &offer.updated, name);
     }
 }
 
@@ -564,7 +588,7 @@ fn push_deeds(text: &mut TerminalText, offer: &DoorOffer, case: Case) {
 pub(crate) fn door_question(offer: &DoorOffer) -> Result<RenderedText, TooLarge> {
     let mut text = TerminalText::result();
     text.end_line();
-    push_deeds(&mut text, offer, Case::Capital);
+    push_deeds(&mut text, offer, DeedsIn::Question);
     text.push_fixed(" now? [y/N] ");
     text.finish_question()
 }
@@ -750,14 +774,20 @@ pub(crate) fn piece_finished_line(progress: &PieceProgress) -> Result<RenderedTe
     text.finish()
 }
 
-/// The heading of an unattended run that installs.
+/// The heading of an unattended run that installs, after the security notes
+/// of the extras it is about to download: it asks nothing, so this is where a
+/// person reads them.
 pub(crate) fn door_unattended_installing(
     version: &str,
     parts: CorePartSet,
     include: OptionalComponentSet,
+    security_notes: &[&'static str],
 ) -> Result<RenderedText, TooLarge> {
     let mut text = TerminalText::result();
     push_heading(&mut text, version);
+    for note in security_notes {
+        text.push_fixed(note).end_line().blank_line();
+    }
     let mut named: Vec<Part> = parts
         .iter()
         .map(|part| match part {

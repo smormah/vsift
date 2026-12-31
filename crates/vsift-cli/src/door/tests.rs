@@ -23,7 +23,7 @@ use vsift::{
     OptionalComponentSet, PieceProgress, PieceStage, ProbeTimeout, ProbeTimeoutKind,
     ProgressObserver, ReviewedAsrModel, RuntimeDependency, RuntimeDiagnosis, RuntimeReadiness,
 };
-use vsift_contract::{DependencyLookup, SetupPartName};
+use vsift_contract::{DependencyLookup, SetupPartName, optional_component_text};
 
 use super::{
     Answer, CheckedSetup, Console, DoorOptions, DoorRun, InstallResults, QuestionLine, Reply,
@@ -751,7 +751,7 @@ async fn an_included_extra_is_offered_on_its_own() -> TestResult {
     plan["data"]["optional_components"] = json!([{
         "name": "online_links",
         "status": "included",
-        "summary": "yt-dlp (GPL-3.0-or-later, with the MIT-licensed Deno runtime) fetches videos from web pages when you give VSift a link. Downloading is subject to each site's terms.",
+        "summary": web_videos_summary(),
         "add_command": null,
         "actions": [
             action("js_runtime_deno", "2.5.0", "denoland", 41_000_000),
@@ -766,11 +766,12 @@ async fn an_included_extra_is_offered_on_its_own() -> TestResult {
 
     assert_eq!(steps.planned.get(), 1);
     assert!(
-        stdout.contains("VSift can add web videos for you:"),
+        stdout.contains("VSift can add web videos (preview) for you:"),
         "{stdout}"
     );
     assert!(stdout.contains("subject to each site's terms"), "{stdout}");
-    assert!(stdout.contains("Add web videos now? [y/N] "), "{stdout}");
+    assert_note_before(&stdout, "Add web videos now? [y/N] ")?;
+    assert_eq!((console.asked.get(), steps.installed.get()), (1, 0));
     Ok(())
 }
 
@@ -986,13 +987,87 @@ async fn an_unattended_run_updates_the_named_core_parts() -> TestResult {
     Ok(())
 }
 
+/// What the plan says of web videos, in the product's own words.
+fn web_videos_summary() -> String {
+    format!(
+        "Included (optional, about 85 MB to download): {}",
+        optional_component_text(OptionalComponent::OnlineLinks).subject
+    )
+}
+
+/// The security note of web videos (L-326, L-327) is there, once, and comes
+/// before `words`.
+fn assert_note_before(stdout: &str, words: &str) -> TestResult {
+    let words_of_the_note = optional_component_text(OptionalComponent::OnlineLinks)
+        .security_note
+        .ok_or("web videos have no security note")?;
+    let note = stdout
+        .find(&format!("{words_of_the_note}\n"))
+        .ok_or_else(|| format!("no note: {stdout}"))?;
+    let later = stdout
+        .find(words)
+        .ok_or_else(|| format!("no {words}: {stdout}"))?;
+    assert!(note < later, "{stdout}");
+    assert_eq!(stdout.matches("Security:").count(), 1, "{stdout}");
+    Ok(())
+}
+
+/// Nobody is asked in an unattended run, so it prints the security note before
+/// the first download, when it adds web videos and when it updates them. A run
+/// that downloads neither tool, and one that adds another extra, print none.
+#[tokio::test]
+async fn an_unattended_run_prints_the_web_video_note_before_the_download() -> TestResult {
+    let web_videos = OptionalComponentSet::EMPTY.with(OptionalComponent::OnlineLinks);
+    for before in [all_ready(), web_videos_with_updates()] {
+        let steps = ScriptedSteps::new(vec![before, all_ready()])
+            .with_plan(web_videos_plan()?)
+            .with_pieces(vec![piece(
+                ManagedComponent::JsRuntimeDeno,
+                PieceStage::Ready,
+            )])
+            .with_install(Ok(install_results(json!([]), None)?));
+        let (_, stdout, _) = unattended_including(
+            &steps,
+            CorePartSet::ALL,
+            web_videos,
+            None,
+            OutputMode::Human,
+        )
+        .await?;
+        assert_note_before(&stdout, "Installing video, speech and web videos")?;
+        assert_note_before(&stdout, "  Deno          ready\n")?;
+        assert_plain(&stdout);
+        assert_eq!(steps.installed.get(), 1);
+    }
+
+    let mut current = web_videos_with_updates();
+    current.updates.clear();
+    let mut text_missing = all_ready();
+    text_missing.optional = vec![(OptionalComponent::Ocr, OptionalCapability::NotInstalled)];
+    let on_screen_text = OptionalComponentSet::EMPTY.with(OptionalComponent::Ocr);
+    for (before, include) in [
+        (ffmpeg_with_an_update(current), web_videos),
+        (text_missing, on_screen_text),
+    ] {
+        let steps = ScriptedSteps::new(vec![before, all_ready()])
+            .with_plan(plan(vec![ffmpeg_action()])?)
+            .with_install(Ok(install_results(json!([]), None)?));
+        let (_, stdout, _) =
+            unattended_including(&steps, CorePartSet::ALL, include, None, OutputMode::Human)
+                .await?;
+        assert_eq!(steps.installed.get(), 1, "{stdout}");
+        assert!(!stdout.contains("Security:"), "{stdout}");
+    }
+    Ok(())
+}
+
 /// The plan of an included web videos extra, both tools to download.
 fn web_videos_plan() -> Result<Value, Box<dyn std::error::Error>> {
     let mut plan = plan(Vec::new())?;
     plan["data"]["optional_components"] = json!([{
         "name": "online_links",
         "status": "included",
-        "summary": "Downloading is subject to each site's terms.",
+        "summary": web_videos_summary(),
         "add_command": null,
         "actions": [
             action("js_runtime_deno", "deno-2.9.10-x86_64-linux-gnu", "Deno Land deno", 43_006_120),
@@ -1020,7 +1095,11 @@ async fn an_update_of_an_included_extra_is_offered_by_its_tools() -> TestResult 
             "{tool}: {stdout}"
         );
     }
-    assert!(stdout.contains("Update web videos now? [y/N] "), "{stdout}");
+    assert!(
+        stdout.contains("VSift can update web videos (preview) for you:"),
+        "{stdout}"
+    );
+    assert_note_before(&stdout, "Update web videos now? [y/N] ")?;
     assert_eq!((console.asked.get(), steps.installed.get()), (1, 0));
     Ok(())
 }
@@ -1097,7 +1176,7 @@ async fn an_unused_registered_runtime_does_not_hide_the_offer_of_an_extra() -> T
 
     assert_eq!(steps.planned.get(), 1, "{stdout}");
     assert!(
-        stdout.contains("VSift can add web videos for you:"),
+        stdout.contains("VSift can add web videos (preview) for you:"),
         "{stdout}"
     );
     Ok(())

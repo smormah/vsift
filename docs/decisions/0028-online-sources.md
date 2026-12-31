@@ -885,6 +885,22 @@ runtime it is not passed.
 - **When it is taken out.** If a page fails because of it, or phase 1 takes over 60 s.
 - **Tests:** both phases' exact arguments with a runtime, and none of this without one.
 
+*Note, 2026-12-30 (the maintainer's decision; #672 stays open): web page videos go out as a preview, with a security note in
+setup.* The newest stable yt-dlp and Deno contain parts with known security faults
+([L-326](../planning/known-limits.md#l-326), [L-327](../planning/known-limits.md#l-327)). The part stays optional and is
+offered as before, and setup now says this before it installs it.
+
+- **The words are in one place,** the optional component's `subject` in `vsift-contract`, so section 4.2's `summary` now starts
+  with "Preview:" and ends with the note. The setup door prints that summary before its question, for a first install and for
+  an update, and its heading says "web videos (preview)". `vsift setup --unattended` asks nothing, so it prints the note
+  before the first download. With `--json` it adds no field: a program reads the note in `setup plan`'s `summary`.
+- **The note is dated** ("as of December 2026") because it stays in the binary after newer tools are out. It links to the
+  [guide's section](../guide/online-videos.md#security), which can be kept current.
+- **When it goes:** when VSift pins a yt-dlp and a Deno without these faults.
+- **What does not change:** the schemas, `setup check`, and `setup configure` for tools of one's own.
+- **Tests:** the note in all three states of the plan, within the schema's 512 characters; before the door's question; and
+  before an unattended run's first download.
+
 ## Consequences
 
 - VSift makes network requests for the first time outside `setup install`, only on
