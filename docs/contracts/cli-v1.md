@@ -1447,11 +1447,19 @@ option is refused the same way: only whisper.cpp takes a prompt.
 
 **Opt-in, and its own work.** Without the option nothing changes: the argument list, every key, job
 id, revision id and record are byte for byte what they were. With it, the recogniser is given
-`--prompt <terms>` as one argument, on every chunk's first decoding and on a chunk's second decoding
-(decoding profiles `r0-v2` and `r0-v3`). The terms are part of the recognition, seed and operation keys, the
+`--prompt <terms>` as one argument, on one more decoding of each chunk in which at least 3 words were heard. The terms are part of the recognition, seed and operation keys, the
 request digests and the revision id, and are stored with the job, so a prompted run never reuses an
 unprompted one, a resume prompts the same way, and the same `--operation-id` with other terms is
 `IDEMPOTENCY_CONFLICT`. The local-ASR preflight runs unprompted and its pass is shared.
+
+**The answer without the terms comes first.** Every chunk is recognised without the terms first, exactly as in a run
+without the option, and then once more with them. The second answer replaces the first, whole, only when it is in the
+same language, holds no suspected loop and keeps the first one's words: at most 7 words in a row may be missing or
+different between runs of 3 or more words that both have, and there must be at least one such run. Nor may it claim more than 0.5 s of
+new time where the chunk overlaps another, because the merge goes by time there. Otherwise, or when the second decoding fails, the first
+answer stands. Where two chunks meet, the other chunk's wording can still be kept, so more than 7 words can differ there. **A run with terms therefore takes about twice as long to recognise.** The result does not say
+which chunks kept the answer without the terms. In `0.5.0-rc.1` the terms could make whole sentences go missing
+without a word about it ([L-328](../planning/known-limits.md#l-328)).
 
 **What the result says.** The revision's `local_asr.prompt_terms` lists the terms as kept (absent for
 an unprompted run). Every read decides two flags for a locally recognised segment of a prompted run,

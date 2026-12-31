@@ -101,8 +101,8 @@ pub struct RetranscribeRequest {
     /// 0033, D5): the run keeps its own in it and takes those of a chunk with
     /// the same window instead of recognising it again. `None` shares nothing.
     pub seed: Option<RecognitionSeed>,
-    /// The person's terms every decoding is prompted with (`--terms`, ADR
-    /// 0040); `None` for none. They bind the request digest and the job, so
+    /// The person's terms (`--terms`, ADR 0040), which one more decoding of
+    /// each chunk is prompted with; `None` for none. They bind the request digest and the job, so
     /// the same operation id with other terms is
     /// [`EngineError::IdempotencyConflict`]. Only whisper.cpp takes them: a
     /// host's recognizer is refused ([`EngineError::TermsNeedWhisper`]).
@@ -1176,6 +1176,12 @@ trait HostSpeechRecognizer: Send + Sync {
         language: SpokenLanguage,
         pass: DecodingPass,
     ) -> SecondRecognitionFuture<'a>;
+    fn recognize_prompted_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+        language: Option<SpokenLanguage>,
+    ) -> SecondRecognitionFuture<'a>;
 }
 
 impl<Recognizer: SpeechRecognizer> HostSpeechRecognizer for Recognizer {
@@ -1216,6 +1222,15 @@ impl<Recognizer: SpeechRecognizer> HostSpeechRecognizer for Recognizer {
         pass: DecodingPass,
     ) -> SecondRecognitionFuture<'a> {
         Box::pin(self.recognize_in(chunk, pcm, language, pass))
+    }
+
+    fn recognize_prompted_boxed<'a>(
+        &'a self,
+        chunk: &'a PlannedChunk,
+        pcm: &'a SpeechPcm,
+        language: Option<SpokenLanguage>,
+    ) -> SecondRecognitionFuture<'a> {
+        Box::pin(self.recognize_prompted(chunk, pcm, language))
     }
 }
 
@@ -1284,6 +1299,18 @@ impl SpeechRecognizer for RunRecognizer<'_> {
             Self::Host(host) => host.recognize_in(chunk, pcm, language, pass).await,
         }
     }
+
+    async fn recognize_prompted(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        language: Option<SpokenLanguage>,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        match self {
+            Self::Whisper(whisper) => whisper.recognize_prompted(chunk, pcm, language).await,
+            Self::Host(host) => host.recognize_prompted(chunk, pcm, language).await,
+        }
+    }
 }
 
 impl SpeechRecognizer for HostRecognizerRef<'_> {
@@ -1324,6 +1351,15 @@ impl SpeechRecognizer for HostRecognizerRef<'_> {
         pass: DecodingPass,
     ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
         self.0.recognize_in_boxed(chunk, pcm, language, pass).await
+    }
+
+    async fn recognize_prompted(
+        &self,
+        chunk: &PlannedChunk,
+        pcm: &SpeechPcm,
+        language: Option<SpokenLanguage>,
+    ) -> Result<Option<ProviderChunkOutput>, SpeechRecognitionError> {
+        self.0.recognize_prompted_boxed(chunk, pcm, language).await
     }
 }
 

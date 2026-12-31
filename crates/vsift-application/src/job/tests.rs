@@ -278,6 +278,50 @@ fn terms_bind_the_keys_only_when_given() -> TestResult {
     Ok(())
 }
 
+/// L-328: `0.5.0-rc.1` stored the chunks of a run with terms as the prompt alone
+/// had answered them, some with speech missing, under keys whose terms' line
+/// began `terms=`. The line has a label of its own now, so those chunks are
+/// recognised again. The pins are the keys of this build; the refused ones are
+/// what the same scope gave under the old label.
+#[test]
+fn a_chunk_the_prompt_alone_answered_has_another_key() -> TestResult {
+    let session = session()?;
+    let source = source_id()?;
+    let recognizer = RecognizerIdentity {
+        prompt_terms: Some(PromptTerms::parse_list("Lexeme Forms, SQL")?),
+        given_language: None,
+        ..identity()?
+    };
+    let scope = RecognitionScope {
+        session_id: &session,
+        source_id: &source,
+        audio_stream: 1,
+        replaced_range: range(0, 70 * SECOND)?,
+        plan: ChunkPlan::R0,
+        recognizer: &recognizer,
+        verification: None,
+    };
+    let recognition = recognition_key(&scope)?;
+    let seed = crate::seed_key(&scope)?;
+    assert_eq!(
+        recognition.as_str(),
+        "78b96930b791d17eee9aafccfa582eed4c561ab1cdf376a19660f1b85308d522"
+    );
+    assert_ne!(
+        recognition.as_str(),
+        "b47ff174a951209bb04432465b7fa71da223156d2adc2c93340231bbaeb6561d"
+    );
+    assert_eq!(
+        seed.as_str(),
+        "2c5b59c91a65848a719e2829fab2035c1d43699d3058143b7ffd5ea6d6cd2b17"
+    );
+    assert_ne!(
+        seed.as_str(),
+        "967274472ea432770c7f6405c1aa7c17eef8fefe4bf98118656365b21d21b683"
+    );
+    Ok(())
+}
+
 /// Story Q23: a language binds the request digests as it was asked for, and the
 /// recognition and seed keys as it is used: where it comes from (given for this
 /// run, or inherited) changes nothing that is recognised. A term that reads
