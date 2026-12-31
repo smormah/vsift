@@ -1452,9 +1452,9 @@ request digests and the revision id, and are stored with the job, so a prompted 
 unprompted one, a resume prompts the same way, and the same `--operation-id` with other terms is
 `IDEMPOTENCY_CONFLICT`. The local-ASR preflight runs unprompted and its pass is shared.
 
-**The terms may improve the text, never thin it out.** Every chunk is recognised without the terms first, exactly as in a run
+**The answer without the terms comes first.** Every chunk is recognised without the terms first, exactly as in a run
 without the option, and then once more with them. The second answer replaces the first, whole, only when it is in the
-same language, holds no suspected loop and lost none of the first one's words: at most 7 words in a row may be missing or
+same language, holds no suspected loop and keeps the first one's words: at most 7 words in a row may be missing or
 different between runs of 3 or more words that both have, and there must be at least one such run. Nor may it claim more than 0.5 s of
 new time where the chunk overlaps another, because the merge goes by time there. Otherwise, or when the second decoding fails, the first
 answer stands. Where two chunks meet, the other chunk's wording can still be kept, so more than 7 words can differ there. **A run with terms therefore takes about twice as long to recognise.** The result does not say

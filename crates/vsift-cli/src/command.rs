@@ -203,8 +203,8 @@ pub(crate) struct WatchArguments {
     /// noise: every segment that holds a term, or reads like the list itself,
     /// is marked for checking against the audio. Transcribing takes about twice
     /// as long: each part is recognised without the terms first, and the answer
-    /// with them is kept only when no speech went missing from it. At most 32
-    /// terms, 64 bytes each, 200 bytes in all.
+    /// with them is kept only when hardly anything is missing from it. At most
+    /// 32 terms, 64 bytes each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
 }
@@ -976,8 +976,8 @@ pub(crate) struct TranscriptRetranscribeArguments {
     /// noise: every segment that holds a term, or reads like the list itself,
     /// is marked for checking against the audio. Transcribing takes about twice
     /// as long: each part is recognised without the terms first, and the answer
-    /// with them is kept only when no speech went missing from it. At most 32
-    /// terms, 64 bytes each, 200 bytes in all.
+    /// with them is kept only when hardly anything is missing from it. At most
+    /// 32 terms, 64 bytes each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
     /// The language spoken in the recording, as its code: --language de. Give it
@@ -1854,8 +1854,8 @@ pub(crate) struct JobStartArguments {
     /// noise: every segment that holds a term, or reads like the list itself,
     /// is marked for checking against the audio. Transcribing takes about twice
     /// as long: each part is recognised without the terms first, and the answer
-    /// with them is kept only when no speech went missing from it. At most 32
-    /// terms, 64 bytes each, 200 bytes in all.
+    /// with them is kept only when hardly anything is missing from it. At most
+    /// 32 terms, 64 bytes each, 200 bytes in all.
     #[arg(long, value_name = "LIST")]
     pub terms: Option<String>,
     /// The language spoken in the recording, as its code: --language de. Give it

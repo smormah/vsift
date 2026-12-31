@@ -595,7 +595,8 @@ pub struct AsrTranscription {
 /// ([`SpeechRecognizer::recognize_prompted`]). The prompted answer replaces the
 /// first only when it lost none of its words
 /// ([`ValidatedChunk::prompted_in_place_of`], L-328), so a run with terms never
-/// holds less speech than one without, beyond what that rule allows.
+/// holds less speech than one without, beyond what that rule allows and, where
+/// two chunks meet, what the merge then keeps.
 ///
 /// Nothing is returned unless the run finished: a failure or cancellation
 /// discards all work, so a caller never commits part of a run.

@@ -417,7 +417,7 @@ terms in place of a prompted one. The seam rule cannot change a clip of a single
   | RM01, four terms | 21 | 22 | 22 |
   | RM03, four terms | 17 | 25 | 25 |
 
-  It sends 4 of 23 chunks of RM07 back to the base and 1 of 47 of RM03. The loss it closes was built in a test. In the
+  It sends 4 of 23 prompted chunks of RM07 back to the base and 1 of 44 of RM03 (1 of 43 in the second run). The loss it closes was built in a test. In the
   recordings, it brought back three words on RM07 and changed no other listed stretch.
 
 **What remains** is [L-328](../planning/known-limits.md#l-328): up to 7 words in a row can still go inside a chunk. Where two
