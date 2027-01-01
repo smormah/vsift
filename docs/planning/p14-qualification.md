@@ -139,6 +139,14 @@ gate. Anything else is fixed, or recorded in the register as an accepted residua
 maintainer's review. A finding closes only with implementation and regression-test
 evidence (`AGENTS.md`); a fix that only makes a trial pass does not close one.
 
+**Exception since 2027-01-01 (the maintainer), for faults in FFmpeg, yt-dlp, Deno and
+whisper.cpp.** Such a fault stops a release only if it is known to be used in attacks, if our
+release would be worse than the last one, or if a stable fixed version is out and we haven't
+taken it. Otherwise it is listed in the register and fixed in the next update. VSift's own code
+is not covered: a serious fault there still blocks. Each scan reading answers these three
+questions for each of the four programs, and compares FFmpeg's pinned commit with `master` as
+well as with its release branch.
+
 **R-SEC03, the scan reading.** A dated record, taken within seven days of each candidate and
 again before the stable, listing for each source what was read, the result and the
 disposition of every finding:
