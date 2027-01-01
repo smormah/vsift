@@ -99,7 +99,7 @@ pub enum SourceFetchReason {
     Playlist,
     /// The page's video is live, or a recording of a stream still being made.
     Live,
-    /// The page's video is over four hours long, or states no length.
+    /// The page states a length over four hours.
     TooLong,
     /// The page offers the video only by a means other than plain HTTPS.
     NotHttpsFormat,

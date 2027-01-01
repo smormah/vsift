@@ -1,14 +1,14 @@
 # Installing VSift
 
-Status: user guide, updated 2026-12-27 (the cut of the first release candidate of 0.5.0, `0.5.0-rc.1`: its candidates go to `next`) and 2026-12-26 (after the publish of 0.4.1) and 2026-12-24 (the release 0.4.1, built from the candidate 0.4.1-rc.2) and 2026-12-22 (the cut of the second release candidate of 0.4.1, `0.4.1-rc.2`; `next` names `0.4.1-rc.1` or a later candidate) and 2026-12-18 (the cut of the first release candidate of 0.4.1, `0.4.1-rc.1`: its candidates go to `next`) and 2026-12-15 (after the publish of 0.4.0: its hosted checks) and 2026-12-14 (the release 0.4.0, built from the candidate 0.4.0-rc.2) and 2026-12-12 (the cut of the second release candidate of 0.4.0, `0.4.0-rc.2`; `next` names `0.4.0-rc.1` or a later candidate) and 2026-12-06 (the cut of the first release candidate of 0.4.0, `0.4.0-rc.1`: its candidates go to `next`) and 2026-12-02 (after the publish of 0.3.0: its hosted checks and the deprecation of its candidates) and 2026-12-02 (the release 0.3.0, built from the candidate 0.3.0-rc.4) and 2026-12-01 (the cut of the fourth release candidate of 0.3.0, `0.3.0-rc.4`; `next` names `0.3.0-rc.3` until it is published) and 2026-11-27 (the cut of the third release candidate of 0.3.0, `0.3.0-rc.3`; `next` names `0.3.0-rc.2` until it is published) and 2026-11-25 (the cut of the second release candidate of 0.3.0, `0.3.0-rc.2`; `next` names `0.3.0-rc.1` until it is published) and 2026-11-24 (the cut of the first release candidate of 0.3.0, `0.3.0-rc.1`: its candidates go to `next`) and 2026-11-04 (the release 0.2.4, built from the candidate 0.2.4-rc.1) and 2026-11-04 (the cut of the first release candidate of the hot fix 0.2.4, `0.2.4-rc.1`: the candidates of 0.2.4) and 2026-10-27 (the upgrade notes moved here from the README: section 7.1) and 2026-10-25 (the release 0.2.3, built from the candidate 0.2.3-rc.1) and 2026-10-22 (the cut of the first release candidate of 0.2.3, `0.2.3-rc.1`: the candidates of 0.2.3) and 2026-10-18 (the release 0.2.2) and 2026-10-17 (the cut of the first release candidate of 0.2.2, `0.2.2-rc.1`: the candidates of 0.2.2 and the fix of #404) and 2026-10-16 (0.2.1 is published; its known issues and what was run against it) and 2026-10-15 (the release 0.2.1) and 2026-10-10 (section 7 on upgrading from a candidate of a later release: the cut of the patch release's candidate) and 2026-10-09 (P14 PR 12, the release 0.2.0; P14 PR 10 repeated again, the third candidate; P14 PR 11c;
+Status: user guide, updated 2027-01-01 (the cut of the second release candidate of 0.5.0, `0.5.0-rc.2`; `next` names `0.5.0-rc.1` or a later candidate) and 2026-12-27 (the cut of the first release candidate of 0.5.0, `0.5.0-rc.1`: its candidates go to `next`) and 2026-12-26 (after the publish of 0.4.1) and 2026-12-24 (the release 0.4.1, built from the candidate 0.4.1-rc.2) and 2026-12-22 (the cut of the second release candidate of 0.4.1, `0.4.1-rc.2`; `next` names `0.4.1-rc.1` or a later candidate) and 2026-12-18 (the cut of the first release candidate of 0.4.1, `0.4.1-rc.1`: its candidates go to `next`) and 2026-12-15 (after the publish of 0.4.0: its hosted checks) and 2026-12-14 (the release 0.4.0, built from the candidate 0.4.0-rc.2) and 2026-12-12 (the cut of the second release candidate of 0.4.0, `0.4.0-rc.2`; `next` names `0.4.0-rc.1` or a later candidate) and 2026-12-06 (the cut of the first release candidate of 0.4.0, `0.4.0-rc.1`: its candidates go to `next`) and 2026-12-02 (after the publish of 0.3.0: its hosted checks and the deprecation of its candidates) and 2026-12-02 (the release 0.3.0, built from the candidate 0.3.0-rc.4) and 2026-12-01 (the cut of the fourth release candidate of 0.3.0, `0.3.0-rc.4`; `next` names `0.3.0-rc.3` until it is published) and 2026-11-27 (the cut of the third release candidate of 0.3.0, `0.3.0-rc.3`; `next` names `0.3.0-rc.2` until it is published) and 2026-11-25 (the cut of the second release candidate of 0.3.0, `0.3.0-rc.2`; `next` names `0.3.0-rc.1` until it is published) and 2026-11-24 (the cut of the first release candidate of 0.3.0, `0.3.0-rc.1`: its candidates go to `next`) and 2026-11-04 (the release 0.2.4, built from the candidate 0.2.4-rc.1) and 2026-11-04 (the cut of the first release candidate of the hot fix 0.2.4, `0.2.4-rc.1`: the candidates of 0.2.4) and 2026-10-27 (the upgrade notes moved here from the README: section 7.1) and 2026-10-25 (the release 0.2.3, built from the candidate 0.2.3-rc.1) and 2026-10-22 (the cut of the first release candidate of 0.2.3, `0.2.3-rc.1`: the candidates of 0.2.3) and 2026-10-18 (the release 0.2.2) and 2026-10-17 (the cut of the first release candidate of 0.2.2, `0.2.2-rc.1`: the candidates of 0.2.2 and the fix of #404) and 2026-10-16 (0.2.1 is published; its known issues and what was run against it) and 2026-10-15 (the release 0.2.1) and 2026-10-10 (section 7 on upgrading from a candidate of a later release: the cut of the patch release's candidate) and 2026-10-09 (P14 PR 12, the release 0.2.0; P14 PR 10 repeated again, the third candidate; P14 PR 11c;
 P14 PR 9a; written by P13 PR 11 and PR 12 for the published pre-release;
 [ADR 0023](../decisions/0023-r0-distribution-managed-installation-and-handoff-check.md)).
 **VSift 0.4.1 is the patch release after 0.4.0**, and `npm install vsift-cli` with no tag installs it (it
 replaces 0.4.0 under npm's `latest` dist-tag). The npm packages carry npm provenance, and the native archives on its GitHub release carry a Sigstore build-provenance
 attestation, as every file of the release does. 0.2.0 (2026-10-09) was the first release under `latest`, and 0.2.1 (2026-10-15), 0.2.2 (2026-10-18), 0.2.3 (2026-10-27), 0.2.4 (2026-11-05), 0.3.0 (2026-12-02) and 0.4.0 (2026-12-15) the ones before this; before 0.2.0, `latest` was an empty `0.0.0` placeholder, a package with no command. The
 pre-release 0.1.0 (2026-10-01) and the release candidates of 0.2.0, 0.2.1, 0.2.2, 0.2.3, 0.2.4, 0.3.0, 0.4.0 and 0.4.1 were installed with `vsift-cli@next`; they stay published, and 0.2.0-rc.1, 0.2.0-rc.2, 0.2.1-rc.1, 0.2.1-rc.2, 0.2.1-rc.3 and 0.2.2-rc.1
-are deprecated, and so are 0.2.3-rc.1 and 0.2.4-rc.1 since 2026-11-06, 0.3.0-rc.1 to 0.3.0-rc.4 since 2026-12-02 and 0.4.0-rc.1 and 0.4.0-rc.2 since 2026-12-15 (npm warns on an install of a deprecated version and names what replaced it). `next` still names 0.4.1-rc.2, the source of 0.4.1; you do not need it or the first candidate of 0.4.1, 0.4.1-rc.1. Release candidates of later releases go to `next` when they are published and are never `latest`; you do not need them.
-**The first candidate of 0.5.0, `0.5.0-rc.1`, was cut on 2026-12-27.** Until 0.5.0 is published, `npm install vsift-cli` installs 0.4.1, and what this page marks as `0.5.0`'s is not in it.
+are deprecated, and so are 0.2.3-rc.1 and 0.2.4-rc.1 since 2026-11-06, 0.3.0-rc.1 to 0.3.0-rc.4 since 2026-12-02 and 0.4.0-rc.1 and 0.4.0-rc.2 since 2026-12-15 (npm warns on an install of a deprecated version and names what replaced it). You do not need the candidates of 0.4.1, 0.4.1-rc.1 and 0.4.1-rc.2 (both deprecated since 2026-12-26). Release candidates of later releases go to `next` when they are published and are never `latest`; you do not need them.
+**The first candidate of 0.5.0, `0.5.0-rc.1`, was published on 2026-12-28, and the second, `0.5.0-rc.2`, was cut on 2027-01-01;** `next` names one of them or a later one. Until 0.5.0 is published, `npm install vsift-cli` installs 0.4.1, and what this page marks as `0.5.0`'s is not in it.
 **0.4.1 is built from the same source as its release candidate, 0.4.1-rc.2**, and differs from it only in its version
 numbers, this guide, the npm package's README and the project's work record (a mechanical check enforces that:
 [`release.md`](release.md) section 6.8). What was tried on that candidate was tried on that source, and it is recorded in the release evidence ledger. **These checks passed on 0.4.1-rc.2:** the installs with four package managers and the archives on three systems, the offline install, the upgrades from 0.4.0 and from 0.3.0, the managed install on Ubuntu with the published binary and on all three systems from the candidate's source, the worker-host journeys on all three systems, the local speech recognition accuracy set, the fuzzing hour, the stress and load runs, the durability campaign, the test with deliberately malformed and malicious files, the runbook walk, the compatibility run and the checks of the publish. **Some needed a second run:** downloads from the speech model's host stalled on 2026-12-23 ([#761](https://github.com/smormah/vsift/issues/761)), and one of npm's caches served an incomplete record (section 6, step 2; [#762](https://github.com/smormah/vsift/issues/762)). The stress run had failed on the first candidate, 0.4.1-rc.1, which led to one of the two fixes in 0.4.1-rc.2. **These ran on 0.4.1-rc.1 only:** the upgrade from 0.1.0, the power-loss run and the trials of AI assistants. They count for 0.4.1-rc.2 because its changes touch none of what they test; that rests on a reading of the changes, not on a run.
@@ -22,6 +22,7 @@ new version number and commit, so the hosted checks are run again on the publish
 **What 0.4.1 changes for you** since 0.4.0 is in the [changelog](../../CHANGELOG.md): the first part of a long recording's transcript is readable in about half a minute, because the transcript now comes before the visual index; a sentence the recogniser repeated is decoded once more, and the time of words lost with it is listed as not transcribed; over `vsift mcp`, an assistant ends with the report that was checked, is shown the image whose code the check asks for, and is told truly what closing a session does; the help of nine commands says to run them only when you asked; `setup check` names the speech model in use; and a command that waits for queued work no longer loses its request. A managed install made by 0.3.0 or 0.4.0 keeps its tools: 0.4.1 pins the same FFmpeg and whisper.cpp builds. No command or JSON field was removed. **Two things to know when you upgrade:** a transcription job interrupted before the upgrade is refused by `job resume`, which says what to do; and an older VSift reads a session holding a transcript made by 0.4.1 as damaged. If you transcribed with 0.4.1-rc.1, transcribe again. Section 12 has the notes on 0.2.1 and 0.2.0.
 **What is not fixed: the FFmpeg that VSift installs lacks six memory-safety fixes.** FFmpeg made them on 2026-12-15, after the build that 0.4.1 installs, and 0.4.0 and 0.3.0 install the same build. Two are in the decoder for HEVC (H.265) video, which VSift uses to read frames. Four are in the decoder for VVC (H.266), which VSift does not read frames from; its first look at a file may still open that decoder, which was not tested. FFmpeg's own notes say each fault was reproduced on FFmpeg. No CVE names them and no severity is published, so we treat them as High until one is. **Nobody has shown that a crafted video does harm through VSift, and nobody has ruled it out:** nothing was run, and that it could is a reading of the source. The next release brings an FFmpeg with the fixes. **Until then, open videos only from sources you trust** ([#773](https://github.com/smormah/vsift/issues/773), [L-321](../planning/known-limits.md#l-321)).
 **On Ubuntu, if you added web page videos: remove them until the next release.** The yt-dlp that 0.3.0, 0.4.0 and 0.4.1 install for that optional part (2026.08.19) contains two components with security faults rated critical, Brotli 1.2.0 and certifi 2026.7.22. A harmful website, or someone who can intercept your connection, could use them against yt-dlp. Run `vsift setup remove yt_dlp`; local videos and direct links to a video file keep working. The next release installs a fixed one ([#779](https://github.com/smormah/vsift/issues/779), [L-323](../planning/known-limits.md#l-323)).
+**On Linux and macOS, if you added on-screen text: its reader queues usage data for Microsoft.** This concerns 0.3.0, 0.4.0 and 0.4.1. Microsoft's ONNX Runtime library, which is inside the reader, does this by default when text is read. In our test on Linux, what it queued held the reader's full path, which normally includes your account name, with a hash of a random device id and details of your system and processor. Nothing from the picture or its text was seen in it. The network was cut off for the test, so we have not seen it being sent. On macOS the library makes the same files, but the reader's full path was not found in them. Run `vsift setup remove ocr_runner` to stop it; everything but on-screen text keeps working. Setting the library's own variable, `ORT_DISABLE_TELEMETRY`, yourself does not help, because VSift starts the reader with an empty environment. What is already queued stays in a folder of the library's own, which you can delete. The next release switches this off ([L-325](../planning/known-limits.md#l-325)).
 **Also not fixed:** a transcript read made before the first part is ready is refused, with a text that says to read again ([L-285](../planning/known-limits.md#l-285)). Speech can be lost where two 30-second pieces of a recording meet ([#359](https://github.com/smormah/vsift/issues/359)), a piece can be heard as another language ([#539](https://github.com/smormah/vsift/issues/539)), and words can still be invented over noise ([L-305](../planning/known-limits.md#l-305)). Over `vsift mcp`, an assistant may close its session unasked, or leave it open and say that an unfinished transcription will go on when it has stopped ([L-306](https://github.com/smormah/vsift/blob/v0.4.1/docs/planning/known-limits.md#l-306)). Closing a session deletes nothing; its files stay until `vsift session clean` removes them after it expires. One FFmpeg record (CVE-2026-38350) is tied to its fix by elimination only, an accepted residual ([L-122](../planning/known-limits.md#l-122)), and two records of a caption library name no fix: tests of 2026-12-24 found that VSift's commands do not pick that library, and nothing in 0.4.1 blocks it ([L-227](../planning/known-limits.md#l-227)). A kill while VSift writes a file of a session can leave a file that makes the same write fail for the rest of that session ([L-259](../planning/known-limits.md#l-259)); close the session and start again.
 A known issue of this release in the tests, not in what you run: a timing bound in one stress test ([L-231](../planning/known-limits.md#l-231)).
 The machines in section 1 are R0 targets, not yet a supported platform. The
@@ -343,8 +344,9 @@ described in terms of the mark, as above.
 VSift needs FFmpeg and FFprobe for any media work. whisper.cpp and its model are needed
 only for local speech recognition: a transcript you already have (SRT or WebVTT, `vsift
 ingest <video> --transcript <file>`) needs neither. Installing VSift, from npm or an
-archive, downloads none of these. Nothing downloads them unless you run `vsift setup
-install` yourself, and the VSift agent skill never runs it for you.
+archive, downloads none of these. Nothing downloads them unless you say yes in
+`vsift setup`, or run `vsift setup --unattended --install <parts>` or `vsift setup install`
+yourself, and the VSift agent skill never runs it for you.
 
 `vsift setup check` says what is missing and where each tool was found. Run it first and
 after every change below. It starts each tool once, one after another, and waits for it to
@@ -378,16 +380,16 @@ vsift setup check                                  # video and speech now say re
 - **The plan** is read-only and lists, for each component still needed, the publisher, the
   exact address, the exact size, the SHA-256, the licence and notice link, and every file
   it will install. The three components are the FFmpeg and FFprobe build from
-  FFmpeg-Builds, BtbN's builds repository (59 MB; FFmpeg 9.1 plus 7 commits, the
-  month-end build of 2026-11-30, since `0.3.0-rc.4`), the whisper.cpp v1.9.5 command-line build (10.4 MB; the
+  FFmpeg-Builds, BtbN's builds repository (59 MB; FFmpeg 9.1 plus 70 commits, the
+  month-end build of 2026-12-31, since `0.5.0`), the whisper.cpp v1.9.5 command-line build (10.4 MB; the
   release's binaries are under its build release `b5454`) and the multilingual `base`
   model from the whisper.cpp model repository (148 MB): about 218 MB in three downloads.
-  `0.2.4` to `0.3.0-rc.3` install the FFmpeg build of 2026-10-31 (FFmpeg 9.0.2 plus 39 commits), `0.2.3` and earlier
+  `0.3.0-rc.4` to `0.5.0-rc.1` install the FFmpeg build of 2026-11-30 (FFmpeg 9.1 plus 7 commits), `0.2.4` to `0.3.0-rc.3` the build of 2026-10-31 (FFmpeg 9.0.2 plus 39 commits), `0.2.3` and earlier
   the build of 2026-08-31, and `0.2.2` and earlier whisper.cpp v1.9.2; after an upgrade, a managed install keeps the version it has, and
-  `setup check` says it is older than the reviewed one, until you run `setup plan` and
+  `setup check` says it is older than the reviewed one, until you run `vsift setup` (since `0.5.0`), or `setup plan` and
   `setup install` again, which then install the reviewed version and select it. **The build of 2026-11-30 lacks six memory-safety
-  fixes that FFmpeg made on 2026-12-15,** two of them in the HEVC (H.265) decoder that VSift uses: open videos only from sources
-  you trust until the next release brings a newer build ("What is not fixed" at the top of this page has the detail). Keep at least 1 GB of disk free while installing (a cautious figure,
+  fixes that FFmpeg made on 2026-12-15,** two of them in the HEVC (H.265) decoder that VSift uses; the build of 2026-12-31 has them. Until you have it, open videos only
+  from sources you trust ("What is not fixed" at the top of this page has the detail). Keep at least 1 GB of disk free while installing (a cautious figure,
   not a measurement; the plan has the exact sizes). Licence information is disclosure, not
   legal clearance.
 - **The digest** is the plan's own fingerprint: copy the `Plan digest:` line of the plan
@@ -467,8 +469,8 @@ macOS.
 
 | | Windows x64 | macOS arm64 |
 | --- | --- | --- |
-| FFmpeg and FFprobe | The FFmpeg-Builds LGPL build of the same version as on Ubuntu (`n9.1-7`, since `0.3.0-rc.4`), a 178 MB zip | VSift's own LGPL build of the same FFmpeg commit, a 21 MB archive; its source is published beside it |
-| Not in this FFmpeg | Six memory-safety fixes of 2026-12-15, two of them in the HEVC decoder VSift uses ("What is not fixed" at the top of this page) | the same |
+| FFmpeg and FFprobe | The FFmpeg-Builds LGPL build of the same version as on Ubuntu (`n9.1-70`, since `0.5.0`), a 179 MB zip | VSift's own LGPL build of the same FFmpeg commit, a 21 MB archive; its source is published beside it |
+| Not in the FFmpeg of `0.3.0` to `0.5.0-rc.1` (`n9.1-7`) | Six memory-safety fixes of 2026-12-15, two of them in the HEVC decoder VSift uses ("What is not fixed" at the top of this page) | the same |
 | whisper.cpp | VSift's own build of v1.9.5, one executable that needs no Visual C++ runtime, a 0.9 MB archive | VSift's own build of v1.9.5, one executable, a 2.1 MB archive |
 | Speech model | `ggml-base.bin`, 148 MB, from the same pinned address as on Ubuntu | the same |
 
@@ -514,15 +516,22 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
 `vsift setup --include larger-speech-model` (the door's table lists each one as added, not added or not available).
 
 - **`online_links`** is what fetching a video from a public web page (YouTube and other sites) needs: yt-dlp and
-  the Deno runtime it runs, so `ingest --url` can read a public video page, about 85 MB in two downloads, on Ubuntu 24.04 x64 only. yt-dlp's build is GPL-3.0-or-later,
+  the Deno runtime it runs, so `ingest --url` can read a public video page, in two downloads: about 85 MB on Ubuntu 24.04 x64, 68 MB on Windows
+  x64 and 78 MB on macOS on Apple silicon (Windows and macOS since `0.5.0`). yt-dlp's build is GPL-3.0-or-later,
   Deno is MIT, and downloading from a site is subject to that site's terms. Direct HTTPS video links do not need it.
+  **It is a preview:** both tools have known security issues that their newest releases did not fix on 30 December 2026,
+  and setup says so before it installs them. Open only links you trust
+  ([what is known](../guide/online-videos.md#security)).
 - **`ocr`** is what reading the text shown on screen needs (`vsift ocr` and `vsift ocr search`): VSift's own OCR
   runner with ONNX Runtime 1.31.0 and the two PP-OCRv5 text models, **one download of about 18 to 25 MB** (23 MB
   on Ubuntu 24.04 x64, 18 MB on Windows x64, 25 MB on macOS on Apple silicon; `setup plan` states the next whole
   megabyte, 24, 19 and 25). It is offered on all three systems. The
   runner is MIT OR Apache-2.0, ONNX Runtime is MIT and the models are Apache-2.0 (PaddleOCR's, converted to ONNX
-  by RapidOCR); the archive carries every licence file beside them. Everything runs on your machine and nothing is
-  sent anywhere. The archive is one of VSift's own engine releases (`ocr-runner-v0.2.0-r1`; releases up to `0.4.1` install `ocr-runner-v0.1.0-r1`), built twice and
+  by RapidOCR); the archive carries every licence file beside them. Everything runs on your machine and, from `0.5.0`,
+  nothing is sent anywhere. **In earlier versions, on Linux and macOS, the ONNX Runtime library queues usage data to be sent
+  to Microsoft when text is read.** In our test on Linux it held the runner's full path, which normally includes your
+  account name, and nothing from the picture or its text. `vsift setup remove ocr_runner` stops it; what the library has
+  already queued stays in a folder of its own, which you can delete ([L-325](../planning/known-limits.md#l-325)). The archive is one of VSift's own engine releases (`ocr-runner-v0.2.0-r1`; releases up to `0.4.1` install `ocr-runner-v0.1.0-r1`), built twice and
   compared byte for byte and attested like the other engines
   ([`engines.md`](engines.md)); the ONNX Runtime library is already inside it (taken from Microsoft's NuGet
   package since the GitHub archives went away, [L-254](../planning/known-limits.md#l-254)), so the group pins
@@ -547,11 +556,12 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
   `base` models, MIT. It is offered on all three systems. Once it is installed, transcriptions use it in place of the
   148 MB `base` model, unless you registered a model of your own with `setup configure-model`. It needs about 800 MiB of
   memory while it transcribes (about 330 MiB with `base`), and a transcription takes about three times as long: a
-  recording of an hour about 50 minutes on a four-core computer, against about 16 minutes (hosted runners; ADR 0017's note of
-  2026-12-03 has the measurement). Its time limits grow with it: each 30-second piece of audio may take up to 374 s
+  recording of an hour about 44 to 55 minutes on a four-core computer, against about 14 to 16 (hosted runners, scaled up from
+  shorter recordings; [ADR 0017's note of 2026-12-28](../decisions/0017-local-asr-through-whisper-cpp.md#2026-12-28-note-the-speed-table-measured-again-050-rc1-and-main)
+  has the measurement). Its time limits grow with it: each 30-second piece of audio may take up to 374 s
   instead of 120 s, and `job start` answers in the foreground only for a recording under about three minutes instead
   of ten. The maintainer chose the full `small` over its 5-bit quantization (190 MB, about 500 MiB) on 2026-12-03: on the
-  measured x86 computers it was both more accurate and faster. To go back to `base`, run
+  x86 computers measured then it was both more accurate and faster. To go back to `base`, run
   `vsift setup remove whisper_model_small`. The install test runs whisper.cpp with it on a tone.
 
   **When a model you registered comes first** (since `0.4.1`). A model registered with `setup configure-model`, by
@@ -587,9 +597,9 @@ setup door instead, by their plain names: `vsift setup --include web-videos`,
   and its two models must sit beside it (in `onnxruntime/` and `models/`, or flat); `vsift ocr` checks the build when
   it runs. `setup check` does not look at a registered runner: its `ocr` row says `not_installed` until you add the
   managed group ([L-225](../planning/known-limits.md#l-225)).
-- **Your own yt-dlp (any system).** A managed yt-dlp is offered on Ubuntu 24.04 x64 only. On Windows and macOS, or
-  to use a yt-dlp of your own anywhere, install one yourself and register it once, with absolute paths, as with the
-  other tools in section 5.2. Also register the JavaScript runtime it needs (Deno); without one, YouTube may
+- **Your own yt-dlp (any system).** VSift installs a reviewed yt-dlp on all three systems. To use one of your own
+  instead, or on a system VSift does not install on, install it yourself and register it once, with absolute paths, as
+  with the other tools in section 5.2. Also register the JavaScript runtime it needs (Deno); without one, YouTube may
   refuse:
 
   ```console
@@ -705,7 +715,8 @@ folder.
   (`[update, security] whisper_cli: ...` in `0.2.3` itself; and `managed_updates` in its JSON), with `security` when the new pin carries security fixes
   the old version lacks. `0.2.3` is such a case: a managed install made by `0.2.2` or earlier has
   whisper.cpp v1.9.2, and `0.2.3` pins v1.9.5. `0.2.4` is another: a managed install made by `0.2.3` or earlier has the FFmpeg build of 2026-08-31, and `0.2.4`
-  pins the build of 2026-10-31 (FFmpeg 9.0.2 plus 39 commits, with upstream's memory-safety fixes; the older build is marked superseded for security fixes). `0.3.0` is a third: it pins the build of 2026-11-30 (FFmpeg 9.1 plus 7 commits), which has the fixes of four High FFmpeg records the build of 2026-10-31 lacks, so a managed install made by `0.2.4` to `0.3.0-rc.3` (on Windows and macOS, the pre-releases) is told its FFmpeg is superseded for security fixes. `0.4.0` pins the same FFmpeg and whisper.cpp builds as `0.3.0`; its catalogues add only the optional larger speech model (section 5.1a). `0.4.1` changes no tool and no catalogue. To move to the new pins:
+  pins the build of 2026-10-31 (FFmpeg 9.0.2 plus 39 commits, with upstream's memory-safety fixes; the older build is marked superseded for security fixes). `0.3.0` is a third: it pins the build of 2026-11-30 (FFmpeg 9.1 plus 7 commits), which has the fixes of four High FFmpeg records the build of 2026-10-31 lacks, so a managed install made by `0.2.4` to `0.3.0-rc.3` (on Windows and macOS, the pre-releases) is told its FFmpeg is superseded for security fixes. `0.4.0` pins the same FFmpeg and whisper.cpp builds as `0.3.0`; its catalogues add only the optional larger speech model (section 5.1a). `0.4.1` changes no tool and no catalogue. **`0.5.0` is a fourth: it pins the build of 2026-12-31 (FFmpeg 9.1 plus 70 commits), which has six memory-safety fixes the build of 2026-11-30 lacks**, so a managed install made by `0.3.0` to `0.5.0-rc.1` is told its FFmpeg is superseded for security fixes. To move to the new pins, update VSift and run
+  `vsift setup` (since `0.5.0`): it shows what it would download and asks first. To review a plan instead:
 
   ```console
   vsift setup plan --profile desktop --json > plan.json   # read it; components already current are skipped
@@ -725,7 +736,7 @@ folder.
   The same release pins yt-dlp 2026.12.12 and Deno 2.9.10 on Ubuntu, for security. If you added web page videos with an
   earlier release, you keep the old ones until you run `vsift setup --include web-videos`; `vsift setup check` names both until then.
 
-  Only what changed is downloaded (for `0.2.3`, the 10.4 MB whisper.cpp build; for `0.2.4`, the 136 MB FFmpeg build; for `0.3.0` on Ubuntu, the 59 MB FFmpeg build). The old version
+  Only what changed is downloaded (for `0.2.3`, the 10.4 MB whisper.cpp build; for `0.2.4`, the 136 MB FFmpeg build; for `0.3.0` on Ubuntu, the 59 MB FFmpeg build; for `0.5.0`, of the basic tools only the FFmpeg build if you come from `0.3.0` or later: 59 MB on Ubuntu, 179 MB on Windows, 21 MB on macOS; optional extras you added are updated with `vsift setup --include <extra>`). The old version
   stays installed as the previous version: `vsift setup rollback whisper_cli` selects it again,
   and `vsift setup remove whisper_cli --version <the old key>` deletes it.
 - **Sessions, configuration and managed tools** are kept. Going back to an older VSift is
@@ -816,13 +827,27 @@ packages have no install scripts, so a policy that disables scripts changes noth
 `npm audit signatures` needs the registry; its provenance check may also need Sigstore's
 public services. A policy that allows only signed programs cannot run VSift (section 4).
 
-**`setup install`** is the one command that downloads. It uses the system proxy settings
-(on Linux the `HTTPS_PROXY` and `ALL_PROXY` variables are tested), never prints proxy
-credentials, and talks only to the reviewed publishers over HTTPS: `github.com` and
-`release-assets.githubusercontent.com` for FFmpeg and whisper.cpp, `huggingface.co` and
-`us.aws.cdn.hf.co` for the model. It follows redirects only along that route. A failed
-download is `DOWNLOAD_FAILED` (exit 7) with one reason and no address, header or credential in
-the message:
+**Setup** (`vsift setup` on your yes, or `setup install`) is what downloads tools, and `vsift ingest --url` fetches a
+video from a link you give it.
+
+Setup talks only to the reviewed publishers, over HTTPS. It uses the system proxy settings (on Linux the `HTTPS_PROXY`
+and `ALL_PROXY` variables are tested) and never prints proxy credentials. It follows redirects only along the route in
+this table, so a firewall has to allow both hosts of a route:
+
+| Part | Hosts |
+| --- | --- |
+| FFmpeg, whisper.cpp | `github.com`, then `release-assets.githubusercontent.com` |
+| The speech models, the larger one included | `huggingface.co`, then `us.aws.cdn.hf.co` |
+| On-screen text | `github.com`, then `release-assets.githubusercontent.com` |
+| Speaker labels | all four: one of its two models comes from `huggingface.co`, the rest from `github.com` |
+| Web page videos (yt-dlp and Deno) | `github.com`, then `release-assets.githubusercontent.com` |
+
+`vsift ingest --url` has no fixed list. A direct link to a video file goes to the host in the link and to any host that
+one redirects to. For a web page, yt-dlp chooses the hosts, so no list can be given, and it handles proxies
+differently ([L-209](../planning/known-limits.md#l-209)). If you don't add web page videos and don't register a yt-dlp
+of your own, VSift fetches direct links only.
+
+A failed setup download is `DOWNLOAD_FAILED` (exit 7) with one reason and no address, header or credential in the message:
 
 | Reason | What happened | What to do |
 | --- | --- | --- |

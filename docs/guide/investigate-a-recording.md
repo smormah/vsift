@@ -141,7 +141,11 @@ word the recogniser has not heard is often written as something else, and then s
 separated by commas, when you transcribe: `vsift ./demo.mp4 --terms "Lexeme Forms, Wikidata, SQL"`, or
 `vsift transcript retranscribe <session> --terms "..."`, or `vsift job start <session> --terms "..."`. At most 32 terms and 200
 bytes in all. In a test on a product demo with the `small` model, 74 of 87 mentions of the product's names were found with
-the terms, none without. The terms are a hint: they can also make the recogniser write a term nobody said, mostly over noise
+the terms, none without. **It takes about twice as long:** VSift recognises each half minute without your terms first, and
+keeps the answer with them only when hardly anything is missing from it. **A few words can still come out differently or be
+missing**, usually up to seven in a row and sometimes more where two pieces meet
+([L-328](../planning/known-limits.md#l-328)). Where the exact words matter, transcribe that part again without `--terms` and
+compare. The terms are a hint: they can also make the recogniser write a term nobody said, mostly over noise
 or silence ([L-302](../planning/known-limits.md#l-302)). So a piece that holds one of your terms, or reads like your list, is
 marked `May come from the terms prompt` when you read or search, the result ends with a warning, and `vsift <video>` marks the
 line in its `.txt`; listen to it before quoting it. Give only terms you expect to be spoken in the recording: a term that is
@@ -158,7 +162,7 @@ know that the whole recording is in one language, say so: `vsift transcript retr
 `vsift transcript retranscribe <session> --from 900000000 --to 930000000 --language ru` ([limits](limits.md)).
 A language you name also holds the next time you transcribe the same stretch or a piece of it, never beyond it; `--language auto` drops it.
 
-**Expect mistakes.** Recognition is a machine's best guess, tested here on a synthetic voice only. It can
+**Expect mistakes.** Recognition is a machine's best guess, tested here mostly on a synthetic voice. It can
 mishear names and numbers and does worse with noise ([limits](limits.md)). Search for a number
 the way it is written and also the way it might be misheard, and check anything you will rely on against
 the audio (step 7).

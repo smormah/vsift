@@ -54,6 +54,7 @@ mod media_tool_verification;
 mod media_tool_verification_cache;
 mod ocr_runner;
 mod offline_artifact_import;
+mod onnx_runtime_environment;
 mod page_acquisition;
 mod page_source_store;
 mod private_user_root;

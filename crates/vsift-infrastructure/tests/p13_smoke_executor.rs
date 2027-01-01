@@ -1213,6 +1213,39 @@ async fn the_optional_components_pass_their_banners_in_the_reviewed_environment(
     Ok(())
 }
 
+/// The OCR runner's `describe` runs in the smoke's environment with ONNX
+/// Runtime's usage data switched off (L-325): the fixture answers only then.
+#[tokio::test]
+async fn the_ocr_runner_passes_its_banner_with_usage_data_switched_off() -> TestResult {
+    let root = TestRoot::new()?;
+    let store = root.store()?;
+    let name = tool("ocr-good");
+    let candidate = stage(
+        &store,
+        ManagedComponent::OcrRunner,
+        &[executable("ocr-good")?],
+        &[(ManagedRuntimeRole::OcrRunner, &name)],
+    )?;
+    let policy = ReviewedCompatibilityPolicy {
+        optional_banners: vec![ReviewedBanner {
+            component: ManagedComponent::OcrRunner,
+            first_line_prefix: format!("ocr version {FIXTURE_BUILD}"),
+        }],
+        ..policy(30)?
+    };
+    let outcome =
+        smoke_before_activation(&smoke(policy, FixedVerifiers::passing()), vec![candidate]).await;
+    let SmokeStageOutcome::Passed(candidates) = outcome else {
+        return Err("the good OCR fixture did not pass".into());
+    };
+    for candidate in candidates {
+        assert_eq!(candidate.discard(), StageDisposal::Discarded);
+    }
+    root.assert_nothing_activated()?;
+    root.assert_only_marker_remains()?;
+    Ok(())
+}
+
 /// A wrong banner, a failing or hanging executable, and a policy with no
 /// reviewed banner each fail with their typed reason; both candidates are
 /// discarded and nothing is activated.
@@ -1375,7 +1408,8 @@ fn stage_speakers(
 /// closed argument list as a real run, and prints its configuration line
 /// first; no media or speech fixture runs, the tone is gone afterwards (the
 /// recheck would fail on a file left in the smoke directory) and nothing is
-/// activated.
+/// activated. The fixture answers only with ONNX Runtime's usage data switched
+/// off (L-325).
 #[tokio::test]
 async fn the_speaker_group_passes_the_tools_run_with_both_staged_models() -> TestResult {
     let root = TestRoot::new()?;

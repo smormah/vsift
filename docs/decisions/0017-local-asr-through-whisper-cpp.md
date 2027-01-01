@@ -1556,3 +1556,47 @@ listed, a published run equals one that was not, a mark is gained and never lost
 `engine_jobs.rs` (`a_jobs_language_reaches_its_first_window_and_its_whole_run`, run by the `P07 local ASR` workflow); `whisper_output.rs`
 (`a_named_language_changes_one_argument_and_the_probe_is_a_closed_list`, `the_probability_is_read_from_exactly_one_pinned_line`);
 `local_asr_store.rs`; and the contract's `language_contract.rs`.
+
+## 2026-12-28 note: the speed table measured again (`0.5.0-rc.1` and `main`)
+
+The measurement of 2026-12-03 was repeated for the README's speed table, because the decoding profile has since gone from
+`r0-v1` to `r0-v3`. **These are measurements, not release evidence.** All figures are read from the job logs. The two runs
+measured different commits; the commits between them change setup, web page videos and texts, and no transcription code.
+
+**Accuracy and a timing clip:** `P07 local ASR` run 52371206989 with `larger_profiles`, on `v0.5.0-rc.1` (`bbc046a6`), the same
+synthetic corpus, noisy set and four recogniser threads as on 2026-12-03. Ubuntu 24.04 and Windows 2025, 4 logical CPUs each.
+Where the two differ, Ubuntu is given first.
+
+| Profile | Clean WER | Critical terms | Noisy set WER, clean / 20 / 10 / 5 dB: Ubuntu | The same: Windows | Real-time factor | Peak memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| `base` (default) | 3.25% / 4.06% | 33 of 35 | 5.11 / 5.33 / 5.11 / 7.24% | 4.90 / 5.33 / 5.11 / 7.24% | 0.274 / 0.261 | 315 / 334 MiB |
+| `base_q5_1` | 4.06% | 34 / 33 of 35 | 5.54 / 4.90 / 5.11 / 7.67% | 5.33 / 4.90 / 4.05 / 7.24% | 0.281 / 0.251 | 230 / 249 MiB |
+| `small_q5_1` | 0.81% | 34 of 35 | 2.77 / 2.13 / 2.34 / 2.13% | 2.98 / 2.34 / 1.91 / 1.49% | 0.890 / 0.786 | 498 / 515 MiB |
+| `small` | 0.00% | 35 of 35 | 2.34 / 2.98 / 2.55 / 1.91% | 2.34 / 2.98 / 2.34 / 1.91% | 0.924 / 0.858 | 783 / 802 MiB |
+
+**Time on real recordings:** `P14 real media` run 52371206785, on `main` at `d5750e61`, Ubuntu 24.04, 4 CPUs. Every item passed with
+both models, and no chunk was decoded twice. Seconds, with the real-time factor. "Transcription" is the campaign's
+`transcript retranscribe` over the whole recording; "whole command" is the bare `vsift <video>`, a separate run that also finds the screen
+changes and writes the files and frames.
+
+| Recording | Length | `base`: transcription | `base`: whole command | `small`: transcription | `small`: whole command |
+| --- | --- | --- | --- | --- | --- |
+| RM01 | 135.958 s | 34.1 (0.251) | 47.1 (0.346) | 112.8 (0.830) | 138.7 (1.020) |
+| RM07 | 579.163 s | 151.1 (0.261) | 180.3 (0.311) | 468.2 (0.808) | 516.6 (0.892) |
+| RM10 | 201.201 s | 47.7 (0.237) | 69.2 (0.344) | 146.7 (0.729) | 173.6 (0.863) |
+
+**The README's minutes** are these factors times 60, as the range over every measurement of the two runs. Transcription, over the three
+recordings and the 188.7-second synthetic clip on both systems: 14 to 16 minutes for an hour with `base` and 44 to 55 with `small`. The
+whole command, over the three recordings on Ubuntu: 19 to 21 and 52 to 61. No hour-long recording was timed. Reading on-screen text and
+labelling speakers are not in these times.
+
+- **The processors.** Windows logs "AMD64 Family 25 Model 17 Stepping 1" with 4 logical CPUs. The Ubuntu names are not in the log.
+- **The timing clip on Ubuntu took longer than on 2026-12-03:** `base` 0.274 against 0.154, `small` 0.924 against 0.450. That day's
+  machine was an Intel Xeon 6975P-C. The real recordings came out slightly quicker than in the first campaign (overall `base` 0.254 against
+  0.261, `small` 0.794 against 0.820), and hosted machines differ from run to run: the tag's own P07 run earlier the same day,
+  52314712687, gave `base` 0.241. So a different processor is a likely cause, and it is not shown.
+- **`small_q5_1` was a little faster than `small` on both machines here,** where it was slower in the first measurement. So
+  "slower on these x86 runners" above holds for the runners of that day only; why it differs is not shown. The
+  choice of `small` also rests on its accuracy and is not reopened here.
+- **Not repeated:** the word error rate against the human captions of RM01 and RM07 (the logs hold no words), and macOS.
+- **Not shown:** the gain on a computer with more than four threads. These machines have four.

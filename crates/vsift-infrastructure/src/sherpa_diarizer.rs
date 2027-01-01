@@ -44,7 +44,8 @@ use crate::{
     BoundSource, ExtractedAudio, FfmpegMedia, HostIsolation, MediaError, ProcessCancellation,
     ProcessError, ProcessRequest, ProcessRequestError, ProcessSupervisor, ProcessWorkingDirectory,
     SupervisorPolicy, TerminationReason, TrustedExecutable, ffmpeg_media::MAX_SPEECH_PCM_MICROS,
-    whisper_build::hash_file_bounded, whisper_build::hex, whisper_cli::ended_abnormally,
+    onnx_runtime_environment::without_onnx_usage_data, whisper_build::hash_file_bounded,
+    whisper_build::hex, whisper_cli::ended_abnormally,
 };
 
 /// Retained standard output: the configuration line and at most
@@ -384,6 +385,7 @@ impl SherpaOnnxDiarizer {
         let cwd = ProcessWorkingDirectory::of_executable(&self.executable)
             .map_err(DiarizerError::Request)?;
         let request = ProcessRequest::new(self.executable.clone(), cwd, deadline)
+            .and_then(without_onnx_usage_data)
             .map_err(DiarizerError::Request)?
             .with_arguments(self.argv(wav, count));
         let stdout = NonZeroUsize::new(DIARIZER_STDOUT_LIMIT).unwrap_or(NonZeroUsize::MIN);

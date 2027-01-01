@@ -11,7 +11,10 @@
   [ADR 0035](0035-search-across-kept-sessions.md) (a search hit can carry a flag);
   [ADR 0037](0037-vsift-video-the-action.md) section 4 (the files beside the video record the terms);
   [ADR 0039](0039-a-thin-mcp-server.md) section 3 (`start_transcription` gains one optional argument).
-- Tracking: story Q20. Register entries L-302 to L-304 (section 11).
+- Tracking: story Q20. Register entries L-302 to L-304 (section 11) and L-328.
+- **Amended 2026-12-30** ([the note at the end](#2026-12-30-note-the-answer-without-the-terms-is-the-base-l-328)): each chunk is
+  recognised without the terms first, and the prompted answer may only improve on it. Sections 1, 3, 4 and 12 are
+  changed where they say so.
 
 ## Context
 
@@ -84,6 +87,8 @@ A domain value `PromptTerms` (in `vsift-domain`) is the only way terms reach the
 
 ### 3. Decoding
 
+- *(Changed by the note of 2026-12-30: the prompt goes on one more decoding of its own, after the two below, which
+  carry none.)*
 - The prompt reaches `whisper-cli` as **`--prompt <text>`**, one argument of the closed list, on the
   first decoding of every chunk and on the second decoding of a chunk the loop rule retries
   (decoding profile `r0-v2`), exactly as measured. `--carry-initial-prompt` is not used (not measured).
@@ -103,7 +108,7 @@ A domain value `PromptTerms` (in `vsift-domain`) is the only way terms reach the
   exceed 223 tokens, and none of it once the text alone does. This is the same rolling-context behaviour
   the measurement used; it is part of register entry L-303.
 - The prompt is set when the engine builds the whisper.cpp recogniser. The `SpeechRecognizer` port does
-  not change. A host-supplied recogniser (the embeddable engine) has no prompt path: `--terms` with one is
+  not change *(it gains one method since the note of 2026-12-30)*. A host-supplied recogniser (the embeddable engine) has no prompt path: `--terms` with one is
   refused with a typed error (`INVALID_ARGUMENT`, remediation: the host's recogniser takes no terms).
 
 ### 4. Identity: a prompted run never reuses an unprompted one
@@ -297,3 +302,143 @@ Accepted, with:
 - **Carrying the previous chunk's text as the prompt.** Measured and rejected (Context).
 - **`--carry-initial-prompt`.** Not measured; it would keep the terms in every pass of a chunk, which
   could raise both recall and echo.
+
+## 2026-12-30 note: the answer without the terms is the base (L-328)
+
+Status: ruled by the planner on 2026-12-30; the maintainer approved the change the same day.
+
+**What was wrong.** In `0.5.0-rc.1` a run with `--terms` could leave out speech that the same run without them wrote, and
+still answer `complete`. On the public recording RM07 with four terms, the `small` model wrote 1,608 words against 1,771 without
+the terms, in two identical runs; two stretches of about 21 s each lost 68 words. `base` wrote 1,658 against 1,763, and one
+chunk's whole answer was "Lexeme Forms, Lexeme Forms,". Nearly every loss began at the start of a 30-second chunk. Each
+chunk is a `whisper-cli` run of its own that starts with the prompt, so **we infer that the prompt makes the recogniser skip a
+chunk's first words; we have not proved it.** No rule saw the loss, because the segment after it claims the lost
+time.
+
+**What changes.** For each chunk of a run with terms:
+
+1. The chunk is recognised **without the prompt**, through the whole path a run without terms takes: the second decoding after a
+   suspected loop, the language check and every rule. What that keeps is the **base**.
+2. It is recognised once more **with the prompt**, by the first decoding's arguments plus `--prompt`, in the base's language.
+3. The prompted answer takes the base's place, whole, only if the output rules accept it, neither answer holds a suspected loop,
+   both are in the same language, it lost none of the base's words, and it claims no new time at a seam, both by the rules below. **Otherwise the base stands,
+   whole.** The two are never mixed.
+
+A prompted decoding that fails or is refused leaves the base and does not fail the run; a cancellation still ends it. A chunk
+decoded again in the run's language ([ADR 0017](0017-local-asr-through-whisper-cpp.md), note of 2026-12-22) follows the same rule. A base with too few
+words for an anchor, with a suspected loop or with a recorded gap is not prompted at all: the prompt could only put invented words there, or
+hide what the reader is told.
+
+**The rule for lost words** (`vsift_domain::ValidatedChunk::prompted_in_place_of`). Words are compared, not times, because the times
+of a prompted answer cover the loss. Three or more consecutive words that both answers have are an anchor. The prompted answer
+passes when some choice of anchors, in the same order in both, leaves **at most 7 of the base's words** in a row without
+an anchor: before the first, between two, or after the last. **Without a single anchor the base stands**, however short it is:
+short, quiet chunks are where a prompt is likeliest to bring words nobody said. A script written without spaces is compared
+letter by letter, and three letters weigh as much as a word: an anchor needs 9 letters, and at most 21 may be missing. What the prompted answer has between two anchors does not matter, so a sentence put in the place of another is
+a loss too. Answers of more than 1,024 words are not compared, and the base stands.
+
+**The rule for new time at a seam** (the same function). Consecutive chunks overlap by 5 s, and the merge there goes by time: the
+chunk whose half of the overlap holds a segment's middle decides, and another chunk's copy is dropped if that chunk has any segment
+at that time, whatever its words. A prompted answer that writes the same words in fewer, longer segments can claim time in which its
+base wrote nothing. The merge would then drop words that only the neighbour has, although neither chunk lacks one; a test
+with made-up chunks showed all ten words of a segment go. So inside an overlap a prompted answer may claim at most 0.5 s in a row
+that its base does not (`SEAM_COVERAGE_TOLERANCE_MICROS`, the merge's own tolerance). Every edge of a chunk that is not the start or the end
+of the recording counts, also at the edge of a run over a part: a later run over the whole recording can take that chunk's stored
+answer, and the part is put into a transcript that has text there.
+
+**What it costs.** A run with terms takes about twice as long to recognise. It is not optional and not limited to some chunks: nobody
+could say beforehand where speech goes missing. The deadline is per decoding, as before; there is none for the whole run. The
+estimate of the time left is measured on finished chunks, so it includes the second decoding by itself.
+
+**What stays the same.**
+
+- A run without terms: the same arguments, the same number of decodings, the same keys, ids, records and output.
+- The decoding profile stays `r0-v3`: the lists it names are still the ones a run without terms uses.
+- `MERGE_RULES_VERSION` stays 6. It names how stored answers become a transcript, and the same stored answers still merge the same
+  way. Which answer is stored is decided before.
+- The flags of section 6. They are read from the run's terms, whichever answer a chunk kept, so a marked segment may come from the
+  answer without the prompt.
+- No new warning, field or code. The result does not say which chunks kept the base.
+
+**What changes underneath.**
+
+- The `SpeechRecognizer` port gains `recognize_prompted`, with a default that has no such answer. Its other methods never
+  use the terms. A host's own recogniser with `--terms` is still refused.
+- The recognition key and the seed key name the terms as `terms-over-unprompted=` instead of `terms=`, so no run takes a chunk that the
+  prompt alone had answered. The request digests and the revision id keep `terms=`: they name what was asked for. A new
+  run always gets a new revision number, so an older transcript cannot pass for a new one.
+- A checkpoint stores the raw output of the answer that was kept. A resume never decodes a finished chunk again, and starts an
+  unfinished one from the base.
+
+**Evidence** (hosted Linux x64 runs of 2026-12-30, on throwaway branches that are never merged; the log holds counts and times, no text).
+The rule grew in three steps: the words alone (head `799f31cc`), the demand for an anchor (`c2a1a86a`), and the rule for seams
+(worked out in the same run from the same answers, `7d29b4c7` and `379b243d`). Each later step can only put the answer without the
+terms in place of a prompted one. The seam rule cannot change a clip of a single chunk, which all clips of the first six rows are.
+
+| What | Result |
+|---|---|
+| Made-up names, `small`, with the anchor (run 52838092404) | 74 of 87; all 72 clips kept the prompted answer, with the same terms and errors as on 2026-12-16 |
+| Made-up names, `base`, first version (52832635945) | 53 of 87, as before |
+| Noisy set, `small`, first version (52832615476) | 184 of 196 (clean 46, 20 dB 47, 10 dB 46, 5 dB 45, of 49 each), against 172 without the terms; 186 on 2026-12-16 |
+| Noisy set, `base`, first version (52832635945) | 173 of 196 |
+| Corpus clips, first version | `small` 38 of 38, `base` 35 of 38, both as without the terms |
+| Terms that nobody says, first version | no whole term outside a marked segment; unmarked single words: `small` 4 in 289 rows, `base` 5 in 289 |
+| Time to recognise, long recordings (52832575116, 52832656012) | 1.5 to 1.9 times the run without terms |
+
+- **The two terms fewer in the noisy set** are in one clip, EN01 at 5 dB. Its answer without the terms has a recorded gap, so it
+  is not prompted. The other 57 clips that both runs measured with true terms found the same terms with the same errors.
+- **Unmarked single words:** the four of `small`, and four of `base`, are the ones already on record above; N05 at 5 dB with `base` is new.
+  That the later steps cannot add an invented word is reasoning, not a measurement.
+- **Long recordings, first version.** Words without and with four terms, and the prompted chunks that kept the answer without them:
+
+  | Recording | `small` | `base` |
+  |---|---|---|
+  | RM07 | 1,822 and 1,825; 2 of 23 | 1,812 and 1,839; 3 of 23 |
+  | RM03 | 2,756 and 2,785; 5 of 46 | 2,830 and 2,852; 6 of 43 |
+  | RM01 | 384 and 379; 0 of 6 | 394 and 406; 2 of 5 |
+
+  The refused answers lacked 8 to 88 words in a row.
+- **A second check compares the whole transcripts, apart from the rule:** every stretch of 8 or more words of the text without the
+  terms that has no counterpart in order, and how many of its words the text with them still has within 5 s. As far as we
+  could read them in the test machine's own transcripts, most such stretches are words that the text without the terms holds twice at a
+  seam, or in another order. The planner's line was at most 7 words gone.
+  - `small`, RM07, RM01 and RM03 (52838673930 and 52843044521, before the rule for seams): at most 5 words gone.
+  - `base`, RM07 and RM01 (52850473516, 52854330787): at most 3 gone, and none with the rule for seams.
+  - `base`, RM03 (52850447067, 52854306057): **one place misses the line, 825.0 s, with all 8 words gone**, with the rule for seams as
+    without it; elsewhere at most 5. No new time is claimed there. The terms move the middle of one segment by half a second, past the
+    middle of the overlap, so the merge keeps the other chunk's wording of the same seconds. That chunk's own answer without the
+    terms had 3 of the 8 words in a row. Which wording is right the logs cannot say.
+- **The final code** (branch `l328/terms-evidence-6`, `110370d1`, 2026-12-31: runs 52920452996, 52920488511 and 52920520534). The
+  made-up names give 74 of 87 with `small` again, and all 72 clips kept the prompted answer. In the long recordings 825.0 s with `base`
+  is still the only place with more than 7 words gone. Elsewhere at most 5 are gone, on RM03 with `base` and `small` and on RM07 with
+  `small`; none on RM07 with `base` nor on RM01 with either. Recognition took 1.5 to 1.8 times as long.
+- **What the rule for seams costs** (occurrences of the terms found: without terms, by the words and the anchor only, and with the
+  rule for seams as well):
+
+  | Recording | `base` | `small` |
+  |---|---|---|
+  | RM07, four terms | 10, 36, 32 | 23, 36, **28** |
+  | RM07, one term | 1, 6, 6 | 3, 7, 7 |
+  | RM01, four terms | 21, 22, 22 | 22, 22, 22 |
+  | RM03, four terms | 17, 25, 25 | 23, 31, 31 |
+  | Total | 49, 89, 85 | 71, 96, 88 |
+
+  **On RM07 with four terms and `small` it gives up 8 of the 13 occurrences the terms had gained;** it refused chunks 1, 13 and 16 of
+  the 23 prompted there. With `base` it gives up 4 of 26, for chunks 4, 7, 14 and 17 of 23. On RM03 it refused 1 of 43 prompted chunks
+  with `base` (1 of 44 in an earlier run) and 3 of 46 with `small`, and no occurrence was lost.
+- **What it brings: no recording has shown the loss it prevents, and with `small` the recordings show only its cost.** That loss, a
+  neighbour's whole segment, was built in a test. With `base` the rule brought back three words on RM07 with one term, at 200.0 s. With
+  `small` it brought back none, and on RM07 with four terms it added a stretch: at 425.0 s, 5 of 10 words are gone with it, while
+  without it that stretch is not listed and the most words gone in one place are 3. The merge there joins chunk 16 without the terms to
+  chunk 17 with them; that this mix is the cause is our guess.
+- **Why it stays all the same.** A term it costs is written as it would be without `--terms`, and a reader can see that. A dropped
+  segment is speech that goes missing with nothing to say so, which is what this note is about.
+
+**What remains** is [L-328](../planning/known-limits.md#l-328): up to 7 words in a row can still go inside a chunk. Where two
+chunks meet, the other chunk's wording can be kept, so more than 7 words in a row can differ from the text without the terms: 8 in
+the one case measured, and we give no upper limit. The times of a kept prompted answer can be coarser.
+
+**Alternatives not taken.** At a seam, allowing only 3 missing words in a row instead of 7: measured (runs 52854306057 and
+52854330787, `base`). It cures 825.0 s, but on RM03 it finds 20 occurrences of the terms instead of 25, below the 23 the planner had set
+beforehand. Refusing also an answer that leaves out time at a seam: it closed nothing more and cost one more occurrence on RM07. Comparing the times of the segments cannot see the loss. Comparing word counts lets one sentence stand for another. Splicing the missing words back in
+would make a text that no decoding wrote.

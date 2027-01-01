@@ -13,8 +13,8 @@ with a rewrite of the report they had checked, and had no way to give the check 
 On its candidate `0.4.1-rc.1` the trial failed on 2026-12-20 and passed on 2026-12-22, 5 of 5 counted runs. The check
 on closing a session was changed in between; under the old one, three of the five would have failed. It was one
 client, Claude Code, on one synthetic recording, and no other client was tried
-([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)). What this page marks with `0.5.0` is not
-in a published release yet; its first candidate, `0.5.0-rc.1`, goes to npm's `next`.
+([the reading](../planning/p14-agent-trials/mcp-reading-0.4.1-rc.1.md)). What this page marks with `0.5.0` came
+with the candidates of `0.5.0`, and `0.4.1` does not have it.
 
 ## What it does and does not do
 

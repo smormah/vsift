@@ -105,7 +105,7 @@ session has that id. VSift does not claim to erase data securely: the files are 
 The install guide has the full procedure, with the folder list for each system
 ([section 8](../operations/install.md#8-uninstall)). In short, in this order:
 
-1. If you used the managed tools (Ubuntu 24.04 only), remove them while `vsift` still exists:
+1. If VSift installed its tools for you, remove them while `vsift` still exists:
    `vsift setup remove ffmpeg_ffprobe`, `vsift setup remove whisper_cli`, `vsift setup remove whisper_model`, and,
    if you added web videos, `vsift setup remove yt_dlp` and `vsift setup remove js_runtime_deno`, and, if you added
    on-screen text, `vsift setup remove ocr_runner`, and, if you added speaker labels, `vsift setup remove

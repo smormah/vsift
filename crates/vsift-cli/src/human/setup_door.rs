@@ -10,21 +10,21 @@
 //! fingerprints stay in `setup plan`.
 
 use vsift::{
-    CorePartSet, InstallFailureReason, OptionalCapability, OptionalComponent, OptionalComponentSet,
-    PieceProgress, PieceStage,
+    CorePart, CorePartSet, InstallFailureReason, OptionalCapability, OptionalComponent,
+    OptionalComponentSet, PieceProgress, PieceStage,
 };
 use vsift_contract::{SetupOutcome, SetupPartName, SetupResponse};
 
 use super::{
     setup_check::{
-        Door, Next, Standing, extra_words, push_extras_line, push_guide, push_next, push_overview,
+        Door, Next, extra_words, push_extras_line, push_guide, push_next, push_overview,
     },
     text::{RenderedText, Styling, TerminalText, Tone, TooLarge},
     view::{InstallComponent, PlanAction, SetupPlan},
 };
 use crate::{
     command::ExecutionProfile,
-    door::{CheckedSetup, InstallResults, QuestionLine, extra_capability},
+    door::{CheckedSetup, InstallResults, QuestionLine, core_needs_update, extra_capability},
 };
 
 /// Where a person sets up a part `VSift` cannot install here.
@@ -100,6 +100,19 @@ impl Part {
         }
     }
 
+    /// As the offer's heading names it: web videos are a preview until the
+    /// tools they need have releases without the known security issues.
+    const fn in_the_offer(self) -> &'static str {
+        match self {
+            Self::WebVideos => "web videos (preview)",
+            Self::Video
+            | Self::Speech
+            | Self::OnScreenText
+            | Self::SpeakerLabels
+            | Self::LargerSpeechModel => self.in_a_sentence(),
+        }
+    }
+
     const fn is_core(self) -> bool {
         matches!(self, Self::Video | Self::Speech)
     }
@@ -124,6 +137,16 @@ fn piece(component: &str) -> Option<(Part, &'static str)> {
     })
 }
 
+/// The core part a managed component belongs to, by the component's name in a
+/// `setup.install` result.
+pub(crate) fn core_part_of(component: &str) -> Option<CorePart> {
+    match piece(component)?.0 {
+        Part::Video => Some(CorePart::Video),
+        Part::Speech => Some(CorePart::Speech),
+        _ => None,
+    }
+}
+
 /// One piece the door offers to download.
 #[derive(Clone, Debug)]
 struct OfferedPiece {
@@ -140,7 +163,10 @@ struct OfferedPiece {
 #[derive(Clone, Debug)]
 pub(crate) struct DoorOffer {
     pieces: Vec<OfferedPiece>,
+    /// The parts to add or install.
     parts: Vec<Part>,
+    /// The parts that are here and only get newer versions.
+    updated: Vec<Part>,
     unavailable: Vec<Part>,
     /// What each included extra adds, its size and its terms, in the plan's
     /// own words.
@@ -148,8 +174,9 @@ pub(crate) struct DoorOffer {
 }
 
 impl DoorOffer {
-    /// The offer a plan makes for a setup that stands as `standing` does.
-    pub(crate) fn of(plan: &SetupPlan, standing: Standing<'_>) -> Self {
+    /// The offer a plan makes for the setup that was `checked`.
+    pub(crate) fn of(plan: &SetupPlan, checked: &CheckedSetup) -> Self {
+        let standing = checked.standing();
         let pending = |action: &&PlanAction| action.state.as_deref() != Some("current");
         let mut pieces: Vec<OfferedPiece> = plan
             .actions
@@ -189,9 +216,22 @@ impl DoorOffer {
             .filter(|(part, missing)| *missing && !parts.contains(part))
             .map(|(part, _)| part)
             .collect();
+        let is_update = |piece: &OfferedPiece| {
+            checked
+                .updates
+                .iter()
+                .any(|update| update.component.identifier() == piece.component)
+        };
+        let (updated, parts) = parts.into_iter().partition(|part| {
+            pieces
+                .iter()
+                .filter(|piece| piece.part == *part)
+                .all(is_update)
+        });
         Self {
             pieces,
             parts,
+            updated,
             unavailable,
             extra_summaries,
         }
@@ -250,6 +290,11 @@ fn push_size(text: &mut TerminalText, bytes: u64) {
 /// Parts in a sentence: `speech`, `video and speech`, `video, speech and
 /// web videos`.
 fn push_parts(text: &mut TerminalText, parts: &[Part]) {
+    push_parts_as(text, parts, Part::in_a_sentence);
+}
+
+/// Parts in a sentence, each by the words `name` gives it.
+fn push_parts_as(text: &mut TerminalText, parts: &[Part], name: fn(Part) -> &'static str) {
     for (index, part) in parts.iter().enumerate() {
         if index > 0 {
             text.push_fixed(if index + 1 == parts.len() {
@@ -258,7 +303,7 @@ fn push_parts(text: &mut TerminalText, parts: &[Part]) {
                 ", "
             });
         }
-        text.push_fixed(part.in_a_sentence());
+        text.push_fixed(name(*part));
     }
 }
 
@@ -320,17 +365,41 @@ pub(crate) fn door_no_terminal(
         .filter(|(_, missing)| *missing)
         .map(|(part, _)| part)
         .collect();
-    if !missing.is_empty() && !standing.timed_out() {
-        text.push_fixed("To install without questions: vsift setup --unattended --install ");
-        for (index, part) in missing.iter().enumerate() {
-            if index > 0 {
-                text.push_fixed(",");
-            }
-            text.push_fixed(part.in_a_sentence());
+    if !standing.timed_out() {
+        if missing.is_empty() {
+            let outdated: Vec<Part> = [
+                (Part::Video, CorePart::Video),
+                (Part::Speech, CorePart::Speech),
+            ]
+            .into_iter()
+            .filter(|(_, part)| core_needs_update(checked, *part))
+            .map(|(part, _)| part)
+            .collect();
+            push_unattended(
+                &mut text,
+                "To update without questions: vsift setup --unattended --install ",
+                &outdated,
+            );
+        } else {
+            push_unattended(
+                &mut text,
+                "To install without questions: vsift setup --unattended --install ",
+                &missing,
+            );
         }
-        text.end_line();
     }
     text.finish()
+}
+
+/// The unattended command for `parts`, after `words`; nothing for no part.
+fn push_unattended(text: &mut TerminalText, words: &'static str, parts: &[Part]) {
+    for (index, part) in parts.iter().enumerate() {
+        text.push_fixed(if index == 0 { words } else { "," })
+            .push_fixed(part.in_a_sentence());
+    }
+    if !parts.is_empty() {
+        text.end_line();
+    }
 }
 
 /// The close when there is nothing to download: the setup is complete, its
@@ -417,13 +486,8 @@ pub(crate) fn door_offer(
     if noted {
         text.blank_line();
     }
-    text.push_fixed("VSift can ")
-        .push_fixed(if offer.parts.iter().any(|part| part.is_core()) {
-            "install "
-        } else {
-            "add "
-        });
-    push_parts(&mut text, &offer.parts);
+    text.push_fixed("VSift can ");
+    push_deeds(&mut text, offer, DeedsIn::Heading);
     text.push_fixed(" for you:").end_line().blank_line();
 
     let names: Vec<usize> = offer
@@ -484,16 +548,47 @@ fn name_columns(component: &str) -> usize {
     )
 }
 
+/// The line [`push_deeds`] writes in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DeedsIn {
+    /// `VSift can add web videos (preview) for you:`
+    Heading,
+    /// `Add web videos now?`
+    Question,
+}
+
+/// What the offer does, as a person says it: `install speech`, `add web
+/// videos`, `update video`, or `install speech and update video`.
+fn push_deeds(text: &mut TerminalText, offer: &DoorOffer, line: DeedsIn) {
+    let name = match line {
+        DeedsIn::Heading => Part::in_the_offer,
+        DeedsIn::Question => Part::in_a_sentence,
+    };
+    if !offer.parts.is_empty() {
+        let core = offer.parts.iter().any(|part| part.is_core());
+        text.push_fixed(match (core, line) {
+            (true, DeedsIn::Question) => "Install ",
+            (true, DeedsIn::Heading) => "install ",
+            (false, DeedsIn::Question) => "Add ",
+            (false, DeedsIn::Heading) => "add ",
+        });
+        push_parts_as(text, &offer.parts, name);
+    }
+    if !offer.updated.is_empty() {
+        text.push_fixed(match (offer.parts.is_empty(), line) {
+            (true, DeedsIn::Question) => "Update ",
+            (true, DeedsIn::Heading) => "update ",
+            (false, _) => " and update ",
+        });
+        push_parts_as(text, &offer.updated, name);
+    }
+}
+
 /// The one question, with the cursor left after it.
 pub(crate) fn door_question(offer: &DoorOffer) -> Result<RenderedText, TooLarge> {
     let mut text = TerminalText::result();
     text.end_line();
-    text.push_fixed(if offer.parts.iter().any(|part| part.is_core()) {
-        "Install "
-    } else {
-        "Add "
-    });
-    push_parts(&mut text, &offer.parts);
+    push_deeds(&mut text, offer, DeedsIn::Question);
     text.push_fixed(" now? [y/N] ");
     text.finish_question()
 }
@@ -522,8 +617,18 @@ pub(crate) fn door_installing(
 ) -> Result<RenderedText, TooLarge> {
     let mut text = TerminalText::result();
     leave_question(&mut text, line);
-    text.push_fixed("Installing ");
-    push_parts(&mut text, &offer.parts);
+    if !offer.parts.is_empty() {
+        text.push_fixed("Installing ");
+        push_parts(&mut text, &offer.parts);
+    }
+    if !offer.updated.is_empty() {
+        text.push_fixed(if offer.parts.is_empty() {
+            "Updating "
+        } else {
+            ", updating "
+        });
+        push_parts(&mut text, &offer.updated);
+    }
     text.push_fixed(": ")
         .push_unsigned(offer.pieces.len() as u64);
     text.push_fixed(if offer.pieces.len() == 1 {
@@ -669,14 +774,20 @@ pub(crate) fn piece_finished_line(progress: &PieceProgress) -> Result<RenderedTe
     text.finish()
 }
 
-/// The heading of an unattended run that installs.
+/// The heading of an unattended run that installs, after the security notes
+/// of the extras it is about to download: it asks nothing, so this is where a
+/// person reads them.
 pub(crate) fn door_unattended_installing(
     version: &str,
     parts: CorePartSet,
     include: OptionalComponentSet,
+    security_notes: &[&'static str],
 ) -> Result<RenderedText, TooLarge> {
     let mut text = TerminalText::result();
     push_heading(&mut text, version);
+    for note in security_notes {
+        text.push_fixed(note).end_line().blank_line();
+    }
     let mut named: Vec<Part> = parts
         .iter()
         .map(|part| match part {

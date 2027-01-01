@@ -8,11 +8,6 @@ on:
         required: false
         default: ""
         type: string
-      upgrade_from:
-        description: "The published release whose real managed install the managed-upgrade job makes and then upgrades with this ref's build (0.2.3, L-137); empty means 0.2.2, the last release that pins whisper.cpp v1.9.2"
-        required: false
-        default: "0.2.2"
-        type: string
   schedule:
     # Weekly, Wednesday 04:53 UTC (P14 PR 3, RQ-06, L-099): nothing else watches the
     # publishers' files between releases. A scheduled run always tests the highest
@@ -173,10 +168,53 @@ jobs:
           real_managed_install_with_online_links_installs_reports_and_removes_the_pair
           -- --ignored --exact --nocapture
 
-  # ADR 0028 section 4.6: the only way to use public pages on Windows and
-  # macOS is a yt-dlp the user supplies, so the pinned publisher files
-  # (`yt-dlp.exe` and `yt-dlp_macos`, 2026.08.19, with the sizes and SHA-256
-  # of ADR 0028 section 4.1) are fetched by the runner, size-checked here and
+  managed-install-online-links-windows:
+    name: Managed install with online links (Windows x64)
+    if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan with online_links, install, check, list and remove the runtime
+        env:
+          VSIFT_P13_REAL_INSTALL: "1"
+        run: >-
+          cargo test --release --locked -p vsift-cli
+          --test p13_managed_install_real
+          real_managed_install_with_online_links_installs_reports_and_removes_the_pair
+          -- --ignored --exact --nocapture
+
+  managed-install-online-links-macos:
+    name: Managed install with online links (macOS arm64)
+    if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan with online_links, install, check, list and remove the runtime
+        env:
+          VSIFT_P13_REAL_INSTALL: "1"
+        run: >-
+          cargo test --release --locked -p vsift-cli
+          --test p13_managed_install_real
+          real_managed_install_with_online_links_installs_reports_and_removes_the_pair
+          -- --ignored --exact --nocapture
+
+  # ADR 0028 section 4.6: a person may use a yt-dlp of their own instead of the
+  # managed one, so the pinned publisher files
+  # (`yt-dlp.exe` and `yt-dlp_macos`, 2026.12.12, with the sizes and SHA-256
+  # of ADR 0028's amendment of 2026-12-27) are fetched by the runner, size-checked here and
   # digest-checked by the test, registered with `setup configure yt-dlp`, and
   # `setup check` must report them as user_managed with that version and
   # digest. VSift's restricted environment is the one under test. No page is
@@ -197,8 +235,8 @@ jobs:
 
       - name: Fetch the pinned yt-dlp.exe and check its size
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp.exe"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.exe"
-          test "$(wc -c < "$RUNNER_TEMP/yt-dlp.exe")" -eq 17840399
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp.exe"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"
+          test "$(wc -c < "$RUNNER_TEMP/yt-dlp.exe")" -eq 23676803
 
       - name: Register it and check that setup check reports it as user-managed
         env:
@@ -207,6 +245,15 @@ jobs:
           VSIFT_P13_USER_YT_DLP="$(cygpath -w "$RUNNER_TEMP/yt-dlp.exe")"
           export VSIFT_P13_USER_YT_DLP
           cargo test --release --locked -p vsift-cli             --test p13_managed_install_real             real_user_supplied_yt_dlp_is_registered_and_reported_as_user_managed             -- --ignored --exact --nocapture
+
+      # ADR 0028, second amendment: only the real yt-dlp shows which picture it chooses.
+      - name: Check the picture it chooses, offline on made-up pages
+        run: |
+          VSIFT_REAL_YT_DLP="$(cygpath -w "$RUNNER_TEMP/yt-dlp.exe")"
+          export VSIFT_REAL_YT_DLP
+          cargo test --release --locked -p vsift-infrastructure --lib \
+            page_acquisition::tests::the_real_yt_dlp_takes_the_largest_picture_up_to_1080p_and_h264_first \
+            -- --ignored --exact --nocapture
 
   user-yt-dlp-macos:
     name: A user-supplied yt-dlp (macOS arm64)
@@ -221,8 +268,8 @@ jobs:
 
       - name: Fetch the pinned yt-dlp_macos and check its size
         run: |
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp_macos"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_macos"
-          test "$(wc -c < "$RUNNER_TEMP/yt-dlp_macos" | tr -d ' ')" -eq 37146048
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30             --output "$RUNNER_TEMP/yt-dlp_macos"             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos"
+          test "$(wc -c < "$RUNNER_TEMP/yt-dlp_macos" | tr -d ' ')" -eq 37929376
           chmod 755 "$RUNNER_TEMP/yt-dlp_macos"
 
       - name: Register it and check that setup check reports it as user-managed
@@ -231,6 +278,13 @@ jobs:
         run: |
           export VSIFT_P13_USER_YT_DLP="$RUNNER_TEMP/yt-dlp_macos"
           cargo test --release --locked -p vsift-cli             --test p13_managed_install_real             real_user_supplied_yt_dlp_is_registered_and_reported_as_user_managed             -- --ignored --exact --nocapture
+
+      - name: Check the picture it chooses, offline on made-up pages
+        run: |
+          export VSIFT_REAL_YT_DLP="$RUNNER_TEMP/yt-dlp_macos"
+          cargo test --release --locked -p vsift-infrastructure --lib \
+            page_acquisition::tests::the_real_yt_dlp_takes_the_largest_picture_up_to_1080p_and_h264_first \
+            -- --ignored --exact --nocapture
 
   # ADR 0032: the same two checkpoints on Windows x64, built from this ref
   # (a dispatch only; the published mode and the weekly schedule stay on
@@ -353,7 +407,10 @@ jobs:
   # empty PATH, so the managed runner alone reads the frames; its index must
   # name the pinned runner, models and runtime. The downloads are the pinned
   # artifacts of the accepted catalogue; no credentials and no personal
-  # details are sent.
+  # details are sent. On Ubuntu and macOS the job also checks that ONNX Runtime
+  # sent no usage data (L-325, tools/p13_ocr_usage_data.py): the folder it
+  # makes for that must not exist after VSift's own reading, and must appear in
+  # a control reading without VSift's variable, run with the network cut off.
   managed-install-ocr:
     name: Managed install with on-screen text (Ubuntu 24.04)
     if: github.event_name == 'workflow_dispatch' && inputs.published_version == ''
@@ -365,14 +422,37 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test the usage-data check
+        run: python3 -m unittest discover -s tools -p test_p13_ocr_usage_data.py
+
+      - name: No usage-data folder before the install
+        run: python3 tools/p13_ocr_usage_data.py absent
+
+      # The test's base folder is kept (VSIFT_P13_KEEP_BASE), so the control
+      # below can start the installed runner.
       - name: Plan with ocr, install, check, then read F05's on-screen text with the managed runner
         env:
           VSIFT_P13_REAL_INSTALL: "1"
+          VSIFT_P13_KEEP_BASE: "1"
         run: >-
           cargo test --release --locked -p vsift-cli
           --test p13_managed_install_real
           real_managed_install_with_ocr_installs_and_reads_on_screen_text
           -- --ignored --exact --nocapture
+
+      # L-325: VSift switches ONNX Runtime's usage data off, so its folder in
+      # the account's home was never made.
+      - name: No usage-data folder after VSift installed the runner and read with it
+        run: python3 tools/p13_ocr_usage_data.py absent
+
+      # The negative control: without VSift's variable the folder appears. The
+      # network is cut off for it, and what it queued is deleted.
+      - name: Show, without a network, that the check can see the fault
+        run: python3 tools/p13_ocr_usage_data.py control
+
+      - name: Remove the kept base folder
+        if: always()
+        run: rm -rf "${TMPDIR:-/tmp}"/vsift-p13-real-ocr-*
 
   managed-install-ocr-windows:
     name: Managed install with on-screen text (Windows x64)
@@ -457,14 +537,37 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test the usage-data check
+        run: python3 -m unittest discover -s tools -p test_p13_ocr_usage_data.py
+
+      - name: No usage-data folder before the install
+        run: python3 tools/p13_ocr_usage_data.py absent
+
+      # The test's base folder is kept (VSIFT_P13_KEEP_BASE), so the control
+      # below can start the installed runner.
       - name: Plan with ocr, install, check, then read F05's on-screen text with the managed runner
         env:
           VSIFT_P13_REAL_INSTALL: "1"
+          VSIFT_P13_KEEP_BASE: "1"
         run: >-
           cargo test --release --locked -p vsift-cli
           --test p13_managed_install_real
           real_managed_install_with_ocr_installs_and_reads_on_screen_text
           -- --ignored --exact --nocapture
+
+      # L-325: VSift switches ONNX Runtime's usage data off, so its folder in
+      # the account's home was never made.
+      - name: No usage-data folder after VSift installed the runner and read with it
+        run: python3 tools/p13_ocr_usage_data.py absent
+
+      # The negative control: without VSift's variable the folder appears. The
+      # network is cut off for it, and what it queued is deleted.
+      - name: Show, without a network, that the check can see the fault
+        run: python3 tools/p13_ocr_usage_data.py control
+
+      - name: Remove the kept base folder
+        if: always()
+        run: rm -rf "${TMPDIR:-/tmp}"/vsift-p13-real-ocr-*
 
   # ADR 0031, ADR 0032 (W5c): the same install with the optional `speakers`
   # group (`setup plan --include speakers`) on all three systems, built from this
@@ -805,19 +908,37 @@ jobs:
           retention-days: 90
           if-no-files-found: warn
 
-  # 0.2.3 (L-137): an earlier release's real managed install, upgraded by
-  # this ref's build. The earlier release (`upgrade_from`, 0.2.2 by default)
-  # is installed from the public npm registry with scripts disabled and
-  # installs its own catalogue from the publishers (whisper.cpp v1.9.2);
-  # then this build's `setup check` must name its whisper.cpp as superseded,
-  # its `setup plan` and `setup install` must install only the new pin, its
-  # `setup check` must report v1.9.5 with the local-ASR check run now, and a
-  # transcription must hear the words. The earlier release is the "from"
+  # 0.2.3 (L-137), L-321: an earlier release's real managed install, upgraded
+  # by this ref's build, one job for each start. The earlier release is
+  # installed from the public npm registry with scripts disabled and installs
+  # its own catalogue from the publishers; then this build's `setup check` must
+  # name what it replaces as superseded and nothing else, its upgrade must
+  # install only that, its `setup check` must pass the local-ASR check run now,
+  # and a transcription must hear the words. The earlier release is the "from"
   # binary only; the build under test is always this ref's.
+  #
+  # 0.2.2 is the last release with whisper.cpp v1.9.2: FFmpeg and whisper.cpp
+  # are replaced, with `setup plan` and `setup install`. 0.4.1 has this build's
+  # whisper.cpp: only FFmpeg is replaced, with the one command the guide gives a
+  # person, `vsift setup --unattended --install video,speech`.
+  # The test knows these two (`EarlierRelease` in p13_managed_upgrade_real.rs)
+  # and refuses any other, so a new start is added in both places.
+  #
+  # Both starts need a ref whose FFmpeg pin is newer than n9.1-7, the pin of
+  # 0.4.1 and 0.5.0-rc.1: with that pin nothing of 0.4.1's is superseded, and
+  # the job fails by design. `published_version` does not reach this job, so
+  # it neither causes nor avoids that. To check such a release, dispatch the
+  # workflow at the release's own tag, whose version of this job fits it.
   managed-upgrade:
-    name: Managed upgrade from a published release (Ubuntu 24.04)
+    name: Managed upgrade from ${{ matrix.earlier }} (Ubuntu 24.04)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        earlier:
+          - "0.2.2"
+          - "0.4.1"
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -838,7 +959,7 @@ jobs:
       - name: Resolve the earlier release
         id: earlier
         env:
-          REQUESTED: ${{ inputs.upgrade_from || '0.2.2' }}
+          REQUESTED: ${{ matrix.earlier }}
         run: python tools/p14_journeys.py resolve-version --requested "$REQUESTED"
 
       - name: Check out the source of the earlier release's tag

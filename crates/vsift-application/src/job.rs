@@ -54,7 +54,7 @@ use vsift_domain::{
 
 use crate::{
     MediaToolFingerprint, RecognizerIdentity, SessionStorageError,
-    transcript::{derived_identity, person_lines, sha256_hex},
+    transcript::{derived_identity, person_lines, recognition_lines, sha256_hex},
 };
 
 pub use prepare::{
@@ -218,7 +218,7 @@ pub fn recognition_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, J
         || "none".to_owned(),
         |fingerprint| sha256_hex_of_digest(fingerprint.digest()),
     );
-    let given = person_lines(
+    let given = recognition_lines(
         recognizer.prompt_terms.as_ref(),
         recognizer.given_language.map(GivenLanguage::code),
     );
@@ -259,7 +259,7 @@ pub fn seed_key(scope: &RecognitionScope<'_>) -> Result<RecognitionKey, JobKeyEr
         || "none".to_owned(),
         |fingerprint| sha256_hex_of_digest(fingerprint.digest()),
     );
-    let given = person_lines(
+    let given = recognition_lines(
         recognizer.prompt_terms.as_ref(),
         recognizer.given_language.map(GivenLanguage::code),
     );

@@ -1036,7 +1036,7 @@ mod tests {
         ("the trial runbook", "docs/agents/trials.md"),
         ("the development guide", "docs/development.md"),
         ("the architecture page", "docs/architecture.md"),
-        ("a README graphic", "docs/assets/readme/roadmap.svg"),
+        ("a README graphic", "docs/assets/readme/hero.svg"),
         (
             "the guide's generated command reference",
             "docs/guide/reference/commands.md",

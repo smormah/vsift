@@ -283,7 +283,7 @@ Options:
           [default: process-only]
 
       --include <EXTRA>
-          Plain `vsift setup` only: also offer an optional extra (repeatable). `web-videos` fetches videos from public web pages (Ubuntu 24.04 x86-64 only for now); `on-screen-text` reads the text shown on screen; `speaker-labels` labels who speaks when
+          Plain `vsift setup` only: also offer an optional extra (repeatable). `web-videos` fetches videos from public web pages; `on-screen-text` reads the text shown on screen; `speaker-labels` labels who speaks when
 
           Possible values:
           - web-videos:          Videos from public web pages: `online_links` in the JSON results
@@ -407,7 +407,7 @@ Options:
           - jsonl: One bounded JSON object per line
 
       --include <NAME>
-          Include an optional component (repeatable). `online_links` is what fetching a video from a public web page needs: yt-dlp and the JavaScript runtime it runs (Ubuntu 24.04 x86-64 only). `ocr` is what reading on-screen text needs: the OCR runner, ONNX Runtime and the text models. `speakers` is what labelling who speaks needs: the diarization tool, ONNX Runtime and two speaker models. Ask the operator first. The plan lists what it leaves out
+          Include an optional component (repeatable). `online_links` is what fetching a video from a public web page needs: yt-dlp and the JavaScript runtime it runs. `ocr` is what reading on-screen text needs: the OCR runner, ONNX Runtime and the text models. `speakers` is what labelling who speaks needs: the diarization tool, ONNX Runtime and two speaker models. Ask the operator first. The plan lists what it leaves out
 
           Possible values:
           - online_links: Online links: yt-dlp and the JavaScript runtime it needs
@@ -827,7 +827,7 @@ Options:
           For operators who run a worker host; an agent leaves it out. Explicit private disposable-session root; defaults to the per-user cache
 
       --terms <LIST>
-          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
+          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. Transcribing takes about twice as long: each part is recognised without the terms first, and the answer with them is kept only when hardly anything is missing from it. At most 32 terms, 64 bytes each, 200 bytes in all
 
       --host-isolation <HOST_ISOLATION>
           For operators who run a worker host; an agent leaves it out. Isolation to run under; strict-linux is attested before any work
@@ -1092,7 +1092,7 @@ Options:
           [default: process-only]
 
       --terms <LIST>
-          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
+          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. Transcribing takes about twice as long: each part is recognised without the terms first, and the answer with them is kept only when hardly anything is missing from it. At most 32 terms, 64 bytes each, 200 bytes in all
 
       --language <CODE>
           The language spoken in the recording, as its code: --language de. Give it when the recording is in one language: the recognizer names a language for each half minute by itself, and a wrong guess turns speech into another language's words. A part heard as another language is then transcribed again in this one. Without it, a language given for an earlier transcription still holds if that one covered all of the range asked for now, so one given for a part stays with the part; auto drops it
@@ -2744,7 +2744,7 @@ Options:
           For operators who run a worker host; an agent leaves it out. Explicit private disposable-session root; defaults to the per-user cache
 
       --terms <LIST>
-          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. At most 32 terms, 64 bytes each, 200 bytes in all
+          Names and words the recording uses, such as product names, people or technical terms, separated by commas: --terms "Lexeme Forms, SQL". The speech recognizer is prompted with them, so they are more often spelt right. Give only terms you expect to be spoken: a term that is never spoken can turn a nearby ordinary word into one of its words, unmarked. The prompt can also write a whole term nobody said, most of all over noise: every segment that holds a term, or reads like the list itself, is marked for checking against the audio. Transcribing takes about twice as long: each part is recognised without the terms first, and the answer with them is kept only when hardly anything is missing from it. At most 32 terms, 64 bytes each, 200 bytes in all
 
       --host-isolation <HOST_ISOLATION>
           For operators who run a worker host; an agent leaves it out. Isolation to run under; strict-linux is attested before any work

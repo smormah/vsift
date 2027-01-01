@@ -429,13 +429,14 @@ fn whisper_arguments_are_the_reviewed_closed_list() -> TestResult {
     Ok(())
 }
 
-/// With the person's terms both decodings end their list with `--prompt` and
-/// the prompt as one argument (ADR 0040). A term that starts with `-` stays
-/// inside that one argument: whisper-cli reads the argument after `--prompt`
-/// as its value whatever it starts with. Without terms the list is the
-/// reviewed one above.
+/// With the person's terms the prompted decoding ends its list with `--prompt`
+/// and the prompt as one argument (ADR 0040), and is the first decoding's
+/// otherwise. The other two are the reviewed lists above, terms or not: the
+/// answer they give is the one a prompted answer is judged against (L-328). A
+/// term that starts with `-` stays inside the one argument: whisper-cli reads
+/// the argument after `--prompt` as its value whatever it starts with.
 #[test]
-fn the_persons_terms_are_one_prompt_argument_on_both_decodings() -> TestResult {
+fn the_persons_terms_are_one_prompt_argument_on_the_prompted_decoding_alone() -> TestResult {
     let model = env::temp_dir().join(format!("vsift-whisper-prompt-{}.bin", std::process::id()));
     fs::write(&model, b"model")?;
     let cli = WhisperCli::new(
@@ -463,31 +464,21 @@ fn the_persons_terms_are_one_prompt_argument_on_both_decodings() -> TestResult {
     assert!(!first.iter().any(|argument| argument == WHISPER_PROMPT_FLAG));
     let prompt = ["--prompt".to_owned(), "-dev, Lexeme Forms, SQL".to_owned()];
     assert_eq!(WHISPER_PROMPT_FLAG, "--prompt");
+    let prompted_args = argv_of(&prompted, WhisperDecoding::Prompted);
     assert_eq!(
-        argv_of(&prompted, WhisperDecoding::First),
-        first
-            .iter()
-            .cloned()
-            .chain(prompt.clone())
-            .collect::<Vec<_>>()
+        prompted_args,
+        first.iter().cloned().chain(prompt).collect::<Vec<_>>()
     );
-    assert_eq!(
-        argv_of(&prompted, WhisperDecoding::AfterALoop),
-        first
-            .iter()
-            .cloned()
-            .chain(prompt)
-            .chain(SECOND_DECODING_ARGUMENTS.map(str::to_owned))
-            .collect::<Vec<_>>()
-    );
-    let prompted_args = argv_of(&prompted, WhisperDecoding::AfterALoop);
+    for decoding in [WhisperDecoding::First, WhisperDecoding::AfterALoop] {
+        assert_eq!(argv_of(&prompted, decoding), argv_of(&plain, decoding));
+    }
     assert!(
         !prompted_args
             .iter()
             .any(|argument| argument == "--carry-initial-prompt")
     );
     assert_eq!(
-        argv_of(&prompted.with_prompt_terms(None), WhisperDecoding::First),
+        argv_of(&prompted.with_prompt_terms(None), WhisperDecoding::Prompted),
         first
     );
     Ok(())
@@ -513,7 +504,11 @@ fn a_named_language_changes_one_argument_and_the_probe_is_a_closed_list() -> Tes
     let work = Path::new("/work");
     let (wav, base) = (work.join("chunk-00001.wav"), work.join("chunk-00001"));
     let turkish = SpokenLanguage::parse("tr").ok_or("no such language")?;
-    for decoding in [WhisperDecoding::First, WhisperDecoding::AfterALoop] {
+    for decoding in [
+        WhisperDecoding::First,
+        WhisperDecoding::AfterALoop,
+        WhisperDecoding::Prompted,
+    ] {
         let found = cli.argv(decoding, &wav, &base);
         let named = cli.argv_in(Some(turkish), decoding, &wav, &base);
         assert_eq!(found.len(), named.len());

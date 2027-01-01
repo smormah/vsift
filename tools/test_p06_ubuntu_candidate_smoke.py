@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import io
+from contextlib import redirect_stdout
 from pathlib import Path
+import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
+import p06_ubuntu_candidate_smoke as smoke
 from p06_ubuntu_candidate_smoke import CandidateRejected, extract_candidate, safe_observed_line
 
 
@@ -24,6 +28,75 @@ def link(name: str, target: str) -> tuple[tarfile.TarInfo, None]:
     member.type = tarfile.SYMTYPE
     member.linkname = target
     return member, None
+
+
+def dynamic_section(*libraries: str) -> str:
+    """What ``readelf -d`` prints for a program that names these libraries."""
+    lines = ["Dynamic section at offset 0x8b1d5c8 contains 38 entries:",
+             "  Tag        Type                         Name/Value"]
+    lines += [f" 0x0000000000000001 (NEEDED)             Shared library: [{name}]" for name in libraries]
+    lines += [" 0x000000000000000e (SONAME)             Library soname: [not-loaded.so]",
+              " 0x000000000000001d (RUNPATH)            Library runpath: [/not/loaded]"]
+    return "\n".join(lines)
+
+
+class LoadedLibraryTests(unittest.TestCase):
+    def report(self, answers: dict[str, str]) -> str:
+        """`report_loads` over builds `new` and `old`, `readelf` answering from `answers`.
+
+        Only the program is a stand-in: the real `run_bounded` runs it, with the folder, limit
+        and log it was given, because it refuses a log that exists already.
+        """
+        bounded = smoke.run_bounded
+
+        def readelf(command: list[str], cwd: Path, timeout: int, log_path: Path) -> str:
+            program = Path(command[-1])
+            answer = answers[f"{program.parts[0]}/{program.name}"]
+            return bounded([sys.executable, "-c", f"print({answer!r})"], cwd, timeout, log_path)
+
+        printed = io.StringIO()
+        with (tempfile.TemporaryDirectory() as work, redirect_stdout(printed),
+              mock.patch.object(smoke, "run_bounded", readelf)):
+            smoke.report_loads(Path("new"), Path("old"), Path(work))
+        return printed.getvalue()
+
+    def test_only_needed_entries_are_libraries_a_program_loads(self) -> None:
+        self.assertEqual(smoke.needed_libraries(dynamic_section("libm.so.6", "libc.so.6")),
+                         ["libm.so.6", "libc.so.6"])
+        self.assertEqual(smoke.needed_libraries("There is no dynamic section in this file."), [])
+
+    def test_both_programs_of_both_builds_are_printed_with_their_difference(self) -> None:
+        before = dynamic_section("libm.so.6", "libold.so.1")
+        after = dynamic_section("libm.so.6", "libresolv.so.2")
+        self.assertEqual(self.report({"new/ffmpeg": after, "old/ffmpeg": before,
+                                      "new/ffprobe": before, "old/ffprobe": before}).splitlines(), [
+            "ffmpeg of the pinned build loads: libm.so.6, libresolv.so.2",
+            "ffmpeg of the earlier build loads: libm.so.6, libold.so.1",
+            "ffmpeg: newly loaded: libresolv.so.2 | no longer loaded: libold.so.1",
+            "ffprobe of the pinned build loads: libm.so.6, libold.so.1",
+            "ffprobe of the earlier build loads: libm.so.6, libold.so.1",
+            "ffprobe: newly loaded: none | no longer loaded: none",
+        ])
+
+    def test_each_program_of_each_build_has_its_own_log(self) -> None:
+        logs = []
+
+        def readelf(_command: list[str], _cwd: Path, _timeout: int, log_path: Path) -> str:
+            logs.append(log_path)
+            return dynamic_section("libc.so.6")
+
+        with redirect_stdout(io.StringIO()), mock.patch.object(smoke, "run_bounded", readelf):
+            smoke.report_loads(Path("new"), Path("old"), Path("work"))
+        self.assertEqual(sorted(log.name for log in logs), [
+            "readelf-earlier-ffmpeg.log", "readelf-earlier-ffprobe.log",
+            "readelf-pinned-ffmpeg.log", "readelf-pinned-ffprobe.log"])
+        self.assertEqual({log.parent for log in logs}, {Path("work")})
+
+    def test_a_program_that_could_not_be_read_fails_the_check(self) -> None:
+        read = dynamic_section("libc.so.6")
+        with self.assertRaisesRegex(CandidateRejected, "ffprobe of the earlier build"):
+            self.report({"new/ffmpeg": read, "old/ffmpeg": read, "new/ffprobe": read,
+                         "old/ffprobe": "readelf: Error: not an ELF file"})
 
 
 class CandidateExtractionTests(unittest.TestCase):

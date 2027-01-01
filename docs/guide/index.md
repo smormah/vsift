@@ -8,12 +8,12 @@ terminal, or you let an AI assistant on your machine use it. Nothing is uploaded
 
 This guide teaches you to do things with it. It is written for anyone with a video, not only for programmers.
 
-**Checked against vsift 0.5.0**, on its release candidate `0.5.0-rc.1`. The guide names the release, not a candidate:
+**Checked against vsift 0.5.0**, on its release candidate `0.5.0-rc.2`. The guide names the release, not a candidate:
 the candidates and the release have the same commands and options. Where this guide says what a command prints, that
 is real output of that build on practice recordings from the repository, and the examples are re-run whenever the
 code changes ([how](#how-this-guide-is-kept-true)). **`0.5.0` is not published yet:** `npm install vsift-cli` installs the release `0.4.1` until it is,
 and `0.4.1` (and the candidate `0.4.1-rc.2` it was built from) lacks everything this guide marks as `0.5.0`'s ("since `0.5.0`", "from `0.5.0`" or
-"`0.5.0` and later"), and the changes the [changelog](../../CHANGELOG.md) lists for `0.5.0-rc.1`; what this guide says about the other commands applies to it.
+"`0.5.0` and later"), and the changes the [changelog](../../CHANGELOG.md) lists for `0.5.0-rc.1` and `0.5.0-rc.2`; what this guide says about the other commands applies to it.
 The release `0.4.0`, which `npm install vsift-cli` installed before `0.4.1`,
 and the candidate `0.4.0-rc.2` it was built from lack everything this guide marks as `0.4.1`'s ("since `0.4.1`"),
 and the changes the [changelog](../../CHANGELOG.md) lists for `0.4.1`; what this guide says about the other commands applies to them.

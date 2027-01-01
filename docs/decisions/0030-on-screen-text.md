@@ -582,6 +582,45 @@ The times and losses are the ones those notes give, measured on the runner alone
 - **After the update a session's index starts again.** Runner `0.2.0` is another engine build, so under one build per index
   (decision 7) the next `ocr` call on an open session begins a new index and reads its frames again.
 
+## Note of 2026-12-29: ONNX Runtime's usage data is switched off (L-325)
+
+**The fault.** Microsoft's official builds of ONNX Runtime 1.31.0 have telemetry on by default. By their source, the
+builds for Linux and macOS send it to `mobile.events.data.microsoft.com`. Both OCR runners, `0.1.0` and `0.2.0`, ship that
+library, so every version from `0.3.0` to `0.5.0-rc.1` is affected where on-screen text is installed. This was missed when the
+library was chosen and at each pin.
+
+**Shown on Linux on 2026-12-29.** Runner `0.2.0` ran in an Ubuntu 24.04 container with no network and, as VSift starts it, an
+empty environment. After `describe` there was no folder and no file. After one `read` the library's folder was there, with a
+device id and a database in which one event waited to be sent. **The event holds the runner's full path**, and a managed runner
+sits in the user's own folder, so the path normally holds their account name. With `ORT_DISABLE_TELEMETRY=1` neither run made a
+folder or a file, and the text read was the same. **Not shown:** a request leaving the machine.
+[L-325](../planning/known-limits.md#l-325) says what the event held.
+
+**The decision (planner).** VSift sets `ORT_DISABLE_TELEMETRY=1` in every program it starts that holds ONNX Runtime:
+
+- **Where:** the OCR runner's two runs (`describe` and `read`), the speaker tool's run, and the install test of every optional
+  component. One function adds the variable (`onnx_runtime_environment.rs` in `vsift-infrastructure`). The speaker tool's
+  ONNX Runtime 1.28.2 has no uploader; it gets the variable so that a later pin cannot bring one in unseen.
+- **Why VSift must do it:** VSift starts its tools with an empty environment, so a variable the user sets never reaches the
+  library. The runner's environment (decision 8) is now empty but for this one entry.
+- **Why it is enough:** by the source, the library reads the variable first and then makes no uploader, no device id and no
+  folder; the test above shows the last two on Linux. It works with the runners already installed: the VSift that starts them
+  sets it.
+- **What it does not cover:** on Windows the library has no uploader. It writes to Windows' own event tracing, on the
+  machine, and does not read this variable.
+
+**What keeps it.** The stand-ins of the runner and of the speaker tool refuse to run without the variable, so the tests of each
+start fail without it. A second test lists every place in the shipped crates where a program is started, and fails on a new one
+until someone says whether it holds ONNX Runtime. On Ubuntu and macOS, `P13 managed smoke` checks after a real install and
+reading that the library's folder was never made, and that it does appear without the variable, with the network cut off
+(`tools/p13_ocr_usage_data.py`). It first ran on 2026-12-30 (run 52660443445) and passed on both: no folder after VSift's own reading,
+none in the control with the variable, and the folder without it. On Ubuntu its files held the runner's full path. On macOS that
+path was not found in them; by the uploader's source, it takes only the program's file name there. No run has watched a request
+leave a machine.
+
+**Not done here:** switching telemetry off inside the runner, which would cover Windows' event tracing too, or a library built
+without it. Either needs a new runner release.
+
 ## Consequences
 
 - An agent can find what was shown as it finds what was said, and cite the exact frame, time and

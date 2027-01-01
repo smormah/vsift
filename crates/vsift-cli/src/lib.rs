@@ -167,6 +167,42 @@ const fn is_long_running(command: &Command) -> bool {
     }
 }
 
+/// Whether a command may write for the person watching while it works:
+/// readable text, in the real process, with standard error on a terminal.
+fn live_line_for(
+    mode: OutputMode,
+    interruption: Interruption,
+    stderr_is_terminal: bool,
+) -> live_line::LiveLine {
+    if mode == OutputMode::Human && interruption == Interruption::Trapped && stderr_is_terminal {
+        live_line::LiveLine::Shown
+    } else {
+        live_line::LiveLine::Hidden
+    }
+}
+
+/// `ingest`, which says on a terminal that a fetch has started and when it
+/// stops at the latest: a fetch shows nothing else until it ends.
+async fn ingest<StandardOutput, StandardError>(
+    engine: &Engine,
+    arguments: command::IngestArguments,
+    cancellation: &Cancellation,
+    (mode, line): (OutputMode, live_line::LiveLine),
+    writer: &mut OutputWriter<StandardOutput, StandardError>,
+) -> ProcessExit
+where
+    StandardOutput: Write,
+    StandardError: Write,
+{
+    let result = session::ingest(engine, arguments, cancellation, |limits| {
+        if line == live_line::LiveLine::Shown {
+            writer.write_safe_diagnostic(&session::fetch_notice(limits));
+        }
+    })
+    .await;
+    write_session_result(writer, mode, CommandName::Ingest, result)
+}
+
 /// Builds the engine a command-line invocation uses.
 ///
 /// The CLI is a local, per-user host: sessions and dependency selections live in
@@ -337,14 +373,11 @@ where
     };
     // The live progress line (ADR 0033): readable text on a terminal, and
     // only in the real process, whose standard error is the terminal.
-    let line = if mode == OutputMode::Human
-        && interruption == Interruption::Trapped
-        && std::io::IsTerminal::is_terminal(&io::stderr())
-    {
-        live_line::LiveLine::Shown
-    } else {
-        live_line::LiveLine::Hidden
-    };
+    let line = live_line_for(
+        mode,
+        interruption,
+        std::io::IsTerminal::is_terminal(&io::stderr()),
+    );
     let engine = compose_engine(cli.session_root, isolation, ports);
     // One cancellation for the whole command; registered before any work
     // starts, so an early interruption is not missed. A handler the system
@@ -598,8 +631,7 @@ where
             }
         },
         Command::Ingest(arguments) => {
-            let result = session::ingest(&engine, arguments, &cancellation).await;
-            write_session_result(&mut writer, mode, CommandName::Ingest, result)
+            ingest(&engine, arguments, &cancellation, (mode, line), &mut writer).await
         }
         Command::Watch(arguments) if mode == OutputMode::JsonLines => {
             progress::stream_with_progress(&mut writer, CommandName::Watch, |observer| {
@@ -2367,6 +2399,133 @@ mod tests {
     }
 }
 
+/// The line before a fetch. The session root here is not absolute, which the
+/// engine refuses first, so nothing is sent, read or created.
+#[cfg(test)]
+mod fetch_notice {
+    use clap::Parser;
+    use vsift::{Cancellation, EnginePorts, HostIsolation};
+
+    use super::{
+        Cli, Command, Interruption, OutputMode, OutputWriter, compose_engine, ingest,
+        live_line::LiveLine, live_line_for,
+    };
+
+    const NOTICE: &str =
+        "Fetching the video. A long one can take several minutes; VSift stops the download after ";
+    const LINK: &str = "https://videos.example.invalid/a.mp4?token=SENTINEL";
+
+    /// Standard output and standard error of one `ingest` with `line`.
+    async fn run(
+        arguments: &[&str],
+        mode: OutputMode,
+        line: LiveLine,
+    ) -> Result<(String, String), Box<dyn std::error::Error>> {
+        let cli = Cli::try_parse_from(["vsift", "ingest"].iter().chain(arguments))?;
+        let Some(Command::Ingest(arguments)) = cli.command else {
+            return Err("not an ingest".into());
+        };
+        let engine = compose_engine(
+            Some("not-absolute".into()),
+            HostIsolation::ProcessOnly,
+            EnginePorts::system(),
+        );
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let mut writer = OutputWriter::new(&mut stdout, &mut stderr);
+        ingest(
+            &engine,
+            arguments,
+            &Cancellation::new(),
+            (mode, line),
+            &mut writer,
+        )
+        .await;
+        Ok((String::from_utf8(stdout)?, String::from_utf8(stderr)?))
+    }
+
+    #[tokio::test]
+    async fn a_terminal_reads_one_line_with_the_limit_in_force()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for (limit, words) in [
+            (None, "30 minutes."),
+            (Some("60"), "1 minute."),
+            (Some("90"), "90 seconds."),
+            (Some("14400"), "240 minutes."),
+        ] {
+            let mut arguments = vec!["--url", LINK];
+            if let Some(limit) = limit {
+                arguments.extend(["--max-download-seconds", limit]);
+            }
+            let (stdout, stderr) = run(&arguments, OutputMode::Human, LiveLine::Shown).await?;
+            assert_eq!(stdout, "", "{words}");
+            assert_eq!(
+                stderr.lines().next(),
+                Some(format!("{NOTICE}{words}").as_str())
+            );
+            assert_eq!(stderr.matches(NOTICE).count(), 1, "{stderr}");
+            assert!(stderr.contains("\nError: "), "{stderr}");
+            assert!(!stderr.contains("SENTINEL"), "the link was printed");
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_refused_link_and_a_hidden_line_say_nothing() -> Result<(), Box<dyn std::error::Error>>
+    {
+        for (link, mode, line) in [
+            (
+                "http://videos.example.invalid/a.mp4",
+                OutputMode::Human,
+                LiveLine::Shown,
+            ),
+            (LINK, OutputMode::Human, LiveLine::Hidden),
+            (LINK, OutputMode::Json, LiveLine::Hidden),
+        ] {
+            let (stdout, stderr) = run(&["--url", link], mode, line).await?;
+            assert!(!stdout.contains(NOTICE) && !stderr.contains(NOTICE));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_readable_text_on_a_terminal_shows_a_line() {
+        for (mode, interruption, terminal, expected) in [
+            (
+                OutputMode::Human,
+                Interruption::Trapped,
+                true,
+                LiveLine::Shown,
+            ),
+            (
+                OutputMode::Human,
+                Interruption::Trapped,
+                false,
+                LiveLine::Hidden,
+            ),
+            (
+                OutputMode::Json,
+                Interruption::Trapped,
+                true,
+                LiveLine::Hidden,
+            ),
+            (
+                OutputMode::JsonLines,
+                Interruption::Trapped,
+                true,
+                LiveLine::Hidden,
+            ),
+            (
+                OutputMode::Human,
+                Interruption::Default,
+                true,
+                LiveLine::Hidden,
+            ),
+        ] {
+            assert_eq!(live_line_for(mode, interruption, terminal), expected);
+        }
+    }
+}
+
 #[cfg(test)]
 mod web_page_failure {
     use vsift::{EngineError, OpenSessionError, SourceFetchReason};
@@ -2389,7 +2548,7 @@ mod web_page_failure {
         let remediation = &refused["error"]["remediation"][0];
         assert_eq!(refused["error"]["reason"], "web_page");
         assert_eq!(remediation["required_authority"], "user_confirmation");
-        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        if vsift_contract::MANAGED_YT_DLP_OFFERED {
             assert_eq!(
                 remediation["command"]["arguments"],
                 serde_json::json!([

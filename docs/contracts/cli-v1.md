@@ -226,14 +226,16 @@ files are not affected; it never echoes the link, the server's text or proxy cre
 **A public video page (`0.3.0`, ADR 0028 sections 4.6 to 4.8, #409).** A link that answers with a web page goes
 to yt-dlp when one is set up; with none, the refusal stays `web_page`, whose remediation has `required_authority:
 "user_confirmation"` and names the optional `online_links` group (with `vsift setup plan --profile desktop
---include online_links` as its command on Ubuntu x86-64) or, elsewhere, `vsift setup configure yt-dlp
+--include online_links` as its command on Linux x86-64, Windows x86-64 and macOS arm64; before `0.5.0` on Linux only) or, elsewhere, `vsift setup configure yt-dlp
 --executable <absolute-path>`, with no command because only the user knows the path. VSift keeps no list of sites.
 Resolution is by pair: a registered yt-dlp comes first and runs with the registered runtime or with none, never the
 managed Deno; a managed yt-dlp runs with the managed Deno only. A host written as an address, or an internal
 name, never reaches yt-dlp (`address_refused`), because yt-dlp connects with no address policy (known limit L-209).
 yt-dlp runs with an explicit argument array and an environment that holds only its private temporary folder, `HOME`
 set to the same folder, the proxy variables VSift honours, and what stops plugins and update checks. The video must
-be one finished video of at most 4 hours, offered over HTTPS as MP4 or WebM; the download limits above hold, counted
+be one finished video of at most 4 hours, offered over HTTPS as MP4 or WebM. A page that states no length is fetched
+(since `0.5.0`), and if its file is over 4 hours, the first command that reads the media refuses it with `INVALID_SOURCE`,
+as for a local file. The download limits above hold, counted
 on disk, and no growth for 30 seconds after the first byte stops it. Separate audio and video are joined by the
 verified FFmpeg as a stream copy. The `origin` has `kind` `platform_page`, `provider`, `video_id` only when the site
 reports the video public and `video_id_sha256` otherwise, `link_sha256`, `yt_dlp` and `js_runtime` (`source`
@@ -1445,11 +1447,19 @@ option is refused the same way: only whisper.cpp takes a prompt.
 
 **Opt-in, and its own work.** Without the option nothing changes: the argument list, every key, job
 id, revision id and record are byte for byte what they were. With it, the recogniser is given
-`--prompt <terms>` as one argument, on every chunk's first decoding and on a chunk's second decoding
-(decoding profiles `r0-v2` and `r0-v3`). The terms are part of the recognition, seed and operation keys, the
+`--prompt <terms>` as one argument, on one more decoding of each chunk in which at least 3 words were heard. The terms are part of the recognition, seed and operation keys, the
 request digests and the revision id, and are stored with the job, so a prompted run never reuses an
 unprompted one, a resume prompts the same way, and the same `--operation-id` with other terms is
 `IDEMPOTENCY_CONFLICT`. The local-ASR preflight runs unprompted and its pass is shared.
+
+**The answer without the terms comes first.** Every chunk is recognised without the terms first, exactly as in a run
+without the option, and then once more with them. The second answer replaces the first, whole, only when it is in the
+same language, holds no suspected loop and keeps the first one's words: at most 7 words in a row may be missing or
+different between runs of 3 or more words that both have, and there must be at least one such run. Nor may it claim more than 0.5 s of
+new time where the chunk overlaps another, because the merge goes by time there. Otherwise, or when the second decoding fails, the first
+answer stands. Where two chunks meet, the other chunk's wording can still be kept, so more than 7 words can differ there. **A run with terms therefore takes about twice as long to recognise.** The result does not say
+which chunks kept the answer without the terms. In `0.5.0-rc.1` the terms could make whole sentences go missing
+without a word about it ([L-328](../planning/known-limits.md#l-328)).
 
 **What the result says.** The revision's `local_asr.prompt_terms` lists the terms as kept (absent for
 an unprompted run). Every read decides two flags for a locally recognised segment of a prompted run,
@@ -1788,7 +1798,10 @@ standard error is a terminal, `transcript retranscribe`, `job resume` and a quic
 `job start` show one line on standard error, updated at most once a second and cleared
 before the result: `Transcribing 34:10 of 1:30:00 (37%), 2.1x real time, about 27 min left
 (estimate)`. It never appears in JSON or JSON Lines output, nor when standard error is a
-file or a pipe.
+file or a pipe. Under the same conditions `ingest --url` writes one line, which stays, before
+it fetches a link it accepted: `Fetching the video. A long one can take several minutes; VSift
+stops the download after 30 minutes.` It names the `--max-download-seconds` in force and nothing
+of the link.
 
 | Condition | Code |
 | --- | --- |
@@ -3678,7 +3691,7 @@ then true of the moment each was observed; the step always follows the first, be
 part of what acceptance compares. Sharing one deadline between the two is not done. On **Ubuntu 24.04
 x86-64** it consults the reviewed, pinned catalogue for the paired FFmpeg and
 FFprobe build, whisper.cpp CLI and multilingual `base` model (**Windows x86-64** and **macOS arm64** have their own catalogues of the same three components: see "Catalogues per target" below). It returns only
-actions needed by the current probe and configured-model presence, with exact
+actions needed by the current probe, the managed tools in use and configured-model presence, with exact
 publisher URL, sizes, SHA-256, archive inventory, installed files, licence and
 notice/source links, known trust limits, private destination and permissions.
 Its lowercase SHA-256 `plan_digest` binds profile, exact target, catalogue
@@ -3699,8 +3712,16 @@ target has an accepted catalogue whose actions it applies.
 A plan has two kinds of member (P13 PR 4). Its **intent** is what the digest binds
 and what `setup install` compares with the saved plan: everything above, including
 the observations of the tools **outside VSift's managed store** (configured paths,
-then `PATH`) that decide which components are needed. Installing a managed
-component changes none of it, so the plan accepted before an install stays
+then `PATH`) that decide which components are needed. **Since `0.5.0`, a core tool is
+also needed when VSift's managed store selects any version of it, although one that works is
+on `PATH`,** because commands use the managed version first; a newer reviewed version is then
+planned as `pending`. A tool whose path is registered (for FFmpeg and FFprobe, both paths) is
+used ahead of the managed version and is not planned for this. The dependency's `disposition`
+still describes the tool outside the store, so it can be `existing_executable_probe_only`
+beside a planned action. **On a machine that has both, the digest therefore differs from the
+one an earlier VSift gave:** a plan saved before is refused as stale, and a new `setup plan`
+is needed once. Reading the selection opens no version and creates nothing. Installing a managed
+component changes none of the intent, so the plan accepted before an install stays
 accepted: a rerun of the same `setup install` continues after a failure, and a
 component already installed at the plan's version is reported `already_current`.
 Its **observed state** is what commands would use now, managed versions included,
@@ -4389,7 +4410,8 @@ crash-consistent (one rename per selection, removals and sweeps a rerun finishes
 
 [ADR 0032](../decisions/0032-managed-installs-on-every-platform-and-the-engine-release-workflow.md) adds **optional
 components**: named groups of managed components that a plan installs only when asked. This release has three:
-`online_links` (yt-dlp and the Deno runtime it needs, offered on Ubuntu 24.04 x86-64 only), `ocr` (VSift's OCR
+`online_links` (yt-dlp and the Deno runtime it needs, offered on Ubuntu 24.04 x86-64 and, since `0.5.0`, on Windows
+x86-64 and macOS arm64), `ocr` (VSift's OCR
 runner with its ONNX Runtime library, the two text models and their licence files, one component, `ocr_runner`,
 offered on Ubuntu 24.04 x86-64, Windows x86-64 and macOS arm64) and `speakers` (sherpa-onnx's speaker-diarization
 tool with its ONNX Runtime library, the pyannote segmentation 3.0 model and the `NeMo` `TitaNet` small model, three
@@ -4837,11 +4859,13 @@ person is there when standard input and standard output are both terminals. Then
 
 - when the setup is complete: the verdict `Setup complete: video and speech both work.`, the extras line and `Try it: vsift ./your-video.mp4`;
 - after a timeout: `Next: vsift setup check`, where `--timeout-seconds` allows more time;
-- where something core is missing, an included extra is not added, or (since `0.5.0`) an included
-  extra has a newer reviewed version, and the reviewed catalogue has it: the plan `setup plan --profile desktop`
+- where something core is missing, an included extra is not added, or (since `0.5.0`) a core tool
+  VSift installed or an included extra has a newer reviewed version, and the reviewed catalogue has it: the plan `setup plan --profile desktop`
   builds (with any `--include web-videos`), shown as one offer (each piece with its publisher, size and licence,
   the total, that each download is checked against a fixed fingerprint and installed for the user only, and that
-  `vsift setup plan` shows the exact addresses), then one question, `Install <parts> now? [y/N]`. Only `y` or
+  `vsift setup plan` shows the exact addresses; for an extra also the plan's `summary` of it, which for web videos, a
+  preview, ends with a security note), then one question, `Install <parts> now? [y/N]` (`Add` for extras alone, `Update` for parts that only get newer
+  versions). Only `y` or
   `yes`, in any case, is yes; Enter, any other answer, a closed input, Ctrl-C or ten minutes without an answer is
   no, and nothing is installed. On yes it installs through `setup install`'s transaction, accepting the plan it
   showed by that plan's own digest, then prints one line per piece and the table again, ending with the one step;
@@ -4867,12 +4891,16 @@ only): it installs the plan it builds for the named parts (`setup plan`'s plan l
 parts is exactly `setup plan`'s, digest included), and every artifact stays pinned by URL, size and SHA-256 in the
 reviewed catalogue and verified before use. `--accept-plan` is the stricter form: the plan must have exactly that
 digest, or nothing is installed. `--unattended` needs `--install`, and `--install` and `--accept-plan` need
-`--unattended` (a parse failure otherwise). It reports one of three outcomes:
+`--unattended` (a parse failure otherwise). When it is about to download the web videos extra, the readable output
+gives that extra's security note first. With `--json` there is no such field: a program reads the note in
+`optional_components[].summary` of `setup plan`. It reports one of three outcomes:
 
-- **pass** (exit 0): every named part works after the run, also when nothing needed installing;
+- **pass** (exit 0): every named part works after the run and no update of a named part or included extra failed, also
+  when nothing needed installing;
 - **fail** (a `failed` envelope, exiting with its code's class): the install ran and a named part does not work, or
-  (since `0.5.0`) an included extra that was already installed did not get its newer reviewed version;
-  each part's entry says what to do next. An extra that was not updated is still `added`: its earlier version works;
+  (since `0.5.0`) a named part or an included extra that was already installed did not get its newer
+  reviewed version; each part's entry says what to do next. A part that was not updated is still `ready`, and an extra
+  `added`: the earlier version works;
 - **error** (the failure code's exit status, the ordinary failure envelope under `setup`): it could not start: a
   named part VSift cannot install on this computer (`MISSING_CAPABILITY`, with the do-it-yourself step), an
   included extra it cannot add here (`MISSING_CAPABILITY`, naming the extra it refuses), checks that ran out of time (`DEADLINE_EXCEEDED`), a

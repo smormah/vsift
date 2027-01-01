@@ -1226,11 +1226,12 @@ impl SavedSetupPlan {
     /// Requires the saved plan to describe exactly the current plan's intent.
     ///
     /// Comparison is over the serialized JSON values, the form the user
-    /// reviewed, so any drift in the catalogue, the target, the selections or
-    /// the tools outside the managed store since the plan was saved
-    /// invalidates it. The observed state (readiness, statuses, each action's
-    /// `state`) is left out: it changes as `setup install` applies the plan,
-    /// and a rerun of the same accepted command must continue.
+    /// reviewed, so any drift in the catalogue, the target, the selections,
+    /// the tools outside the managed store or which core tools that store
+    /// supplies since the plan was saved invalidates it. The observed state
+    /// (readiness, statuses, each action's `state`) is left out: it changes as
+    /// `setup install` applies the plan, and a rerun of the same accepted
+    /// command must continue.
     ///
     /// # Errors
     ///
