@@ -62,7 +62,7 @@ fn component(
     stage: Option<StageDisposal>,
 ) -> ComponentInstallReport {
     let version = match component {
-        ManagedComponent::MediaTools => "n9.1-7-gb19b76de55-20261130",
+        ManagedComponent::MediaTools => "n9.1-70-g8012bd6348-20261231",
         ManagedComponent::WhisperCli => "whisper.cpp-v1.9.2-ubuntu-x64",
         ManagedComponent::WhisperModel => "whisper-base-multilingual-80da2d8",
         ManagedComponent::JsRuntimeDeno => "deno-2.9.7-x86_64-linux-gnu",

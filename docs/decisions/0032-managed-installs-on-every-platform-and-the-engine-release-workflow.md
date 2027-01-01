@@ -590,3 +590,9 @@ earlier pin. Its engine version is `9.1.0.70-r1` (tag `ffmpeg-macos-v9.1.0.70-r1
   zlib, VideoToolbox and AudioToolbox and no other library, and it still has no software AV1 decoder ([L-216](../planning/known-limits.md#l-216)).
 - **Published engines stay.** `ffmpeg-macos-v9.1.0.7-r1` is pinned by the catalogues of `0.3.0-rc.4` to `0.5.0-rc.1`. The macOS
   catalogue moves to the new engine with the Ubuntu and Windows pins, in the next pull request.
+- **Published and pinned (2027-01-01).** `ffmpeg-macos-v9.1.0.70-r1` was published at 13:23 UTC by run 53055945760, from `main` at
+  `b57e9fcf` (#800), after the maintainer's approval; it is not marked latest. The macOS catalogue (`macos-arm64-2027-01-01-r8`) pins it
+  from the release's `.inventory.json`, read with `gh`, and the archive's size and SHA-256 there equal
+  GitHub's own figures for the file: 20,916,701 bytes, SHA-256
+  `7458de971efae6b4cbeef12876b45723bcf36e9cfc70908d4921c0abefef61f8`, six entries, and the archive limits of its own
+  inventory, as for every engine. It lists `n9.1-7-gb19b76de55-vsift-r1-macos-arm64` as superseded for security fixes.

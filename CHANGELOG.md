@@ -8,7 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
-- **The FFmpeg that VSift builds for macOS moves to a commit that has the six memory-safety fixes ([L-321](docs/planning/known-limits.md#l-321); [#773](https://github.com/smormah/vsift/issues/773) stays open; for `0.5.0`).** The `ffmpeg-macos` engine recipe names FFmpeg `n9.1-70-g8012bd6348` (commit `8012bd6348d7`, the commit of BtbN's month-end build of 2026-12-31) in place of `n9.1-7`. The engine's version is `9.1.0.70-r1`. **Nothing users see changes yet:** the engine is published after this change, and VSift installs it once the catalogues move. Records: ADR 0032's note of 2026-12-31 and `docs/operations/engines.md`.
+- **The FFmpeg that VSift installs has the six memory-safety fixes that `0.3.0` to `0.4.1` and `0.5.0-rc.1` lack ([L-321](docs/planning/known-limits.md#l-321); [#773](https://github.com/smormah/vsift/issues/773) stays open until a stable release has them; for `0.5.0`).** Two of the six are in the decoder for HEVC (H.265) video, which VSift uses to read frames.
+  - **If VSift installed your FFmpeg, updating VSift does not replace it.** Update VSift, then run `vsift setup`: it shows the new FFmpeg and asks before it downloads. `vsift setup check` tells you if you still have the old one.
+  - **The download:** 59 MB on Ubuntu, 179 MB on Windows and 21 MB on macOS. The speech recogniser and its model are not downloaded again if you come from `0.3.0` or later.
+  - **The builds:** FFmpeg `n9.1-70-g8012bd6348` on all three systems: BtbN's month-end build of 2026-12-31 on Ubuntu and Windows, and VSift's own build of the same commit on macOS (`ffmpeg-macos-v9.1.0.70-r1`). New install plans for it stop on 2028-12-01, a month before BtbN deletes it.
+  - **AV1 video is read by a newer decoder on Ubuntu and Windows,** tested on synthetic clips only ([L-322](docs/planning/known-limits.md#l-322)).
+  - **Three size limits rise to the new archives' exact sizes** (the maintainer's decision of 2026-12-26; ADR 0007's note of 2027-01-01).
+  - **Tests:** a hosted check now upgrades a real `0.4.1` install with one `vsift setup` command, beside the one from `0.2.2`.
+- **The FFmpeg that VSift builds for macOS moves to a commit that has the six memory-safety fixes ([L-321](docs/planning/known-limits.md#l-321); [#773](https://github.com/smormah/vsift/issues/773) stays open; for `0.5.0`).** The `ffmpeg-macos` engine recipe names FFmpeg `n9.1-70-g8012bd6348` (commit `8012bd6348d7`, the commit of BtbN's month-end build of 2026-12-31) in place of `n9.1-7`. The engine's version is `9.1.0.70-r1`. The engine is published, and the entry above is the change that installs it. Records: ADR 0032's note of 2026-12-31 and `docs/operations/engines.md`.
 
 ### Added
 
