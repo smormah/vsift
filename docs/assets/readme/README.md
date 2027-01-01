@@ -38,7 +38,7 @@ That is why the graphic opens the frame at 7 s (`evd_43bd92c2…`), not the one 
 above. Both make the same three claims about the segment and the frames at 7 and 10 s; `draft.md`
 also says that at 00:12 order 1017 is retried and shows COMPLETED, citing
 `evd_7f3a9c1e5b2d4860a1c7e93f0d6b2a54`, an id no command returned. Both refusal and pass are real
-output of `handoff check`. Its wording must stay what happened: a claim with no evidence behind it
+output of `handoff check`. Its wording must stay what happened: a report that cites what isn't there
 is refused. It never detects a false statement, and a false sentence that cites real evidence
 passes (BAN-09).
 

@@ -30,7 +30,7 @@ vsift ./your-video.mp4
 [![Licence](https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue)](#licence)
 ![Status](https://img.shields.io/badge/status-early%20(0.x)-orange)
 
-[**What it can do**](#what-vsift-can-do) · [**Uses**](#what-people-use-it-for) · [**See it work**](#see-it-work) · [**Checking a report**](#a-claim-with-no-evidence-behind-it-is-refused) · [**Why**](#why) · [**Speed and accuracy**](#speed-and-accuracy) · [**How it works**](#how-it-works) · [**Limits**](#what-it-cant-do-yet) · [**Help**](#help-and-reference)
+[**What it can do**](#what-vsift-can-do) · [**Uses**](#what-people-use-it-for) · [**See it work**](#see-it-work) · [**Checking a report**](#a-report-that-cites-what-isnt-there-is-refused) · [**Why**](#why) · [**Speed and accuracy**](#speed-and-accuracy) · [**How it works**](#how-it-works) · [**Limits**](#what-it-cant-do-yet) · [**Help**](#help-and-reference)
 
 </div>
 
@@ -40,7 +40,7 @@ vsift ./your-video.mp4
   <img src="docs/assets/readme/what-you-get.svg" alt="The command vsift ./walkthrough.mp4 writes three things beside the video: walkthrough.txt, a transcript with times; walkthrough.srt, subtitles; and the folder walkthrough-vsift, with a list of screen changes and a frame for each. One piece of evidence is opened: the frame at 7 seconds showing order 1017 as QUEUED, with its id, its time and its SHA-256." width="100%">
 </p>
 
-Only want a transcript? Stop there: no AI and no account needed. The list of screen changes is kept short, and when it leaves any out it [tells you how to see them all](docs/guide/limits.md#the-files-vsift-video-writes-new-in-030). To search a recording, or to cite it in a report, open a session with the commands [below](#see-it-work).
+Only want a transcript? Stop there: no AI assistant and no account needed. The list of screen changes is kept short, and when it leaves any out it [tells you how to see them all](docs/guide/limits.md#the-files-vsift-video-writes-new-in-030). To search a recording, or to cite it in a report, open a session with the commands [below](#see-it-work).
 
 ## More than a transcript
 
@@ -82,7 +82,7 @@ vsift ingest ./your-video.mp4 --transcript ./your-video.vtt
 
 **Use it your way**
 
-- **On its own,** with one command and no AI.
+- **On its own,** with one command and no AI assistant.
 - **With an AI assistant,** through a ready-made skill or an MCP server.
 - **From a script,** with versioned JSON output, and batch runs on a worker host.
 - **From a link** to a video file, or to a [public web page](#a-video-from-a-web-page). *(web pages need an [extra](#optional-extras))*
@@ -92,15 +92,15 @@ vsift ingest ./your-video.mp4 --transcript ./your-video.vtt
 - **Stop and carry on.** An interrupted transcription continues from where it stopped.
 - **Keep what matters.** Save a recording's evidence and search across the recordings you've kept.
 - **Check a report.** Every piece of evidence has an id and a time. Ask VSift to check a report, and it refuses one that cites something that isn't there.
-- **Stay private.** VSift runs on your machine and uploads nothing itself. *(Before 0.5.0, an optional part let a Microsoft library send [usage data](https://github.com/smormah/vsift/issues/794) on Linux and macOS.)*
+- **Stay private.** VSift runs on your machine and uploads nothing itself.
 
 The [changelog](CHANGELOG.md) says what each version added.
 
 ## What people use it for
 
-It is for anyone with a video. For example:
+It is for anyone with a video. You type a few commands, or let your AI assistant run them. For example:
 
-- **A meeting or a talk:** search for "budget" and quote the exact sentence with its time.
+- **A meeting or a talk:** search for "budget" and quote what was said, with its time and the clip to check it.
 - **A tutorial or a demo:** jump to the step you need and keep the frame that shows it.
 - **A recording of a problem:** see the moment the status turned red, with the words said over it.
 - **Work with an AI assistant:** let it cite the recording instead of guessing.
@@ -215,7 +215,7 @@ It runs on your machine, talks only to the client that started it, and installs,
 
 What an assistant does with the evidence, including any service it sends text to, is up to the assistant and how you set it up.
 
-## A claim with no evidence behind it is refused
+## A report that cites what isn't there is refused
 
 <p align="center">
   <img src="docs/assets/readme/demo-terminal.svg" alt="An animated terminal with real, trimmed output. A search for 1017 finds the narration from 0 to 7 seconds. A draft report written for the demo claims that at 12 seconds order 1017 is retried and shows COMPLETED, and cites a frame that does not exist. vsift handoff check answers not valid, evidence_not_in_session. The report without that claim is valid." width="100%">
@@ -223,7 +223,7 @@ What an assistant does with the evidence, including any service it sends text to
 
 <p align="center"><sub>Real output of a build of 0.5.0-rc.1, trimmed, on a 14-second synthetic test clip. The draft was written for the demo.</sub></p>
 
-`vsift handoff check` holds a report to the recording. It refuses a citation that isn't in the session, and a claim that rests only on images the report itself says nobody looked at.
+`vsift handoff check` holds a report to the recording. It refuses a claim marked as supported that cites nothing, a citation that isn't in the session, and a claim that rests only on images the report itself says nobody looked at.
 
 **It does not test whether a sentence is true.** A false sentence that cites a real frame passes. That is why every citation leads to the original frame, for you to open and judge.
 
@@ -254,7 +254,7 @@ vsift setup --include web-videos
 vsift ingest --url <link>
 ```
 
-**Why a preview?** This optional add-on uses the current releases of two open-source tools, yt-dlp and Deno. Both are waiting for security updates to libraries inside them ([yt-dlp](docs/planning/known-limits.md#l-326), [Deno](docs/planning/known-limits.md#l-327)), so it stays a preview until those are out. The basic install doesn't include it, and VSift tells you this before you add it. Use it only with links you trust.
+**Why a preview?** It has been tried on a few sites so far, and it's built on two open-source tools, yt-dlp and Deno. Use it with links you trust. Open issues in these tools are in the [known limits](docs/guide/limits.md#safety-and-your-data).
 
 VSift installs these tools for you on Windows 11 (x64), macOS (Apple silicon) and Ubuntu 24.04 (x64). YouTube videos, a TikTok video and an Instagram reel have opened on Windows. On Linux [one YouTube video](docs/planning/known-limits.md#l-209) has opened; on a Mac, no link from these three sites has been tried. Sites change, so a link can stop working; if one fails for you, please [open an issue](https://github.com/smormah/vsift/issues).
 
@@ -285,7 +285,7 @@ Bun 1.2 or later works too (`bun add --global vsift-cli`). Every release also ha
 - **It asks first.** Setup shows what it would download, from which publisher and how big it is, and waits for your yes.
 - **Every tool it downloads is pinned.** The address, size and SHA-256 are fixed in each release, and each file is checked before it is used.
 - **Every release can be traced.** Its files carry [build attestations](docs/operations/install.md#3-install-from-a-native-archive-no-javascript-runtime) that tie them to this repository.
-- **It says what it knows.** Open issues in the tools it uses are [written down](docs/planning/known-limits.md#security), not left for you to find.
+- **It says what it knows.** Open issues in the tools it uses are [written down](docs/guide/limits.md#safety-and-your-data), not left for you to find.
 
 ## Speed and accuracy
 
@@ -309,7 +309,7 @@ On-screen text and speaker labels take extra time that isn't in the table.
 ## How it works
 
 <p align="center">
-  <img src="docs/assets/readme/pipeline.svg" alt="On your machine, a video goes into a disposable session. The session gives speech, screen changes, and frames, crops and audio clips. You or your AI assistant read that evidence and write a report. vsift handoff check compares the report with the session: it passes, or it is refused when a claim has no evidence behind it." width="100%">
+  <img src="docs/assets/readme/pipeline.svg" alt="On your machine, a video goes into a disposable session. The session gives speech, screen changes, and frames, crops and audio clips. You or your AI assistant read that evidence and write a report. vsift handoff check compares the report with the session: it passes, or it is refused when it cites what isn't there." width="100%">
 </p>
 
 VSift doesn't reinvent video decoding or speech recognition. It uses FFmpeg and whisper.cpp for that. What it adds is the evidence layer: disposable sessions, ids and hashes, transcript search, screen-change detection, frames on demand, and the check on a report's citations.
@@ -336,9 +336,9 @@ VSift is early (0.x). It is built and tested for Windows 11, macOS on Apple sili
 
 - **Check quotes, names and numbers against the audio.** A transcript can [miss words without saying so](https://github.com/smormah/vsift/issues/359), or hold [words nobody said](docs/guide/limits.md#the-words-speech-recognition) where there is noise. VSift gives you the clip to listen to.
 - **Text that scrolls past quickly can be missed** when VSift reads the screen, at [1 to 2.5 seconds a frame](docs/planning/known-limits.md#l-271). `vsift ocr --period-us` reads more frames, and takes longer.
-- **Open only videos you would open in any player.** FFmpeg and whisper.cpp are [not sandboxed](docs/planning/known-limits.md#l-004) on a desktop.
+- **Open only videos you would open in any player.** VSift reads them with FFmpeg and whisper.cpp, as many video tools do, and updates the copies it installs through its own releases.
 - **The Windows and macOS programs are not code-signed,** so your system may warn about a direct download. Here is [what to check instead](docs/operations/install.md#4-windows-and-macos-smartscreen-gatekeeper-and-what-to-check-instead).
-- **Using a version before 0.5.0?** Update it and run `vsift setup` again: 0.5.0 fixes security and privacy problems in the tools it installs ([FFmpeg](docs/planning/known-limits.md#l-321), [usage data](https://github.com/smormah/vsift/issues/794)).
+- **Using a version before 0.5.0?** Update it and run `vsift setup` again to get its security and privacy fixes.
 
 The [limits page](docs/guide/limits.md) has the rest in plain words, with [what each system has and hasn't been through](docs/operations/install.md#1-what-is-and-is-not-supported).
 

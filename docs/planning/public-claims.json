@@ -163,6 +163,13 @@
     },
     {
       "kind": "non_claim",
+      "id": "NC-020",
+      "documents": ["README.md"],
+      "text": "a claim marked as supported that cites nothing",
+      "note": "Names the value `supported` that a report gives its own claim (`claims[].support` in the handoff schema), not a property of VSift. `vsift handoff check` refuses such a claim when it has no citation (schema rule `too_few_items`)."
+    },
+    {
+      "kind": "non_claim",
       "id": "NC-901",
       "documents": ["docs/planning/support-and-resource-profiles.md"],
       "text": "the word \"supported\" is a statement about evidence, not a service promise",
