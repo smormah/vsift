@@ -1226,7 +1226,7 @@ fn setup_install_lists_each_component_and_its_outcome() -> TestResult {
     assert!(
         complete
             .as_str()
-            .contains("[activated] ffmpeg_ffprobe n9.1-7-gb19b76de55-20261130")
+            .contains("[activated] ffmpeg_ffprobe n9.1-70-g8012bd6348-20261231")
     );
 
     let failed_value = example("setup-install.failed.json")?;
@@ -1276,7 +1276,7 @@ fn setup_lifecycle_results_render() -> TestResult {
             CommandName::SetupList,
             "setup-list.json",
             "setup-list",
-            "  [verified] n9.1-7-gb19b76de55-20261130, selected",
+            "  [verified] n9.1-70-g8012bd6348-20261231, selected",
         ),
         (
             CommandName::SetupRollback,

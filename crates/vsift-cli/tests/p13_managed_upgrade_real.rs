@@ -1,27 +1,34 @@
 //! Opt-in checkpoint: a real managed install made by an earlier release is
 //! upgraded to this build's pins on Ubuntu 24.04 x86-64 (the whisper.cpp
-//! re-pin of `0.2.3`, L-137, and the `FFmpeg` re-pin of `0.2.4`, L-132).
+//! re-pin of `0.2.3`, L-137, and the `FFmpeg` re-pins, L-132 and L-321).
+//!
+//! Two earlier releases are known, each with its own expectation
+//! ([`EarlierRelease`]), and any other is refused before anything is installed:
+//!
+//! - **`0.2.2`** pins an older `FFmpeg` and whisper.cpp v1.9.2: both are
+//!   replaced, with `setup plan` and `setup install`.
+//! - **`0.4.1`** pins the `FFmpeg` this build replaces and this build's
+//!   whisper.cpp: only `FFmpeg` is replaced, with the one command the guide gives
+//!   a person, `vsift setup --unattended --install video,speech`.
 //!
 //! From a fresh per-user base with an empty `PATH`:
 //!
 //! 1. **The earlier release** (the published binary that `VSIFT_E2E_BINARY`
-//!    selects, checked by `published_binary`; `0.2.2` in the workflow) plans
-//!    and installs its own catalogue from the publishers: `FFmpeg`, whisper.cpp
-//!    v1.9.2 and the model. Where its catalogue pins an address that has since
-//!    moved (the `FFmpeg` builds repository, L-254), the workflow hands it the
-//!    files of its own plan with `VSIFT_E2E_ARTIFACT_DIR` (`--artifact-dir`).
-//! 2. **This build's `setup check`** must use that install and name its
-//!    `FFmpeg` (the build of 2026-08-31) and its whisper.cpp as superseded
-//!    (`managed_updates`: each earlier key, each pin, `security_fixes`), in
-//!    JSON and in text.
-//! 3. **This build's `setup plan` and `setup install`** must install only
-//!    the `FFmpeg` build of 2026-10-31 and whisper.cpp v1.9.5 (the model is
-//!    already current) and select them.
-//! 4. **This build's `setup check`** must then name `whisper.cpp v1.9.5
-//!    (reviewed build)`, report no update, and pass the local-ASR
-//!    verification run now (the recogniser's identity changed, so no earlier
-//!    pass counts); `setup list` keeps the earlier `FFmpeg` and v1.9.2 as the
-//!    previous versions.
+//!    selects, checked by `published_binary`) plans and installs its own
+//!    catalogue from the publishers: `FFmpeg`, whisper.cpp and the model. Where
+//!    its catalogue pins an address that has since moved (the `FFmpeg` builds
+//!    repository, L-254), the workflow hands it the files of its own plan with
+//!    `VSIFT_E2E_ARTIFACT_DIR` (`--artifact-dir`).
+//! 2. **This build's `setup check`** must use that install and name each
+//!    replaced component, and no other, as superseded (`managed_updates`: the
+//!    earlier key, the pin, `security_fixes`), in JSON and in text.
+//! 3. **This build's upgrade**, by that start's route, must install only the
+//!    replaced components and select them. A kept one is `already_current` in the
+//!    result, which is reported without a fetch, and `current` in a saved plan.
+//! 4. **This build's `setup check`** must then report no update and pass the
+//!    local-ASR verification run now: a recorded pass is for exact tools, and at
+//!    least `FFmpeg` has changed. `setup list` names the replaced versions as the
+//!    previous ones, and no previous version for a kept component.
 //! 5. **A transcription works:** plain `ingest` of F05's speech variant and
 //!    `transcript retranscribe` on the managed tools hear its words.
 //!
@@ -64,16 +71,151 @@ use vsift_domain::ManagedTarget;
 use vsift_infrastructure::detect_managed_target;
 
 type TestResult = Result<(), Box<dyn Error>>;
+/// A component, its version, and its state or status.
+type Entry = (String, String, String);
 
 const OPT_IN: &str = "VSIFT_P13_REAL_UPGRADE";
 /// The downloads, extraction, smoke and local-ASR check of one install.
 const DEADLINE: Duration = Duration::from_mins(30);
-/// The earlier release's whisper.cpp, and the pin that replaces it.
-const EARLIER_WHISPER: &str = "whisper.cpp-v1.9.2-ubuntu-x64";
+/// This build's pins.
+const PINNED_MEDIA: &str = "n9.1-70-g8012bd6348-20261231";
 const PINNED_WHISPER: &str = "whisper.cpp-v1.9.5-ubuntu-x64";
-/// The earlier releases' `FFmpeg` (`0.2.3` and before), and the pin of `0.2.4`.
-const EARLIER_MEDIA: &str = "n9.0.1-11-ge47273f4d9-20260831";
-const PINNED_MEDIA: &str = "n9.1-7-gb19b76de55-20261130";
+const PINNED_MODEL: &str = "whisper-base-multilingual-80da2d8";
+
+/// What this build's upgrade does with one component of the earlier install.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Change {
+    /// The earlier version is superseded for security fixes and replaced.
+    Replaced { earlier: &'static str },
+    /// The earlier release already pinned this build's version.
+    Kept,
+}
+
+impl Change {
+    /// The state of the component's action in this build's plan.
+    const fn plan_state(self) -> &'static str {
+        match self {
+            Self::Replaced { .. } => "pending",
+            Self::Kept => "current",
+        }
+    }
+
+    /// The component's status in this build's install result.
+    const fn install_status(self) -> &'static str {
+        match self {
+            Self::Replaced { .. } => "activated",
+            Self::Kept => "already_current",
+        }
+    }
+}
+
+/// One component of the core install: its pin in this build, and its change.
+#[derive(Clone, Copy, Debug)]
+struct ComponentUpgrade {
+    component: &'static str,
+    pinned: &'static str,
+    change: Change,
+}
+
+/// How this build is asked to upgrade the earlier install. Each start takes one
+/// route, so the two starts show both.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum UpgradeRoute {
+    /// `setup plan`, then `setup install` of exactly that plan.
+    SavedPlan,
+    /// `vsift setup --unattended --install video,speech`: the one command the
+    /// guide gives a person, without the question (ADR 0036).
+    OneCommand,
+}
+
+/// What an upgrade from one earlier release must do.
+#[derive(Clone, Copy, Debug)]
+struct EarlierRelease {
+    route: UpgradeRoute,
+    /// How `setup check` describes that release's whisper.cpp.
+    whisper_detail: &'static str,
+    /// The core components, in the plan's order.
+    components: [ComponentUpgrade; 3],
+}
+
+impl EarlierRelease {
+    /// The expectation for `version`, or why there is none.
+    fn for_version(version: &str) -> Result<Self, String> {
+        let (route, whisper_detail, media, whisper) = match version {
+            "0.2.2" => (
+                UpgradeRoute::SavedPlan,
+                "whisper.cpp v1.9.2 (reviewed build)",
+                Change::Replaced {
+                    earlier: "n9.0.1-11-ge47273f4d9-20260831",
+                },
+                Change::Replaced {
+                    earlier: "whisper.cpp-v1.9.2-ubuntu-x64",
+                },
+            ),
+            "0.4.1" => (
+                UpgradeRoute::OneCommand,
+                "whisper.cpp v1.9.5 (reviewed build)",
+                Change::Replaced {
+                    earlier: "n9.1-7-gb19b76de55-20261130",
+                },
+                Change::Kept,
+            ),
+            other => {
+                return Err(format!(
+                    "no upgrade expectation for the earlier release {other:?}: this checkpoint \
+                     knows 0.2.2 and 0.4.1; add what {other:?} pins to EarlierRelease::for_version"
+                ));
+            }
+        };
+        Ok(Self {
+            route,
+            whisper_detail,
+            components: [
+                ComponentUpgrade {
+                    component: "ffmpeg_ffprobe",
+                    pinned: PINNED_MEDIA,
+                    change: media,
+                },
+                ComponentUpgrade {
+                    component: "whisper_cli",
+                    pinned: PINNED_WHISPER,
+                    change: whisper,
+                },
+                ComponentUpgrade {
+                    component: "whisper_model",
+                    pinned: PINNED_MODEL,
+                    change: Change::Kept,
+                },
+            ],
+        })
+    }
+
+    /// Every component at this build's pin, as [`entries`], with what `state`
+    /// says of its change.
+    fn expected(&self, state: fn(Change) -> &'static str) -> Vec<Entry> {
+        self.components
+            .iter()
+            .map(|expected| {
+                (
+                    expected.component.to_owned(),
+                    expected.pinned.to_owned(),
+                    state(expected.change).to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    /// The expectation for the published binary under test, by the version it printed.
+    fn under_test() -> Result<Self, Box<dyn Error>> {
+        let report = published_binary::report()?;
+        println!("earlier release: {report}");
+        let line = report["version_line"]
+            .as_str()
+            .ok_or("the binary under test is not a published release")?;
+        let version = published_binary::parse_version_output(line)?.version;
+        Ok(Self::for_version(&version)?)
+    }
+}
 
 struct Base(PathBuf);
 
@@ -115,16 +257,29 @@ fn json(output: &Output) -> Result<Value, Box<dyn Error>> {
     Ok(serde_json::from_slice(&output.stdout)?)
 }
 
-fn statuses(result: &Value) -> Vec<String> {
-    result["data"]["components"]
-        .as_array()
-        .map(|components| {
-            components
+/// `(component, version, <field>)` of every entry of a plan's or a result's list.
+fn entries(list: &Value, field: &str) -> Vec<Entry> {
+    let text = |entry: &Value, name: &str| entry[name].as_str().unwrap_or_default().to_owned();
+    list.as_array()
+        .map(|entries| {
+            entries
                 .iter()
-                .map(|component| component["status"].as_str().unwrap_or_default().to_owned())
+                .map(|entry| {
+                    (
+                        text(entry, "component"),
+                        text(entry, "version"),
+                        text(entry, field),
+                    )
+                })
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// What one binary planned and then did, as [`entries`].
+struct Installed {
+    planned: Vec<Entry>,
+    installed: Vec<Entry>,
 }
 
 /// `setup plan`, then `setup install` of exactly that plan, by one binary.
@@ -134,28 +289,17 @@ fn plan_and_install(
     name: &str,
     plan_arguments: &[&str],
     install_arguments: &[OsString],
-) -> Result<Value, Box<dyn Error>> {
+) -> Result<Installed, Box<dyn Error>> {
     let plan = binary()?
         .args(["setup", "plan", "--profile", "desktop", "--json"])
         .args(plan_arguments)
         .output()?;
     assert!(plan.status.success(), "{name}: setup plan failed");
     let plan_value = json(&plan)?;
+    let planned = entries(&plan_value["data"]["actions"], "state");
     println!(
-        "{name} plan: catalogue {}, actions {}",
+        "{name} plan: catalogue {}, actions {planned:?}",
         plan_value["data"]["catalogue_revision"],
-        serde_json::to_string(&plan_value["data"]["actions"].as_array().map(|actions| {
-            actions
-                .iter()
-                .map(|action| {
-                    (
-                        action["component"].clone(),
-                        action["version"].clone(),
-                        action["state"].clone(),
-                    )
-                })
-                .collect::<Vec<_>>()
-        }))?
     );
     let digest = plan_value["data"]["plan_digest"]
         .as_str()
@@ -179,7 +323,40 @@ fn plan_and_install(
         "{name}: {}",
         install_value["error"]
     );
-    Ok(install_value)
+    Ok(Installed {
+        planned,
+        installed: entries(&install_value["data"]["components"], "status"),
+    })
+}
+
+/// Step 3: this build upgrades by the release's route; what it did to each
+/// component, as [`entries`].
+fn upgrade(base: &Base, release: &EarlierRelease) -> Result<Vec<Entry>, Box<dyn Error>> {
+    match release.route {
+        UpgradeRoute::SavedPlan => {
+            let upgrade = plan_and_install(base, || base.current(), "current", &[], &[])?;
+            assert_eq!(upgrade.planned, release.expected(Change::plan_state));
+            Ok(upgrade.installed)
+        }
+        UpgradeRoute::OneCommand => {
+            let output = base
+                .current()?
+                .args(["setup", "--unattended", "--install", "video,speech"])
+                .arg("--json")
+                .output()?;
+            let value = json(&output)?;
+            println!("one command: {}", serde_json::to_string_pretty(&value)?);
+            assert_eq!(output.status.code(), Some(0), "{}", value["error"]);
+            assert_eq!(value["data"]["outcome"], "pass");
+            let parts = value["data"]["parts"].as_array().ok_or("no parts")?;
+            assert_eq!(parts.len(), 2, "{parts:?}");
+            for part in parts {
+                assert_eq!(part["requested"], true, "{part}");
+                assert_eq!(part["status"], "ready", "{part}");
+            }
+            Ok(entries(&value["data"]["install"]["components"], "status"))
+        }
+    }
 }
 
 fn whisper_entry(check: &Value) -> Result<&Value, Box<dyn Error>> {
@@ -328,33 +505,41 @@ fn an_earlier_releases_managed_install_upgrades_to_the_current_pins() -> TestRes
     if detect_managed_target() != ManagedTarget::Ubuntu2404X86_64 {
         return Err("the real managed upgrade runs only on Ubuntu 24.04 x86-64".into());
     }
-    println!("earlier release: {}", published_binary::report()?);
+    let release = EarlierRelease::under_test()?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let base = Base(env::temp_dir().join(format!("vsift-p13-real-upgrade-{stamp}")));
     fs::create_dir(&base.0)?;
 
     // 1. The earlier release installs its own catalogue.
-    // L-254: the earlier release pins an address that has since moved and
-    // cannot be changed, so the job hands it the files of its own plan.
+    // L-254: a release from before the FFmpeg builds repository moved pins an
+    // address that cannot be changed, so the job hands it its own plan's files.
     let earlier_files = published_binary::artifact_dir_arguments()?;
     let earlier = plan_and_install(&base, || base.earlier(), "earlier", &[], &earlier_files)?;
-    assert_eq!(statuses(&earlier), ["activated", "activated", "activated"]);
+    let expected_earlier = release.components.map(|expected| {
+        let version = match expected.change {
+            Change::Replaced { earlier } => earlier,
+            Change::Kept => expected.pinned,
+        };
+        (
+            expected.component.to_owned(),
+            version.to_owned(),
+            String::from("activated"),
+        )
+    });
+    assert_eq!(earlier.installed, expected_earlier);
 
-    assert_superseded_before_the_upgrade(&base)?;
+    assert_superseded_before_the_upgrade(&base, &release)?;
 
-    // 3. This build's plan installs only the new FFmpeg and whisper.cpp.
-    let upgrade = plan_and_install(&base, || base.current(), "current", &[], &[])?;
-    assert_eq!(
-        statuses(&upgrade),
-        ["activated", "activated", "already_current"]
-    );
+    // 3. This build installs only what it replaces.
+    let upgraded = upgrade(&base, &release)?;
+    assert_eq!(upgraded, release.expected(Change::install_status));
 
-    assert_upgraded(&base)?;
+    assert_upgraded(&base, &release)?;
     assert_transcription_works(&base)
 }
 
-/// Step 2: this build names the earlier `FFmpeg` and whisper.cpp as superseded.
-fn assert_superseded_before_the_upgrade(base: &Base) -> TestResult {
+/// Step 2: this build names what it replaces as superseded, and nothing else.
+fn assert_superseded_before_the_upgrade(base: &Base, release: &EarlierRelease) -> TestResult {
     let before = json(
         &base
             .current()?
@@ -364,21 +549,36 @@ fn assert_superseded_before_the_upgrade(base: &Base) -> TestResult {
     println!("check before: {}", serde_json::to_string_pretty(&before)?);
     let whisper = whisper_entry(&before)?;
     assert_eq!(whisper["lookup"], "managed_version");
-    assert_eq!(whisper["detail"], "whisper.cpp v1.9.2 (reviewed build)");
+    assert_eq!(whisper["detail"], release.whisper_detail);
     let updates = before["managed_updates"]
         .as_array()
         .ok_or("no managed_updates")?;
-    assert_eq!(updates.len(), 2, "{updates:?}");
+    let replaced = release
+        .components
+        .iter()
+        .filter(|expected| expected.change != Change::Kept)
+        .count();
+    assert_eq!(updates.len(), replaced, "{updates:?}");
     let text = String::from_utf8(base.current()?.args(["setup", "check"]).output()?.stdout)?;
     println!("{text}");
-    for (component, earlier, pinned) in [
-        ("ffmpeg_ffprobe", EARLIER_MEDIA, PINNED_MEDIA),
-        ("whisper_cli", EARLIER_WHISPER, PINNED_WHISPER),
-    ] {
+    for ComponentUpgrade {
+        component,
+        pinned,
+        change,
+    } in release.components
+    {
         let update = updates
             .iter()
-            .find(|update| update["component"] == component)
-            .ok_or_else(|| format!("no update for {component}: {updates:?}"))?;
+            .find(|update| update["component"] == component);
+        let Change::Replaced { earlier } = change else {
+            assert_eq!(update, None, "{component} is kept");
+            assert!(
+                !text.contains(&format!("{component} is on")),
+                "{component} is kept: {text}"
+            );
+            continue;
+        };
+        let update = update.ok_or_else(|| format!("no update for {component}: {updates:?}"))?;
         assert_eq!(update["selected_version"], earlier);
         assert_eq!(update["reviewed_version"], pinned);
         assert_eq!(update["reason"], "security_fixes");
@@ -393,8 +593,8 @@ fn assert_superseded_before_the_upgrade(base: &Base) -> TestResult {
     Ok(())
 }
 
-/// Step 4: the new pin is selected, verified now, and nothing is superseded.
-fn assert_upgraded(base: &Base) -> TestResult {
+/// Step 4: every pin is selected, verified now, and nothing is superseded.
+fn assert_upgraded(base: &Base, release: &EarlierRelease) -> TestResult {
     let after = json(
         &base
             .current()?
@@ -411,16 +611,22 @@ fn assert_upgraded(base: &Base) -> TestResult {
     assert_eq!(after["local_asr"]["verification"]["source"], "ran_now");
     let list = data(base, &["setup", "list"])?;
     let components = list["components"].as_array().ok_or("no components")?;
-    for (name, earlier, pinned) in [
-        ("ffmpeg_ffprobe", EARLIER_MEDIA, PINNED_MEDIA),
-        ("whisper_cli", EARLIER_WHISPER, PINNED_WHISPER),
-    ] {
+    for expected in release.components {
+        let name = expected.component;
         let component = components
             .iter()
             .find(|component| component["component"] == name)
             .ok_or_else(|| format!("no {name} in setup list"))?;
-        assert_eq!(component["selected_version"], pinned);
-        assert_eq!(component["previous_version"], earlier);
+        println!(
+            "setup list: {name} selected {}, previous {}",
+            component["selected_version"], component["previous_version"]
+        );
+        assert_eq!(component["selected_version"], expected.pinned);
+        let previous = match expected.change {
+            Change::Replaced { earlier } => Value::from(earlier),
+            Change::Kept => Value::Null,
+        };
+        assert_eq!(component["previous_version"], previous, "{name}");
     }
 
     Ok(())
@@ -480,6 +686,38 @@ fn assert_transcription_works(base: &Base) -> TestResult {
             heard.contains(word),
             "the transcript lacks {word:?}: {heard}"
         );
+    }
+    Ok(())
+}
+
+/// Runs in every test run: which release replaces what, without an install.
+#[test]
+fn each_known_release_has_its_expectation_and_any_other_is_refused() -> TestResult {
+    let replaced = |version: &str| -> Result<Vec<&'static str>, String> {
+        Ok(EarlierRelease::for_version(version)?
+            .components
+            .iter()
+            .filter(|expected| expected.change != Change::Kept)
+            .map(|expected| expected.component)
+            .collect())
+    };
+    assert_eq!(replaced("0.2.2")?, ["ffmpeg_ffprobe", "whisper_cli"]);
+    assert_eq!(replaced("0.4.1")?, ["ffmpeg_ffprobe"]);
+    // Between them the two starts show both routes.
+    assert_eq!(
+        EarlierRelease::for_version("0.2.2")?.route,
+        UpgradeRoute::SavedPlan
+    );
+    assert_eq!(
+        EarlierRelease::for_version("0.4.1")?.route,
+        UpgradeRoute::OneCommand
+    );
+    for unknown in ["0.4.0", "0.4.1-rc.2", ""] {
+        let Err(refusal) = EarlierRelease::for_version(unknown) else {
+            return Err(format!("{unknown:?} was accepted").into());
+        };
+        assert!(refusal.contains(&format!("{unknown:?}")), "{refusal}");
+        assert!(refusal.contains("knows 0.2.2 and 0.4.1"), "{refusal}");
     }
     Ok(())
 }

@@ -657,3 +657,67 @@ through VSift.
 
 **Not shown here:** a crafted file against the new build. `P14 malicious media` and `P14 journeys` install a published
 `vsift-cli`, so by the planner's ruling of 2026-11-30 they run once on the tag `v0.3.0-rc.4`.
+
+## 2026-12-31 re-pin: FFmpeg n9.1-70 (the 9.1 month-end build of 2026-12-31)
+
+This is the re-pin of `0.5.0`. It brings the six memory-safety fixes of [L-321](known-limits.md#l-321); #773 stays open. The
+catalogue pins it as revision `ubuntu-24.04-x86_64-2026-12-31-r13`; whisper.cpp and the models are unchanged.
+
+| Item | Earlier pin (`0.3.0-rc.4` to `0.5.0-rc.1`) | Re-pin |
+| --- | --- | --- |
+| Release | `autobuild-2026-11-30-12-45`, month-end | `autobuild-2026-12-31-12-43`, month-end (BtbN run 52961829823) |
+| Asset | `ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz` | `ffmpeg-n9.1-70-g8012bd6348-linux64-lgpl-9.1.tar.xz` |
+| Bytes | 58,722,972 | **59,127,196** |
+| SHA-256 | `bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6` | **`e5352dc8a9e09b6e5e5adba8b656b1e96ccfab76bfb95d978a476eb55faa17e1`** (GitHub's published digest; the hosted runner's hash of the download equals it) |
+| Build scripts (BtbN) | `c749f2e6531ef8ff4b83c5babe7af739d5243aa6` | `f9657781b2b015692f7de1cbb54cb5a8301eb323` (the release tag's commit) |
+| FFmpeg source | `b19b76de5528` (n9.1 plus 7) | `8012bd6348d71fba31006a7eb94d8d9c3b877be2` (n9.1 plus 70, on `release/9.1`) |
+| Tar stream | 461,322,240 bytes | **463,820,800 bytes** |
+| Entries / expanded bytes | 73 / 461,265,166 | 73 / **463,761,134** |
+| `bin/ffmpeg` | 145,953,296 bytes, `1d77103d…e341` | 146,788,016 bytes, `47fd1691505f7f876a1ce6f9f5a65b0b1bf9ea003aea579326ef3977209d7404` |
+| `bin/ffprobe` | 145,711,568 bytes, `9381ded3…2965` | 146,542,192 bytes, `dfebb2d8619730352f89c93718e11454c712dda858b83eee109a58f14cbf4f31` |
+| `LICENSE.txt` | 7,651 bytes, `da7eabb7…4464768` | 7,651 bytes, `da7eabb7…4464768`, unchanged |
+
+**The fix check** (GitHub's comparison of commits, 2026-12-31). All six fixes are in the new commit's history: `d51bb70aedfb`,
+`3019bc879a10`, `02922d76b01c`, `328ab735f6fb`, `afb597dac2b9` and `05bd2918026c`. The commit is 63 ahead of the earlier pin and
+0 behind, so no fix of the earlier pin is lost. The dated scan reading of the candidate reads the records against it.
+
+**The decoder list** (`decoder_list.rs`, [L-227](known-limits.md#l-227)) needs no change: `libavcodec/allcodecs.c` and `configure` are the
+same files at both commits.
+
+**The libraries inside.** The set of enabled libraries was the same in the rehearsal's build of 2026-12-25, and BtbN's scripts changed after
+it only in the compiler set-up and in which NVIDIA headers go with which FFmpeg version. By commit, from the scripts:
+
+| Library | Earlier pin | Re-pin |
+| --- | --- | --- |
+| dav1d (AV1) | 1.5.5, `6c7bee685677` | two commits after 1.6.0: `5d6387559f48` (a new task scheduler, and errors reported that 1.5.5 dropped; [L-322](known-limits.md#l-322)) |
+| zlib | 1.4, `99623ef70973` | untagged `1.4.0.1-motley`, `3a4e51569cbd` |
+| Brotli | `3dce8720b741` | `eb9188788756`. Both descend from the fix of CVE-2026-111497 (`0ed4268a4401`), although `version.h` says 1.2.0. No route from a video file to it was found in the source |
+| libaribcaption | 1.1.2, `d59c9d640364` | 87 commits later, `f1fb3be467da`, with a use-after-free fix |
+| LCEVCdec | 4.3.1, `e295d8438ba5` | 4.3.2, `86aa4348d841` |
+
+**Licences.** VSift's notices need no change. HarfBuzz adds `COPYING.unicode` (the Unicode License V3, permissive) to its licence files.
+
+**What the programs load.** The smoke prints the shared libraries of `ffmpeg` and `ffprobe` for this build and the one it replaces. In
+the rehearsal the newer build also loaded `libresolv.so.2`, which is part of glibc, and dropped nothing.
+
+**Three size limits moved,** by the maintainer's decision of 2026-12-26 ("Yes, raise them");
+[ADR 0007](../decisions/0007-managed-runtime-provisioning.md)'s note of 2027-01-01 has the figures. `MAX_XZ_ARCHIVE_BYTES`, the entry
+count and the XZ decoder memory limit do not move.
+
+**Retention and the stop date.** The build is month-end and kept to about 2028-12-31, so the catalogue stops issuing new plans on
+2028-12-01.
+
+**Existing installs.** The build of 2026-11-30 is listed as superseded for security fixes, beside the two before it.
+
+**Hosted evidence.**
+
+- **The inventory:** `P06 Ubuntu candidate smoke` [53012232270](https://github.com/smormah/vsift/actions/runs/53012232270), with the archive
+  pin moved and the per-file pins not. It gave the inventory, then failed, as expected, at the first step that still named the earlier build.
+- **The rehearsal, on the daily build of 2026-12-25** (`n9.1-60-g6e8d120833`, ten commits earlier; #778, never merged): both P06 smokes
+  (52007053472, 52007070385), `P13 managed smoke` (52007088863), `P07 local ASR` (52007105652) and the `Engines` dry run (52006989579) passed.
+  One later run failed: `P06 Ubuntu candidate smoke` [52015882338](https://github.com/smormah/vsift/actions/runs/52015882338), because the new
+  listing of shared libraries used one log name for both builds. That was a fault of the check, not of FFmpeg; each listing now has its own log,
+  and 52018918825 passed.
+- **The runs on the pinned build** are recorded in the pull request.
+
+**Not shown here:** a crafted file against the new build, and a real recording in AV1 ([L-322](known-limits.md#l-322)).

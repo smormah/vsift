@@ -388,3 +388,23 @@ decoder, and the memory limit is defence in depth over those bytes, not the only
 The cost is real but bounded: decoding the reviewed archive can use up to about 256 MiB more memory during a
 `setup install` on Ubuntu than the 2026-10-31 build needed. The decoder grows its dictionary as it writes rather than
 reserving it up front, but this archive's 440 MiB stream fills the whole 256 MiB.
+
+## 2027-01-01 note: three size limits rise to the new build's measured need (`0.5.0`)
+
+`0.5.0` re-pins the managed FFmpeg to BtbN's 9.1 month-end build of 2026-12-31 (FFmpeg `n9.1-70-g8012bd6348`;
+[L-321](../planning/known-limits.md#l-321); #773 stays open). It is slightly larger than the build of 2026-11-30.
+
+**Decision.** The planner asked: "May we raise the size limits for the newer FFmpeg?", with the recommendation to raise them
+to the build's exact size, and to ask again only above 470,000,000 bytes on Linux or 440,000,000 on Windows. The maintainer
+answered on 2026-12-26: "Yes, raise them."
+
+| Limit | Before | Now, the measured size |
+| --- | --- | --- |
+| Linux tar stream (`max_stream_bytes`) | 461,322,240 | 463,820,800 |
+| Linux expansion (`expanded_bytes`) | 461,265,166 | 463,761,134 |
+| Windows zip's expansion and largest stream | 430,570,497 | 432,110,593 |
+
+The measurements are from the hosted runs 53012232270 (`P06 Ubuntu candidate smoke`) and 53012231892 (`P06 Windows candidate
+smoke`). `the_reviewed_ffmpeg_archive_fits_its_raised_bounds` and `the_reviewed_windows_ffmpeg_zip_fits_its_raised_bound` hold
+them. **Unchanged:** the 130 MiB compressed-input ceiling, the entry counts (73 and 48) and the XZ decoder memory limit of
+262,184 KiB. The reasoning of the note of 2026-11-30 stands: the whole archive's SHA-256 is checked before any byte is decoded.

@@ -422,6 +422,13 @@ Do not create a general-purpose `utils` or `helpers` module. Name modules after 
   install with `SIGKILL` twice, reruns it, runs the local-ASR journey on the managed
   tools and removes and reinstalls the model, downloading the artifacts up to four
   times.
+  The upgrade of an earlier release's real install (`VSIFT_P13_REAL_UPGRADE=1`,
+  `p13_managed_upgrade_real` in `vsift-cli`) runs the same way (job `managed-upgrade`),
+  once from `0.2.2`, whose FFmpeg and whisper.cpp are both replaced (`setup plan`, then
+  `setup install`), and once from `0.4.1`, where only FFmpeg is (`vsift setup --unattended
+  --install video,speech`, the command a person is told to run). Each start has a typed
+  expectation (`EarlierRelease` in the test) and any other release is refused, so a new
+  start is added to the test and to the job's matrix.
 
 - Durable-publication crash campaign (P10 PR 4, ADR 0020 section 7): the
   `vsift-crash-campaign` tool in `tools/p10-crash-campaign/` (a workload, a verifier,

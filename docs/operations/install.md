@@ -379,16 +379,16 @@ vsift setup check                                  # video and speech now say re
 - **The plan** is read-only and lists, for each component still needed, the publisher, the
   exact address, the exact size, the SHA-256, the licence and notice link, and every file
   it will install. The three components are the FFmpeg and FFprobe build from
-  FFmpeg-Builds, BtbN's builds repository (59 MB; FFmpeg 9.1 plus 7 commits, the
-  month-end build of 2026-11-30, since `0.3.0-rc.4`), the whisper.cpp v1.9.5 command-line build (10.4 MB; the
+  FFmpeg-Builds, BtbN's builds repository (59 MB; FFmpeg 9.1 plus 70 commits, the
+  month-end build of 2026-12-31, since `0.5.0`), the whisper.cpp v1.9.5 command-line build (10.4 MB; the
   release's binaries are under its build release `b5454`) and the multilingual `base`
   model from the whisper.cpp model repository (148 MB): about 218 MB in three downloads.
-  `0.2.4` to `0.3.0-rc.3` install the FFmpeg build of 2026-10-31 (FFmpeg 9.0.2 plus 39 commits), `0.2.3` and earlier
+  `0.3.0-rc.4` to `0.5.0-rc.1` install the FFmpeg build of 2026-11-30 (FFmpeg 9.1 plus 7 commits), `0.2.4` to `0.3.0-rc.3` the build of 2026-10-31 (FFmpeg 9.0.2 plus 39 commits), `0.2.3` and earlier
   the build of 2026-08-31, and `0.2.2` and earlier whisper.cpp v1.9.2; after an upgrade, a managed install keeps the version it has, and
-  `setup check` says it is older than the reviewed one, until you run `setup plan` and
+  `setup check` says it is older than the reviewed one, until you run `vsift setup` (since `0.5.0`), or `setup plan` and
   `setup install` again, which then install the reviewed version and select it. **The build of 2026-11-30 lacks six memory-safety
-  fixes that FFmpeg made on 2026-12-15,** two of them in the HEVC (H.265) decoder that VSift uses: open videos only from sources
-  you trust until the next release brings a newer build ("What is not fixed" at the top of this page has the detail). Keep at least 1 GB of disk free while installing (a cautious figure,
+  fixes that FFmpeg made on 2026-12-15,** two of them in the HEVC (H.265) decoder that VSift uses; the build of 2026-12-31 has them. Until you have it, open videos only
+  from sources you trust ("What is not fixed" at the top of this page has the detail). Keep at least 1 GB of disk free while installing (a cautious figure,
   not a measurement; the plan has the exact sizes). Licence information is disclosure, not
   legal clearance.
 - **The digest** is the plan's own fingerprint: copy the `Plan digest:` line of the plan
@@ -468,8 +468,8 @@ macOS.
 
 | | Windows x64 | macOS arm64 |
 | --- | --- | --- |
-| FFmpeg and FFprobe | The FFmpeg-Builds LGPL build of the same version as on Ubuntu (`n9.1-7`, since `0.3.0-rc.4`), a 178 MB zip | VSift's own LGPL build of the same FFmpeg commit, a 21 MB archive; its source is published beside it |
-| Not in this FFmpeg | Six memory-safety fixes of 2026-12-15, two of them in the HEVC decoder VSift uses ("What is not fixed" at the top of this page) | the same |
+| FFmpeg and FFprobe | The FFmpeg-Builds LGPL build of the same version as on Ubuntu (`n9.1-70`, since `0.5.0`), a 179 MB zip | VSift's own LGPL build of the same FFmpeg commit, a 21 MB archive; its source is published beside it |
+| Not in the FFmpeg of `0.3.0` to `0.5.0-rc.1` (`n9.1-7`) | Six memory-safety fixes of 2026-12-15, two of them in the HEVC decoder VSift uses ("What is not fixed" at the top of this page) | the same |
 | whisper.cpp | VSift's own build of v1.9.5, one executable that needs no Visual C++ runtime, a 0.9 MB archive | VSift's own build of v1.9.5, one executable, a 2.1 MB archive |
 | Speech model | `ggml-base.bin`, 148 MB, from the same pinned address as on Ubuntu | the same |
 
@@ -714,7 +714,7 @@ folder.
   (`[update, security] whisper_cli: ...` in `0.2.3` itself; and `managed_updates` in its JSON), with `security` when the new pin carries security fixes
   the old version lacks. `0.2.3` is such a case: a managed install made by `0.2.2` or earlier has
   whisper.cpp v1.9.2, and `0.2.3` pins v1.9.5. `0.2.4` is another: a managed install made by `0.2.3` or earlier has the FFmpeg build of 2026-08-31, and `0.2.4`
-  pins the build of 2026-10-31 (FFmpeg 9.0.2 plus 39 commits, with upstream's memory-safety fixes; the older build is marked superseded for security fixes). `0.3.0` is a third: it pins the build of 2026-11-30 (FFmpeg 9.1 plus 7 commits), which has the fixes of four High FFmpeg records the build of 2026-10-31 lacks, so a managed install made by `0.2.4` to `0.3.0-rc.3` (on Windows and macOS, the pre-releases) is told its FFmpeg is superseded for security fixes. `0.4.0` pins the same FFmpeg and whisper.cpp builds as `0.3.0`; its catalogues add only the optional larger speech model (section 5.1a). `0.4.1` changes no tool and no catalogue. To move to the new pins, update VSift and run
+  pins the build of 2026-10-31 (FFmpeg 9.0.2 plus 39 commits, with upstream's memory-safety fixes; the older build is marked superseded for security fixes). `0.3.0` is a third: it pins the build of 2026-11-30 (FFmpeg 9.1 plus 7 commits), which has the fixes of four High FFmpeg records the build of 2026-10-31 lacks, so a managed install made by `0.2.4` to `0.3.0-rc.3` (on Windows and macOS, the pre-releases) is told its FFmpeg is superseded for security fixes. `0.4.0` pins the same FFmpeg and whisper.cpp builds as `0.3.0`; its catalogues add only the optional larger speech model (section 5.1a). `0.4.1` changes no tool and no catalogue. **`0.5.0` is a fourth: it pins the build of 2026-12-31 (FFmpeg 9.1 plus 70 commits), which has six memory-safety fixes the build of 2026-11-30 lacks**, so a managed install made by `0.3.0` to `0.5.0-rc.1` is told its FFmpeg is superseded for security fixes. To move to the new pins, update VSift and run
   `vsift setup` (since `0.5.0`): it shows what it would download and asks first. To review a plan instead:
 
   ```console
@@ -735,7 +735,7 @@ folder.
   The same release pins yt-dlp 2026.12.12 and Deno 2.9.10 on Ubuntu, for security. If you added web page videos with an
   earlier release, you keep the old ones until you run `vsift setup --include web-videos`; `vsift setup check` names both until then.
 
-  Only what changed is downloaded (for `0.2.3`, the 10.4 MB whisper.cpp build; for `0.2.4`, the 136 MB FFmpeg build; for `0.3.0` on Ubuntu, the 59 MB FFmpeg build). The old version
+  Only what changed is downloaded (for `0.2.3`, the 10.4 MB whisper.cpp build; for `0.2.4`, the 136 MB FFmpeg build; for `0.3.0` on Ubuntu, the 59 MB FFmpeg build; for `0.5.0`, of the basic tools only the FFmpeg build if you come from `0.3.0` or later: 59 MB on Ubuntu, 179 MB on Windows, 21 MB on macOS; optional extras you added are updated with `vsift setup --include <extra>`). The old version
   stays installed as the previous version: `vsift setup rollback whisper_cli` selects it again,
   and `vsift setup remove whisper_cli --version <the old key>` deletes it.
 - **Sessions, configuration and managed tools** are kept. Going back to an older VSift is
