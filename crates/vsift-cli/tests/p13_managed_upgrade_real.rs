@@ -25,10 +25,13 @@
 //! 3. **This build's upgrade**, by that start's route, must install only the
 //!    replaced components and select them. A kept one is `already_current` in the
 //!    result, which is reported without a fetch, and `current` in a saved plan.
-//! 4. **This build's `setup check`** must then report no update and pass the
-//!    local-ASR verification run now: a recorded pass is for exact tools, and at
-//!    least `FFmpeg` has changed. `setup list` names the replaced versions as the
-//!    previous ones, and no previous version for a kept component.
+//! 4. **This build's `setup check`** must then report no update and a verified
+//!    local ASR. A recorded pass is for exact tools, and at least `FFmpeg` has
+//!    changed, so no pass from before the upgrade counts. After `setup install`
+//!    the check runs the verification itself (`ran_now`); the one command has
+//!    already run it on the new tools, so there the check finds that pass
+//!    (`recorded`). `setup list` names the replaced versions as the previous
+//!    ones, and no previous version for a kept component.
 //! 5. **A transcription works:** plain `ingest` of F05's speech variant and
 //!    `transcript retranscribe` on the managed tools hear its words.
 //!
@@ -126,6 +129,16 @@ enum UpgradeRoute {
     /// `vsift setup --unattended --install video,speech`: the one command the
     /// guide gives a person, without the question (ADR 0036).
     OneCommand,
+}
+
+impl UpgradeRoute {
+    /// Where the first `setup check` after the upgrade gets its local-ASR pass.
+    const fn verification_source(self) -> &'static str {
+        match self {
+            Self::SavedPlan => "ran_now",
+            Self::OneCommand => "recorded",
+        }
+    }
 }
 
 /// What an upgrade from one earlier release must do.
@@ -593,7 +606,9 @@ fn assert_superseded_before_the_upgrade(base: &Base, release: &EarlierRelease) -
     Ok(())
 }
 
-/// Step 4: every pin is selected, verified now, and nothing is superseded.
+/// Step 4: every pin is selected and verified, and nothing is superseded. The
+/// one command checks the setup again after its install and records that pass,
+/// so this check finds it; `setup install` records none, so it runs here.
 fn assert_upgraded(base: &Base, release: &EarlierRelease) -> TestResult {
     let after = json(
         &base
@@ -608,7 +623,10 @@ fn assert_upgraded(base: &Base, release: &EarlierRelease) -> TestResult {
     assert_eq!(whisper["detail"], "whisper.cpp v1.9.5 (reviewed build)");
     assert_eq!(after["managed_updates"], serde_json::json!([]));
     assert_eq!(after["local_asr"]["verification"]["status"], "verified");
-    assert_eq!(after["local_asr"]["verification"]["source"], "ran_now");
+    assert_eq!(
+        after["local_asr"]["verification"]["source"],
+        release.route.verification_source()
+    );
     let list = data(base, &["setup", "list"])?;
     let components = list["components"].as_array().ok_or("no components")?;
     for expected in release.components {
