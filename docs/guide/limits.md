@@ -287,6 +287,10 @@ was measured, on what.
 - **FFmpeg, FFprobe and whisper.cpp are not sandboxed on a desktop** ([L-004](../planning/known-limits.md#l-004)).
   VSift starts them without a shell and limits their time and output (and, for FFmpeg, each memory allocation), but
   a flaw in one of them, triggered by a crafted video, would run with your rights. Open videos you would be willing to open in any player.
+- **The FFmpeg that VSift installs lacks some security fixes** that FFmpeg has made only in its development version so
+  far, so open only videos from sources you trust ([L-329](../planning/known-limits.md#l-329)).
+- **yt-dlp and Deno, the two tools for web page videos, contain parts with published security faults** that their
+  newest releases don't fix yet, so open only links you trust ([what that means, and what to do](online-videos.md#security)).
 - **Nothing is uploaded by VSift.** An assistant that reads its output may send what it reads to its own service;
   that is up to the assistant and how you set it up. **There is one exception before `0.5.0`, on Linux and
   macOS, if you added on-screen text:** when VSift reads text on screen, a library inside the reader queues usage data to be
