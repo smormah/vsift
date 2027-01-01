@@ -42,7 +42,7 @@ The last command writes a transcript, subtitles and pictures of the screen chang
 - **On its own,** with one command and no AI.
 - **With an AI assistant,** through a ready-made skill or an MCP server.
 - **From a script,** with versioned JSON output, and batch runs on a worker host.
-- **From a link** to a video file, or a public web page. *(web pages need an extra, installed for you on Ubuntu)*
+- **From a link** to a video file, or a public web page. *(web pages are a preview and need an extra)*
 
 **Rely on it**
 - **Stop and carry on.** An interrupted transcription continues from where it stopped.

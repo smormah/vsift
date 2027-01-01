@@ -77,7 +77,7 @@ provenance, because that is good practice.
 | `transformers` / `huggingface-hub` / `tokenizers` | 5.25.0 / 2.4.0 / 0.23.3 (the committed clips: 5.17.0 / 1.33.0 / 0.23.2) | Apache-2.0 | Model classes / hub client / tokenizer | No |
 | `kernels`, `tomlkit`, `httpx2`, `httpcore2`, `truststore` (transitive since 2026-12-22) | resolved by pip, not pinned | Apache-2.0; MIT; BSD-3-Clause; BSD-3-Clause; MIT | Required by `transformers` 5.25.0 (`kernels`, which needs `tomlkit`) and `huggingface-hub` 2.x (its HTTP client) | No |
 | `numpy` | 2.2.6 | BSD-3-Clause | Arrays | No |
-| FFmpeg (the Ubuntu LGPL build pinned for P06; `n9.1-7-gb19b76de55` on 2026-12-22) | archive SHA-256 pinned in `tools/p06_ubuntu_candidate_smoke.py` | LGPL-2.1-or-later | Mux and AAC/PCM encode | No |
+| FFmpeg (the Ubuntu LGPL build pinned for P06; `n9.1-7-gb19b76de55` on 2026-12-22, `n9.1-70-g8012bd6348` since 2027-01-01) | archive SHA-256 pinned in `tools/p06_ubuntu_candidate_smoke.py` | LGPL-2.1-or-later | Mux and AAC/PCM encode | No |
 | FFmpeg `n9.0.1-11-ge47273f4d9` (LGPL; the build that made the committed clips) | archive SHA-256 pinned in `tools/generate_p07_noisy_speech.py` | LGPL-2.1-or-later | AAC encode of the noisy-speech set only (2026-12-22 note on #727) | No |
 | Generated utterances and speech variants | recorded in `speech-provenance.json` | MIT OR Apache-2.0 | Test fixtures | In the repository |
 

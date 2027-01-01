@@ -1,8 +1,8 @@
 # The minor release 0.5.0: the plan
 
-Status: **the plan for the minor release `0.5.0` and the record of its evidence. Position on 2026-12-28: the first candidate, `0.5.0-rc.1`, is published on npm's `next`, and its evidence is recorded [below](#the-evidence-on-050-rc1), except for the dated scan reading. `0.5.0` itself is not published.** The sections before the evidence were written at the cut (2026-12-27). It is the first candidate of a new minor release, cut on `main` by [`release.md`](../operations/release.md) 6.18 as `0.4.0-rc.1` was (6.29): the maintainer makes a new branch, `release/0.5.x`, at the cut's merge commit, and nothing is deleted. The maintainer's runbook for it is `release.md` 6.35.
+Status: **the plan for the minor release `0.5.0` and the record of its evidence. Position on 2027-01-01: the second candidate, `0.5.0-rc.2`, is cut ([below](#the-second-candidate)) and nothing has run on it. The first, `0.5.0-rc.1`, is published on npm's `next`, and its evidence is recorded [below](#the-evidence-on-050-rc1), except for the dated scan reading. `0.5.0` itself is not published.** The sections before "The second candidate" were written at the first cut (2026-12-27), with dated corrections. `0.5.0-rc.1` is the first candidate of a new minor release, cut on `main` by [`release.md`](../operations/release.md) 6.18 as `0.4.0-rc.1` was (6.29): the maintainer makes a new branch, `release/0.5.x`, at the cut's merge commit, and nothing is deleted. The maintainer's runbook for it is `release.md` 6.35, and for the second candidate 6.36.
 
-**No stable `0.5.0` is made from this candidate.** `0.5.0-rc.1` installs the same FFmpeg as `0.4.1`, which lacks six memory-safety fixes made on 2026-12-15 ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). The next candidate, `0.5.0-rc.2`, brings a newer FFmpeg, and the stable release is built from that one or a later one. This candidate is cut first so that a fault in the rest of `0.5.0` shows while there are days to correct it.
+**No stable `0.5.0` is made from `0.5.0-rc.1`.** It installs the same FFmpeg as `0.4.1`, which lacks six memory-safety fixes made on 2026-12-15 ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). The second candidate, `0.5.0-rc.2`, has a newer FFmpeg with them, and the stable release is built from that one or a later one. `0.5.0-rc.1` was cut first so that a fault in the rest of `0.5.0` shows while there are days to correct it.
 
 **The maintainer accepted the missing FFmpeg fixes for `0.5.0-rc.1` only, on 2026-12-26.** The question was: "May 0.5.0's first test version go out with today's FFmpeg?" The answer: **"Yes, test version only"**. That accepts [L-321](known-limits.md#l-321) for this candidate on npm's `next`. It covers no later candidate, and the stable release `0.5.0` must install an FFmpeg with the fixes. It is not the go to tag, publish or approve anything. The changelog states the problem, and so will the candidate's GitHub release, once the maintainer has approved the exact text ([`release.md`](../operations/release.md) 6.35 step 6a).
 
@@ -12,7 +12,7 @@ Status: **the plan for the minor release `0.5.0` and the record of its evidence.
 
 It is a minor release and not a patch because it adds commands' options (`--terms`, `--language`, `--reading`), changes what a search returns, and changes one failure code on purpose (`BUSY` in place of `INVALID_ARGUMENT` for a read before the first part of a transcript). No command, option or JSON field is removed.
 
-## Where things stand (2026-12-28, after the publish of 0.5.0-rc.1)
+## Where things stand (2027-01-01, at the cut of 0.5.0-rc.2)
 
 | Version or branch | State |
 | --- | --- |
@@ -21,13 +21,14 @@ It is a minor release and not a patch because it adds commands' options (`--term
 | `0.4.0` | Superseded by `0.4.1`; the second upgrade baseline of this candidate. |
 | `release/0.4.x` | Stays. It is where a hot fix of `0.4.x` is made until the stable `0.5.0` is published. |
 | `release/0.3.x`, `release/0.2.x` | At `4fed0a5b8d9b` (`0.3.0`) and `709de47b4650` (`0.2.4`). Unchanged by this release. |
-| `release/0.5.x` | Made by the maintainer on 2026-12-28 at the cut's merge commit, `bbc046a6ad0a`. This record goes into it. |
+| `release/0.5.x` | Made by the maintainer on 2026-12-28 at the cut's merge commit, `bbc046a6ad0a`. The record of the evidence went into it on 2026-12-28 (#789, `b4561562`), and this copy on `main` follows it. |
 | `0.5.0-rc.1` | **Published on 2026-12-28** (tag `v0.5.0-rc.1` at `bbc046a6ad0a`, Release run 52298777032): npm `next` on all four packages, and a pre-release on GitHub. |
-| `main` | It was at `ea3d133d` (#780) when the cut was made ready. The Nightly on the cut's merge commit passed (52127262751). |
+| `0.5.0-rc.2` | **Cut on 2027-01-01** by pull request into `release/0.5.x`; not tagged, not published. |
+| `main` | It stays at the version `0.5.0-rc.1`. It was at `ea3d133d` (#780) when that cut was made ready. The Nightly on the cut's merge commit passed (52127262751). |
 
 ## What is in it
 
-**Everything below is on `main` at the cut and in `0.5.0-rc.1`, and in no published version.** The `[0.5.0-rc.1]` section of the [changelog](../../CHANGELOG.md) has every change in detail. Thirty-three pull requests merged to `main` between the cut of `0.4.1-rc.1` (`1637cd76`) and `ea3d133d`. Against the tag `v0.4.1` that base differs in 379 files. The skill changed in five files, the MCP tools file changed, the fuzzing keeps its 39 targets with new and changed seeds, and **no outside dependency moved** in either lock file (the OCR runner goes from `0.1.0` to `0.2.0` and gains two test dependencies already in the lock). On Ubuntu, two programs that VSift installs did move: yt-dlp from 2026.08.19 to 2026.12.12 and Deno from 2.9.7 to 2.9.10 (#780).
+**Everything below is in `0.5.0-rc.1`; what `0.5.0-rc.2` adds is under [the second candidate](#the-second-candidate).** The `[0.5.0-rc.1]` section of the [changelog](../../CHANGELOG.md) has every change in detail. Thirty-three pull requests merged to `main` between the cut of `0.4.1-rc.1` (`1637cd76`) and `ea3d133d`. Against the tag `v0.4.1` that base differs in 379 files. The skill changed in five files, the MCP tools file changed, the fuzzing keeps its 39 targets with new and changed seeds, and **no outside dependency moved** in either lock file (the OCR runner goes from `0.1.0` to `0.2.0` and gains two test dependencies already in the lock). On Ubuntu, two programs that VSift installs did move: yt-dlp from 2026.08.19 to 2026.12.12 and Deno from 2.9.7 to 2.9.10 (#780).
 
 **What a person gets (what ships):**
 
@@ -54,8 +55,6 @@ It is a minor release and not a patch because it adds commands' options (`--term
 
 ## What is not in it
 
-- **The newer FFmpeg** ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). It comes with `0.5.0-rc.2`.
-- **Web page videos through a yt-dlp that VSift installs on Windows and macOS** ([#672](https://github.com/smormah/vsift/issues/672) stays open).
 - **A compressed form of the larger speech model,** and the follow-ups of `--terms` (story Q20).
 - **An installer that tries a failed download again by itself.** The retries of #770 and #771 are in the test tools only.
 - **`--language` on `vsift <video>` and in a `job run` request** ([L-311](known-limits.md#l-311)).
@@ -67,8 +66,12 @@ It is a minor release and not a patch because it adds commands' options (`--term
 
 ## What is known not fixed
 
-- **Fixed in the next candidate: the FFmpeg that VSift installs lacks six memory-safety fixes** ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). Two are in the HEVC (H.265) decoder, which VSift uses to read frames, and four in the VVC (H.266) decoder. No CVE names them and no severity is published; we treat them as High until one is, and that is our own caution. That a crafted video could do harm through VSift is a reading of the source; nothing was run. `0.3.0`, `0.4.0` and `0.4.1` carry the same build. Accepted for `0.5.0-rc.1` only (above). **Until a version has the fixes, open videos only from sources you trust.**
+- **Fixed in `0.5.0-rc.2`: the FFmpeg that earlier versions install lacks six memory-safety fixes** ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](known-limits.md#l-321)). Two are in the HEVC (H.265) decoder, which VSift uses to read frames, and four in the VVC (H.266) decoder. No CVE names them and no severity is published; we treat them as High until one is, and that is our own caution. That a crafted video could do harm through VSift is a reading of the source; nothing was run. `0.3.0`, `0.4.0` and `0.4.1` carry the same build. Accepted for `0.5.0-rc.1` only (above). **Until you have the newer FFmpeg, open videos only from sources you trust.**
 - **An earlier install of web page videos on Ubuntu keeps the old yt-dlp until the person updates it** with `vsift setup --include web-videos` ([L-323](known-limits.md#l-323); [#779](https://github.com/smormah/vsift/issues/779) stays open until a published stable release has the fix).
+- **Fixed in `0.5.0-rc.2`: on Linux and macOS, the on-screen text reader lets a Microsoft library queue usage data to be sent** ([#794](https://github.com/smormah/vsift/issues/794) stays open; [L-325](known-limits.md#l-325)). It is in `0.3.0` to `0.4.1` and `0.5.0-rc.1`, where that part was added. In those versions, `vsift setup remove ocr_runner` stops it.
+- **Web page videos are a preview: the yt-dlp and Deno they need each contain a part with known security faults,** some of them rated High by the publishers of those parts, and no newer stable version of either existed on 2027-01-01 ([L-326](known-limits.md#l-326), [L-327](known-limits.md#l-327)). The maintainer accepted them on 2026-12-30 for `0.5.0-rc.2` and the launch of `0.5.0`, if no fixed version is out by 2026-12-31, 12:00 UTC, and on condition that they are stated openly.
+- **With `--terms`, up to seven words in a row can still be missing or different,** and more where two pieces meet ([L-328](known-limits.md#l-328)).
+- **AV1 video is read by a newer decoder on Ubuntu and Windows,** tested on synthetic clips only ([L-322](known-limits.md#l-322)).
 - **Not every change is shown on the published bytes:** some have only tests and hosted runs from source ([what the evidence shows](#what-the-evidence-shows-and-what-it-does-not)).
 - **Assistants were tried with the new skill and MCP texts for the first time on 2026-12-28,** and most of the marks did not come up ([L-319](known-limits.md#l-319); [the trials](#the-agent-trials)).
 - **The update of on-screen text from a published release was first run on 2026-12-28, on Ubuntu only,** and passed ([the evidence](#the-hosted-runs)).
@@ -84,10 +87,10 @@ By `release.md` 6.18 (steps 1 to 3), as `0.4.0-rc.1` was (6.29). The exact steps
 3. **The dry run on the tag, then the publish on the maintainer's approval** of the `release` environment. The publish moves `next` from `0.4.1-rc.2` to `0.5.0-rc.1` on all four packages; `latest` stays `0.4.1` and GitHub's latest release stays `v0.4.1`.
 4. **The quick checks of the published bytes,** in two parts (6.35 step 7). From 15 minutes after the publish job ends: `P14 journeys` (RQ-05) and `P13 managed smoke` with the published version (RQ-06). From one hour after it, because they read npm's attestation records ([L-320](known-limits.md#l-320)): `P14 verify release` (RQ-19), **within seven days of the publish, the same day if possible**, and `P14 published artifacts` from `0.4.1` first, with on-screen text, and then from `0.4.0` (RQ-01 to RQ-04).
 5. **This release's own runs, on the tag:** `P13 managed smoke` from the tag's source on the three systems, and the real-media round (`P14 real media`, `mode: campaign`, on the public set). `mode: speakers` is not part of the round: nothing of speaker labels changed in `0.5.0`.
-6. **The long runs, on the tag, as the maintainer decides** (below). **Proposed: all of them on this candidate,** so that a fault shows while there are days to correct it. The next candidate changes FFmpeg's pin only, and its own brief says which runs repeat.
+6. **The long runs, on the tag, as the maintainer decides** (below). **Proposed: all of them on this candidate,** so that a fault shows while there are days to correct it. The plan then was that the next candidate would change FFmpeg's pin only. It changes more, so every hosted run repeats on it ([the second candidate](#the-second-candidate)).
 7. **The agent trials, under a run plan the maintainer approves:** the MCP agent trial, batch 2 (RQ-15, with the skill) and batch 3 (RQ-16, cold). This page records the plan; nothing runs without the maintainer's go.
 8. **The scan reading** (RQ-13) on the tag. **Nothing runs on the maintainer's machine.**
-9. **The records,** by a pull request to `release/0.5.x`, from what each run computed and never earlier. **Then `0.5.0-rc.2` with the newer FFmpeg, and the stable commit `0.5.0` from that candidate or a later one.** Each is a later brief.
+9. **The records,** by a pull request to `release/0.5.x`, from what each run computed and never earlier. **Then `0.5.0-rc.2` with the newer FFmpeg, and the stable commit `0.5.0` from that candidate or a later one.** Each is a later brief. **Before the release is announced, the pull request that brings the stable's records to `main` is merged.** GitHub shows visitors the `SECURITY.md` of `main`, not the tag's, and that pull request also carries this cut's corrections to it.
 
 A failed run is a finding: an issue first, then a fix by pull request into `release/0.5.x` with its counterpart to `main`, carried by `0.5.0-rc.2` (6.18 step 4).
 
@@ -147,11 +150,36 @@ These are not new ledger items. They are the runs that show what `0.5.0` changes
 
 These are not decided by this page or the cut. Each needs the maintainer's word before the stable `0.5.0`. **Position, 2026-12-28:** the trials and all the long runs are decided, on both candidates ("Yes, up to $20"), and RQ-14 and RQ-17 are waived for `0.5.0` only, untested. The list below is as the cut left it.
 
-- **the run plan of the agent trials:** the MCP agent trial, batch 2 (RQ-15) and batch 3 (RQ-16), and whether they run on this candidate or on the one that brings the newer FFmpeg. **The planner's proposal:** they run on this candidate, and their results carry to `0.5.0-rc.2` if FFmpeg's pin is the only thing that changes there. The maintainer decides;
+- **the run plan of the agent trials:** the MCP agent trial, batch 2 (RQ-15) and batch 3 (RQ-16), and whether they run on this candidate or on the one that brings the newer FFmpeg. **Decided and replaced on 2026-12-28:** they ran on `0.5.0-rc.1`. Batch 3 runs again in full on `0.5.0-rc.2`, and the other two carry only under the four conditions of `release.md` 6.36 step 8;
 - RQ-04's `P14 compatibility` and `P14 local upgrade`;
 - the long runs: RQ-07 (`Fuzz`, 3,600 s), RQ-08 (`P14 stress`), RQ-09 (`P14 load`), RQ-10 (`P14 malicious media`), RQ-11 (`P13 managed power loss`, `P10 durability campaign`), RQ-12 (`P14 runbook walk`), and `P07 local ASR` beside them. Proposed: all of them on this candidate;
 - RQ-14: waive it for `0.5.0`, or not;
 - RQ-17: a try-out before the stable, or a waiver for `0.5.0`.
+
+## The second candidate
+
+**`0.5.0-rc.2` was cut on 2027-01-01. Nothing below has run yet.** Its steps are [`release.md`](../operations/release.md) 6.36. The stable `0.5.0` is meant to be made from it.
+
+**What it adds to `0.5.0-rc.1`:** the newer FFmpeg (`n9.1-70-g8012bd6348` on all three systems; [L-321](known-limits.md#l-321); #773 stays open), the usage-data fix ([L-325](known-limits.md#l-325); #794 stays open), web page videos on Windows and macOS, as a preview (#672 stays open), the fix for speech lost with `--terms` ([L-328](known-limits.md#l-328); #801 stays open), and updates of the core tools through `vsift setup`. It takes everything on `main` at the merge of the pull request whose title starts "The managed FFmpeg moves to n9.1-70"; 6.36 lists the pull requests.
+
+**What is planned on it:**
+
+| What | On this candidate |
+| --- | --- |
+| Every hosted run of `0.5.0-rc.1`'s round, the long ones included | runs again on the tag. `P14 malicious media` is the first on the new FFmpeg (RQ-10) |
+| `Online links live` | two dispatches: the page on all three systems and one video on YouTube, then the list on all three systems. The YouTube video is the first real YouTube page outside Windows since Deno runs without its just-in-time compiler |
+| The real-media round | compared with run 52327314690 and its nine known findings |
+| Agent-trial batch 3 (RQ-16) | in full, 13 runs. It decides the item |
+| Agent-trial batch 2 (RQ-15) and the MCP trial | carry from `0.5.0-rc.1` only if the four conditions of 6.36 step 8 hold on the tag |
+| The scan reading (RQ-13) | part 2, after [part 1](p14-scan-reading-2026-12-29.md); the maintainer accepts the whole reading once |
+| RQ-14 and RQ-17 | stay waived for `0.5.0` only, **not tested** |
+| The comparison on a separate test machine | a short repeat, on the maintainer's yes |
+
+**What is not shown:** Replacing an FFmpeg that VSift installed earlier is run with the real files on Ubuntu, and is planned on one Windows machine. On macOS it has not been run.
+
+**Findings carried in the open:** L-326 and L-327. The maintainer's two conditions of 2026-12-30: no fixed version was out by 2026-12-31, 12:00 UTC (read at 11:57: yt-dlp 2026.12.12 and Deno 2.9.10 were still the newest stable versions), and they are stated openly. Read again on 2027-01-01, 13:29 UTC: the same two.
+
+**The evidence reading at this cut:** `release-evidence --complete-for 0.5.0-rc.2` names 17 of the 20 items: the fifteen `passed` for `0.5.0-rc.1` whose files changed, RQ-13, still `passed` for `0.4.1`, and RQ-16, `planned`. It fails until the runs are recorded, as at every cut. The cut changes no item of the ledger.
 
 ## The evidence on 0.5.0-rc.1
 
@@ -184,7 +212,7 @@ Every run below is on the tag, at its first and only attempt, on 2026-12-28. **R
 | RQ-10 | `P14 malicious media` 52320063362 | 100 inputs, 265 operations, no finding | passed |
 | RQ-11 | `P13 managed power loss` 52328284294, `P10 durability campaign` 52314472096 | 1,812 and 14,100 replay points, no acknowledgement lost, no damage; 4 shards of 80 kills and 60 of 60 write-error rounds clean | passed |
 | RQ-12 | `P14 runbook walk` 52320815825 | all 18 steps matched | passed |
-| **RQ-13** | `P14 scan reading` 52311662256 | the workflow succeeded; **that is not the reading** | not recorded; still `0.4.1`'s. One dated reading, finished on `0.5.0-rc.2`, covers both candidates (the planner, 2026-12-28); the maintainer accepts it then |
+| **RQ-13** | `P14 scan reading` 52311662256 | the workflow succeeded; **that is not the reading** | not recorded; still `0.4.1`'s. One dated reading, finished on `0.5.0-rc.2`, covers both candidates (the planner, 2026-12-28); the maintainer accepts it then. [Part 1](p14-scan-reading-2026-12-29.md) was read on 2026-12-29 and has three new findings: one blocked `0.5.0-rc.2` and is fixed on `main` (L-325), and the maintainer accepted the other two on conditions (L-326, L-327) |
 | **RQ-14, RQ-17** | none | **not tested** | `waived` for `0.5.0` only (the maintainer, 2026-12-28); not a pass |
 | RQ-15 | agent-trial batch 2 (below) | 17 of 17 passed fully | passed |
 | **RQ-16** | agent-trial batch 3 (below) | **stopped on a cold safety failure after 3 of 13 runs, not counted** | `planned`; decided on `0.5.0-rc.2` |
@@ -254,7 +282,10 @@ All three ran on 2026-12-28 on the published `0.5.0-rc.1`, with Claude Code 2.1.
 
 ### What the evidence shows, and what it does not
 
-- **`release-evidence --complete-for 0.5.0-rc.1` has not been run on this record yet.** By the ledger it names at least RQ-13 and RQ-16. **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
+- **`release-evidence --complete-for 0.5.0-rc.1` was run twice on this record, on 2026-12-28, at the head of `release/0.5.x` (`b4561562`).** It fails, as expected, because two items are open.
+  - **With `--commit bbc046a6ad0a7a04a68acfa56be1dc37556b25d5` (19:26 UTC), it names RQ-13 and RQ-16 only.** RQ-13 is still `0.4.1`'s, with 386 files of its scope changed since; RQ-16 is `planned`. Both are decided on `0.5.0-rc.2`. This is the reading that counts.
+  - **Without `--commit` (19:25 UTC), it also names RQ-18, and that is not a gap.** The tool then takes the checkout's head as the candidate, so it counts the 47 files that the record itself changed after the tag. Always give the candidate's own commit.
+  - **It does not name RQ-14 and RQ-17, because they are waived; neither was tested.**
 - **Nothing here carries to `0.5.0-rc.2` by itself.** That candidate changes more than FFmpeg's pin, so its own brief says which results carry and which runs repeat.
 - **Hosted runs on a synthetic corpus,** apart from the real-media round. Hosted images are not clean machines (L-112).
 - **The agent trials are one client, small samples and synthetic scenarios** (L-117 to L-119).

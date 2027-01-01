@@ -922,8 +922,8 @@ fn proxy_url(host: &str, port: u16) -> String {
 /// download. The proxy sees the request, and the reason is `proxy_auth`.
 #[test]
 fn a_proxy_demanding_authentication_never_fails_the_core_for_the_optional_download() -> TestResult {
-    if !ubuntu_catalogue_here() {
-        println!("skipped: managed online links are offered on Ubuntu 24.04 x86-64 only");
+    if !qualified() {
+        println!("skipped: managed online links are offered only on a host with a catalogue");
         return Ok(());
     }
     let (port, received) = start_answering_proxy(PROXY_AUTH_REQUIRED)?;
@@ -943,8 +943,8 @@ fn a_proxy_demanding_authentication_never_fails_the_core_for_the_optional_downlo
 /// host, as a firewall that blocks the site does.
 #[test]
 fn a_proxy_blocking_the_host_never_fails_the_core_for_the_optional_download() -> TestResult {
-    if !ubuntu_catalogue_here() {
-        println!("skipped: managed online links are offered on Ubuntu 24.04 x86-64 only");
+    if !qualified() {
+        println!("skipped: managed online links are offered only on a host with a catalogue");
         return Ok(());
     }
     let (port, received) = start_answering_proxy(HOST_BLOCKED)?;
@@ -964,8 +964,8 @@ fn a_proxy_blocking_the_host_never_fails_the_core_for_the_optional_download() ->
 /// cannot be resolved (`.invalid` never resolves, RFC 6761).
 #[test]
 fn an_unresolvable_proxy_never_fails_the_core_for_the_optional_download() -> TestResult {
-    if !ubuntu_catalogue_here() {
-        println!("skipped: managed online links are offered on Ubuntu 24.04 x86-64 only");
+    if !qualified() {
+        println!("skipped: managed online links are offered only on a host with a catalogue");
         return Ok(());
     }
     assert_optional_fault_leaves_the_core_ready(&OptionalFault {
@@ -979,8 +979,8 @@ fn an_unresolvable_proxy_never_fails_the_core_for_the_optional_download() -> Tes
 /// the proxy's address, so the connection is refused.
 #[test]
 fn a_closed_proxy_port_never_fails_the_core_for_the_optional_download() -> TestResult {
-    if !ubuntu_catalogue_here() {
-        println!("skipped: managed online links are offered on Ubuntu 24.04 x86-64 only");
+    if !qualified() {
+        println!("skipped: managed online links are offered only on a host with a catalogue");
         return Ok(());
     }
     let port = {

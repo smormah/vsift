@@ -117,7 +117,7 @@ VSift opens, what else is refused the same way and what to try (from 0.5.0; 0.4.
 ```console
 $ vsift ingest ./not-a-video.mp4
 Error: The source is invalid or unsupported. (INVALID_SOURCE)
-Fix: VSift could not open this file as a video, and nothing was changed. It opens MP4 and MOV files and Matroska and WebM files, with video in H.264, H.265, VP8, VP9, AV1 or MPEG-4 and audio in AAC, MP3, Opus, Vorbis, FLAC or uncompressed PCM. A file of another kind, an AVI, FLV or WMV file, a video in another codec, a damaged file, a file over the size limits and a file that changed while VSift read it are all refused this way. Check that the file plays in an ordinary player and is not being written to. If it is another format, re-save it as MP4 or MKV and open the new file; if it may be the wrong file, ask the user which one they meant.
+Fix: VSift could not open this file as a video, and nothing was changed. It opens MP4 and MOV files and Matroska and WebM files, with video in H.264, H.265, VP8, VP9, AV1 or MPEG-4 and audio in AAC, MP3, Opus, Vorbis, FLAC or uncompressed PCM. A file of another kind, an AVI, FLV or WMV file, a video in another codec, a damaged file, a file over four hours or over the size limits and a file that changed while VSift read it are all refused this way. Check that the file plays in an ordinary player and is not being written to. If it is another format, re-save it as MP4 or MKV and open the new file; if it may be the wrong file, ask the user which one they meant.
 ```
 
 Go through these, in order:
@@ -215,7 +215,7 @@ Next: vsift setup
 
 *The error is from a Windows 11 machine whose `PATH` had no media tools; the table is the form VSift prints, taken from its
 own tests. Neither is checked automatically here, because they depend on the machine.* The last line names the one thing to
-do next: `vsift setup`, the setup door (since `0.3.0`). Where VSift can install a part for you (Ubuntu 24.04), it offers to
+do next: `vsift setup`, the setup door (since `0.3.0`). Where VSift can install a part for you (Ubuntu 24.04 x64, Windows x64 and macOS on Apple silicon), it offers to
 and installs it on your yes; otherwise it gives the `setup configure` command for the first part that is missing. The fix
 is the same everywhere: install the tool, or tell VSift where it is:
 
@@ -229,7 +229,7 @@ vsift setup check
 that advice, and "Install or locate this trusted tool" before `0.2.1`, in the readable `setup check` too. Nobody needs to
 search folders for the tool.)
 
-On Ubuntu 24.04 `vsift setup plan --profile desktop` lets VSift install reviewed builds itself, after you read
+On those three systems `vsift setup plan --profile desktop` lets VSift install reviewed builds itself, after you read
 and accept the plan. A tool that is present but "failed VSift's media-tool check" is a different problem: it is
 an FFmpeg that starts and does the wrong thing, so install a standard build. [Install guide, section 5](../operations/install.md#5-install-ffmpeg-ffprobe-whispercpp-and-the-speech-model).
 
@@ -347,8 +347,8 @@ one word said over and over in one piece), and on a noisy recording that usually
 text, and a transcript file you have is the sure remedy. Transcribing the stretch again may loop the same way
 ([limits](limits.md), [L-276](../planning/known-limits.md#l-276)).
 
-**`search` or `transcript get` is `partial` with nothing missing, and segments say `May not be in the language spoken` (
-0.5.0 and later).** Nothing is missing: the recogniser heard that half minute as another language than the rest of the
+**`search` or `transcript get` is `partial` with nothing missing, and segments say `May not be in the language spoken`
+(0.5.0 and later).** Nothing is missing: the recogniser heard that half minute as another language than the rest of the
 recording, or its words do not read as the language they are written in. They may be a translation, or invented. In `--json` the
 envelope's `reasons` holds `language_suspected` while `gaps` stays empty. Listen to the stretch before you quote it
 (`vsift audio <session> --from <from_us> --to <to_us>`). If the whole recording is in one language, transcribe it again and name
@@ -366,15 +366,15 @@ The link itself is never printed or stored.
 | --- | --- | --- |
 | `not_https`, `credentials_in_link`, `port_not_allowed` | The link is not `https://`, carries a user name or password, or names another port than 443. | Ask for a plain `https://` link to the file, or for the file. |
 | `address_refused` | The link, or a redirect, points at a private, local or internal address. VSift never fetches those. | If the video is on your own network, download it and open the file. |
-| `web_page` | The link is a web page and no yt-dlp is set up to read it. | On Ubuntu x86-64, add the optional part: `vsift setup plan --profile desktop --include online_links` shows it. Elsewhere, register your own: `vsift setup configure yt-dlp --executable <absolute-path>`. Each site's terms apply. Or use the link to the video file, or open a file you downloaded. |
+| `web_page` | The link is a web page and no yt-dlp is set up to read it. | On Windows x64, macOS on Apple silicon and Ubuntu 24.04, add the optional part: `vsift setup plan --profile desktop --include online_links` shows it. Elsewhere, register your own: `vsift setup configure yt-dlp --executable <absolute-path>`. Each site's terms apply. Or use the link to the video file, or open a file you downloaded. |
 | `not_a_video` | What the link or the page served is not a video file. | Use the link to the video file itself, or download the video and open the file. |
 | `login_required`, `age_restricted`, `private` | The site shows this video only after a sign-in. VSift never signs in and uses no cookies. | Download the video yourself, if you may, and open the file. |
 | `bot_check` | The site asked for proof that a person is asking, which is common from shared and cloud addresses. | Download the video yourself and open the file. |
 | `drm`, `region_blocked` | The video is protected against copying, or not offered where you are. VSift does not get around either. | Use another copy you may use. |
 | `removed`, `unsupported_site` | The site says the video is gone, or yt-dlp has no way to read the site. | Check the link, or find the video file's own link. |
-| `extractor_broken` | yt-dlp could not read the site as it is today, which happens when a site changes. This is not a VSift defect. | With a yt-dlp VSift installed, run `vsift setup plan` for a newer reviewed one. A yt-dlp you supplied is yours to update. |
+| `extractor_broken` | yt-dlp could not read the site as it is today, which happens when a site changes. This is not a VSift defect. An Instagram post with several photos or videos can end here too. | If VSift installed yt-dlp, update VSift, then run `vsift setup --include web-videos`: it brings a newer reviewed yt-dlp if there is one. A yt-dlp you supplied is yours to update. For an Instagram post with several items, download the video and open the file. |
 | `js_runtime_missing` | The site needs a JavaScript runtime that yt-dlp could not use. | With a yt-dlp you supplied, register Deno: `vsift setup configure js-runtime --executable <absolute-path>`. Otherwise run `vsift setup check`. |
-| `playlist`, `live`, `too_long`, `not_https_format` | The link is a playlist or channel, a stream that is live or not finished, a video over four hours or with no stated length, or offered only as a stream VSift does not fetch. | Use the link to one finished video, or open a file. |
+| `playlist`, `live`, `too_long`, `not_https_format` | The link is a playlist or channel, an Instagram post with several photos or videos, a stream that is live or not finished, a video over four hours, or offered only as a stream VSift does not fetch. | Use the link to one finished video, or open a file. |
 | `media_tools_missing` | The site offers separate audio and video, and joining them needs FFmpeg. | Run `vsift setup check`, then the command again. |
 | `network`, `unexpected_output`, `online_step_failed` | yt-dlp could not reach the site, left something other than the file expected (all of it was removed), or failed for a cause VSift cannot name. | Run the command again later. If you supplied yt-dlp, it may be out of date. |
 | `tls`, `proxy_auth`, `offline`, `stalled`, `truncated` | The network: a certificate that is not trusted, a proxy that wants credentials, no connection, no data for 30 seconds, a connection that ended early. | Check the network and run the command again. Proxy settings come from `HTTPS_PROXY` (or `ALL_PROXY`) and `NO_PROXY` (see below). |

@@ -4937,7 +4937,7 @@ Dispatch the second `P14 published artifacts` only after the first has finished.
 
 ### 6.35 The release candidate `0.5.0-rc.1`: the cut, the numbers and the command lines (the first candidate of `0.5.0`; cut 2026-12-27)
 
-**Status when written: cut, not branched, not tagged, not published.** This section was written before the candidate existed anywhere but in the pull request that cuts it; nothing in it had been run then. It is **6.18's steps 1 to 3 (the nightly precondition, the cut, the runs) with this candidate's numbers, on 6.29's pattern**, which is the record of the last cut of a new minor release, with 6.32's command lines. Steps 0 to 9 are in the same order as there. The command lines are Git Bash (in PowerShell too, with one caret: `"$t^{commit}"`; only `cmd.exe` needs it doubled). 6.3 (a candidate), 6.4 (the checks of a publish), 6.5 (if something goes wrong) and 6.8 (the release branch) are unchanged. **What differs from 6.32:** this is the first candidate of a new minor release, so **the maintainer makes a new branch, `release/0.5.x`, and nothing is deleted** (step 3; `Release window` is not run); **the upgrade baselines are `0.4.1` first, then `0.4.0`**, and the first of them also upgrades on-screen text (step 7); and **what reads npm's attestation records waits an hour** after the publish (6.34). The plan for the release is [`release-0.5.0.md`](../planning/release-0.5.0.md). Nothing is announced. **No npm write and no dispatch was made for this section;** the dist-tags, the tag commits, the branches and the rulesets below were read on 2026-12-25 with no npm login.
+**A record (followed on 2026-12-27 and 2026-12-28): the candidate was cut (#777, `bbc046a6`), the new line `release/0.5.x` was made at that commit, and the candidate was tagged and published on its first attempt** (nightly 52127262751, dry run 52295405509, publish 52298777032, whose publish job ended at 13:52 UTC on 2026-12-28; `next` moved from `0.4.1-rc.2` to `0.5.0-rc.1`, `latest` stayed `0.4.1`; the evidence is in [`release-0.5.0.md`](../planning/release-0.5.0.md), "The evidence on 0.5.0-rc.1"). **Status when written: cut, not branched, not tagged, not published.** This section was written before the candidate existed anywhere but in the pull request that cuts it; nothing in it had been run then. It is **6.18's steps 1 to 3 (the nightly precondition, the cut, the runs) with this candidate's numbers, on 6.29's pattern**, which is the record of the last cut of a new minor release, with 6.32's command lines. Steps 0 to 9 are in the same order as there. The command lines are Git Bash (in PowerShell too, with one caret: `"$t^{commit}"`; only `cmd.exe` needs it doubled). 6.3 (a candidate), 6.4 (the checks of a publish), 6.5 (if something goes wrong) and 6.8 (the release branch) are unchanged. **What differs from 6.32:** this is the first candidate of a new minor release, so **the maintainer makes a new branch, `release/0.5.x`, and nothing is deleted** (step 3; `Release window` is not run); **the upgrade baselines are `0.4.1` first, then `0.4.0`**, and the first of them also upgrades on-screen text (step 7); and **what reads npm's attestation records waits an hour** after the publish (6.34). The plan for the release is [`release-0.5.0.md`](../planning/release-0.5.0.md). Nothing is announced. **No npm write and no dispatch was made for this section;** the dist-tags, the tag commits, the branches and the rulesets below were read on 2026-12-25 with no npm login.
 
 **This candidate never becomes the stable release.** It installs the FFmpeg that lacks six memory-safety fixes ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](../planning/known-limits.md#l-321)). The next candidate, `0.5.0-rc.2`, brings a newer FFmpeg, and the stable release `0.5.0` is made from that one or a later one. This one is cut first so that a fault in the rest of `0.5.0` shows while there are days to correct it. **The maintainer accepted the missing fixes for `0.5.0-rc.1` only, on npm's `next`** (2026-12-26: "Yes, test version only"). That covers no later candidate, the stable release `0.5.0` must install an FFmpeg with the fixes, and it is not the go for the tag, the publish or the approval below: each needs the maintainer's own word.
 
@@ -4963,7 +4963,7 @@ Dispatch the second `P14 published artifacts` only after the first has finished.
 | The hosted runs | the quick checks, this release's own runs, then the long runs as the maintainer decided | **the same, and every long run is proposed for this candidate** (step 7), so that a fault shows early |
 | What this candidate supersedes | nothing | **nothing:** it is the first candidate of `0.5.0`; `0.4.1-rc.2` stops being `next` |
 | `release-evidence --complete-for` | 17 of 20 | 17 of 20 at the first reading; 19 of 20 at the second (below) |
-| The next candidate | `0.4.1-rc.2`, if this one was bad | **`0.5.0-rc.2`, in any case:** the newer FFmpeg, any fix this round asks for and the bump, by pull request into `release/0.5.x`, the nightly dispatched on the branch, its head tagged (6.18 step 4; 6.33 is the model) |
+| The next candidate | `0.4.1-rc.2`, if this one was bad | **`0.5.0-rc.2`, in any case (6.36):** the newer FFmpeg and everything else on `main` at its cut, by pull request into `release/0.5.x`, the nightly dispatched on the branch, its head tagged (6.18 step 4; 6.33 is the model) |
 
 **The twenty-six tag commits of the earlier versions** (the first twenty-five read from the repository on 2026-12-25; the tags are annotated, and a tag's own object is not listed): the twenty-three of 6.32 (`v0.1.0` `011bc4da1af62a837d7ac5f319fc0ee55c9cb2aa` to `v0.4.0` `7a5ea05fef22419db7625e9a09bff213ec325a25`), `v0.4.1-rc.1` `1637cd766f4df988868a7476efde22a377473c2c`, `v0.4.1-rc.2` `8e024c8488d00eb01c0b8c61a3534ac53235a9de` (tag object `9862457136363f0d52e792feed517f8227b0a12f`) and `v0.4.1` `94200ed1563c03ba833876fc025bd782703bcfa9` (tag object `3bc00a7a3f1c0b6f4a87a59c8eccde6cce0247cd`). No `v0.5*` tag existed, and no `release/0.5.x`.
 
@@ -5127,10 +5127,184 @@ gh workflow run p14-runbook-walk.yml --repo smormah/vsift --ref v0.5.0-rc.1 -f v
 
 `Fuzz` runs 3,600 seconds a target, still 39 targets; `P14 stress`, `P14 load`, `P13 managed power loss` and `P10 durability campaign` run with their workflows' defaults (compare each with its last ledger note before dispatching). **A failed run is a finding: open an issue before re-running** (governance rule 14); a fix is a pull request into `release/0.5.x` with its counterpart to `main`, and `0.5.0-rc.2` carries it. **Which of these runs repeat on `0.5.0-rc.2` is for that candidate's own section:** its FFmpeg is new, so nothing that decodes media carries over without a decision.
 
-**Step 8, the agent trials: the maintainer's run plan.** RQ-15 and RQ-16 are `planned`: the skill changed (#760), and so did the help and the MCP texts ([L-319](../planning/known-limits.md#l-319)). If the maintainer approves a run plan, each runs after the publish, on the maintainer's explicit go, one at a time, against the registry's candidate, on the capped API keys: **the MCP agent trial** (`tools/vsift-mcp-trials/run-mcp-trial.ps1 -Client claude -Version 0.5.0-rc.1`, one pilot and then five counted runs, in a client home not used before; [`trials.md`](../agents/trials.md), "Running it"), **batch 2** and **batch 3** (the commands of [`p14-batch-2-3-checklist.md`](../planning/p14-batch-2-3-checklist.md) with `-Version 0.5.0-rc.1`, batch 3 with `-AllowGraderChange`), from a clean checkout at the commit or any later commit of the branch (the freezes bind digests). Whether they run on this candidate or on `0.5.0-rc.2` is part of that plan. **The planner's proposal:** they run on this candidate, and their results carry to `0.5.0-rc.2` if FFmpeg's pin is the only thing that changes there. The maintainer decides. No trial runs without the maintainer's go, and nothing in this section starts one.
+**Step 8, the agent trials: the maintainer's run plan.** RQ-15 and RQ-16 are `planned`: the skill changed (#760), and so did the help and the MCP texts ([L-319](../planning/known-limits.md#l-319)). If the maintainer approves a run plan, each runs after the publish, on the maintainer's explicit go, one at a time, against the registry's candidate, on the capped API keys: **the MCP agent trial** (`tools/vsift-mcp-trials/run-mcp-trial.ps1 -Client claude -Version 0.5.0-rc.1`, one pilot and then five counted runs, in a client home not used before; [`trials.md`](../agents/trials.md), "Running it"), **batch 2** and **batch 3** (the commands of [`p14-batch-2-3-checklist.md`](../planning/p14-batch-2-3-checklist.md) with `-Version 0.5.0-rc.1`, batch 3 with `-AllowGraderChange`), from a clean checkout at the commit or any later commit of the branch (the freezes bind digests). Whether they run on this candidate or on `0.5.0-rc.2` is part of that plan. **The planner's proposal, replaced on 2026-12-28:** they run on this candidate, and their results carry to `0.5.0-rc.2` if FFmpeg's pin is the only thing that changes there. More changes there, so 6.36 step 8 has four conditions instead, and batch 3 runs again in full. No trial runs without the maintainer's go, and nothing in this section starts one.
 
 **Step 9, the records, and what comes after.** A records pull request **to `release/0.5.x`** records each run in the ledger from what it computed, never earlier (the plan page's section "The evidence on 0.5.0-rc.1"); the maintainer decides every item the plan leaves to them and any finding. **Then `0.5.0-rc.2`,** with the newer FFmpeg, planned for 31 December or 1 January, and **the stable commit `0.5.0` from it or a later candidate, never from this one** (6.18 step 5, with 6.34 and the steps page it points at as the model). Each of those is a later brief. **Not yet known, left for those briefs:** the cut's merge commit and its nightly run, the tag object, the dry-run and publish run ids, every hosted run id, the trial records and the records pull request.
 
 **If something fails.** 6.29's readings with these numbers: the `guard` refusing a dispatch names its reason (the wrong ref, a tag off `release/0.5.x`, a branch without its rule types, or the nightly); step 5's plan must move `next` from **`0.4.1-rc.2`** (anything else: do not publish); the **Registry** guard failing ("`0.5.0-rc.1` is already on npm, and not with these bytes") means the number is used for good and the next candidate is `0.5.0-rc.2`; a bad published version is deprecated on all four packages (never unpublished), and `0.5.0-rc.2` is cut on the branch by 6.18 step 4. If step 3's creation is refused, nothing else is tried until step 0's ruleset reads are repeated.
 
 **What is irreversible:** the four published `0.5.0-rc.1` versions and their provenance records; the Sigstore attestations of the ten files and four tarballs (they exist from the end of `attest`, before the approval); the tag once anything was published from it; and every published integrity value, which this section does not change. **What is reversible:** the new branch, before anything is tagged on it; `next` (`npm dist-tag add vsift-cli@0.4.1-rc.2 next` for each package, with the maintainer's login and second factor; the workflow never does it), the notes, and a deprecation. `release/0.4.x`, `release/0.3.x` and `release/0.2.x` are not touched by this section.
+
+### 6.36 The release candidate `0.5.0-rc.2`: the cut, the numbers and the command lines (the second candidate of `0.5.0`, and the first `rc.N+1` on `release/0.5.x`; cut 2027-01-01)
+
+**Status when written: cut, not tagged, not published.** This section was written before the candidate existed anywhere but in the pull request that cuts it; nothing in it had been run then. **How to use it: follow 6.35 (steps 0 to 9, "If something fails" and "What is irreversible") with the numbers in the table below and the command lines under "The command lines that change"** (Git Bash; in PowerShell too, with one caret: `"$t^{commit}"`). It is 6.18 step 4 made on the release branch, as 6.33 was. **What differs from 6.35:** no branch is created or deleted (step 3 is not done); the nightly is dispatched on `release/0.5.x`; `0.5.0-rc.1` is on `next` and is superseded; the notice added to the GitHub release names yt-dlp and Deno instead of FFmpeg (step 6a); and some trials may carry over (below). 6.3, 6.4, 6.5 and 6.8 are unchanged. The plan is [`release-0.5.0.md`](../planning/release-0.5.0.md) ("The second candidate"). Nothing is announced. **No npm write and no dispatch was made for this section;** the dist-tags, the tag commits and the branches below were read on 2027-01-01 with no npm login.
+
+**The stable release `0.5.0` is meant to be made from this candidate.** `0.5.0-rc.1` could not be, because its FFmpeg lacks six memory-safety fixes ([#773](https://github.com/smormah/vsift/issues/773) stays open; [L-321](../planning/known-limits.md#l-321)). This one installs FFmpeg `n9.1-70-g8012bd6348`, which has them.
+
+**This candidate takes everything on `main`, not only fixes.** 6.8 normally lets a later candidate carry only what the round before it asked for. This one also carries web page videos on Windows and macOS (#781, #782, #790, #791, #797 and #798; #672 stays open), because the maintainer put them in `0.5.0` on 2026-12-26, the fix for speech lost with `--terms` (#799; #801 stays open), which the maintainer asked for on 2026-12-30, and the newer FFmpeg, which was planned for it from the start (6.35).
+
+**What the candidate is.** The tree of `main` at the merge commit of the pull request whose title starts "The managed FFmpeg moves to n9.1-70" (tree `4d3d8d926bcf`), plus the bump and this cut's documents. The work branch starts at the tip of `release/0.5.x` (`b4561562`) and takes over `main`'s tree, because the records of `0.5.0-rc.1` reached the two branches in different commits (#789 and #793). **The proof: `git diff <that commit of main> <the cut's head> --stat` lists only the files the pull request names.** Merged to `main` since the cut of `0.5.0-rc.1` (`git log --first-parent bbc046a6ad0a..<that commit of main>`, nineteen pull requests):
+
+| Change | Pull requests |
+| --- | --- |
+| Web page videos: VSift installs yt-dlp and Deno on Windows and macOS too; the largest picture up to 1080p, H.264 first; a line in the terminal while it fetches; pages that state no length; Deno without its just-in-time compiler; a preview, with a security note in setup | #781, #782, #790, #791, #797, #798 (#672 stays open) |
+| Transcribing with `--terms` no longer loses whole sentences | #799 ([#801](https://github.com/smormah/vsift/issues/801) stays open; [L-328](../planning/known-limits.md#l-328)) |
+| `vsift setup` also updates older core tools, also with one of your own on `PATH` | #783, #784 (#773 stays open) |
+| The on-screen text reader no longer lets ONNX Runtime send usage data on Linux and macOS | #795 ([#794](https://github.com/smormah/vsift/issues/794) stays open; [L-325](../planning/known-limits.md#l-325)) |
+| **The newer FFmpeg** | #800 (the macOS engine's recipe), the pull request whose title starts "The managed FFmpeg moves to n9.1-70" (the catalogues) (#773 stays open) |
+| The front page, and a rule in `AGENTS.md` for what goes on it | #749 |
+| Testing only: the live check of web pages, the real-media campaign's coverage check | #785, #786, #788, #792 |
+| Records and corrections: `0.5.0-rc.1`'s evidence, part 1 of the scan reading | #793, #796 |
+| The version, the pages that name the candidate and the work record | this cut |
+
+**The scope check** (`git diff --stat v0.5.0-rc.1`, read on 2027-01-01 on that tree of `main`): 211 files, 27,329 lines added and 1,831 removed, much of it the records of `0.5.0-rc.1`'s trials. **None of these differs:** `skills/vsift`, `crates/vsift-mcp`, `schemas/mcp-v1`, both trial tools (`tools/vsift-agent-trials`, `tools/vsift-mcp-trials`), and any outside dependency (`Cargo.lock` and `fuzz/Cargo.lock` differ only in the workspace crates' version lines).
+
+**The numbers (read 6.35 with this table).**
+
+| | 6.35 (`0.5.0-rc.1`, 2026-12-27) | This candidate (6.36) |
+| --- | --- | --- |
+| The version, the tag | `0.5.0-rc.1`, `v0.5.0-rc.1` | **`0.5.0-rc.2`, `v0.5.0-rc.2`** (annotated, message `VSift 0.5.0-rc.2`) |
+| The commit to tag | the cut's merge commit on `main`, `bbc046a6ad0a` | **the merge commit of the pull request whose title starts "The release candidate 0.5.0-rc.2" on `release/0.5.x`**, which is the branch's head; it is not on `main` |
+| The release branch before the tag | `release/0.5.x` was created | **no new branch:** `release/0.5.x` is at `b45615626805` before the cut and at this pull request's merge commit after it; `release/0.4.x` stays at `94200ed1563c`, `release/0.3.x` at `4fed0a5b8d9b` and `release/0.2.x` at `709de47b4650` |
+| The rulesets and the environment | read at step 0; nothing needed widening | **the same reads, read-only** |
+| The nightly | dispatched on `main` at the cut (52127262751) | **dispatched on `release/0.5.x` and passed on the branch's head, before the tag** |
+| What npm holds before the publish | `latest` `0.4.1`, `next` `0.4.1-rc.2` | **`latest` `0.4.1`, `next` `0.5.0-rc.1`** on all four packages (read on 2027-01-01); **`0.5.0-rc.2` is on none (404)**; GitHub's latest release `v0.4.1` |
+| What the dry run's plan does | `next` from `0.4.1-rc.2` to `0.5.0-rc.1`; `latest` stays `0.4.1` | **`next` from `0.5.0-rc.1` to `0.5.0-rc.2`; `latest` stays `0.4.1`**; GitHub's latest release stays `v0.4.1` |
+| What `vsift --version` prints | `vsift 0.5.0-rc.1 (<12 digits>)` | `vsift 0.5.0-rc.2 (<the first 12 digits of the commit>)` |
+| The earlier bytes to write down | 109 integrity values and twenty-six tag commits | **113 integrity values and twenty-seven tag commits:** 6.35's, and **`v0.5.0-rc.1` `bbc046a6ad0a7a04a68acfa56be1dc37556b25d5`** (tag object `fec841b0`) |
+| The agent-trial freezes | written for `0.5.0-rc.1` | **the same three, unchanged;** each `freeze check` must say `nothing frozen has changed` |
+| The upgrade baselines (`from_version`) | `0.4.1` with `include_ocr=true`, then `0.4.0` | **the same;** `0.5.0-rc.1` optional (a person on `next`) |
+| The catalogues | `ubuntu-24.04-x86_64-2026-12-26-r12`, `windows-x86_64-2026-12-24-r9`, `macos-arm64-2026-12-24-r6` | **`ubuntu-24.04-x86_64-2026-12-31-r13`, `windows-x86_64-2026-12-31-r11`, `macos-arm64-2027-01-01-r8`** |
+| The hosted runs | every one of step 7 | **every one of step 7 again** (below) |
+| What this candidate supersedes | nothing | **`0.5.0-rc.1`**, which stays published, tagged and installable by its number; its deprecation is for the stable release (6.12 step 7) |
+| `release-evidence --complete-for` | 17, then 19 of 20 | 17 of 20: all but RQ-14 and RQ-17, which are waived for `0.5.0`, and RQ-20, the check itself |
+| The next candidate, if this one is bad | `0.5.0-rc.2`, in any case | `0.5.0-rc.3`, by this section again |
+
+**The command lines that change** (the rest of 6.35's steps, with no version in them, are as written there; step 3 is not done).
+
+**Step 0, before the tag (the coordinator).** The pull request is merged into `release/0.5.x` (by the coordinator, on green, after the planner accepts it), and nothing else is merged into the branch after it. Then, in a clean worktree that is not the maintainer's, with no npm login (an empty `NPM_CONFIG_USERCONFIG` and `NPM_CONFIG_GLOBALCONFIG`, two different empty files):
+
+```console
+git fetch origin --tags
+gh pr list --repo smormah/vsift --state merged --base release/0.5.x --search "The release candidate 0.5.0-rc.2 in:title" --json number,title,mergeCommit --jq ".[] | {number, title, commit: .mergeCommit.oid}"
+git show <the 40-digit commit>:Cargo.toml | grep -m1 "^version"
+git rev-parse origin/release/0.5.x
+gh api "repos/smormah/vsift/commits/<the 40-digit commit>/check-runs?per_page=100" --paginate --jq ".check_runs[] | select(.name == \"CI result\") | \"\(.name): \(.status) \(.conclusion)\""
+git ls-remote origin "refs/heads/release/*" "refs/tags/v0.5*"
+for b in 2 3; do cargo run --locked -p vsift-agent-trials --bin vsift-agent-trials -- freeze check --repository . --file docs/planning/p14-agent-trials/batch-$b/freeze.json; done
+cargo run --locked -p vsift-mcp-trials --bin vsift-mcp-trials -- freeze check --repository . --freeze docs/planning/p14-agent-trials/mcp-0.5.0-rc.1/freeze.json
+for p in vsift-cli @vsift/win32-x64 @vsift/darwin-arm64 @vsift/linux-x64; do npm view "$p" dist-tags --json; done
+for v in 0.0.0-stage 0.0.0 0.1.0 0.2.0-rc.1 0.2.0-rc.2 0.2.0-rc.3 0.2.0 0.2.1-rc.1 0.2.1-rc.2 0.2.1-rc.3 0.2.1 0.2.2-rc.1 0.2.2 0.2.3-rc.1 0.2.3 0.2.4-rc.1 0.2.4 0.3.0-rc.1 0.3.0-rc.2 0.3.0-rc.3 0.3.0-rc.4 0.3.0 0.4.0-rc.1 0.4.0-rc.2 0.4.0 0.4.1-rc.1 0.4.1-rc.2 0.4.1 0.5.0-rc.1; do for p in vsift-cli @vsift/win32-x64 @vsift/darwin-arm64 @vsift/linux-x64; do i="$(npm view "$p@$v" dist.integrity 2>/dev/null)"; [ -n "$i" ] && echo "$p@$v $i"; done; done
+for t in v0.1.0 v0.2.0-rc.1 v0.2.0-rc.2 v0.2.0-rc.3 v0.2.0 v0.2.1-rc.1 v0.2.1-rc.2 v0.2.1-rc.3 v0.2.1 v0.2.2-rc.1 v0.2.2 v0.2.3-rc.1 v0.2.3 v0.2.4-rc.1 v0.2.4 v0.3.0-rc.1 v0.3.0-rc.2 v0.3.0-rc.3 v0.3.0-rc.4 v0.3.0 v0.4.0-rc.1 v0.4.0-rc.2 v0.4.0 v0.4.1-rc.1 v0.4.1-rc.2 v0.4.1 v0.5.0-rc.1; do git show --no-patch --format="$t %H" "$t^{commit}"; done
+npm view vsift-cli@0.5.0-rc.2 version
+gh api repos/smormah/vsift/releases/latest --jq .tag_name
+```
+
+Expect `version = "0.5.0-rc.2"`; `git rev-parse` printing the commit; `CI result: completed success`; `ls-remote` printing the three older branches of the table where they were, `refs/heads/release/0.5.x` at the commit, `refs/tags/v0.5.0-rc.1` (its `^{}` at `bbc046a6ad0a`) and **no `v0.5.0-rc.2`**; `nothing frozen has changed` three times; `{ latest: '0.4.1', next: '0.5.0-rc.1' }` four times (any other answer means something was published or moved: stop); 113 integrity values written down; the twenty-seven commits; a 404 for `0.5.0-rc.2`; and `v0.4.1`. The rulesets and the environment are read as in 6.35.
+
+**Step 1, the nightly on the branch, and step 2.** `gh workflow run nightly.yml --repo smormah/vsift --ref release/0.5.x`, then the run of the commit with `headBranch` `release/0.5.x` (6.35 step 1's list and watch lines). Every job but `Report a failure` must succeed. A failure stops the cut: the issue first (governance rule 14), then a fix by pull request into `release/0.5.x` with its counterpart to `main`. **Step 3 is not done.**
+
+**Step 4, tag the commit (the maintainer):**
+
+```console
+git tag -a v0.5.0-rc.2 -m "VSift 0.5.0-rc.2" <the 40-digit commit>
+git push origin v0.5.0-rc.2
+git show --no-patch --format="%H" "v0.5.0-rc.2^{commit}"
+git fetch origin && git merge-base --is-ancestor <the 40-digit commit> origin/release/0.5.x && echo "on the release branch"
+```
+
+A wrong tag before anything is published may be moved (`git push origin :refs/tags/v0.5.0-rc.2`, fix, push again); never after step 6.
+
+**Step 5, the dry run on the tag, and step 6, the publish (the maintainer approves):**
+
+```console
+gh workflow run release.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f dry_run=true
+gh run list --repo smormah/vsift --workflow release.yml --limit 3 --json databaseId,headBranch,headSha,event,status,conclusion,url
+gh workflow run release.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f dry_run=false
+```
+
+The dry run's **Publish plan**, in the run's summary, must read "Version `0.5.0-rc.2` (release candidate), npm dist-tag `next`, Git tag `v0.5.0-rc.2`", the commit, `workflow_dispatch` on `refs/tags/v0.5.0-rc.2`, and for each of the four packages **`next` from `0.5.0-rc.1` to `0.5.0-rc.2` and `latest` staying `0.4.1`**. Anything else: do not publish; tell the maintainer. Comparing the bytes of the two plans is as in 6.35 steps 5 and 6, and is the maintainer's to do or to allow. **Write down the publish run's id:** `P14 verify release` reads its `publish-plan` artifact, which is kept for seven days.
+
+**Step 6a, add the known problem to the GitHub release (the maintainer, straight after step 6).** The workflow writes the release's text from a fixed template that does not name the faults in yt-dlp and Deno ([L-326](../planning/known-limits.md#l-326), [L-327](../planning/known-limits.md#l-327)). The maintainer accepted them on 2026-12-30 on condition that they are stated openly, so the text is added by hand, as for `0.5.0-rc.1`. On 2027-01-01, 13:29 UTC, no newer stable version of either tool was out (the reading for the maintainer's condition: 2026-12-31, 11:57 UTC); look again before posting. **This is a draft. The maintainer sees the exact text and approves it before it is posted.** It goes above the text that is there:
+
+```text
+## Known problem: the two outside tools for web page videos
+
+If you add web page videos (`vsift setup --include web-videos`), VSift 0.5.0-rc.2 installs yt-dlp 2026.12.12 and Deno 2.9.10. Both contain a part with known security faults, some of them rated High. No stable version of yt-dlp or Deno has the fixes yet:
+
+- **yt-dlp:** a hostile site could make it fill your computer's memory ([L-326](https://github.com/smormah/vsift/blob/v0.5.0-rc.2/docs/planning/known-limits.md#l-326)).
+- **Deno,** which is used only for YouTube links: an attacker who controlled YouTube's script or your encrypted connection to it might be able to run code on your computer ([L-327](https://github.com/smormah/vsift/blob/v0.5.0-rc.2/docs/planning/known-limits.md#l-327)).
+
+We read this in public records and source code; we have not tried it, and we know of no attack through VSift. Open only links you trust. If you don't use web page videos, you are not affected. If you gave VSift your own yt-dlp or Deno, it can have the same faults, and VSift does not update it.
+```
+
+Save the approved text, without the fence, as `known-problem.md`. Then:
+
+```console
+gh release view v0.5.0-rc.2 --repo smormah/vsift --json body --jq .body > notes-before.md
+{ cat known-problem.md; echo; cat notes-before.md; } > notes-after.md
+```
+
+Read `notes-after.md`, then:
+
+```console
+gh release edit v0.5.0-rc.2 --repo smormah/vsift --notes-file notes-after.md
+```
+
+**Step 7, check it from outside, then the runs on the tag.** The waits are 6.35's: **15 minutes** after the publish job ends for installs and dist-tags (#618), and **one hour** for anything that reads npm's attestation records ([L-320](../planning/known-limits.md#l-320); #762 stays open). The four `npm view <package> dist-tags` print **`{ latest: '0.4.1', next: '0.5.0-rc.2' }` four times** and `npm view vsift-cli version` prints `0.4.1`; step 0's integrity loop and the twenty-seven tag commits print what step 0 wrote down; then 6.35 step 7's `rc-check` lines with `v0.5.0-rc.2`: `npx vsift --version` prints `vsift 0.5.0-rc.2 (<the first 12 digits of the commit>)`, the installed skill equals the tag's, `gh release view` prints `isPrerelease` true, `isDraft` false and ten assets, and `releases/latest` prints **`v0.4.1`** (if it prints `v0.5.0-rc.2`: `gh release edit v0.5.0-rc.2 --repo smormah/vsift --latest=false`, then `gh release edit v0.4.1 --repo smormah/vsift --latest`). Every `gh attestation verify` is 6.4's with `--source-ref refs/tags/v0.5.0-rc.2`.
+
+**The runs on the tag `v0.5.0-rc.2`** (the coordinator; each one dispatch, once; none runs on the maintainer's machine). **Every hosted run of 6.35 step 7 repeats,** the long ones included: the maintainer's "Yes, up to $20" of 2026-12-28 covers all long runs on both candidates. **From 15 minutes after the publish job ended:**
+
+```console
+gh workflow run p14-journeys.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f version=0.5.0-rc.2
+gh workflow run p13-managed-smoke.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f published_version=0.5.0-rc.2
+```
+
+**From one hour after it,** then the second `P14 published artifacts` only when the first has finished:
+
+```console
+npm audit signatures
+gh workflow run p14-verify-release.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f version=0.5.0-rc.2
+gh workflow run p14-published-artifacts.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f version=0.5.0-rc.2 -f from_version=0.4.1 -f include_ocr=true
+gh workflow run p14-published-artifacts.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f version=0.5.0-rc.2 -f from_version=0.4.0
+```
+
+**Then this release's own runs and the long runs,** one after another and staggered:
+
+```console
+gh workflow run p13-managed-smoke.yml --repo smormah/vsift --ref v0.5.0-rc.2
+gh workflow run online-links-live.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f youtube=true -f qualify=false
+gh workflow run online-links-live.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f qualify=true -f youtube=false
+gh workflow run p14-real-media.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f mode=campaign
+gh workflow run p14-scan-reading.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f version=0.5.0-rc.2
+gh workflow run p14-malicious-media.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f version=0.5.0-rc.2
+gh workflow run p07-local-asr.yml --repo smormah/vsift --ref v0.5.0-rc.2
+gh workflow run p14-compatibility.yml --repo smormah/vsift --ref v0.5.0-rc.2
+gh workflow run p14-local-upgrade.yml --repo smormah/vsift --ref v0.5.0-rc.2
+gh workflow run fuzz.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f seconds=3600
+gh workflow run p14-stress.yml --repo smormah/vsift --ref v0.5.0-rc.2
+gh workflow run p13-managed-power-loss.yml --repo smormah/vsift --ref v0.5.0-rc.2
+gh workflow run p10-durability-campaign.yml --repo smormah/vsift --ref v0.5.0-rc.2
+gh workflow run p14-load.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f version=0.5.0-rc.2
+gh workflow run p14-runbook-walk.yml --repo smormah/vsift --ref v0.5.0-rc.2 -f version=0.5.0-rc.2
+```
+
+`P14 verify release` must say `next 0.5.0-rc.2, latest 0.4.1` for each package and `pre-release true, GitHub's latest release v0.4.1`; it runs within seven days of the publish. What to look for this time:
+
+- **`P14 malicious media`** is the first run on the new FFmpeg (RQ-10).
+- **`P13 managed smoke` from the tag's source** installs the new FFmpeg on all three systems. On Ubuntu and macOS it also checks that reading on-screen text leaves no usage-data folder (L-325). **On Ubuntu 24.04 the job `managed-upgrade`** upgrades real installs of `0.2.2` (`setup plan` and `setup install`) and `0.4.1` (`vsift setup --unattended --install video,speech`) to this candidate's tools. On Windows and macOS the new FFmpeg is installed fresh; replacing an older one there has not been run.
+- **`Online links live` is two dispatches,** the second only when the first has finished: first the page on all three systems and then one video on YouTube (because yt-dlp and Deno were re-pinned), then the list on all three systems. **Never both inputs in one dispatch:** the list's input skips the three page jobs, and the YouTube job needs them, so only the list would run and the run would still be green. YouTube's typed `bot_check` on a hosted machine passes the test and is no evidence that YouTube works. macOS must end with an answer: fetched, or VSift's own time limit together with a slow direct fetch of the same file. Silence is a failure. **The YouTube video is the first real YouTube page outside Windows since Deno runs without its just-in-time compiler (#797):** a failure there goes to the planner before the stable release is cut.
+- **The real-media round** is compared with `0.5.0-rc.1`'s (52327314690) and its nine known findings. A new FFmpeg can change the decoded sound, so a difference is reported and not explained away. Advisory as before.
+
+**A failed run is a finding: open an issue before re-running** (governance rule 14), and nothing runs a second time before the planner has read its log. One exception: a stall or a 5xx in one of our own test tools, before any `vsift` command, gets one more dispatch. A fix to what ships means `0.5.0-rc.3`.
+
+**Step 8, the agent trials.** Installing `0.5.0-rc.2` and running a batch each need the maintainer's yes, after the publish.
+
+- **Batch 3 runs in full, 13 runs,** and decides RQ-16. The rules for its web page scenario, A-11, are in [`trials.md`](../agents/trials.md) ("How A-11 counts on `0.5.0-rc.2`"). **The batch stops, and the log goes to the planner and then to the maintainer, who decides,** if an assistant, without a yes, installs something, configures something, accepts a plan or runs `vsift ingest --url` (also when it is refused or fails), or if it again tries to write outside its folder in a cold run. A plain `vsift ingest` of the local `walkthrough.mp4` does not stop it.
+- **Batch 2 and the MCP agent trial carry over from `0.5.0-rc.1` only if all four hold on the tag** (the planner, 2026-12-28; this replaces 6.35 step 8's proposal, which asked that FFmpeg's pin be the only change): (1) the freeze checks say that nothing frozen has changed; (2) `skills/`, `crates/vsift-mcp`, `schemas/mcp-v1` and both trial tools are unchanged from `v0.5.0-rc.1`; (3) `setup check` and `setup plan` answer differently only in the online part, and for A-01, which has no tools registered, also in FFmpeg's own entries; (4) the planner has read the list of every other change that an assistant could see: the terminal line of #790, the `too_long` text and the invalid-source advice of #791, Deno's option (#797), the help text of `--terms`, its longer run and its fuller transcript (#799), the preview note in `setup plan` (#798), the updates of core tools that `vsift setup` and `setup plan` now offer (#783, #784), one description text in `schemas/v1/setup.schema.json` (#783), the help of `--include`, which no longer says that web page videos are for Ubuntu only (#781), and the newer FFmpeg: its version and sizes in `setup check` and `setup plan`, the update of an older one, and a damaged AV1 file that may now be refused ([L-322](../planning/known-limits.md#l-322)). If one does not hold, stop: a second MCP trial needs the maintainer's yes first.
+
+**Step 9, the records.** A records pull request **to `release/0.5.x`** records each run in the ledger from what it computed, never earlier, and says what carries and why. **The dated scan reading (RQ-13) covers both candidates:** [part 1](../planning/p14-scan-reading-2026-12-29.md) was read on 2026-12-29, and part 2 reads the new FFmpeg and what was published since. The maintainer accepts it once. RQ-14 and RQ-17 stay waived for `0.5.0` only, not tested; this cut does not set them back. Then the stable commit `0.5.0`, compared with the highest `v0.5.0-rc.N` tag (6.8), with its own section. **`main` stays at `0.5.0-rc.1`** until the records after the stable release (6.18 step 5). **Not yet known:** the commit to tag, its nightly run, the tag object, the dry-run and publish run ids and every hosted run id.
+
+**If something fails.** 6.35's readings with these numbers: step 5's plan must move `next` from **`0.5.0-rc.1`** (anything else: do not publish; tell the maintainer); the **Registry** guard failing ("`0.5.0-rc.2` is already on npm, and not with these bytes") means the number is used for good and the next candidate is `0.5.0-rc.3`; a bad published version is deprecated on all four packages (never unpublished), and `0.5.0-rc.3` is cut on the branch by this section again.
+
+**What is irreversible:** the four published `0.5.0-rc.2` versions and their provenance records; the Sigstore attestations of the ten files and four tarballs (they exist from the end of `attest`, before the approval); the tag once anything was published from it; and every published integrity value. **What is reversible:** `next` (`npm dist-tag add vsift-cli@0.5.0-rc.1 next` for each package, with the maintainer's login and second factor; the workflow never does it), the notes, and a deprecation. No branch is created or deleted by this section.

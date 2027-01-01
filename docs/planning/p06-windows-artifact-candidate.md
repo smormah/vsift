@@ -287,3 +287,29 @@ moves to revision `windows-x86_64-2026-11-30-r7`.
     report `n9.1-7-gb19b76de55-20261130`, and the F01 audio extraction and model-loaded inference passed.
   - The `windows-2025` leg of `P07 local ASR` [46456697223](https://github.com/smormah/vsift/actions/runs/46456697223) passed on the
     same bytes.
+
+## 2026-12-31 re-pin: FFmpeg n9.1-70 (the 9.1 month-end build of 2026-12-31)
+
+This is the Windows side of `0.5.0`'s re-pin, reviewed in
+[`p06-ubuntu-artifact-candidate.md`](p06-ubuntu-artifact-candidate.md#2026-12-31-re-pin-ffmpeg-n91-70-the-91-month-end-build-of-2026-12-31),
+which covers the fix check, the libraries and the licences ([L-321](known-limits.md#l-321); #773 stays open). It is the
+`win64-lgpl-9.1` zip of the same release and the same source (`8012bd6348d7`, build scripts `f9657781`). The catalogue moves to
+revision `windows-x86_64-2026-12-31-r11`.
+
+| Item | Earlier pin (revision `r10`) | Re-pin (revision `r11`) |
+| --- | --- | --- |
+| Asset | `ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1.zip` of `autobuild-2026-11-30-12-45` | `ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-9.1.zip` of `autobuild-2026-12-31-12-43` |
+| Bytes | 178,485,182 | **178,862,981** |
+| SHA-256 | `b6542fbb6d391bab3c52f77210e2403b3804b90241c3099f8497d8f4ca772536` | **`77988d8ca79e8b082519000915e348938d7669e4d1e9f64abfc0d8ee4e02ee93`** (GitHub's published digest; the hosted runner's hash of the download equals it) |
+| Entries / expanded bytes | 48 / 430,570,497 | 48 / **432,110,593** |
+| `bin/ffmpeg.exe` | 138,398,208 bytes, `4924d3c5…6722` | 138,911,232 bytes, `a691e643367859832e3e645ddd94c90f7357c0f315651471796edae006b454f6` |
+| `bin/ffprobe.exe` | 138,182,656 bytes, `e37e57a0…39d8` | 138,696,704 bytes, `9b0555c446d01d2567e1883edbbf28d38ee23d7a25a983b112aebd21beedea61` |
+| `LICENSE.txt` | 7,651 bytes, `da7eabb7…4464768` | 7,651 bytes, `da7eabb7…4464768`, unchanged |
+
+- **The bound.** The catalogue's reviewed expansion limit for this zip moves from 430,570,497 to the measured 432,110,593 bytes, by
+  the maintainer's decision of 2026-12-26 ("Yes, raise them").
+- **The compiler changed too.** On 2026-12-29 BtbN added a GCC patch for the alignment of values on the stack to its Windows build, so the
+  programs can differ from the rehearsal's for that reason as well as for FFmpeg's ten newer commits.
+- **Hosted evidence:** the inventory is from `P06 Windows candidate smoke`
+  [53012231892](https://github.com/smormah/vsift/actions/runs/53012231892), whose smoke step stopped at the selected files by design. The
+  rehearsal's runs are in the Ubuntu section; the runs on the pinned build are recorded in the pull request.

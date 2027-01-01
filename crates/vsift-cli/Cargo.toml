@@ -65,5 +65,11 @@ harness = false
 name = "setup_check_deadline_cli"
 harness = false
 
+# `setup plan` with working tools on `PATH`: the stand-ins are copies of the
+# test executable, for the same reason.
+[[test]]
+name = "p13_plan_beside_path_cli"
+harness = false
+
 [lints]
 workspace = true

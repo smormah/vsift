@@ -359,6 +359,21 @@ and power-loss tests PR 7.
   blocked on them and nothing to install. Any change to the intent in the saved file is
   still refused. This replaces the first reading of this PR, a plan that did not see the
   managed tier at all, which was never released.
+  **Note of 2026-12-27 (#773 stays open): the intent also holds a managed tool that works beside
+  one on `PATH`.** Commands use the managed version ahead of `PATH`, but the plan looked only at
+  the tools outside the store. With a working FFmpeg or whisper.cpp on `PATH` it planned nothing
+  for that tool, so a newer reviewed version, a security fix included, could not arrive. A core
+  tool is now also planned when the managed store selects **any** version of it and at least one
+  of its programs has no registered path; a registered path is used ahead of the managed version,
+  so an update there would change nothing in use. Only *that* a version is selected counts,
+  never which one, and an install of the plan does not change that for the tools it plans, so
+  the accepted plan stays accepted after a partial or complete install, as above. It decides the
+  actions only: each dependency's disposition still comes from the tools outside the store.
+  Reading it opens no version, hashes nothing and creates nothing. A store that is absent or
+  cannot be read counts as "none selected", so a refused plan still leaves no root behind (the
+  note of 2026-11-24). It is read again when the plan is rebuilt under the install guard.
+  **The digest changes once for a person who has both a managed tool and one on `PATH`:** a
+  plan saved by an earlier VSift is refused as stale there, and a new `setup plan` is needed.
 - **Network guard for tests (decided here).** A development build, which every test run
   without `--release` is, resolves no host name for a publisher download: the transfer
   client gets a resolver that refuses every name, so a reviewed publisher route fails
@@ -1503,3 +1518,32 @@ Status: **Accepted**; this note changes no accepted decision. It records a refre
   read with `gh`; the archive is 20,911,953 bytes and its limits are its own inventory's, as for every engine.
 - The catalogue revisions are `ubuntu-24.04-x86_64-2026-11-30-r9`, `windows-x86_64-2026-11-30-r7` and
   `macos-arm64-2026-11-30-r4`.
+
+## Note, 2027-01-01 (`0.5.0`: the FFmpeg re-pin to the month-end build of December, L-321)
+
+Status: **Accepted**; this note changes no accepted decision. It records a refresh under the rule of the note of
+2026-10-04.
+
+- **Why.** The build that `0.3.0-rc.4` to `0.5.0-rc.1` install lacks six memory-safety fixes that FFmpeg's `release/9.1` took
+  on 2026-12-15, two of them in the HEVC decoder ([L-321](../planning/known-limits.md#l-321); #773 stays open).
+- **The new pin** is BtbN's month-end build `autobuild-2026-12-31-12-43`, FFmpeg `n9.1-70-g8012bd6348`, on Ubuntu and
+  Windows, kept for two years. `stop_new_plans_at` moves to 2028-12-01. A daily build of 2026-12-25 was tried first, in a pull
+  request that is never merged (#778); no daily build was pinned.
+- **The review was repeated for the new bytes:**
+  - **Provenance, digest and size:** GitHub's release metadata, and the hosted runners' own hash of each download.
+  - **Inventory:** hosted, runs 53012232270 and 53012231892.
+  - **The six fixes:** each is in the new commit's history. The commit is 63 ahead of the earlier pin and 0 behind.
+  - **What the build is made of:** BtbN's scripts at `f9657781b2b0`, compared with those of the earlier pin.
+- **Three size limits moved,** by the maintainer's decision of 2026-12-26 ("Yes, raise them");
+  [ADR 0007](0007-managed-runtime-provisioning.md)'s note of 2027-01-01 has the figures.
+- **The 2026-11-30 build is listed as superseded for security fixes** on Ubuntu and Windows, and VSift's macOS build of the
+  same commit (`n9.1-7-gb19b76de55-vsift-r1`) on macOS. `setup check` tells a machine set up by `0.3.0-rc.4` to `0.5.0-rc.1`, and
+  `vsift setup` offers the new build.
+- **macOS pins VSift's engine `ffmpeg-macos-v9.1.0.70-r1`,** built from the same commit (published by run 53055945760 after the
+  maintainer's approval). Its pins are from the release's `.inventory.json`, read with `gh`, and the archive's size and
+  SHA-256 there equal GitHub's own figures for the file. The archive is 20,916,701 bytes; its limits are its own
+  inventory's, as for every engine.
+- **The upgrade is tested from both kinds of earlier install,** on hosted Ubuntu only: from `0.2.2` with `setup plan` and `setup install`,
+  and from `0.4.1` with `vsift setup --unattended --install video,speech --json`, the command a person is told to run.
+- The catalogue revisions are `ubuntu-24.04-x86_64-2026-12-31-r13`, `windows-x86_64-2026-12-31-r11` and
+  `macos-arm64-2027-01-01-r8`.

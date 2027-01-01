@@ -20,8 +20,8 @@ use vsift_domain::{
 
 use super::{
     AsrCancellation, AsrFailure, AsrFailureReason, AsrStage, ChunkResult, ChunkWork, DecodingPass,
-    SpeechAudioSource, SpeechPcm, SpeechRecognitionError, SpeechRecognizer, retried_after_a_loop,
-    stop_if_cancelled,
+    SpeechAudioSource, SpeechPcm, SpeechRecognitionError, SpeechRecognizer, improved_by_the_terms,
+    retried_after_a_loop, stop_if_cancelled,
 };
 
 /// A chunk whose text was published before its language could be judged: its
@@ -116,8 +116,10 @@ where
         .map(|reading| reading.unwrap_or(DetectionReading::Unreadable))
 }
 
-/// The chunk decoded in `wanted`, once more after a loop as any chunk is, when
-/// that answer can take the place of `first`.
+/// The chunk decoded in `wanted`, once more after a loop and once more with the
+/// person's terms as any chunk is, when that answer can take the place of
+/// `first`. A prompted answer that cannot take it leaves the one without the
+/// prompt to.
 async fn decoded_in<A, R, C>(
     wanted: SpokenLanguage,
     chunk: &PlannedChunk,
@@ -143,7 +145,7 @@ where
     let Ok(validated) = validate_chunk_output(chunk, audio, work.bounds, output) else {
         return Ok(None);
     };
-    let kept = Box::pin(retried_after_a_loop(
+    let base = Box::pin(retried_after_a_loop(
         chunk,
         audio,
         pcm,
@@ -153,20 +155,30 @@ where
         raw,
     ))
     .await?;
-    let audible_tail = audible_tail(
-        &kept.validated,
-        work.overlap_us,
-        pcm.actual_start,
-        &pcm.samples,
-    );
-    Ok(kept
-        .validated
-        .in_place_of(first, work.bounds)
-        .map(|_| ReplacingAnswer {
-            output: kept.raw,
-            dropped_loop: kept.dropped_loop,
-            audible_tail,
-        }))
+    let prompted = Box::pin(improved_by_the_terms(
+        chunk,
+        audio,
+        pcm,
+        work,
+        Some(wanted),
+        &base,
+    ))
+    .await?;
+    Ok(prompted.into_iter().chain([base]).find_map(|kept| {
+        let audible_tail = audible_tail(
+            &kept.validated,
+            work.overlap_us,
+            pcm.actual_start,
+            &pcm.samples,
+        );
+        kept.validated
+            .in_place_of(first, work.bounds)
+            .map(|_| ReplacingAnswer {
+                output: kept.raw,
+                dropped_loop: kept.dropped_loop,
+                audible_tail,
+            })
+    }))
 }
 
 /// `answer` in place of `first`, by the rules it was kept under: the same for a
@@ -189,7 +201,9 @@ pub(super) fn replaced(
 
 /// The recognizer's answer, `None` when it failed to give one; an error only
 /// when it was cancelled.
-fn unless_cancelled<T>(answer: Result<T, SpeechRecognitionError>) -> Result<Option<T>, AsrFailure> {
+pub(super) fn unless_cancelled<T>(
+    answer: Result<T, SpeechRecognitionError>,
+) -> Result<Option<T>, AsrFailure> {
     match answer {
         Ok(answer) => Ok(Some(answer)),
         Err(SpeechRecognitionError::Cancelled) => Err(AsrFailure::at(

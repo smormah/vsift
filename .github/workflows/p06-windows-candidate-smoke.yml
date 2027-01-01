@@ -23,6 +23,9 @@ jobs:
       - name: Test the caption decoder check
         run: python -m unittest discover -s tools -p test_p06_caption_decoder_check.py
 
+      - name: Test the AV1 check
+        run: python -m unittest discover -s tools -p test_p06_av1_check.py
+
       - name: Test the re-pin inventory
         run: python -m unittest discover -s tools -p test_p06_archive_inventory.py
 

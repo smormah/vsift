@@ -91,9 +91,16 @@ class ProductSyncTests(unittest.TestCase):
         self.assertIn(f'"{search.MATCH_FILTER}"', self.product)
 
     def test_every_argument_is_one_the_product_has(self) -> None:
-        for argument in search.FIXED_ARGUMENTS:
+        for argument in [*search.FIXED_ARGUMENTS, *search.RUNTIME_WITHOUT_JIT]:
             if argument != search.MATCH_FILTER:
                 self.assertIn(f'"{argument}"', self.product, argument)
+
+    def test_a_runtime_runs_without_its_jit_compilers(self) -> None:
+        self.assertEqual(search.runtime_arguments(None), ["--no-js-runtimes"])
+        self.assertEqual(
+            search.runtime_arguments("/opt/deno"),
+            ["--no-js-runtimes", "--js-runtimes", "deno:/opt/deno", *search.RUNTIME_WITHOUT_JIT],
+        )
 
     def test_the_arguments_the_note_removed_are_not_here(self) -> None:
         self.assertNotIn("--max-downloads", search.FIXED_ARGUMENTS)

@@ -23,13 +23,14 @@ import urllib.error
 import urllib.request
 import zipfile
 
+from p06_av1_check import check_av1
 from p06_caption_decoder_check import check_caption_decoder
 
 
 FFMPEG_URL = (
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
-    "autobuild-2026-11-30-12-45/"
-    "ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1.zip"
+    "autobuild-2026-12-31-12-43/"
+    "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-9.1.zip"
 )
 WHISPER_URL = (
     "https://github.com/ggml-org/whisper.cpp/releases/download/"
@@ -43,8 +44,8 @@ MODEL_URL = (
 ARCHIVES = {
     "ffmpeg": (
         FFMPEG_URL,
-        178_485_182,
-        "b6542fbb6d391bab3c52f77210e2403b3804b90241c3099f8497d8f4ca772536",
+        178_862_981,
+        "77988d8ca79e8b082519000915e348938d7669e4d1e9f64abfc0d8ee4e02ee93",
     ),
     "whisper": (
         WHISPER_URL,
@@ -64,8 +65,8 @@ DOWNLOAD_STALL_SECONDS = 30
 DOWNLOAD_BUDGET_SECONDS = 600
 FFMPEG_FILES = {
     "LICENSE.txt": (7_651, "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"),
-    "bin/ffmpeg.exe": (138_398_208, "4924d3c588793824472614caa2f081bdf59c76bcec7fd9f2943b5a70858f6722"),
-    "bin/ffprobe.exe": (138_182_656, "e37e57a0d53700409361302f3559ea75e410786eaaf5962020e90a04dda739d8"),
+    "bin/ffmpeg.exe": (138_911_232, "a691e643367859832e3e645ddd94c90f7357c0f315651471796edae006b454f6"),
+    "bin/ffprobe.exe": (138_696_704, "9b0555c446d01d2567e1883edbbf28d38ee23d7a25a983b112aebd21beedea61"),
 }
 WHISPER_FILES = {
     "whisper-cli.exe": (479_744, "331dba46d6427105d2b802cdbc7eae916ea1c5abf9b0d3b5cfe460d8db8e4366"),
@@ -356,6 +357,9 @@ def main() -> None:
         caption_problems = check_caption_decoder(ffmpeg, ffprobe, work)
         if caption_problems:
             raise CandidateRejected("ARIB caption decoder check: " + "; ".join(caption_problems))
+        av1_problems = check_av1(ffmpeg, ffprobe, work)
+        if av1_problems:
+            raise CandidateRejected("AV1 check: " + "; ".join(av1_problems))
         output = work / "candidate-transcript"
         excerpt = run_bounded([str(whisper), "-m", str(model), "-f", str(wav),
                                "-otxt", "-of", str(output)],

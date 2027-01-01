@@ -205,6 +205,25 @@ fn links_that_break_a_rule_are_refused_before_anything_is_sent() -> TestResult {
     Ok(())
 }
 
+/// The line that says a fetch has started is for a person at a terminal:
+/// standard error here is a pipe, so it holds the failure alone, and with
+/// `--json` nothing.
+#[test]
+fn a_pipe_and_json_never_get_the_line_before_a_fetch() -> TestResult {
+    let root = OwnedRoot::new()?;
+    let link = format!("https://127.0.0.1/a.mp4?token={SENTINEL}");
+    let output = vsift(&root, &["ingest", "--url", &link], None)?;
+    let stderr = String::from_utf8(output.stderr)?;
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(output.stdout, [] as [u8; 0]);
+    assert!(stderr.starts_with("Error: "), "{stderr}");
+    assert!(!stderr.contains("Fetching the video. "), "{stderr}");
+    let output = vsift(&root, &["ingest", "--url", &link, "--json"], None)?;
+    assert_eq!(output.stderr, [] as [u8; 0]);
+    refused(&root, &output, "address_refused")?;
+    Ok(())
+}
+
 #[test]
 fn the_link_can_come_from_standard_input() -> TestResult {
     let root = OwnedRoot::new()?;

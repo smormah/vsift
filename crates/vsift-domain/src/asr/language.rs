@@ -54,13 +54,14 @@ use crate::{
 pub const LANGUAGE_MIN_WORDS: usize = 10;
 
 /// Letters of a script written without spaces that count as one word, for the
-/// rules about a run's language only. White space would make half a minute of
+/// rules about a run's language and for the words a prompted answer may lack
+/// ([`super::MOST_WORDS_WITHOUT_AN_ANCHOR`]) only. White space would make half a minute of
 /// such speech a handful of words, too few to have a say.
 ///
 /// Why 3. It is a cautious choice, not a measurement (known limit L-314): a
 /// chunk then needs 30 letters, a few seconds of speech, and the phrases the
 /// recogniser makes up over noise are shorter.
-const LETTERS_PER_UNSPACED_WORD: usize = 3;
+pub(super) const LETTERS_PER_UNSPACED_WORD: usize = 3;
 
 /// Fewest chunks heard as one language for it to be the run's; it also needs
 /// more than half of the chunks that count.
@@ -117,7 +118,11 @@ impl SpokenLanguage {
         SPOKEN.into_iter().map(Self)
     }
 
-    fn of_tag(tag: &LanguageTag) -> Option<Self> {
+    /// The language `tag` names, as a chunk's answer does
+    /// ([`crate::ValidatedChunk::language`]); `None` for one the recogniser
+    /// cannot be told.
+    #[must_use]
+    pub fn of_tag(tag: &LanguageTag) -> Option<Self> {
         Self::parse(tag.as_str())
     }
 }
@@ -382,7 +387,7 @@ fn words_in_any_script(text: &str) -> usize {
 
 /// Whether `letter` is of a script written without spaces between words: Han,
 /// kana, Thai, Lao, Khmer or Burmese.
-fn is_unspaced(letter: char) -> bool {
+pub(super) fn is_unspaced(letter: char) -> bool {
     Script::Japanese.holds(letter)
         || Script::Thai.holds(letter)
         || matches!(

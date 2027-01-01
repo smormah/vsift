@@ -34,6 +34,8 @@ FORMAT_SELECTION = (
     "/bv*[protocol=https][ext=webm]+ba[protocol=https][ext=webm]"
     "/b[protocol=https][ext=webm]"
 )
+# The order ADR 0028's note of 2026-12-27 (picture size and codec) puts before yt-dlp's own.
+FORMAT_ORDER = "lang,res:1080,vcodec:h264"
 # `!=?` passes a site that reports no status; plain `!=` is false for it and drops the page.
 MATCH_FILTER = "!is_live & !was_live & live_status!=?is_upcoming & live_status!=?post_live"
 
@@ -67,6 +69,9 @@ FIXED_ARGUMENTS = [
     "--match-filters",
     MATCH_FILTER,
 ]
+
+# What VSift adds when it gives a runtime: no JIT compilers in it (ADR 0028's note of 2026-12-29).
+RUNTIME_WITHOUT_JIT = ["--extractor-args", "youtube-ejs:jitless=true"]
 
 MAX_CANDIDATES = 8
 PHASE_TIMEOUT_SECONDS = 120
@@ -166,7 +171,9 @@ def available_shapes(info: dict) -> dict:
 
 def runtime_arguments(runtime: str | None) -> list[str]:
     """No runtime found on PATH is ever used: none, or exactly the one given."""
-    return ["--no-js-runtimes", *(["--js-runtimes", f"deno:{runtime}"] if runtime else [])]
+    if not runtime:
+        return ["--no-js-runtimes"]
+    return ["--no-js-runtimes", "--js-runtimes", f"deno:{runtime}", *RUNTIME_WITHOUT_JIT]
 
 
 def run_yt_dlp(
@@ -202,7 +209,16 @@ def search_one(executable: str, link: str, home: str, runtime: str | None) -> di
     try:
         phase_one = run_yt_dlp(
             executable,
-            ["-f", FORMAT_SELECTION, "--simulate", "--dump-single-json", "--", link],
+            [
+                "-f",
+                FORMAT_SELECTION,
+                "--format-sort",
+                FORMAT_ORDER,
+                "--simulate",
+                "--dump-single-json",
+                "--",
+                link,
+            ],
             home,
             runtime,
         )
